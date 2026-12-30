@@ -3567,3 +3567,11 @@ Windows 11 向け Win32 の [StartServiceCtrlDispatcherA](https://learn.microsof
 - ディスパッチャーの文字種で `ServiceMain` の引数を選ぶ。共用プロセスでは起動テーブルの名前を先に検証し、起動順が異なる場合にも登録に対応する関数とスレッドを選ぶ。制御ハンドラーの文字種は登録 API で別に決まる。
 - 従来型は 1 引数で戻り値のない関数であり、呼び出しから復帰したことを確認して応答する。拡張型は 4 引数で、登録時のコンテキストを受け取り、戻り値を制御側へ渡す。どちらもゲスト関数をディスパッチャーのスレッドで実行し、状態は `SetServiceStatus` の報告で遷移する。ゲストの関数とコンテキストは実行プロセスだけに保持する。
 - 単独・共用ともに起動と停止はセッション内のみ。従来の登録名検査と起動対象の制限は維持した。未対応の制御コードはエラーとする。
+
+### StartService の起動引数（2026-12-30）
+
+[StartServiceW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-startservicew)、[StartServiceA](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-startservicea)、[ServiceMain の例](https://learn.microsoft.com/en-us/windows/win32/services/writing-a-servicemain-function) と [MS-SCMR の RStartServiceW](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-scmr/d9be95a2-cf01-4bdc-b30f-6fe4b37ada16) を参照した。
+
+- 制御側が渡した文字列は、その順序と空の引数を保ちながら終端付き UTF-16 でコピーする。仲介側で個数と終端を再検査する。起動可能な対象に限って引数を保持し、該当サービスへの引き渡しや起動の終了で一時領域を消去する。保存済み構成、実行イメージの選択、環境変数に使わない。ドライバーには送らない。
+- `ServiceMain` の先頭に登録名を置き、それ以降に渡された引数を置く。制御側で登録名を引数の先頭に明示した場合の扱いは資料の記述に解釈の余地があるため、同じ名前も削除しない。実 Windows の同条件での比較は未実施。
+- この実装の上限は登録名のほかに 16 個、終端を含む 2,048 バイト。ゲストのスレッドごとに 64 ビットのポインター列、最後の NULL、実体を TLS ベクトルより下に配置する。文字種は起動側の A/W と受信側の A/W を独立して扱う。A 版は CP932。制御要求に使えるコマンドはこれまでと同じ。

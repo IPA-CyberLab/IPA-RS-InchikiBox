@@ -3,22 +3,50 @@ static struct {
     u64 handler, context, return_pc;
 } dispatcher;
 #include "scstrings.h"
-// ServiceMain sees one registered name and a final null pointer. Its
-// encoding follows the dispatcher API, independently of the handler API.
-static void service_arguments(unsigned index, const u8 *name, unsigned bytes, int wide) {
-    if (bytes < 4 || bytes > 2 * NameUnits || (bytes & 1) || little16(name + bytes - 2))
-        fail("invalid service argument", bytes);
-    u64 argv = TEB_AT(index) + 0x2400;
-    save(argv, 8, argv + 16);
-    save(argv + 8, 8, 0);
-    if (wide)
-        memcpy(access_at(argv + 16, bytes, W), name, bytes);
-    else {
-        u8 text[2 * NameUnits];
-        unsigned length = ansi_bytes(name, bytes, text);
-        memcpy(access_at(argv + 16, length, W), text, length);
+// The vector belongs to this new thread and stops below its TLS slots.
+_Static_assert((ScArgCount + 2) * 8 + ScVectorBytes <= 0x3000 - 0x2400, "service arguments");
+static void service_arguments(unsigned index, const Message *name, int wide) {
+    unsigned count = name->view;
+    if (!index || !count || count > ScArgCount + 1 || name->n > ScVectorBytes ||
+        !sc_valid_vector(name->data, name->n, count))
+        fail("invalid service arguments", name->n);
+    u64 vector = TEB_AT(index) + 0x2400, strings = vector + 8 * (count + 1);
+    const u8 *p = name->data;
+    for (unsigned i = 0; i < count; ++i) {
+        unsigned bytes = 2;
+        while (little16(p + bytes - 2))
+            bytes += 2;
+        save(vector + 8 * i, 8, strings);
+        u8 *dest = access_at(strings, bytes, W);
+        if (wide) {
+            memcpy(dest, p, bytes);
+            strings += bytes;
+        } else
+            strings += ansi_bytes(p, bytes, dest);
+        p += bytes;
     }
-    threads[index].second = argv;
+    save(vector + 8 * count, 8, 0);
+    threads[index].second = vector;
+}
+static u64 start_service(const u64 *a, int wide) {
+    unsigned count = a[1];
+    if (count > ScArgCount || (count && !a[2]))
+        return error(87);
+    Message m = {.op = ScStart, .value = a[0], .a = count};
+    if (count)
+        access_at(a[2], 8 * count, R);
+    for (unsigned i = 0; i < count; ++i) {
+        u64 text = load(a[2] + 8 * i, 8);
+        if (m.n > ScArgBytes - 2)
+            return error(206);
+        unsigned used;
+        if (!guest_text(&text, wide, m.data + m.n, ScArgBytes - 2 - m.n, &used))
+            return 0;
+        m.n += used;
+        encode(m.data + m.n, 2, 0);
+        m.n += 2;
+    }
+    return rpc(&m);
 }
 // Handler is VOID WINAPI(DWORD). Only HandlerEx supplies a reply code.
 // Always deliver the control on the dispatcher thread before acknowledging.
@@ -41,16 +69,16 @@ static u64 start_dispatcher(u64 table, int wide) {
     if (!table || !load(table, 8) || !load(table + 8, 8) || load(table + 16, 8) ||
         load(table + 24, 8))
         return error(13);
-    Message name = {.op = ScName, .n = NameUnits * 2};
+    Message name = {.op = ScName, .view = 1, .n = ScVectorBytes};
     if (!rpc(&name))
         return 0;
-    u64 args[] = {0, 0, load(table + 8, 8), 1, 0, 0};
+    u64 args[] = {0, 0, load(table + 8, 8), name.view, 0, 0};
     u64 thread = create_thread(args);
     if (!thread)
         return 0;
     unsigned index = (thread - ThreadHandle) / 4;
     close_thread(thread);
-    service_arguments(index, name.data, name.n, wide);
+    service_arguments(index, &name, wide);
     Message start = {.op = ScDispatch};
     if (!rpc(&start))
         fail("service dispatcher connection", last_error);
@@ -171,10 +199,7 @@ static u64 service_api(unsigned id, const u64 *a) {
         return rpc(&m);
     case ApiStartServiceA:
     case ApiStartServiceW:
-        if ((u32)a[1] || a[2])
-            return error(50);
-        m.op = ScStart;
-        return rpc(&m);
+        return start_service(a, id == ApiStartServiceW);
     case ApiChangeServiceConfig2A:
     case ApiChangeServiceConfig2W: {
         if ((u32)a[1] != 1)

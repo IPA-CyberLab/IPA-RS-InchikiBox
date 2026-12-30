@@ -1293,3 +1293,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### ANSI サービスの起動（2026-12-30）
 
 自作 MIT の `tests/scmaina`、`tests/scctrljp`、`tests/scgroupa` と実装の変更。手書きの宣言・DEF と審査済みの LLVM 18.1.3 で各 ISA の PE を 1 回生成し、インポート 13、13、15 関数を照合した。別名での実行時もバイト一致を確認する。外部依存の追加、SDK・CRT の取り込みはなく、各 PE はリポジトリ内の互換環境向け試験専用。
+
+### サービスの起動引数（2026-12-30）
+
+`src/scargs.h` と `tests/scargctl`、`tests/scargw`、`tests/scarga` は本体と同じ MIT の自作コード。既存の審査済み CP932 対応表・LLVM 18.1.3 と手書き DEF を使用した。各 ISA の PE で 13、10、10 関数のインポートを照合した。SDK・CRT・Windows 部品や外部ライブラリの追加なし。自作 PE はリポジトリ用。通常 OCI・接続クライアントに追加せず、参照機のサービスも起動しない。

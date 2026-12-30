@@ -172,6 +172,31 @@ static void enumeration(void) {
     CHECK(issue(&m) == 6 && !m.n);
     memset(&scm, 0, sizeof scm);
 }
+static void arguments(void) {
+    Name name = {.ch = u"Job"};
+    Message input = {.op = ScStart, .a = 2, .data = {'q', 0, 0, 0, 0, 0}};
+    CHECK(sc_start_parameters(&input, 5) == 87);
+    CHECK(sc_start_parameters(&input, 4) == 87);
+    input.a = 1;
+    CHECK(sc_start_parameters(&input, 2) == 87);
+    input.a = 2;
+    CHECK(sc_start_parameters(&input, ScArgBytes + 2) == 87);
+    CHECK(!sc_launch.count && !sc_start_parameters(&input, 6));
+    input.data[0] = 'z';
+    CHECK(sc_start_parameters(&input, 6) == 1061 && sc_launch.count == 2);
+    Message output = {.op = ScName, .view = 1};
+    CHECK(sc_name_reply(&output, 12, &name, 1) == 122 && !output.n && sc_launch.count == 2);
+    CHECK(!sc_name_reply(&output, 16, &name, 0) && output.n == 8 && output.view == 1);
+    CHECK(!sc_name_reply(&output, 16, &name, 1) && output.n == 14 && output.view == 3);
+    CHECK(sc_valid_vector(output.data, output.n, output.view) && output.data[8] == 'q');
+    CHECK(!sc_launch.count && !sc_launch.bytes && !sc_launch.data[0]);
+    // The first request for the next service sees only its own name.
+    output = (Message){.op = ScName, .view = 1};
+    CHECK(!sc_name_reply(&output, 16, &name, 1) && output.n == 8 && output.view == 1);
+    device_mode = 1;
+    CHECK(!sc_start_parameters(&input, 6) && !sc_launch.count);
+    device_mode = 0;
+}
 static void ordinary(void) {
     Message m = {.op = ScManager, .a = 3};
     CHECK(request_as(1, &m) == 5);
@@ -1038,6 +1063,7 @@ void boot(void) {
     ordinary();
     labels();
     enumeration();
+    arguments();
     shared();
     service_mode = 1;
     select_service("/pe/selected.exe");

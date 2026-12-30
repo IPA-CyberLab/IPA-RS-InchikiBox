@@ -101,8 +101,9 @@ static unsigned group_action(const ScHandle *h, Message *m, unsigned n, int *def
         // Stopped entries can only be re-used with a new service host.
         if (s->started || (scm.released && (!scm.connected || group_idle())))
             return 50;
-        if (n)
-            return 87;
+        unsigned err = sc_start_parameters(m, n);
+        if (err)
+            return err;
         s->started = 1;
         s->status[1] = ServiceStarting;
         s->status[6] = 2000;
@@ -137,18 +138,18 @@ static unsigned group_worker(unsigned owner, Message *m, unsigned n) {
     unsigned *connected = group_connected(owner);
     int selected = group_owner(service_group.selected) == owner;
     if (m->op == ScName) {
-        if (*connected || !selected || m->a >= service_group.count || group_owner(m->a) != owner)
+        if (!selected || m->a >= service_group.count || group_owner(m->a) != owner)
             return 87;
-        const Name *name = &service_group.entries[m->a].name;
-        unsigned bytes = 2 * (units(name) + 1);
-        if (n < bytes)
-            return 122;
-        memcpy(m->data, name->ch, bytes);
-        m->n = bytes;
+        if (*connected && (!m->view || m->a != service_group.selected || !scm.issued ||
+                           scm.control != ((m->a << 8) | StartEntry)))
+            return 87;
+        unsigned slot = m->view ? service_group.selected : m->a;
+        if (slot >= service_group.count ||
+            (m->view && service_group.entries[slot].status[1] != ServiceStarting))
+            return 1063;
         m->b = service_group.count;
         m->c = service_group.selected;
-        m->value = 1;
-        return 0;
+        return sc_name_reply(m, n, &service_group.entries[slot].name, !network_services);
     }
     if (m->op == ScDispatch) {
         if (*connected || !selected || !scm.deadline)

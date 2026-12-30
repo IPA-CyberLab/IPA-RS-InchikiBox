@@ -12,20 +12,19 @@ static void check_shared_threads(void) {
             fail("shared ServiceMain exited without stopped status", i);
     }
 }
-static u32 shared_start(unsigned slot) {
+static u32 shared_start(unsigned slot, const Message *name) {
     if (slot >= service_group.count)
         return 1083;
     ServiceThread *s = service_threads + slot;
     if (!s->entry || s->thread)
         return 1056;
-    u64 args[] = {0, 0, s->entry, 1, 0, 0};
+    u64 args[] = {0, 0, s->entry, name->view, 0, 0};
     u64 handle = create_thread(args);
     if (!handle)
         return last_error;
     unsigned index = (handle - ThreadHandle) / 4;
     close_thread(handle);
-    Name *name = &service_group.entries[slot].name;
-    service_arguments(index, (const u8 *)name->ch, 2 * (units(name) + 1), dispatcher.wide);
+    service_arguments(index, name, dispatcher.wide);
     s->thread = index;
     return 0;
 }
@@ -64,13 +63,13 @@ static u64 shared_dispatcher(u64 table, int wide) {
     }
     if (load(table + length * 16, 8) || load(table + length * 16 + 8, 8))
         return error(13);
-    Message select = {.op = ScName, .a = first, .n = NameUnits * 2};
+    Message select = {.op = ScName, .a = first, .view = 1, .n = ScVectorBytes};
     if (!rpc(&select) || select.b != service_group.count || select.c < first || select.c >= count)
         return error(1063);
     for (unsigned i = 0; i < count; i++)
         service_threads[i].entry = entries[i];
     dispatcher.wide = wide;
-    u32 code = shared_start(select.c);
+    u32 code = shared_start(select.c, &select);
     if (code)
         return error(code);
     Message start = {.op = ScDispatch};
@@ -100,9 +99,15 @@ static void shared_command(void) {
         fail("shared service index", slot);
     ServiceThread *s = service_threads + slot;
     u32 result;
-    if (opcode == StartEntry)
-        result = shared_start(slot);
-    else {
+    if (opcode == StartEntry) {
+        Message name = {.op = ScName, .a = slot, .view = 1, .n = ScVectorBytes};
+        if (!rpc(&name))
+            result = last_error;
+        else if (name.c != slot || name.b != service_group.count)
+            fail("shared start selection", slot);
+        else
+            result = shared_start(slot, &name);
+    } else {
         if (!s->handler || (opcode != 1 && opcode != 4))
             fail("shared service command", service_command);
         result = service_invoke(s->handler, s->basic, opcode, s->context);

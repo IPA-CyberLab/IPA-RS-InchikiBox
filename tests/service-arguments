@@ -1,0 +1,29 @@
+#!/bin/bash
+# Only self-authored dispatcher and controller pairs inside the virtual SCM.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+for name in scargctl scargw scarga; do
+    (cd "tests/$name"; sha256sum -c --strict --quiet SHA256SUMS)
+done
+verify() {
+    local expected=$1 result rc=0
+    shift
+    result=$(timeout 12 build/inchiki "$@" </dev/null) || rc=$?
+    if [[ $rc != 0 || $result != "$expected" ]]; then
+        echo "Service arguments got '$result' exit $rc, expected '$expected'" >&2
+        exit 1
+    fi
+}
+for cpu in x86_64 aarch64; do
+    for worker in x86_64 aarch64; do
+        client=tests/scargctl/$cpu.exe
+        host=tests/scargw/$worker.exe
+        verify CWwX --args W --service Wide "$client" "$host"
+        verify CAaX --args A --service Wide "$client" "$host"
+        for order in S1,S0 S0,S1; do
+            verify CABbaX --args G --service-group "$order" "$client" "tests/scarga/$worker.exe"
+        done
+        echo "Service arguments $cpu + $worker exact limit, CP932, empty strings and shared starts"
+    done
+done

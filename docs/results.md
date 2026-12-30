@@ -3753,3 +3753,20 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 手元の Linux x86-64。`tools/host && tests/service-dispatch` は制御 PE とサービス PE の 4 組で通った。単独サービスは従来型で `CDRIPSX`、UTF-16 で作成した登録名「日本語」を CP932 で受け取り拡張型で制御した場合は `CDJIPSX`。登録前、異なる名前、二重登録をエラーにした。共用プロセスでは 4 つの登録（A、W、ExA、ExW）を同時に使い、指定順 2 通りで `dacbABCD2013X`。最初と最後のスレッド、サービスごとの開始と状態照会、停止、重複名の拒否を確認した。参照機の SCM は操作していない。
 
 同じ最適化ビルドで `tests/control`、`tests/service-enumeration`、`tests/service-names`、`tests/service-description`、`tests/service-persistence`、`tests/service-group`、`tests/service-query`、`tests/network-services`、`tests/system-services`、`tests/driver-service`、`tests/clipboard-formats`、`tests/installer-inspect` も実行した。
+
+### 追加引数を渡すサービス（2026-12-30）
+
+`tools/host && tests/service-arguments`。手元の Linux x86-64 で、制御側と受信側が x64・ARM64 の 4 組を実行。各組で Unicode 単独、ANSI から Unicode、共用プロセスの登録順 2 通りを検査した。順に `CWwX`、`CAaX`、`CABbaX` が得られた。空文字、空白入り、東京、補助面、16 個かつ 2,048 バイト、2 バイト超過、NULL の混入、開始後の引数の寿命、同居するサービスごとの区別を検査した。実 Windows の SCM では未比較。
+
+単体試験 `scm` で終端・個数・容量の検査、別の起動経路から受け取れないこと、配列の消去とドライバーへの引数抑止を確認した。`objects`、`peinventory`、`boundary` に加え、前節の最適化ビルドで実行した 13 系統を再実行して通過した。
+
+### コンソールの再比較（2026-12-30）
+
+[dcd2b779 のホステッド 4 ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52737260615)。`tools/ci-log 52737260615 | tools/compare` で [Linux](console-dcd2b779-linux.tsv) と [Windows](console-dcd2b779-windows.tsv) の 208 組の一致を確認した。Windows は Server 2025 x64 26100.34034 en-US と Windows 11 ARM64 26200.10251 en-US。Linux は全組で自作インタープリター。各行の時間と CPU は中央値、RSS は最大値。物理ホスト、日本語版 Windows 11 26H2、デスクトップ常駐時の値は未測定。
+
+| Linux の表示 CPU | Windows PE | 合格 | 経過 ns | CPU µs | RSS KiB |
+|---|---|---:|---:|---:|---:|
+| AMD EPYC 9V74 | x64 | 88/88 | 848035 | 937.5 | 1660 |
+| AMD EPYC 9V74 | ARM64 | 88/88 | 839287 | 925.5 | 1660 |
+| Arm 0x41 / 0xd84 | x64 | 88/88 | 710442.5 | 764 | 1268 |
+| Arm 0x41 / 0xd84 | ARM64 | 88/88 | 698319 | 749.5 | 1268 |

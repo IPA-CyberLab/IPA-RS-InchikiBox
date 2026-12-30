@@ -110,6 +110,7 @@ static void sc_write_status(Message *m, unsigned bytes, const u32 status[7]) {
     m->n = bytes;
 }
 static void sc_complete(unsigned failure);
+#include "scargs.h"
 #include "scgroup.h"
 #include "scconfig.h"
 #include "scnames.h"
@@ -122,6 +123,7 @@ static int sc_idle(void) {
     return service_group.count ? group_idle() : scm.status[1] == ServiceStopped;
 }
 static void sc_complete(unsigned failure) {
+    sc_clear_arguments();
     if (boot_service) {
         if (failure || (boot_phase != BootStarting && boot_phase != BootStopping))
             fail("automatic service response", failure);
@@ -147,13 +149,9 @@ static unsigned own_worker(ScManagerState *server, Message *m, unsigned n) {
     if (!server->released || (server->status[1] == ServiceStopped && m->op != ScAcknowledge))
         return 1063;
     if (m->op == ScName) {
-        unsigned bytes = 2 * (units(&server->name) + 1);
-        if (bytes > n)
-            return 122;
-        memcpy(m->data, server->name.ch, bytes);
-        m->n = bytes;
-        m->value = 1;
-        return 0;
+        if (m->view && (server->connected || server->status[1] != ServiceStarting))
+            return 1063;
+        return sc_name_reply(m, n, &server->name, server == &scm);
     }
     if (m->op == ScDispatch) {
         if (server->connected)
@@ -334,6 +332,9 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
             return 1056;
         if (scm.released)
             return 50;
+        unsigned err = sc_start_parameters(m, n);
+        if (err)
+            return err;
         if (device_mode)
             return driver_control(m, defer);
         scm.status[1] = ServiceStarting;
