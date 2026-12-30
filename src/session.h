@@ -618,12 +618,12 @@ static void release_all(unsigned owner) {
     for (unsigned i = 0; i < opens[owner]; i++)
         release(&handles[owner][i]);
 }
-static u32 open_disk(Handle *o, Name *name, Message *msg, FileCursor *cursor) {
+static u32 open_disk(Handle *o, Name *name, Message *msg, FileCursor *cursor, unsigned initial) {
     // Only data read/write and DELETE participate in file sharing.
     u32 rights = (msg->a & 3) | ((msg->a & 0x10000) ? 4 : 0), share = msg->b, mode = msg->c & 7;
     unsigned required = msg->c & RequireDirectory;
     if ((msg->c & ~(7 | AcceptDirectory | RequireDirectory | NativeOpen | OverlappedOpen |
-                     CreateReadOnly)) ||
+                    CreateReadOnly | CreateWithData)) ||
         ((msg->c & CreateReadOnly) && (msg->c & (NativeOpen | RequireDirectory))) ||
         (required && !(msg->c & AcceptDirectory)))
         return 87;
@@ -672,6 +672,13 @@ static u32 open_disk(Handle *o, Name *name, Message *msg, FileCursor *cursor) {
             if (other->file == f && ((rights & ~other->share) || (other->rights & ~share)))
                 return 32;
         }
+    // The complete payload is already in the broker-owned message.
+    // Check the volume budget before issuing an identity or truncating.
+    if (initial) {
+        unsigned committed = committed_except(exists ? f : 0);
+        if (committed > volume_capacity || initial > volume_capacity - committed)
+            return 112;
+    }
     if (!exists) {
         if (!parent_permits(name, !!required))
             return 5;
@@ -696,13 +703,19 @@ static u32 open_disk(Handle *o, Name *name, Message *msg, FileCursor *cursor) {
     if (mode == 2 || mode == 5) {
         if (mapped_file(f, 0))
             return 1224;
-        int truncated = exists && f->length;
+        unsigned previous = f->length;
+        if (!resize_contents(f, initial))
+            return 112;
         f->reservation = f->growth = 0;
-        resize_contents(f, 0);
+        if (initial) {
+            memcpy(f->bytes, msg->data + msg->n - initial, initial);
+            f->accessed = disk_now;
+        }
         f->written = f->changed = disk_now;
-        if (truncated) {
+        if (previous || initial) {
             f->revision++;
-            watch_modified(f, WatchSize | WatchWrite);
+            watch_modified(f, WatchWrite | (previous != initial ? WatchSize : 0) |
+                                  (initial ? WatchAccess : 0));
         }
         state_dirty = 1;
     }
@@ -716,6 +729,8 @@ static u32 open_disk(Handle *o, Name *name, Message *msg, FileCursor *cursor) {
     // Windows 11's first wait also succeeds for a newly created
     // overlapped file. Later requests can reset this shared signal.
     *cursor = (FileCursor){.refs = 1,
+                           .offset = initial,
+                           .cached_io = !!initial,
                            .overlapped = !!(msg->c & OverlappedOpen),
                            .completed = !f->directory};
     o->cursor = cursor;
@@ -739,6 +754,18 @@ static int parse_sync_name(Name *name, const Message *msg) {
     name->ch[n] = 0;
     return !pair;
 }
+// The name remains a counted disk name. A nonempty suffix is opaque
+// file content. This operation has no relative, UNC or device form.
+static u32 initial_data(const Message *msg, Name *name, unsigned *bytes) {
+    if (msg->c != (CreateWithData | 2) || msg->n < 5 || msg->n > FileBytes || msg->inherit ||
+        msg->a != InitialAccess || msg->b)
+        return 87;
+    unsigned n = decode(msg->data, 2);
+    if (n >= msg->n - 2 || !disk_name(name, msg->data + 2, n, 0))
+        return 123;
+    *bytes = msg->n - 2 - n;
+    return 0;
+}
 static void object_open(unsigned owner, Message *msg) {
     Name name = {0};
     int disk = msg->op == OpenDisk;
@@ -746,21 +773,24 @@ static void object_open(unsigned owner, Message *msg) {
     u64 backing = msg->value;
     msg->value = disk ? ~0ul : 0;
     u32 err = 0;
-    if (msg->inherit > 1)
+    unsigned initial = 0;
+    if (disk && (msg->c & CreateWithData))
+        err = backing ? 87 : initial_data(msg, &name, &initial);
+    else if (msg->inherit > 1)
         err = 87;
     else if (disk ? ((msg->n || !(msg->c & AcceptDirectory)) &&
                      !disk_name(&name, msg->data, msg->n, 0))
                   : (msg->n && !parse_sync_name(&name, msg)))
         err = 123;
-    else if (index == OpenCount)
+    if (!err && index == OpenCount)
         err = 4;
-    else {
+    if (!err) {
         Handle *o = &handles[owner][index];
         if (disk) {
             FileCursor *cursor = free_cursor();
             err = cursor ? relative_file(owner, &name, backing) : 4;
             if (!err)
-                err = open_disk(o, &name, msg, cursor);
+                err = open_disk(o, &name, msg, cursor, initial);
         } else if (msg->op == CreateSection || msg->op == FindSection)
             err = open_section(owner, o, &name, msg, backing);
         else if (find_section(&name))

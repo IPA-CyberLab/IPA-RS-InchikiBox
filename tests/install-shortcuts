@@ -5,7 +5,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-for d in tests/{msisetup,scquery,services,msirowplan,msishortcut,linkfile,installstate} guest/system; do
+for d in tests/{msisetup,scquery,services,msirowplan,msishortcut,linkfile,linksave,installstate} guest/system; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 if [[ ! -e build/msishortcut/PACKAGES.sha256 ]]; then tools/author-msi --shortcuts; fi
@@ -70,4 +70,17 @@ for cpu in x86_64 aarch64; do
             --args "$label Installer\Local.msi" "tests/installstate/$arch.exe"
     done
     echo "MSI $cpu validated COM A/W, sharing, two shortcut targets, arguments, shared icon, volume ID and original cache"
+done
+for cpu in x86_64 aarch64; do
+    disk=$work/$cpu.edit
+    opts=(--state-scope fixture/links)
+    state=("${opts[@]}" --state "$disk")
+    expect 0 '' "${opts[@]}" --create-state "$disk"
+    expect 0 SAV "${state[@]}" --args write "tests/linksave/$cpu.exe"
+    saved=$(sha256sum <"$disk")
+    for arch in x86_64 aarch64; do
+        expect 0 GET "${state[@]}" --args read "tests/linksave/$arch.exe"
+        [[ $(sha256sum <"$disk") == "$saved" ]]
+    done
+    echo "COM $cpu saved, copied and replaced private links. Both readers verified names and CP932 after restart"
 done

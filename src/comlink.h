@@ -5,7 +5,7 @@ enum { ShellWideFace, ShellStreamFace, ShellAnsiFace, ShellFileFace, ShellFaces 
 typedef struct {
     ShellLinkValues values;
     Name current;
-    unsigned refs, dirty, object[ShellFaces];
+    unsigned refs, dirty, save_pending, object[ShellFaces];
 } ShellLinkObject;
 _Static_assert(sizeof(ShellLinkObject) <= Page, "one private page per shortcut");
 static unsigned link_interface(u64 iid) {

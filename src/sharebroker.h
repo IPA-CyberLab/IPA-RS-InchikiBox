@@ -104,7 +104,7 @@ static u32 share_request(unsigned owner, Message *m) {
 // turn. An alias never grants access beyond that of the original path.
 static u32 open_unc(Message *m) {
     unsigned n = m->n;
-    if (m->value || (m->c & NativeOpen) || n > 520 || !local_unc(m->data, n))
+    if (m->value || (m->c & (NativeOpen | CreateWithData)) || n > 520 || !local_unc(m->data, n))
         return 87;
     unsigned begin = 2 * (StationLength + 3), end = begin;
     while (end < n && decode(m->data + end, 2) != '\\')

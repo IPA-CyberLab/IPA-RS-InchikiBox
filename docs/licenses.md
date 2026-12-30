@@ -1407,3 +1407,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-30。ファイルからのリンクの読込、ANSI 処理と [linkfile](../tests/linkfile) は自作 MIT。既確認の Ubuntu LLVM 18.1.3 と `tools/abi-probe linkfile` で自作 C と DEF から x64 / ARM64 の CRT なしの PE を生成。KERNEL32 と OLE32 の 9 件を両形式で照合した。自作 MSI を扱う試験用に限る。新規の第三者部品はない。
 
 2026-12-30。`memcaps` に自作の部分転送試験を追加し、同じ Ubuntu LLVM 18.1.3 と C、DEF から各形式を生成し直した。インポート 8 件と試験用途は従来どおり。`memseek` の回帰値は同じ自作 PE の観測値のみで、PE、ツール、依存物は変更していない。
+
+2026-12-30。初期内容付きファイル作成、リンク保存、[linksave](../tests/linksave) の試験は自作 MIT。既確認の Ubuntu LLVM 18.1.3 と `tools/abi-probe linksave` で自作 C と DEF から各 ISA に 1 回ずつ CRT なしの PE を生成。両 ISA のインポートは KERNEL32 と OLE32 の 10 件に限定し照合した。試験専用で新規依存、第三者のショートカット、実行対象アプリの追加はない。

@@ -77,12 +77,68 @@ static u32 link_load_file(ShellLinkObject *link, u64 filename, u32 mode) {
         link->values = value;
         link->current = path;
         link->dirty = 0;
+        link->save_pending = 0;
     }
     return error;
+}
+// Submit one complete serialization. The broker sees a bounded file
+// operation; no COM interface, guest pointer or target path is trusted.
+_Static_assert(2 + 2 * (NameUnits - 1) + ShellLinkMax <= FileBytes, "inline link save");
+static u32 link_save_file(ShellLinkObject *link, u64 filename, int remember) {
+    if (link->save_pending)
+        return 0x80030005u; // NoScribble
+    Name name;
+    if (filename) {
+        u32 error = link_filename(filename, &name);
+        if (error)
+            return error;
+    } else {
+        if (!link->current.ch[0])
+            return 0x800300fcu; // STG_E_INVALIDNAME
+        name = link->current;
+        remember = 1;
+    }
+    Message m = {
+        .op = OpenDisk, .a = disk_access(0x40000000) | ReadMetadata, .c = 2 | CreateWithData};
+    unsigned length = 2 * units(&name);
+    encode(m.data, 2, length);
+    memcpy(m.data + 2, name.ch, length);
+    unsigned n = link_serialize(&link->values, m.data + 2 + length);
+    if (!n)
+        return ComFailed;
+    m.n = 2 + length + n;
+    u64 handle = rpc(&m);
+    if (handle == ~0ul)
+        return com_from_win32(last_error);
+    m = (Message){.op = CloseObject, .value = handle};
+    if (!rpc(&m))
+        return com_from_win32(last_error);
+    if (remember) {
+        link->current = name;
+        link->dirty = 0;
+        link->save_pending = 1;
+    }
+    return 0;
+}
+static u32 link_save_completed(ShellLinkObject *link, u64 filename) {
+    if (filename) {
+        Name name;
+        u32 status = link_filename(filename, &name);
+        if (status)
+            return status;
+        if (!same_disk_name(&name, &link->current))
+            return ComArgument;
+    }
+    link->save_pending = 0;
+    return 0;
 }
 static u32 link_file_call(ShellLinkObject *link, unsigned slot, const u64 *a) {
     if (slot == 5)
         return link_load_file(link, a[1], a[2]);
+    if (slot == 6)
+        return link_save_file(link, a[1], (u32)a[2]);
+    if (slot == 7)
+        return link_save_completed(link, a[1]);
     if (slot == 8)
         return link_current_file(link, a[1]);
     return ComNotImplemented;

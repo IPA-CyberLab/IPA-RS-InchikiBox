@@ -202,6 +202,7 @@ static void pulses(void) {
     CHECK(!cancel.error && cancel.b == 2);
     release_all(0);
 }
+#include "linksave/unit.h"
 void boot(void) {
     u8 buf[] = {1, 2, 3, 4, 5};
     memmove(buf + 1, buf, 4);
@@ -462,5 +463,6 @@ void boot(void) {
     pending_lock_checks();
     lock_port_checks();
     pulses();
+    inline_files();
     quit(0);
 }

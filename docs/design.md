@@ -3947,3 +3947,9 @@ Windows 11 26H2 日本語版を対象に 2026-12-30 に [IPersistFile::Load](htt
 ### メモリストリームの部分転送
 
 [SHCreateMemStream](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/nf-shlwapi-shcreatememstream) と一般的な [ISequentialStream::Read](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-isequentialstream-read) だけでは、一部を転送して末尾に達した場合の挙動を確定できない。[この PE の Windows Server 2025 x64 での観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52842659215/job/163579969884) を基に、シェルのメモリストリームで 1 バイト以上の部分転送をした `Read` と `CopyTo` は `S_OK` と転送数を返す。末尾からの正の長さの読取は `S_FALSE`。`Seek` では無効な原点の `STG_E_INVALIDPARAMETER` と、先頭より前を指定した `STG_E_INVALIDFUNCTION` を分けた。日本語版 Windows 11 では未確認。
+
+### 私有ボリュームへのショートカットの保存
+
+2026-12-30 に Microsoft Learn の [IPersistFile::Save](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-ipersistfile-save) と [SaveCompleted](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-ipersistfile-savecompleted)（2024-02-22 版）を確認した。現在のファイルへの保存と名前を付けて保存では変更済みフラグを下ろし、完了通知まで次の保存を拒否する。コピーでは編集中の名前とフラグを保つ。通知先の名前が指定された場合はその照合も行う。別の名前を指定する契約外の呼び出しには E_INVALIDARG を返すため、常に S_OK とする公開仕様よりも狭い。IAdviseSink は未実装。
+
+先に切り詰めると、空き容量不足のときに旧版を失う。そこで MS-SHLLINK 10.0 のうち既存の書き出し範囲を使い、名前長、UTF-16 のローカル名、全データを合わせて 4 KiB 以下の 1 回の要求にした。仲介側が通常のファイル権限、共有、使用中の画像、マッピング、予約済み容量を確認してから作成または置換する。初期内容付きの要求は同期、非継承、共有なし、CREATE_ALWAYS、書込と属性読取に限る。UNC、相対ハンドル、デバイスは受け付けない。セッション内のファイル内容の更新に限った保証で、障害時の永続化は未検証。
