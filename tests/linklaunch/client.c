@@ -33,7 +33,10 @@ API int CreateDirectoryW(const W *, H);
 API void GetStartupInfoW(Startup *);
 #define HOME L"C:\\Inchiki\\"
 #define FOLDER HOME L"作業"
-#define PROGRAM HOME L"Note Pad.exe"
+#ifndef PROGRAM_NAME
+#define PROGRAM_NAME L"Note Pad.exe"
+#endif
+#define PROGRAM HOME PROGRAM_NAME
 #define LINK HOME L"日本.lnk"
 #define ARGUMENTS L"--project \"日本 の 記録\" \"\" 42"
 static U handles(void) {
@@ -66,10 +69,28 @@ static void prepare(void) {
     CHECK(!p->v->query(p, &link_iid, &w), 15);
     CHECK(!w->v->set_path(w, PROGRAM) && !w->v->set_args(w, ARGUMENTS), 16);
     CHECK(!w->v->set_dir(w, FOLDER) && !w->v->set_show(w, 7), 17);
+#ifdef ANSI_TARGET
+    Narrow *a;
+    W text[260];
+    char ansi[260];
+    CHECK(!p->v->query(p, &narrow_iid, &a), 61);
+    CHECK(!a->v->path(a, ansi, 260, 0, 0) && match(ansi, ANSI_TARGET), 62);
+    CHECK(!w->v->set_path(w, HOME L"Temp.exe") && !a->v->set_path(a, ANSI_TARGET), 63);
+    CHECK(!w->v->path(w, text, 260, 0, 4) && equal(text, PROGRAM), 64);
+    CHECK(w->v->set_path(w, HOME L"%VAR%.exe") == 0x80004001, 65);
+    CHECK(w->v->set_path(w, HOME L"\U00020000.exe") == 0x80004001, 66);
+    CHECK(!w->v->path(w, text, 260, 0, 0) && equal(text, PROGRAM), 67);
+#endif
     save_to(p, LINK);
+#ifdef ANSI_TARGET
+    CHECK(!w->v->set_path(w, HOME L"Temp.exe") && !p->v->load(p, LINK, 0), 68);
+    CHECK(!a->v->path(a, ansi, 260, 0, 4) && match(ansi, ANSI_TARGET), 69);
+    CHECK(!w->v->path(w, text, 260, 0, 0) && equal(text, PROGRAM), 70);
+    a->v->release(a);
+#endif
     CHECK(!w->v->set_dir(w, HOME L"未作成"), 18);
     save_to(p, HOME L"BadDir.lnk");
-    CHECK(!w->v->set_dir(w, FOLDER) && !w->v->set_path(w, HOME L"Other\\Note Pad.exe"), 19);
+    CHECK(!w->v->set_dir(w, FOLDER) && !w->v->set_path(w, HOME L"Other\\" PROGRAM_NAME), 19);
     save_to(p, HOME L"Other.lnk");
     CHECK(!w->v->set_path(w, HOME L"Other.lnk"), 20);
     save_to(p, HOME L"Nested.lnk");

@@ -3933,7 +3933,7 @@ Windows 11 26H2 日本語版、Windows Installer 5.0 を対象に 2026-12-30 に
 2026-12-30 に Windows 11 26H2 向けに [MS-SHLLINK 10.0、2025-11-21](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-shllink/16cb4ca1-9339-4d0c-a68d-bf1d6cc0f943) の 2.1、2.3、2.4、2.5.4 と、[IShellLinkW](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nn-shobjidl_core-ishelllinkw)、[GetPath](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ishelllinkw-getpath)、[SetPath](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ishelllinkw-setpath)、[QueryInterface](https://learn.microsoft.com/en-us/windows/win32/api/unknwn/nf-unknwn-iunknown-queryinterface%28refiid_void%29)、IPersistStream の [Load](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-ipersiststream-load)、[Save](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-ipersiststream-save)、[IsDirty](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-ipersiststream-isdirty)、[GetSizeMax](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-ipersiststream-getsizemax) を確認した。
 
 - 単一の COM オブジェクトにインターフェイスごとのゲストアドレスを割り当て、同じ IUnknown と参照数を共有する。最後の解放まで 1 件ごとに私有ページ 1 枚を使用し、16 件まで同時に扱う。作成スレッドに限定し、外部 COM サーバーや別プロセスを呼び出さない。
-- ローカルの固定ディスク、ASCII の対象パス、UTF-16 の説明・作業先・引数・アイコン、表示方法、ホットキーに限定する。リンク内の各文字列は 259 単位まで。オフセット、長さ、終端、複数のパス表現が一致することを確認してから読み取る。通常のパスと `SLGP_RAWPATH` の違いは [比較用 PE](../tests/linkcheck) の観測範囲に限る。
+- ローカルの固定ディスク、CP932 で往復可能な対象パス、UTF-16 の説明・作業先・引数・アイコン、表示方法、ホットキーに限定する。リンク内の各文字列は 259 単位まで。オフセット、長さ、終端、複数のパス表現が一致することを確認してから読み取る。通常のパスと `SLGP_RAWPATH` の違いは [比較用 PE](../tests/linkcheck) の観測範囲に限る。
 - 保存には MSI と同じ書き出し処理を使う。対象パスの表現を両方含む形式で最大 3,784 バイト。現在位置からの読み書きに成功した場合のみその長さだけ進める。容量不足、壊れたデータ、未対応のストリームではメソッドを失敗させる。ID リスト、UNC、環境変数の展開、対象の探索や実行は含めない。
 
 ### 保存済みリンクの読み取りと ANSI 表示
@@ -3967,3 +3967,11 @@ Windows 11 26H2 日本語版を対象に 2026-12-30 に [IPersistFile::Load](htt
 - 2026-12-30。[表示名](https://learn.microsoft.com/en-us/windows/win32/shell/links) は各ショートカットの説明に保存する。一覧のプロセスが開始時に 3 件を読み、不在の項目だけ作成する。対象の絶対パス、引数なし、作業先指定なし、通常表示の組を各道具と照合する。保存と再読込が終わるまで編集を確定しない。既存のメモは引き続き `机のメモ.txt` に置く。説明から実行ファイルを選ぶ機能はない。
 - 1 MiB のボリュームと 1024 × 720 の 4 プロセスを同時に使うと、従来はデータ用と保存用で重複した領域があり、仲介プロセスの仮想メモリが上限に達した。64 KiB を超える永続ボリュームは起動時に 1 スロットだけ確保する。全体の検査後、ヘッダーと未読部分を保持して、読み取ったファイルを順に前方に詰める。可変長のファイルが重なる場合は memmove を使う。ワーカーはこの領域を共有しない。
 - 保存時には実データの末尾からメタデータを書き、空きに収まらないデータは現在の位置のまま、ファイル順の断片を組み立てる。連続したバイト列と同じ順序で CRC と長さを確定し、非現用スロットを無効化して同期、内容を書いて同期、世代番号を公開して同期する。他の要求を途中で処理しない。最大数のファイルとキーを格納できることはコンパイル時にも確認する。32 MiB のプロセス上限と永続化形式は維持した。
+
+### 日本語の実行ファイルをリンク先にする場合
+
+Windows 11 日本語向けに [MS-SHLLINK 10.0（2025-11-21）の LinkInfo](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-shllink/6813269d-0cc8-4be2-933f-e96e8e3412dc) と [EnvironmentVariableDataBlock](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-shllink/2224d03c-f417-44a0-81e3-df169938ba72)、[Windows のコードページ一覧](https://learn.microsoft.com/en-us/windows/win32/intl/code-page-identifiers) を 2026-12-30 に確認した。
+
+- LocalBasePath は既定 ANSI コードページの CP932。LocalBasePathUnicode と同じパスを表す。2 種類の文字列のバイト数から各オフセットを決め、UTF-16 のコード単位数と ANSI バイト数を別々に検証する。パスの区切りを判定するのは復号後。例えば「表」の 2 バイト目は 0x5c になる。
+- この書き手は常に固定長の TargetAnsi と TargetUnicode にも同じパスを記す。各々の終端込み 260 バイトと 260 コード単位の両方に収まり、往復で変化しないものに限定する。CP932 にない文字や変数を含むパスを SetPath で受けると E_NOTIMPL を返し、前のパスを保持する。日本語版 Windows 本体での代替文字、長いパスの扱いは未比較。
+- 既存の日本語変換処理を [sjis.h](../src/sjis.h) で共有する。COM、MSI の書き手とシェルの読み手が同じ表と境界を使う。ローカルで事前に選択した実行先と照合する規則は維持する。

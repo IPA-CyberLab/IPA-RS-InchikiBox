@@ -3,7 +3,71 @@
 #include "../src/shellread.h"
 #define TEXT(x) ((LinkString){u##x, sizeof(u##x) / 2 - 1})
 #define CHECK(x) do { if (!(x)) quit(__LINE__); } while (0)
+static void japanese_target(void) {
+    u8 block[1800];
+    ShellLinkValues read = {.size = 111};
+    LocalShortcut link = {.target = TEXT("C:\\表 ソ.exe"), .show = 1};
+    const u8 ansi[] = "C:\\\x95\x5c \x83\x5c.exe";
+    unsigned len = shortcut_write(block, sizeof block, &link);
+    u8 *local = block + 76;
+    unsigned bytes = decode(local, 4);
+    CHECK(link.target.n == 10 && bytes == 91 && len == 76 + bytes + 792);
+    u8 *env = local + bytes;
+    CHECK(decode(local + 24, 4) == 66 && decode(local + 28, 4) == 67);
+    CHECK(decode(local + 32, 4) == 89 && !local[66] && !decode(local + 89, 2));
+    for (unsigned i = 0; i < sizeof ansi; i++)
+        CHECK(local[53 + i] == ansi[i] && env[8 + i] == ansi[i]);
+    for (unsigned i = 0; i <= link.target.n; i++) {
+        CHECK(decode(local + 67 + 2 * i, 2) == link.target.p[i]);
+        CHECK(decode(env + 268 + 2 * i, 2) == link.target.p[i]);
+    }
+    for (unsigned i = 0; i < len; i++)
+        CHECK(!shell_link_read(&read, block, i) && read.size == 111);
+    CHECK(shell_link_read(&read, block, len) == len);
+    CHECK(read.part[LinkPath].length == 10 && read.part[LinkPath].text[3] == 0x8868);
+    unsigned offsets[] = {0,           3,           24,         27,         28,         32,
+                          56,          57,          60,         65,         66,         73,
+                          87,          89,          bytes + 11, bytes + 12, bytes + 20, bytes + 267,
+                          bytes + 274, bytes + 288, bytes + 787};
+    for (unsigned i = 0; i < sizeof offsets / sizeof *offsets; i++) {
+        local[offsets[i]] ^= 0xff;
+        CHECK(!shell_link_read(&read, block, len) && read.part[LinkPath].length == 10);
+        local[offsets[i]] ^= 0xff;
+    }
+    // Both literal copies in the environment block agree, but disagree with LinkInfo.
+    env[11] = 0x83;
+    encode(env + 274, 2, 0x30bd);
+    CHECK(!shell_link_read(&read, block, len) && read.part[LinkPath].text[3] == 0x8868);
+    // The same block is sufficient on its own. A dangling lead byte is not.
+    memmove(local, env, 792);
+    encode(block + 20, 4, 0x02000280);
+    CHECK(shell_link_read(&read, block, 76 + 792) == 76 + 792 &&
+          read.part[LinkPath].text[3] == 0x30bd);
+    local[19] = 0x81;
+    CHECK(!shell_link_read(&read, block, 76 + 792));
+    u16 long_path[260] = {'C', ':', '\\'};
+    for (unsigned i = 3; i < 131; i++)
+        long_path[i] = 0x8868;
+    link.target = (LinkString){long_path, 131};
+    len = shortcut_write(block, sizeof block, &link);
+    CHECK(len == 76 + 59 + 259 + 262 + 792);
+    CHECK(shell_link_read(&read, block, len) == len && read.part[LinkPath].length == 131);
+    CHECK(block[len - 792 + 8 + 258] == 0x5c && !block[len - 792 + 8 + 259]);
+    long_path[131] = 'A';
+    link.target.n++;
+    CHECK(!shortcut_write(block, sizeof block, &link));
+    CHECK(shell_link_read(&read, block, len) == len && read.part[LinkPath].length == 131);
+    for (unsigned i = 3; i < 259; i++)
+        long_path[i] = 0xff76; // one-byte half-width kana
+    link.target.n = 259;
+    len = shortcut_write(block, sizeof block, &link);
+    CHECK(len == 76 + 59 + 259 * 3 + 792);
+    CHECK(shell_link_read(&read, block, len) == len && read.part[LinkPath].length == 259);
+    long_path[258] = 0x8868;
+    CHECK(!shortcut_write(block, sizeof block, &link));
+}
 void boot(void) {
+    japanese_target();
     LocalShortcut link = {
         .target = TEXT("C:\\Inchiki\\Launch\\client.exe"),
         .description = TEXT("試験用リンク"),
@@ -84,10 +148,11 @@ void boot(void) {
     link.description = (LinkString){(u16[]){0xd800}, 1};
     CHECK(!shortcut_write(scratch, sizeof scratch, &link));
     link.description = TEXT("ok");
-    LinkString bad[] = {TEXT("C:\\%PATH%\\x.exe"), TEXT("C:\\dir\\..\\file.txt"), TEXT("\\\\server\\share"),
-                        TEXT("D:\\dir\\file"), TEXT("C:\\dir\\\\file"),
-                        TEXT("C:\\dir\\file:sub"), TEXT("C:\\dir\\file. "),
-                        TEXT("C:\\folder\\"), TEXT("C:\\日.exe"), TEXT("C:\\a\0b")};
+    LinkString bad[] = {TEXT("C:\\%PATH%\\x.exe"),  TEXT("C:\\dir\\..\\file.txt"),
+                        TEXT("\\\\server\\share"),  TEXT("D:\\dir\\file"),
+                        TEXT("C:\\dir\\\\file"),    TEXT("C:\\dir\\file:sub"),
+                        TEXT("C:\\dir\\file. "),    TEXT("C:\\folder\\"),
+                        TEXT("C:\\\U00020000.exe"), TEXT("C:\\a\0b")};
     for (unsigned i = 0; i < sizeof bad / sizeof(*bad); i++) {
         link.target = bad[i];
         CHECK(!shortcut_write(scratch, sizeof scratch, &link));

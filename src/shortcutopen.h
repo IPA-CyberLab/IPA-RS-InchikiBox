@@ -2,7 +2,7 @@
 // The caller cannot see a partially parsed or still-open object.
 #pragma once
 #include "shellread.h"
-// The maximum is 3784 bytes: fixed header, local LinkInfo with an ASCII
+// The maximum is 3784 bytes: fixed header, local LinkInfo with a CP932
 // and a wide path, four counted wide strings, one environment block and
 // the final zero. Only the writer's canonical variant supports edits.
 enum { ShellLinkMax = 76 + 59 + 259 * 3 + 4 * 520 + 788 + 4 };

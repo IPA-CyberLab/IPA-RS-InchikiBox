@@ -3,6 +3,7 @@
 // environment expansion, UNC resolution or executable lookup.
 #pragma once
 #include "encoding.h"
+#include "sjis.h"
 typedef struct {
     const u16 *p;
     unsigned n;
@@ -37,19 +38,36 @@ static int shortcut_string(LinkString s, int path) {
     }
     return !path || (start < s.n && s.p[s.n - 1] != '.' && s.p[s.n - 1] != ' ');
 }
+// Both LinkInfo and the fixed TargetAnsi field describe the same literal.
+// Check the 260-byte field (including NUL) independently of the UTF-16 limit.
+// No best-fit mappings, variable expansion or splitting on a DBCS trail byte.
+static unsigned shortcut_ansi(LinkString target, u8 *out) {
+    unsigned bytes = 0;
+    for (unsigned i = 0; i < target.n; i++) {
+        u8 pair[2];
+        unsigned used, c = target.p[i];
+        unsigned width = encode_sjis(c, pair);
+        if (c == '%' || !width || bytes + width > 259 || decode_sjis(pair, width, &used) != c ||
+            used != width)
+            return 0;
+        if (out)
+            memcpy(out + bytes, pair, width);
+        bytes += width;
+    }
+    return bytes;
+}
 static unsigned shortcut_write(u8 *out, unsigned capacity, const LocalShortcut *link) {
     const LinkString target = link->target;
     if (!shortcut_string(target, 1) || link->hotkey > 0xffff ||
         (link->show != 1 && link->show != 3 && link->show != 7) ||
         (!link->icon.n && link->icon_index))
         return 0;
-    // LocalBasePath needs a lossless ANSI representation as well as the
-    // Unicode copy. Only the shared ASCII subset is handled for now.
-    for (unsigned i = 0; i < target.n; i++)
-        if (target.p[i] > 0x7e || target.p[i] == '%')
-            return 0;
+    u8 ansi[259];
+    unsigned ansi_bytes = shortcut_ansi(target, ansi);
+    if (!ansi_bytes)
+        return 0;
     enum { Header = 76, Info = 36, Volume = 17, Local = Info + Volume };
-    const unsigned suffix = Local + target.n + 1, wide = suffix + 1;
+    const unsigned suffix = Local + ansi_bytes + 1, wide = suffix + 1;
     const unsigned wide_suffix = wide + 2 * (target.n + 1), bytes = wide_suffix + 2;
     const LinkString strings[] = {link->description, link->working, link->arguments, link->icon};
     const unsigned bits[] = {4, 16, 32, 64};
@@ -92,10 +110,9 @@ static unsigned shortcut_write(u8 *out, unsigned capacity, const LocalShortcut *
     encode(info + Info + 4, 4, 3);
     encode(info + Info + 8, 4, link->serial);
     encode(info + Info + 12, 4, 16);
-    for (unsigned i = 0; i < target.n; i++) {
-        info[Local + i] = target.p[i];
+    memcpy(info + Local, ansi, ansi_bytes);
+    for (unsigned i = 0; i < target.n; i++)
         encode(info + wide + 2 * i, 2, target.p[i]);
-    }
     u8 *at = info + bytes;
     for (unsigned i = 0; i < 4; i++) {
         if (!(flags & bits[i]))
@@ -107,9 +124,8 @@ static unsigned shortcut_write(u8 *out, unsigned capacity, const LocalShortcut *
     }
     encode(at, 4, Environment);
     encode(at + 4, 4, 0xa0000001);
-    for (unsigned i = 0; i < target.n; i++) {
-        at[8 + i] = target.p[i];
+    memcpy(at + 8, ansi, ansi_bytes);
+    for (unsigned i = 0; i < target.n; i++)
         encode(at + 268 + 2 * i, 2, target.p[i]);
-    }
     return total;
 }

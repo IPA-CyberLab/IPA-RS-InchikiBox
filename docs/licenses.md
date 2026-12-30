@@ -1413,3 +1413,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-30。シェルからのリンク読込・起動と [linklaunch](../tests/linklaunch) は自作 MIT。自作 C と DEF、既確認の Ubuntu LLVM 18.1.3、`tools/abi-probe linklaunch` を使用。CRT なし、インポートは両 ISA とも KERNEL32、OLE32、SHELL32 の合計 22 件を照合。試験専用で、子 PE は生成済みの自作 PE のファイル名を変えた同一バイト列。依存と再配布の変更はない。
 
 2026-12-30。永続ボリューム内の作業領域の変更、配置比較、RDP 表示名の試験も自作 MIT。既存のファイル形式、自作 CRC 処理、既確認のビルド、比較、RDP の各ツールを使用した。依存の追加・更新なし。
+
+2026-12-30。CP932 でのリンク保存と読込、[linkkanji](../tests/linkkanji) は自作 MIT。既確認の変換処理を nls.h から sjis.h に移動した。jis.h の表の由来、BSD-3-Clause の表示と許諾、THIRD_PARTY_NOTICES の同梱は従来通り。自作ソースと 3 個の DEF を既確認の Ubuntu LLVM 18.1.3 でビルドし、試験専用の各 PE の 22 インポートと DEF を照合した。新しい依存や外部のリンクファイルは含まない。

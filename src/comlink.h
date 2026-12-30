@@ -202,9 +202,8 @@ static u32 link_set(ShellLinkObject *link, int wide, unsigned slot, const u64 *a
         if ((n || field == LinkPath) && !shortcut_string(shell_part_view(&value), path))
             return ComArgument;
         if (field == LinkPath) {
-            for (unsigned i = 0; i < value.length; i++)
-                if (value.text[i] > 0x7e || value.text[i] == '%')
-                    return ComNotImplemented;
+            if (!shortcut_ansi(shell_part_view(&value), 0))
+                return ComNotImplemented;
             // A new target cannot inherit the cached file metadata of the old one.
             v->size = v->serial = 0;
             v->preferred = v->raw = 1;

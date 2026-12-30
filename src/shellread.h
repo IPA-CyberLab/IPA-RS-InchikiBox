@@ -15,45 +15,50 @@ typedef struct {
 static LinkString shell_part_view(const ShellPart *s) {
     return (LinkString){s->text, s->length};
 }
-// The two target encodings must agree losslessly. The writer supports
-// ASCII local targets; description, folder, arguments and icon are UTF-16.
-static int shell_literal(ShellPart *dest, const u8 *ansi, const u8 *wide, unsigned capacity) {
-    unsigned n = 0;
-    for (; n < capacity; n++) {
-        unsigned c = ansi[n];
-        if (c > 0x7e || c == '%' || c != decode(wide + 2 * n, 2))
+// Decode complete CP932 characters before checking the UTF-16 path.
+// Return the byte length, excluding the terminator and any fixed-field padding.
+static unsigned shell_literal(ShellPart *dest, const u8 *ansi, unsigned bytes, const u8 *wide,
+                              unsigned units) {
+    unsigned pos = 0, n = 0;
+    while (pos < bytes && ansi[pos]) {
+        unsigned used;
+        u32 c = decode_sjis(ansi + pos, bytes - pos, &used);
+        if (n >= units || c == '%' || c != decode(wide + n * 2, 2) ||
+            (dest->length && dest->text[n] != c))
             return 0;
-        if (!c)
-            break;
-        if (dest->length && dest->text[n] != c)
-            return 0;
-        dest->text[n] = c;
+        dest->text[n++] = c;
+        pos += used;
     }
-    if (n == capacity || (dest->length && n != dest->length))
+    if (pos == bytes || n == units || (dest->length && n != dest->length))
         return 0;
-    for (unsigned i = n + 1; i < capacity; i++)
-        if (ansi[i] || decode(wide + 2 * i, 2))
+    for (unsigned i = pos; i < bytes; i++)
+        if (ansi[i])
+            return 0;
+    for (unsigned i = n; i < units; i++)
+        if (decode(wide + i * 2, 2))
             return 0;
     dest->length = n;
-    return shortcut_string(shell_part_view(dest), 1);
+    return shortcut_string(shell_part_view(dest), 1) ? pos : 0;
 }
 static unsigned shell_local_info(ShellLinkValues *v, const u8 *p, unsigned left) {
     // VolumeID: fixed drive, empty ANSI label. Both common suffixes
     // are empty. Reject aliasing offsets before using any variable index.
     if (left < 59)
         return 0;
-    unsigned bytes = decode(p, 4);
-    if (bytes > left || bytes < 59 || (bytes - 59) % 3)
+    unsigned bytes = decode(p, 4), suffix = decode(p + 24, 4);
+    if (bytes > left || suffix <= 54 || suffix > 54 + 259)
         return 0;
-    unsigned n = (bytes - 59) / 3;
-    if (!n || n > 259 || decode(p + 4, 4) != 36 || decode(p + 8, 4) != 1 ||
-        decode(p + 12, 4) != 36 || decode(p + 16, 4) != 53 || decode(p + 20, 4) ||
-        decode(p + 24, 4) != 54 + n || decode(p + 28, 4) != 55 + n ||
+    unsigned ansi = suffix - 54;
+    if (bytes < 59 + ansi + 2 || (bytes - 59 - ansi) % 2)
+        return 0;
+    unsigned units = (bytes - 59 - ansi) / 2;
+    if (units > 259 || decode(p + 4, 4) != 36 || decode(p + 8, 4) != 1 || decode(p + 12, 4) != 36 ||
+        decode(p + 16, 4) != 53 || decode(p + 20, 4) || decode(p + 28, 4) != suffix + 1 ||
         decode(p + 32, 4) != bytes - 2 || decode(p + 36, 4) != 17 || decode(p + 40, 4) != 3 ||
-        decode(p + 48, 4) != 16 || p[52] || p[54 + n] || decode(p + bytes - 2, 2))
+        decode(p + 48, 4) != 16 || p[52] || p[suffix] || decode(p + bytes - 2, 2))
         return 0;
-    if (!shell_literal(&v->part[LinkPath], p + 53, p + 55 + n, n + 1) ||
-        v->part[LinkPath].length != n)
+    if (shell_literal(&v->part[LinkPath], p + 53, ansi + 1, p + suffix + 1, units + 1) != ansi ||
+        v->part[LinkPath].length != units)
         return 0;
     v->serial = decode(p + 44, 4);
     return bytes;
@@ -104,7 +109,7 @@ static unsigned shell_link_read(ShellLinkValues *out, const u8 *data, unsigned b
     if (value.raw) {
         if (bytes - at < 788 || decode(data + at, 4) != 788 ||
             decode(data + at + 4, 4) != 0xa0000001 ||
-            !shell_literal(&value.part[LinkPath], data + at + 8, data + at + 268, 260))
+            !shell_literal(&value.part[LinkPath], data + at + 8, 260, data + at + 268, 260))
             return 0;
         at += 788;
     }

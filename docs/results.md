@@ -4316,3 +4316,16 @@ tools/console-summary 3bbef01b1b8e0201cb3a3871c0fa21e754c876b6 docs/console-3bbe
 補助の Windows Server 2025 x64 / NTFS で同一の自作 `qceof` （SHA-256 `b5767fb375d23e244517fb3af02a1607885e2928be0aba8a4c060b683491f31e`）を実行した。[163594661358](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52846962741/job/163594661358) は保留後に失敗した完了パケットを取得し、[163598165612](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52847988475/job/163598165612) は `ReadFile` が 38 で即時終了、待ち時間 0 で 258、OVERLAPPED ポインターは NULL だった。後者のジョブは失敗したまま。[非同期読み取りの EOF](https://learn.microsoft.com/en-us/windows/win32/fileio/testing-for-the-end-of-a-file) はどちらの時点でも発生し得る。[完了ポートの取得](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getqueuedcompletionstatus) の戻り値とポインターを分けて記録する（Win32、2026-12-30 参照）。
 
 補助 Server x64 / NTFS で後者の全 96 語と一致したときだけ、同じ PE と新しい空ファイルでもう 1 回測る。2 回目も即時なら `qceof` の完了通知を確認できず失敗とする。Windows 11 参照、Linux の合格条件は変更していない。手元の x86-64 Linux で `qceof qdeofbatch ioeof ioend iosend` を各 PE で実行し、全 10 件が従来の `observed.txt` と一致した。
+
+### CP932 のリンク先とプロセス起動
+
+[linkkanji](../tests/linkkanji/SHA256SUMS) の PE を各 CPU 用に 1 回生成した。変更前の `e000f974` の手元の x86-64 Linux では両方とも `--args prepare` の SetPath / SetArguments 段階で終了 16。修正後は同じ PE で `tests/launch-shortcut --japanese` が通った。次の値は手元の最適化版の結果。ホストは gVisor 下の x86-64、両ゲストはインタープリター。
+
+| 起動先 | リンクの作成者 | 親と子の ISA | ShellExecuteEx | 結果 |
+|---|---|---|---|---|
+| 表 ソ.exe | x64、ARM64 | 各 4 組 | A、W | 16/16 |
+| Note Pad.exe | x64、ARM64 | 各 4 組 | A、W | 16/16 |
+
+各起動で子の作業先、引数、表示指定、終了 73、親のハンドル数と 6 種の拒否を検査し、起動の前後で永続領域の SHA-256 を照合した。表とソの 2 バイト目はいずれも 0x5c。SetPath の A/W 相互読込、未対応のパスで既存値を失わないこと、別プロセスでの再読込も確認した。
+
+`tools/unit` 内の `shelllink` で CP932 の 259 バイト、260 バイト、未完の文字、シェル内の 4 表現の矛盾、終端とオフセット、全長未満の入力を検査した。ASCII の既存出力は `tests/shelltarget.hex` とバイト一致。`nls uninorm locales dirunit`、`tests/native-entrypoints --streams` と `--shell`、`tests/appdesk-ui --links`、`tests/install-shortcuts`、`tests/shell-state`、`tests/startup-info --execute` も通った。AArch64 Linux の実行ファイルはクロスビルド済み。物理 2 ホストと日本語 Windows 11 での実測は未検証。
