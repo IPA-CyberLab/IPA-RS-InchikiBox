@@ -3392,3 +3392,11 @@ Windows 11 26H2 日本語版を対象とし、Win32 の [LockFile](https://learn
 Windows 11 26H2 で比較する [EM_LINEINDEX](https://learn.microsoft.com/en-us/windows/win32/controls/em-lineindex)、[EM_LINELENGTH](https://learn.microsoft.com/en-us/windows/win32/controls/em-linelength)、[EM_FMTLINES](https://learn.microsoft.com/en-us/windows/win32/controls/em-fmtlines)、[EM_POSFROMCHAR](https://learn.microsoft.com/en-us/windows/win32/controls/em-posfromchar)。Win32 の文書だけで決まらない点は補助機で観測した。
 
 余白のフォント既定値を指定した辺だけ初期値に戻す。CR LF LF は返却する行の末尾に残る。折り返し位置の直前に既に LF があれば CR CR LF を追加しない。連続ハイフンの前後を折り返し候補にし、タブで右端を越えたときもそのタブを前行に含める。直後に明示改行があるときは重ねて空行を作らない。手元では IB16 の実際の文字幅で描画と座標計算を行っている。Windows の文字幅や改行位置を画像やフォントとして取り込まない。
+
+### MSI の登録範囲を指定した列挙（2026-12-30）
+
+日本語版 Windows 11 26H2 向けに Windows Installer 5.0 の [MsiEnumProductsExW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msienumproductsexw)、[同 A](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msienumproductsexa)、[MsiEnumComponentsExW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msienumcomponentsexw)、[同 A](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msienumcomponentsexa)、[MsiEnumClientsExW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msienumclientsexw)、[同 A](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msienumclientsexa) を追加した。全ての版で番号が一定という仮定は置かず、既存の `msiidentity` で補助機の名前と番号を照合した。
+
+セッションの保存先が持つマシン単位の製品 1 件とその部品、利用製品を列挙する。既存の `QueryProduct` で 1 回の操作ごとに登録情報を取得する。機能の親子やキーとなるファイルの有無で登録済みの部品番号を変えない。個別ユーザーの製品登録と複数製品が共有する部品は未実装。
+
+取得対象がマシンだけなら利用者指定は NULL に限る。マシンを含む複合指定には [Everyone と Local System](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ne-winnt-well_known_sid_type) を既存の SID パーサーで識別する。Everyone を指定しても検索はゲストの同じ保存先に限る。個別ユーザーの SID への対応は保留し 50 を返す。成功したマシン登録の利用者 SID は空文字列で、必要文字数は終端を除いて 0。GUID は 38 文字と終端を A と W の各幅で書く。

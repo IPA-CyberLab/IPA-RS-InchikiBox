@@ -3549,3 +3549,16 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 [c241ae3e の補助 Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52707866514/job/163122573000) の記録と修正後の手元の x86-64 Linux の両ゲストを比較。`editmetrics`、`editsplits`、`editinset` の 282 項目が一致。`editwrap` は単独 CR の周囲で 14 項目、`editdelim` はスラッシュ、ピリオド、コンマ、コロンの周囲で 20 項目、`editreflow` は追記直後の行数で 1 項目に差が残った。
 
 `tests/multiline-edit` の 27 本 × 2 ISA は手元の最適化ビルドで各基準値に一致。新規の 4 本で CR と LF の前後、記号が連続するときの境界、ASCII の文字送り、英数字の段落の行開始と長さを記録する。`tests/owned-document --journal` の保存と再読込み、再起動も両方向で合格。編集欄の単体試験は 32,767 個の LF、明示改行とタブ、連続ハイフンを含めて合格。
+
+### インストール済み製品の拡張列挙（2026-12-30）
+
+[補助 Windows x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52707866514/job/163122573000) と [補助 Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52698552247/job/163092105197) の `msiidentity` で製品、部品、利用製品の A/W の番号がそれぞれ 245/246、289/290、291/292 と一致した。手元の両ゲストの記録で変わったのは未解決だったこの 6 項目だけ。`systems` は公開名 112、最終番号 294、各番号からの逆引きを検査する。
+
+| 手元の Linux x86-64 での試験 | 結果 |
+|---|---|
+| `tests/installer-inspect` | `msienumex` 92 項目を両ゲストで記録。自作製品・部品の識別子で範囲指定、出力を省略した場合、未登録での出力欄を確認 |
+| `tests/install-clients` | x64 と ARM64 の各パッケージを両ゲストから検査。失敗時と隣の非公開ボリュームは 0 件。導入後は登録部品 1 件。再起動、読取り後の保存先のハッシュも確認 |
+| `tests/install-selected-client` | 選択に応じて部品 2 件または 3 件。登録先のフォルダーを削除しても部品登録が残り、対象パスの有無は変化した |
+| `tests/installer-linkage` | 既存の名前と番号、実装済みの範囲、壊れた表の拒否を両ゲストで再検査し合格 |
+
+登録済みの全製品を列挙する `msipublished` は自作ボリューム内に限定。Windows 側の既存製品を列挙しない。日本語版 Windows 11 26H2 との直接比較は未検証。前の範囲ロック変更後の `tests/native-entrypoints` は 4,154 件の記録を出して正常終了した。

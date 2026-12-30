@@ -127,6 +127,7 @@ static u32 msi_enumerate_links(unsigned id, const u64 *a) {
     }
     return 0;
 }
+#include "msienum.h"
 // Registration is per-machine in this volume. A per-user lookup must not
 // fall back to that registration, and explicit user SIDs are unsupported.
 static u32 msi_machine_lookup(u64 sid, u32 context) {

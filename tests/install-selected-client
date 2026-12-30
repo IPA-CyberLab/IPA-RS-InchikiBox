@@ -5,7 +5,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-for d in tests/{msisetup,scquery,services,msiclients,msilinks,msiselectclient,msisize,installstate} guest/system; do
+for d in tests/{msisetup,scquery,services,msiclients,msilinks,msipublished,msiselectclient,msisize,installstate} guest/system; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 if [[ ! -e build/msiselectclient/PACKAGES.sha256 ]]; then tools/author-msi --selected-client; fi
@@ -71,6 +71,7 @@ for cpu in x86_64 aarch64; do
         for arch in x86_64 aarch64; do
             expect 0 "extras=$extras key=3" "${inspect[@]}" "tests/msiselectclient/$arch.exe"
             expect 0 "$links + folder" "${inspect[@]}" "tests/msilinks/$arch.exe"
+            expect 0 "$extras" "${inspect[@]}" "tests/msipublished/$arch.exe"
             probe=tests/installstate/$arch.exe
             expect 0 "$status bytes=$bytes sha256=$job_hash" "${inspect[@]}" --args "$product GuestApp\job.exe" "$probe"
             expect 0 "$status bytes=$size sha256=$hash" "${inspect[@]}" --args "$product Installer\Local.msi" "$probe"
@@ -83,6 +84,7 @@ for cpu in x86_64 aarch64; do
         expect 0 "extras=$extras key=3 removed" "${opts[@]}" --state "$vol" --args private "tests/msiselectclient/$cpu.exe"
         expect 0 "extras=$extras key=2" "${inspect[@]}" "tests/msiselectclient/$other.exe"
         expect 0 "$links + missing" "${inspect[@]}" "tests/msilinks/$other.exe"
+        expect 0 "$extras" "${inspect[@]}" "tests/msipublished/$other.exe"
     done
     echo "MSI $cpu selected one or two files, late member filtered, exact cache verified"
 done

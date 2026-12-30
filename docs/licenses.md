@@ -1207,3 +1207,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### 折り返し位置と文字送り（2026-12-30）
 
 `tools/abi-probe editcontrol editpunct editchars editwords` の C、宣言、文字列、DEF は自作 MIT。Ubuntu LLVM 18.1.3 で各 ISA につき 1 回ずつ生成。全 8 PE で同じ 11 個の KERNEL32 と USER32 のインポートを照合した。出力はゲスト API による位置、長さ等の数値だけで字形や SDK の断片を含まない。ランタイムの配布物と依存一覧には変更なし。
+
+### MSI の登録範囲の列挙（2026-12-30）
+
+`src/msienum.h`、公開名と番号の対応、`tools/abi-probe msienumex msipublished` の C、宣言と DEF は自作 MIT。既存の Ubuntu LLVM 18.1.3 で試験 PE を各 ISA につき各 1 回生成した。名前付きインポートはそれぞれ 7 個と 11 個で自己作成の宣言と両 ISA で一致。MSI と KERNEL32 の DLL は取り込まない。公開名と番号は補助機の自作 PE が記録した数値で照合する。新たな第三者部品、推移依存、配布物への試験 PE の追加なし。
