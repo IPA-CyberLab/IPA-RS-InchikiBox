@@ -355,14 +355,18 @@ static int neon(u32 op, unsigned d, unsigned n, unsigned m) {
         lanes(vectors[d], vectors[n], vectors[m], width, scalar ? 8 : bytes, kind);
         return 1;
     }
-    if ((op & 0xbfe0fc00) == 0x0e003c00) { // UMOV
-        if (!m || (m & 15) == 0)
-            fail("invalid UMOV index", op);
+    if ((op & 0xbfe0ec00) == 0x0e002c00) { // SMOV, UMOV
+        int sign = !(op & 0x1000);
+        if (!(m & 15))
+            fail("invalid A64 element index", op);
         unsigned width = 1u << __builtin_ctz(m);
-        if ((width == 8) != q)
-            fail("invalid UMOV width", op);
+        if (sign ? (width >= (q ? 8u : 4u)) : ((width == 8) != q))
+            fail("invalid A64 element move width", op);
+        u64 value = decode(vectors[n] + ((m >> 1) & ~(width - 1)), width);
+        if (sign)
+            value = sext(value, width * 8);
         if (d != 31)
-            reg[d] = decode(vectors[n] + (m >> 1 & ~(width - 1)), width);
+            reg[d] = q ? value : (u32)value;
         return 1;
     }
     switch (op & 0xbfe0fc00) {

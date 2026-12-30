@@ -62,3 +62,56 @@ static void sse41_integer(u8 *dst, const u8 *src, unsigned op) {
     } else
         fail("unsupported x64 SIMD integer opcode", op);
 }
+
+// The legacy PEXTRW (0F C5) reverses the register roles of 0F 3A 15
+// and does not accept a memory destination. For all other forms ModRM.reg
+// names the vector. An immediate is part of the RIP-relative base.
+static void sse_element(const X64Fetch *view, unsigned op, unsigned rex) {
+    unsigned byte = FETCH(1), id = ((byte >> 3) & 7) + 2 * (rex & 4);
+    if (op == 0xc5 && byte < 0xc0)
+        fail("x64 PEXTRW requires register", byte);
+    Operand other = {0};
+    modrm(view, byte, rex, &other);
+    if (pending_trap)
+        return;
+    unsigned imm = FETCH(1);
+    if (other.rip)
+        other.addr += pc;
+    if (op == 0xc5) {
+        setreg(id, 4, decode(vectors[other.id] + (imm & 7) * 2, 2));
+        return;
+    }
+    u8 *v = vectors[id];
+    if (op == 0x21) { // INSERTPS is a bit copy, even for a signalling NaN.
+        const u8 *from =
+            other.memory ? cpu_access(other.addr, 4, R) : vectors[other.id] + 4 * (imm >> 6);
+        if (!from)
+            return;
+        u32 bits = decode(from, 4);
+        encode(v + 4 * ((imm >> 4) & 3), 4, bits);
+        for (unsigned i = 0; i < 4; i++)
+            if (imm & (1u << i))
+                encode(v + i * 4, 4, 0);
+        return;
+    }
+    unsigned w;
+    if (op == 0x14 || op == 0x20)
+        w = 1;
+    else if (op == 0x15 || op == 0xc4)
+        w = 2;
+    else if (op == 0x17)
+        w = 4;
+    else if (op == 0x16 || op == 0x22)
+        w = rex & 8 ? 8 : 4;
+    else
+        fail("unsupported x64 element opcode", op);
+    u8 *lane = v + (imm % (16 / w)) * w;
+    if (op <= 0x17) { // PEXTRB/W/D/Q, EXTRACTPS. Register writes zero-extend.
+        put(other, other.memory ? w : 8, decode(lane, w));
+    } else { // PINSRB/W/D/Q. Low bits of a GPR, never AH/CH/DH/BH.
+        const u8 *p = other.memory ? cpu_access(other.addr, w, R) : 0;
+        if (other.memory && !p)
+            return;
+        encode(lane, w, p ? decode(p, w) : reg[other.id]);
+    }
+}

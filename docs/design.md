@@ -3879,3 +3879,11 @@ Windows 11 26H2 の x64 と ARM64 を対象に、2026-12-30 に [Intel SDM Vol. 
 - x64 は 66 0F 38 の PMOVSX/ZX 12 形式で、要素数と入力幅から 2、4、8 バイトのいずれかを読んで XMM を作る。メモリ境界での読み過ぎを防ぎ、同じレジスターの場合は上位要素から広げる。PACKUSDW、PMULDQ、PMULLD、PCMPEQQ、整数の最小・最大、PHMINPOSUW、PTEST も追加した。PTEST のみ算術フラグを更新する。この部分実装で CPUID の SSE4.1 ビットを有効にはしない。
 - ARM64 は SQXTN、UQXTN、SQXTUN について 16→8、32→16、64→32 ビットのベクトル、上位半分、スカラーを扱う。符号なしの 64 ビット値は符号変換前に判定し、実際に使った要素で飽和した場合に FPSR.QC を立てる。上位半分への書き込みでは元の下位半分を残す。
 - [自作の両 ISA のルーチン](../tests/lanewidth) が同じ 32 バイト入力から 23 組の 16 バイトを出力する。[外部検査](../tests/lanewidth/expected.awk) は整数積を 256 進の筆算で求める。ホスト awk の倍精度数で 64 ビットの積を丸めないためである。結果列に現れないフラグ、別名、ページ境界、予約された符号化は [命令単位の試験](../tests/lanewidth/unit.h) で扱う。
+
+### ベクトルからの取り出しと挿入
+
+2026-12-30 に Windows 11 26H2 の命令実行に使う [Intel SDM 2A 253666-093](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf) の EXTRACTPS・INSERTPS、[2B 253667-093](https://cdrdv2-public.intel.com/929354/253667-093-sdm-vol-2b.pdf) の PEXTRB/D/Q、PEXTRW、PINSRB/D/Q、PINSRW、[Arm ACLE ad4d77f](https://arm-software.github.io/acle/neon_intrinsics/advsimd.html) の要素操作を確認した。[Arm DDI0602 2025-12 の SMOV](https://support.arm.com/documentation/ddi0602/2025-12/SIMD-FP-Instructions/SMOV--Signed-move-vector-element-to-general-purpose-register-) は本文を取得できず、[命令の公開表示](https://arm.jonpalmisc.com/latest_aarch64/smov_advsimd) と Ubuntu LLVM 18.1.3 のアセンブル結果を突き合わせた。
+
+- PEXTRW は `66 0F C5` と `66 0F 3A 15` でレジスターの向きが逆になる。前者にメモリは指定できない。整数レジスターへの抽出では上位を消し、メモリは指定幅だけ更新する。RIP 相対の基準には末尾の即値も含める。
+- INSERTPS はレジスター入力なら選んだ 32 ビット、メモリなら読み取った 4 バイトをそのまま挿入した後、指定された要素をゼロにする。全要素を消す場合にも入力のアクセス検査は行う。
+- ARM64 の SMOV は W 向けには 8、16 ビット、X 向けには 8、16、32 ビットの要素を符号拡張する。W 書き込み時の X 上位 32 ビットはゼロ。書き込み先が番号 31 の場合にはスタックポインターを変更しない。

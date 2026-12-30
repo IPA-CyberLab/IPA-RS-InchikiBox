@@ -35,9 +35,18 @@ static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex
         store_v = !load_v;
     } else if (prefix == 0x66) {
         switch (op) {
+        case 0xc4:
+        case 0xc5:
+            sse_element(view, op, rex);
+            return;
         case 0x38:
         case 0x3a:
             third = FETCH(1);
+            if (op == 0x3a &&
+                ((third >= 0x14 && third <= 0x17) || (third >= 0x20 && third <= 0x22))) {
+                sse_element(view, third, rex);
+                return;
+            }
             if (op == 0x38 && sse41_bytes(third)) {
                 special = Integer41;
                 operand_bytes = sse41_bytes(third);

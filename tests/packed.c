@@ -39,6 +39,7 @@ static void amd(u64 value, unsigned len) {
 }
 #include "lanes/unit.h"
 #include "lanewidth/unit.h"
+#include "lanemove/unit.h"
 static void bit_selection(void) {
     // 14000114c in nchitmain/aarch64.exe: BSL v1.8b,v2.8b,v3.8b.
     encode(vectors[1], 8, 0x00000000fffffffful);
@@ -414,6 +415,22 @@ static void single_structures(void) {
 }
 static void denied(char test) {
     switch (test) {
+    case 'w':
+        rejected = 0;
+        amd(0x0000c50f66ul, 5); // the old PEXTRW cannot write memory
+        break;
+    case 'a':
+        rejected = 0x0e042c20; // SMOV W0,V1.S[0]
+        a64(rejected);
+        break;
+    case 'j':
+        rejected = 0x4e082c20; // SMOV X0,V1.D[0]
+        a64(rejected);
+        break;
+    case 'g':
+        rejected = 0x0e002c20; // zero imm5
+        a64(rejected);
+        break;
     case 'n':
         rejected = 0x0ee14820; // SQXTN with reserved size
         a64(rejected);
@@ -532,5 +549,9 @@ void boot(long *args) {
     width_prefix();
     width_xmm();
     width_neon();
+    element_signs();
+    element_bytes();
+    element_mask();
+    element_bounds();
     quit(0);
 }

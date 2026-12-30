@@ -4169,3 +4169,9 @@ Linux x86-64 の手元の環境で `tests/native-entrypoints --icons` 相当を�
 修正前の x64 は RVA 1145 の PMOVSXBW、ARM64 は RVA 1188 の SQXTUN で停止した。どちらも標準入力は 256 バイトのゼロ、終了 255。修正後に同じ [PE](../tests/lanewidth/SHA256SUMS) で両方とも終了 0、2,944 バイトの出力が一致した。
 
 手元の Linux x86-64 で `tools/host && tests/pixels`。自作インタープリターで動かし、`lanewidth` の固定境界値 1 件とビルド後に作った乱数 16 件の全 50,048 バイトが各 PE でスカラー計算と一致。既存の `pixelmix` と `lanes` も合格。`tools/unit` の `packed` ではページ末尾、1 バイト不足時の出力不変、同一レジスター、PTEST、同値の最小位置、QC の保持、予約形式を確認した。固定入力は `tests/reference.ps1` でも検査する。ここには物理機と Windows の結果を含めていない。
+
+### 2026-12-30　ベクトル要素の転送
+
+[lanemove の固定 PE](../tests/lanemove/SHA256SUMS) は追加前の `a24eb734` で x64 の PEXTRB（RVA 1145）と ARM64 の SMOV（RVA 1138）で終了 255。手元の Linux x86-64 で修正後に同じ PE を実行し、`tools/host && tests/pixels` の固定 1 件、乱数 16 件（各 2,944 バイト、終了 0）が両 PE とも [独立したスカラー計算](../tests/lanemove/expected.awk) に一致した。[命令単位の試験](../tests/lanemove/unit.h) では即値 256 通り、RIP 相対、ページ末尾、メモリの一部だけ書ける場合の拒否、予約形式、W/X への符号拡張を含めた。手元の ARM64 ホストは未検証。
+
+同日、`5dace9b6` の [Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52830480667/job/163538663649) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52830480667/job/163538663921) の CI が完走した。両ホスト上で x64、ARM64 各 PE による自作 MSI の未対応操作の拒否と公開データ不変を 7 条件ずつ確認。以前のワーカーのシグナル終了はこの 28 件では再発しなかった。物理機、第三者の MSI はこの件数に含めない。
