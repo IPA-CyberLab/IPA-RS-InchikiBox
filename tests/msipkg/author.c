@@ -171,8 +171,13 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #ifdef COST_CHOICES
 #undef PACKAGE_X64
 #undef PACKAGE_A64
+#ifdef SHARED_CHOICES
+#define PACKAGE_X64 "{2B643CA5-BC36-4E65-BA4D-DB847985E518}"
+#define PACKAGE_A64 "{7D54D7F5-6D53-46ED-BCC3-F1B8F7F64B02}"
+#else
 #define PACKAGE_X64 "{599A9B08-2F7E-42BA-9B61-0197F9B24588}"
 #define PACKAGE_A64 "{CC8982C1-EE54-4F04-B0F5-40173D686F1B}"
+#endif
 #endif
 #ifdef LARGE_CABINET
 #include "../msilarge/content.h"
@@ -561,6 +566,9 @@ static void rows(int arm) {
     static const Col FeatureComponents[] = {{"Feature_", 0x2d26}, {"Component_", 0x2d48}};
 #ifdef COST_CHOICES
     static const char *const links[] = {"Main", "Documents", "Extras", "Addendum",
+#ifdef SHARED_CHOICES
+                                        "Extras", "Documents",
+#endif
 #ifdef SELECTED_CLIENT
                                         "Main", "Empty", "Main", "Hidden"
 #endif

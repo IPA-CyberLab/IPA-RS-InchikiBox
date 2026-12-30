@@ -5,7 +5,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-for d in tests/{msisetup,scquery,services,msiclients,msilinks,msipublished,msiopenid,msiselectclient,msisize,installstate} guest/system; do
+for d in tests/{msisetup,msioption,scquery,services,msiclients,msilinks,msipublished,msiopenid,msiselectclient,msisize,installstate} guest/system guest/option; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 if [[ ! -e build/msiselectclient/PACKAGES.sha256 ]]; then tools/author-msi --selected-client; fi
@@ -59,17 +59,29 @@ for cpu in x86_64 aarch64; do
     bytes=$(stat -c%s "tests/services/$cpu/job.exe")
     product='"InchikiBox Machine Product" IBoxTest-F64A19D5'
     status='matches=1 installed=1 service-state=1'
-    for suffix in '' .all; do
+    # An explicit option selects the optional file using the original,
+    # unchanged package. Reject requests outside the approved value.
+    authorized=(--msi-property EXTRAS=1 --install-service "tests/msioption/$cpu.exe" "guest/option/$cpu.exe")
+    expect 1 'MsiInstallProduct=1639' "${state[@]}" --assign-msi "$guid" --msi-media "$file" \
+        --args EXTRAS=0 "${authorized[@]}"
+    [[ "$before" == "$(sha256sum "$disk")" ]]
+    for suffix in '' .all .approved; do
         vol=$disk.saved$suffix
         cp "$disk" "$vol"
         media=$file$suffix
-        expect 0 'MsiInstallProduct=0' "${opts[@]}" --state "$vol" --assign-msi "$guid" --msi-media "$media" "${caller[@]}"
+        launch=("${caller[@]}")
+        if [[ $suffix == .approved ]]; then
+            media=$file
+            launch=(--args EXTRAS=1 "${authorized[@]}")
+        fi
+        expect 0 'MsiInstallProduct=0' "${opts[@]}" --state "$vol" --assign-msi "$guid" --msi-media "$media" "${launch[@]}"
+        cmp "$file" "build/msiselectclient/$cpu/Files.msi"
         size=$(stat -c%s "$media")
         read -r hash _ < <(sha256sum "$media")
         inspect=("${opts[@]}" --inspect-state "$vol")
         extras=2
         links=main
-        if [[ $suffix == .all ]]; then extras=3; links='main + extras'; fi
+        if [[ -n $suffix ]]; then extras=3; links='main + extras'; fi
         for arch in x86_64 aarch64; do
             expect 0 "extras=$extras key=3" "${inspect[@]}" "tests/msiselectclient/$arch.exe"
             expect 0 "$links + folder" "${inspect[@]}" "tests/msilinks/$arch.exe"
@@ -78,7 +90,7 @@ for cpu in x86_64 aarch64; do
             probe=tests/installstate/$arch.exe
             expect 0 "$status bytes=$bytes sha256=$job_hash" "${inspect[@]}" --args "$product GuestApp\job.exe" "$probe"
             expect 0 "$status bytes=$size sha256=$hash" "${inspect[@]}" --args "$product Installer\Local.msi" "$probe"
-            if [[ $suffix == .all ]]; then
+            if [[ $extras == 3 ]]; then
                 expect 0 "$status bytes=11 sha256=$note_hash" "${inspect[@]}" --args "$product GuestApp\Note.txt" "$probe"
             else
                 expect 11 '' "${opts[@]}" --state "$vol" --args 'GuestApp\Note.txt' "tests/msisize/$arch.exe"
@@ -90,5 +102,5 @@ for cpu in x86_64 aarch64; do
         expect 0 "$extras" "${inspect[@]}" "tests/msipublished/$other.exe"
         expect 0 "$opened" "${inspect[@]}" "tests/msiopenid/$other.exe"
     done
-    echo "MSI $cpu selected one or two files, late member filtered, exact cache verified"
+    echo "MSI $cpu same package, approved option, default subset and exact cache verified"
 done

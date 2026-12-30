@@ -1345,3 +1345,5 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 作業記録の計測と保存内容の検査は既存の自作 MIT の Linux 側試験コードを拡張した。自作の `tests/worklog` の PE と既存の表示用フォントをそのまま使用。試験専用の Linux プログラムは顧客向け成果物に含めない。新規依存なし。
 
 従来の待機登録と `tests/regwait`、`tests/regwaitlife` は自作 MIT。既存の Ubuntu LLVM 18.1.3 で CRT なしの PE を生成。x64 と ARM64 の 13、17 インポートを自作 DEF に照合した。Windows 比較は自プロセス内で作る無名イベントだけを対象とし、枠数を仮定する `regwaitlife` は Linux 側の回帰試験に限る。第三者部品の追加なし。
+
+機能の選択と `tests/msilevel`、`tests/msirank` は自作 MIT。既存の Ubuntu LLVM 18.1.3 で CRT なしの PE を作り、両 CPU で各 21、17 インポートを自作 DEF に照合。`tools/author-msi` が組み立てる自作の表、文字列、媒体のみを使う。`msilevel` は従来の小型パッケージを埋め込み Windows 参照側で導入を要求せずに照会、`msirank` の共有部品入り媒体は Linux 用。既存の自作サービスと呼び出し側で選択付きの導入を検査する。新規の第三者依存なし。

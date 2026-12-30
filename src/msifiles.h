@@ -32,6 +32,7 @@ typedef struct {
     MsiAttachment extra[FileCount];
     unsigned selected, bytes, compressed, archive, registration, cache_bytes, write_mask;
     u64 enabled;
+    MsiChoices choices;
     u8 content[FileBytes];
     Message batch;
 } MsiPlan;
@@ -308,6 +309,9 @@ static int msi_select_components(MsiPlan *p) {
     MsiText requested = msi_get(p->session, MSI_LITERAL("INSTALLLEVEL"));
     if (requested.n && !msi_decimal(requested, &level))
         return 0;
+    if (p->features->rows > ChoiceFeatures || level > 32767)
+        return 0;
+    p->choices.threshold = level;
     unsigned selected = 0, attached = 0;
     for (unsigned i = 0; i < p->features->rows; i++) {
         int needed = msi_int(p->features, i, 5);
@@ -315,6 +319,8 @@ static int msi_select_components(MsiPlan *p) {
         if (msi_raw(p->features, i, 1) || needed < 0 || msi_int(p->features, i, 7) ||
             (folder && msi_row_key(p->dirs, folder) == p->dirs->rows))
             return 0;
+        p->choices.levels[i] = needed;
+        p->choices.path[i] = 1u << i;
         if (needed && (unsigned)needed <= level)
             selected |= 1u << i;
     }
@@ -339,6 +345,8 @@ static int msi_select_components(MsiPlan *p) {
         unsigned ok = msi_condition(p->session, msi_field(p, p->components, i, 4));
         if (ok == ConditionError)
             return 0;
+        if (ok)
+            p->choices.eligible |= 1ull << i;
         if (ok && (p->selected & (1u << i)))
             p->enabled |= 1u << i;
     }

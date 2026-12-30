@@ -3730,3 +3730,11 @@ Windows 11 Win32 の [作成](https://learn.microsoft.com/en-us/windows/win32/ap
 既定の作業スレッドを再利用し、第 1 引数にコンテキスト、第 2 引数に時間切れを示す BOOLEAN を渡す。通常登録では通知を回収してから前回と同じ間隔で再登録する。回収中に信号状態が続くと同じ登録だけを繰り返し読むため、再登録はその回の通知をすべて読んだ後に行う。`WT_EXECUTEONLYONCE` は再登録を行わず、明示的な解除まで登録ハンドルを保持する。
 
 同期解除は関連する処理がすべて戻った時点で呼び出し元に成功を返す。非同期解除時の実行中、投入済みの処理は残り、この場合は `ERROR_IO_PENDING` を返す。完了通知に指定されたイベントの種別と変更権限を先に仲介側で検査する。登録されたオブジェクトの残数がゼロになった時にだけ通知する。呼び出し元は通知までイベントを閉じない。待機専用スレッドでの実行とトークン継承は未対応。常に信号状態の対象や 0 ミリ秒での反復は有限キューを使い切る場合があり、上限到達時は診断して停止する。
+
+### 導入前の機能とコンポーネントの選択
+
+2026-12-30 に Windows 11 の Windows Installer 5.0 向け [MsiSetInstallLevel](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msisetinstalllevel)、[MsiSetFeatureStateW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msisetfeaturestatew)、[Feature](https://learn.microsoft.com/en-us/windows/win32/msi/feature-table)、[Condition](https://learn.microsoft.com/en-us/windows/win32/msi/condition-table)、[FeatureComponents](https://learn.microsoft.com/en-us/windows/win32/msi/featurecomponents-table)、[CostFinalize](https://learn.microsoft.com/en-us/windows/win32/msi/costfinalize-action)、[InstallValidate](https://learn.microsoft.com/en-us/windows/win32/msi/installvalidate-action) を確認。
+
+- 新規導入の CostFinalize で条件適用後の各機能のレベル、自身から親への経路、有効な部品を保存。数値のしきい値は 1～32767。0 または負数を API に渡した時は同じしきい値で選び直す。レベル 0 の機能を選択で有効化しない。
+- `MsiSetFeatureStateW/A` はローカルへの導入と除外を子孫にも反映し、すべての関連をたどって部品を選び直す。共有部品は他の選択が残れば維持。条件不成立の部品を含めず、入力検査の完了前に状態を書き換えない。データベースの元の行や別セッションの選択は変更しない。
+- 制限付きのパッケージや照会用の媒体で計算しても導入権限は得られない。サービスでは InstallValidate 直前に選択を固定し、後続の即時処理や遅延処理で選択の整合性を崩さない。保守モード、アドバタイズ、ソースからの実行、任意の機能属性、エラー詳細の厳密な一致は対象外。

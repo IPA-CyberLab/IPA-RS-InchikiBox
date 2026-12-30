@@ -26,6 +26,9 @@ static u64 installer_api(unsigned id, const u64 *a) {
             return ConditionError;
         case ApiMsiSetPropertyA:
         case ApiMsiSetPropertyW:
+        case ApiMsiSetInstallLevel:
+        case ApiMsiSetFeatureStateA:
+        case ApiMsiSetFeatureStateW:
         case ApiMsiSetMode:
         case ApiMsiDoActionA:
         case ApiMsiDoActionW:
@@ -129,6 +132,10 @@ static u64 installer_api(unsigned id, const u64 *a) {
     case ApiMsiGetComponentStateA:
     case ApiMsiGetComponentStateW:
         return cost_query(id, a);
+    case ApiMsiSetInstallLevel:
+    case ApiMsiSetFeatureStateA:
+    case ApiMsiSetFeatureStateW:
+        return msi_set_choice(id, a);
     case ApiMsiSetMode:
         return msi_set_mode(a[0], a[1], a[2]);
     case ApiMsiGetMode:

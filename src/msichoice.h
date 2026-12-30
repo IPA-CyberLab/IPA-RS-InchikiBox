@@ -1,7 +1,6 @@
 // Cost a fresh, explicitly mounted package without constructing an
 // installation plan. More components can participate in selection than
 // fit in a deployment transaction. These masks never grant file access.
-enum { ChoiceFeatures = 16, ChoiceComponents = 64 };
 static u32 cost_media_load(MsiPlan *p) {
     int selection = msi_installer_thread() && (package_machine & StagePackageFiles) &&
                     (package_machine & SelectPackageFiles);
@@ -43,6 +42,16 @@ static u32 cost_media_load(MsiPlan *p) {
             return MsiInvalid;
     return 0;
 }
+static unsigned level_selection(const MsiChoices *choices, unsigned count, unsigned level) {
+    unsigned active = 0, selected = 0;
+    for (unsigned i = 0; i < count; i++)
+        if (choices->levels[i] && choices->levels[i] <= level)
+            active |= 1u << i;
+    for (unsigned i = 0; i < count; i++)
+        if (!(choices->path[i] & ~active))
+            selected |= 1u << i;
+    return selected;
+}
 static u32 cost_media_features(MsiPlan *p, unsigned *selected) {
     const MsiText overrides[] = {
         MSI_LITERAL("ADDLOCAL"), MSI_LITERAL("REMOVE"), MSI_LITERAL("REINSTALL"),
@@ -60,7 +69,9 @@ static u32 cost_media_features(MsiPlan *p, unsigned *selected) {
         return 13;
     if (threshold > 32767)
         return 50;
-    unsigned levels[ChoiceFeatures], parent[ChoiceFeatures], count = p->features->rows;
+    p->choices.threshold = threshold;
+    unsigned *levels = p->choices.levels;
+    unsigned parent[ChoiceFeatures], count = p->features->rows;
     for (unsigned i = 0; i < count; i++) {
         unsigned up = msi_raw(p->features, i, 1), folder = msi_raw(p->features, i, 6);
         unsigned flags = msi_int(p->features, i, 7);
@@ -89,21 +100,17 @@ static u32 cost_media_features(MsiPlan *p, unsigned *selected) {
         changed |= 1u << f;
         levels[f] = value;
     }
-    *selected = 0;
     for (unsigned i = 0; i < count; i++) {
         // Validate the full parent chain even for disabled descendants.
         unsigned seen = 0;
-        int enabled = 1;
         for (unsigned j = i; j != count; j = parent[j]) {
             if (seen & (1u << j))
                 return MsiInvalid;
             seen |= 1u << j;
-            if (!levels[j] || levels[j] > threshold)
-                enabled = 0;
         }
-        if (enabled)
-            *selected |= 1u << i;
+        p->choices.path[i] = seen;
     }
+    *selected = level_selection(&p->choices, count, threshold);
     return 0;
 }
 static u32 cost_media_components(MsiPlan *p, unsigned features, u64 *enabled) {
@@ -126,6 +133,8 @@ static u32 cost_media_components(MsiPlan *p, unsigned features, u64 *enabled) {
         unsigned match = msi_condition(p->session, msi_field(p, p->components, i, 4));
         if (match == ConditionError)
             return 13;
+        if (match)
+            p->choices.eligible |= 1ull << i;
         if (match && (candidates & (1ull << i)))
             *enabled |= 1ull << i;
     }

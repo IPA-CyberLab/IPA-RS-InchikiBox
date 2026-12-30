@@ -357,6 +357,9 @@ static u32 msi_run_install(MsiSession *session) {
         return 50;
     if (install_service) {
         u32 status = msi_cost_sequence(&plan);
+        // Once InstallValidate starts, the execute script must see the same
+        // selection as the file planner, even from a later immediate action.
+        session->choices.frozen = 1;
         if (!status)
             status = msi_service_script(&plan);
         if (status)

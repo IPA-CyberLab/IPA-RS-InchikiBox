@@ -63,10 +63,12 @@ static u32 cost_action(MsiPlan *p, unsigned action) {
         s->cost_folders = p->dirs->rows;
         s->cost_enabled = enabled;
         s->cost_features = features;
+        s->choices = p->choices;
     }
     s->cost_step = action;
     return 0;
 }
+#include "msilevel.h"
 static u32 cost_query(unsigned id, const u64 *a) {
     MsiSession *s = msi_session(a[0]);
     if (!s)

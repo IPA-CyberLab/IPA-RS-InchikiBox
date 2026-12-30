@@ -2,6 +2,14 @@
 // table and all queries through database handles remain read-only.
 enum { MsiPropertyCount = 128, MsiPropertyUnits = 8192 };
 enum { CostStart = 1, CostFiles, CostDone };
+enum { ChoiceFeatures = 16, ChoiceComponents = 64 };
+// CostFinalize freezes the effective levels, parent paths and component
+// conditions. Later selections may change the subset, never those constraints.
+typedef struct {
+    unsigned threshold, removed, frozen;
+    unsigned levels[ChoiceFeatures], path[ChoiceFeatures];
+    u64 eligible, absent;
+} MsiChoices;
 typedef struct {
     unsigned offset, key, length;
 } MsiProperty;
@@ -14,6 +22,7 @@ typedef struct {
     u32 machine_source, assignment;
     u32 cost_step, cost_size, cost_features, cost_folders;
     u64 cost_enabled;
+    MsiChoices choices;
     MsiDirectoryCost cost_paths[FileCount];
     MsiProperty entries[MsiPropertyCount];
     u16 text[MsiPropertyUnits];
@@ -388,7 +397,8 @@ static int cost_state(MsiSession *s, MsiText key, int feature, int *installed, i
                 return 1;
             }
             *installed = 2; // fresh package, INSTALLSTATE_ABSENT
-            *action = (choices & (1ull << i)) ? 3 : -1;
+            u64 removed = feature ? s->choices.removed : s->choices.absent;
+            *action = (choices & (1ull << i)) ? 3 : (removed & (1ull << i)) ? 2 : -1;
             return 1;
         }
     return 0;

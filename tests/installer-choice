@@ -50,6 +50,23 @@ for arch in x86_64 aarch64; do
         echo "MSI feature selection media=$arch reader=$reader parent, levels, conditions and immutable input passed"
     done
 done
+# Two feature links share one component. Exercise both reader architectures
+# on each immutable medium and compare every byte again after selection.
+if [[ ! -e build/msirank/PACKAGES.sha256 ]]; then tools/author-msi --shared-choices; fi
+cmp tests/msirank/PACKAGES.sha256 build/msirank/PACKAGES.sha256
+(cd tests/msirank && sha256sum --strict --quiet -c SHA256SUMS)
+(cd build/msirank && sha256sum --strict --quiet -c PACKAGES.sha256)
+for arch in x86_64 aarch64; do
+    file="$work/rank-$arch.msi"
+    install -m400 "build/msirank/$arch/Files.msi" "$file"
+    for reader in x86_64 aarch64; do
+        timeout 18 build/inchiki --query-msi-media "$file" "tests/msirank/$reader.exe" </dev/null >"$work/out" 2>"$work/err"
+        printf rank | cmp - "$work/out"
+        [[ ! -s $work/err ]]
+        cmp "$file" "build/msirank/$arch/Files.msi"
+        echo "MSI levels media=$arch reader=$reader parent, shared component, disabled states, selection only"
+    done
+done
 for probe in msichoiceref msistates; do
     (cd "tests/$probe" && sha256sum --strict --quiet -c SHA256SUMS)
     printf '%s' "$(cat "tests/$probe/observed.txt")" >"$work/expected"

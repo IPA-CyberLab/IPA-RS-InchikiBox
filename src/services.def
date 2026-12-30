@@ -1622,4 +1622,7 @@ SERVICE(RegisterWaitForSingleObject, Kernel32, 6, PoolCall)
 SERVICE(RegisterWaitForSingleObjectEx, Kernel32, 5, PoolCall)
 SERVICE(UnregisterWait, Kernel32, 1, PoolCall)
 SERVICE(UnregisterWaitEx, Kernel32, 2, PoolCall)
+SERVICE(MsiSetInstallLevel, Msi, 2, InstallerCall)
+SERVICE(MsiSetFeatureStateA, Msi, 3, InstallerCall)
+SERVICE(MsiSetFeatureStateW, Msi, 3, InstallerCall)
 #undef SERVICE

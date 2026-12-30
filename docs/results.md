@@ -3984,3 +3984,22 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 [修正後の Windows Server 2025 x64 26100.34034](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52782011239/job/163373028364) は成功した。`poolwork`、`pooltimer`、`poolwait`、`poolcancel` がそれぞれ 18、28、26、20 項目、`timerdispatch` が 46 項目、各記録の残りを含めて手元と一致した。
 
 Linux x86-64 で `tools/host && tests/native-entrypoints --pool && tests/runtime-values`。`regwait` は追加前の両 ISA とも `RegisterWaitForSingleObject` の解決で停止した。同じ 2 本を使い、単発、即時と有限の期限、3 回の連続受信、実行中の登録解除、完了通知まで 30 項目が一致した。`regwaitlife` は同一のセマフォからの同時投入、2 件の完了を待つ同期解除、自己解除、未対応フラグ、16 枠の再利用で `JSR`、終了 0。両 PE × 2 本 × 実行系の最適化有無 × 12 回、計 96 回確認した。単体試験 5 組、最適化ビルドで関連 10 組と 110 記録も成功した。`regwait` の Windows 比較は未検証。
+
+[15aeaea3 の両 Linux ジョブの記録](worklog-ci.tsv) は [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52783085176/job/163376752311) と [x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52783085176/job/163376752455) のログから `tools/profile-log --worklog` で抽出。両方とも仮想環境。各組で x64 と ARM64 の PE が同時に動く。時間は ms、CPU は同じ区間の合計 tick（100 Hz）、RSS は操作終了時の KiB。
+
+|Linux|組|起動|接続待機 CPU|操作 CPU|操作中央値|操作 p95|切断待機 CPU|再接続|RSS|
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+|x86-64|1|11.00|0|16|3.48|3.74|0|0.37|13300|
+|x86-64|2|13.01|0|32|4.30|5.60|1|0.60|26380|
+|ARM64|1|7.42|0|7|2.40|2.57|0|0.40|12836|
+|ARM64|2|8.63|0|13|2.35|3.08|0|0.68|25684|
+
+### Windows Installer の選択を変更する
+
+Linux x86-64 の試験。`tools/host && tests/native-entrypoints --installer && tests/installer-choice && tests/install-selected-client` で再現。既存の両 PE は [msilevel](../tests/msilevel/SHA256SUMS) と [msirank](../tests/msirank/SHA256SUMS)、後者の [媒体](../tests/msirank/PACKAGES.sha256) も ISA ごとに共通。クリーンな作業ツリーでの生成は `tools/msilevel-probe`、`tools/msirank-probe`、`tools/author-msi --shared-choices`。
+
+- `msilevel` は 2、0、負数でのレベル設定、明示的な除外、再選択、未知の機能、状態と条件式の 62 項目。手元の両 ISA が一致。Windows との比較は未検証。
+- `msirank` は共有部品、親子、条件により無効な部品、しきい値、無効な引数の後の状態を検査。両媒体を両 PE から開いた 4 通りとも `rank`、終了 0。照会起動の通常ハンドルでは導入が 1601、制限付きハンドルでは 5、対象ディレクトリは作られず、媒体は全バイト一致した。
+- 別の自作サービス用 MSI では、既定の 1 ファイルと `EXTRAS=1` を明示して許可した 2 ファイルの導入に同じ媒体を使用。指定と異なる値を拒否した時はディスク全体のハッシュが不変。再起動後に両 PE で保存したファイルとキャッシュ、機能、部品の状態を確認した。
+
+最適化ビルドで関連 13 組と `deploy mszip compound lzx` 単体試験を実行。`tests/install-cache` は 171,610,112 バイトと 178,188,288 バイトの自作媒体を両 PE から再照会。`tests/install-large` では 125,829,152 バイトの保存をクライアントとサービスの 4 通りについて再起動後に照合した。これらは自作パッケージの結果。
