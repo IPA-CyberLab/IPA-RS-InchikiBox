@@ -20,11 +20,9 @@ static u32 msi_plan_environment(MsiPlan *p) {
         return 1625;
     p->action_stop = "environment-table";
     MsiTable *t;
-    u32 status = msi_action_table(p, MSI_LITERAL("Environment"), &t);
+    u32 status = msi_resource_table(p, MSI_LITERAL("Environment"), &t);
     if (status)
         return status;
-    if (!msi_columns_limit(t, "Environment Name Value Component_", 0, 1, MsiRows))
-        return 50;
     unsigned changed = 0;
     for (unsigned i = 0; i < t->rows; ++i) {
         int local;

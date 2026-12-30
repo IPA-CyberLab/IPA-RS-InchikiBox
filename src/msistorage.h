@@ -42,7 +42,7 @@ typedef struct {
         u16 schema_storage[CfbBytes / 2];
     };
     u16 pool[MsiUnits];
-    unsigned used, ids, count, refs;
+    unsigned used, ids, count, refs, product_snapshot;
     MsiText strings[MsiStrings];
     // The final two slots are read-only schema views. They never enter
     // the physical table count or the installation plan.
@@ -273,12 +273,33 @@ static int msi_definitions(MsiData *db, const u8 *tables, unsigned n, const u8 *
                     {MSI_LITERAL("Type"), 0x0502, 2, 6 * rows}}};
     return 1;
 }
+static int msi_binary_layout(const MsiTable *t) {
+    return t->count == 2 && t->keys == 1 && t->stride == 4 &&
+           msi_same(t->columns[0].name, MSI_LITERAL("Name")) &&
+           msi_same(t->columns[1].name, MSI_LITERAL("Data")) &&
+           (t->columns[0].type & 0xff00) == 0x2d00 && (t->columns[0].type & 255) &&
+           t->columns[1].type == 0x0900;
+}
+static int msi_stream_table(const MsiTable *t) {
+    return msi_same(t->name, MSI_LITERAL("Binary")) || msi_same(t->name, MSI_LITERAL("Icon"));
+}
+// Only these two known schemas may contain object markers. An immutable
+// product snapshot can validate their rows without exposing their streams.
+static u32 msi_storage_layout(const MsiTable *t) {
+    int binary = msi_stream_table(t);
+    if (binary && !msi_binary_layout(t))
+        return MsiInvalid;
+    for (unsigned k = 0; k < t->count; k++)
+        if (!binary && msi_object_type(t->columns[k].type))
+            return 50;
+    return 0;
+}
 static int msi_schema(MsiData *db) {
     const u8 *tables, *cols;
     unsigned n, cn;
     return msi_stream(&db->book, MSI_LITERAL("_Tables"), &tables, &n) &&
            msi_stream(&db->book, MSI_LITERAL("_Columns"), &cols, &cn) &&
-           msi_definitions(db, tables, n, cols, cn, 0);
+           msi_definitions(db, tables, n, cols, cn, db->product_snapshot);
 }
 static u32 msi_raw(const MsiTable *t, unsigned row, unsigned column) {
     const MsiColumn *col = &t->columns[column];
@@ -331,6 +352,16 @@ static int msi_valid_rows(MsiData *db, MsiTable *t) {
             }
         }
     }
+    if (msi_stream_table(t)) {
+        for (unsigned i = 0; i < t->rows; i++) {
+            MsiText name = db->strings[msi_raw(t, i, 0)];
+            if (!msi_name(name))
+                return 0;
+            for (unsigned j = 0; j < i; j++)
+                if (msi_same(name, db->strings[msi_raw(t, j, 0)]))
+                    return 0;
+        }
+    }
     for (unsigned r = 0; r < t->rows; r++)
         for (unsigned prior = 0; prior < r; prior++)
             if (!msi_distinct(t, r, prior))
@@ -339,8 +370,8 @@ static int msi_valid_rows(MsiData *db, MsiTable *t) {
 }
 static int msi_check_table(MsiData *db, MsiTable *t) {
     unsigned size;
-    return msi_stream(&db->book, t->name, &t->data, &size) && msi_row_layout(t, size) &&
-           msi_valid_rows(db, t);
+    return !msi_storage_layout(t) && msi_stream(&db->book, t->name, &t->data, &size) &&
+           msi_row_layout(t, size) && msi_valid_rows(db, t);
 }
 static int msi_parse_tables(MsiData *db) {
     const u8 *root = cfb_directory(&db->book, 0);

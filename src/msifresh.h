@@ -1,7 +1,6 @@
 // A machine install can only reach these steps after verifying that its
-// volume has no registered product. There are no source or uninstall
-// component states in this profile. Author-directed removals on first
-// install still need an explicit check.
+// volume has no registered product. Author-directed removals still
+// require an independent check, even on first install.
 static int msi_fresh_step(MsiText name) {
     static const MsiText steps[] = {
         MSI_LITERAL("RemoveRegistryValues"), MSI_LITERAL("RemoveShortcuts"),
@@ -35,8 +34,14 @@ static u32 msi_new_removals(MsiPlan *p, int files) {
         err = msi_selected_row(p, msi_raw(t, i, files ? 1 : 4), &local);
         if (err)
             return err;
-        if (!local)
+        if (!local) {
+            if (files && p->session->choices.absent) {
+                unsigned owner = msi_row_key(p->components, msi_raw(t, i, 1));
+                if ((p->session->choices.absent & (1ull << owner)) && (msi_int(t, i, 4) & 2))
+                    return 50;
+            }
             continue;
+        }
         if (!files)
             return 50; // registry deletions at install are not implemented
         int mode = msi_int(t, i, 4);
@@ -63,15 +68,37 @@ static u32 msi_new_removals(MsiPlan *p, int files) {
         p->remove_registry = 1;
     return 0;
 }
+// Use the same checked layout for the create and remove actions.
+static u32 msi_resource_table(MsiPlan *p, MsiText name, MsiTable **out) {
+    u32 err = msi_action_table(p, name, out);
+    if (err)
+        return err;
+    MsiTable *t = *out;
+    if (msi_same(name, MSI_LITERAL("CreateFolder")))
+        return msi_columns_limit(t, "Directory_ Component_", 0, 3, MsiRows) ? 0 : 50;
+    if (msi_same(name, MSI_LITERAL("Environment")))
+        return msi_columns_limit(t, "Environment Name Value Component_", 0, 1, MsiRows) ? 0 : 50;
+    if (!msi_same(name, MSI_LITERAL("Shortcut")))
+        return 50;
+    if (!msi_columns_limit(t,
+                           "Shortcut Directory_ Name Component_ Target Arguments Description "
+                           "Hotkey Icon_ IconIndex ShowCmd WkDir",
+                           0x680, 1, MsiRows) &&
+        !msi_columns_limit(t,
+                           "Shortcut Directory_ Name Component_ Target Arguments Description "
+                           "Hotkey Icon_ IconIndex ShowCmd WkDir DisplayResourceDLL "
+                           "DisplayResourceId DescriptionResourceDLL DescriptionResourceId",
+                           0xa680, 1, MsiRows))
+        return 50;
+    return 0;
+}
 static u32 msi_new_folders(MsiPlan *p) {
     MsiTable *t;
     if (!msi_table(p->db, MSI_LITERAL("CreateFolder")))
         return 0;
-    u32 err = msi_action_table(p, MSI_LITERAL("CreateFolder"), &t);
+    u32 err = msi_resource_table(p, MSI_LITERAL("CreateFolder"), &t);
     if (err)
         return err;
-    if (!msi_columns_limit(t, "Directory_ Component_", 0, 3, MsiRows))
-        return 50;
     for (unsigned i = 0; i < t->rows; i++) {
         int local;
         err = msi_selected_row(p, msi_raw(t, i, 1), &local);
@@ -96,14 +123,34 @@ static u32 msi_fresh_effects(MsiPlan *p, MsiText name) {
         return msi_new_removals(p, 1);
     if (msi_same(name, MSI_LITERAL("CreateFolders")))
         return msi_new_folders(p);
-    // RemoveShortcuts, RemoveFolders and RemoveEnvironmentStrings
-    // apply to uninstall or run-from-source transitions only. Require
-    // proof that all selected components are new and local. The write
-    // actions for their tables must still pass independent checks.
+    // An explicitly excluded component can be absent before AND after.
+    // Do not infer permission to remove resources owned by that component.
+    if (p->components->rows > ChoiceComponents)
+        return 50;
+    u64 absent = p->session->choices.absent;
     for (unsigned i = 0; i < p->components->rows; i++) {
         int installed, action;
         if (!cost_state(p->session, msi_field(p, p->components, i, 0), 0, &installed, &action) ||
-            installed != 2 || (action != 3 && action != -1))
+            installed != 2 || (action != 3 && action != -1) ||
+            ((absent & (1ull << i)) && action != -1))
+            return 50;
+    }
+    int folders = msi_same(name, MSI_LITERAL("RemoveFolders"));
+    MsiText resource = folders ? MSI_LITERAL("CreateFolder")
+                       : msi_same(name, MSI_LITERAL("RemoveShortcuts"))
+                           ? MSI_LITERAL("Shortcut")
+                           : MSI_LITERAL("Environment");
+    if (!absent || !msi_table(p->db, resource))
+        return 0;
+    MsiTable *t;
+    u32 err = msi_resource_table(p, resource, &t);
+    if (err)
+        return err;
+    for (unsigned r = 0; r < t->rows; r++) {
+        unsigned owner = msi_row_key(p->components, msi_raw(t, r, folders ? 1 : 3));
+        if (owner == p->components->rows)
+            return MsiInvalid;
+        if (absent & (1ull << owner))
             return 50;
     }
     return 0;

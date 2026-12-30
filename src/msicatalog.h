@@ -191,23 +191,10 @@ static int msi_catalog_schema(MsiCatalog *s, MsiData *db) {
     s->tail = (n + cn) / 2;
     return 1;
 }
-static int msi_binary_layout(const MsiTable *t) {
-    return t->count == 2 && t->keys == 1 && t->stride == 4 &&
-           msi_same(t->columns[0].name, MSI_LITERAL("Name")) &&
-           msi_same(t->columns[1].name, MSI_LITERAL("Data")) &&
-           (t->columns[0].type & 0xff00) == 0x2d00 && (t->columns[0].type & 255) &&
-           t->columns[1].type == 0x0900;
-}
-static int msi_stream_table(const MsiTable *t) {
-    return msi_same(t->name, MSI_LITERAL("Binary")) || msi_same(t->name, MSI_LITERAL("Icon"));
-}
 static u32 msi_catalog_read(MsiCatalog *s, MsiData *db, MsiTable *t) {
-    int binary = msi_stream_table(t);
-    if (binary && !msi_binary_layout(t))
-        return MsiInvalid;
-    for (unsigned k = 0; k < t->count; k++)
-        if (!binary && msi_object_type(t->columns[k].type))
-            return 50;
+    u32 status = msi_storage_layout(t);
+    if (status)
+        return status;
     unsigned offset = db->book.bytes, n;
     u8 *p = db->book.data + offset;
     if (!msi_table_bytes(s, t->name, p, sizeof(db->book.data) - offset, &n)) {
@@ -229,16 +216,6 @@ static u32 msi_catalog_read(MsiCatalog *s, MsiData *db, MsiTable *t) {
     }
     if (!msi_valid_rows(db, &staged))
         return MsiInvalid;
-    if (binary) {
-        for (unsigned i = 0; i < staged.rows; i++) {
-            MsiText name = db->strings[msi_raw(&staged, i, 0)];
-            if (!msi_name(name))
-                return MsiInvalid;
-            for (unsigned j = 0; j < i; j++)
-                if (msi_same(name, db->strings[msi_raw(&staged, j, 0)]))
-                    return MsiInvalid;
-        }
-    }
     *t = staged;
     db->book.bytes += n;
     return 0;

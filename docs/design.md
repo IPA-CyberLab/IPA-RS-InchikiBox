@@ -3738,3 +3738,11 @@ Windows 11 Win32 の [作成](https://learn.microsoft.com/en-us/windows/win32/ap
 - 新規導入の CostFinalize で条件適用後の各機能のレベル、自身から親への経路、有効な部品を保存。数値のしきい値は 1～32767。0 または負数を API に渡した時は同じしきい値で選び直す。レベル 0 の機能を選択で有効化しない。
 - `MsiSetFeatureStateW/A` はローカルへの導入と除外を子孫にも反映し、すべての関連をたどって部品を選び直す。共有部品は他の選択が残れば維持。条件不成立の部品を含めず、入力検査の完了前に状態を書き換えない。データベースの元の行や別セッションの選択は変更しない。
 - 制限付きのパッケージや照会用の媒体で計算しても導入権限は得られない。サービスでは InstallValidate 直前に選択を固定し、後続の即時処理や遅延処理で選択の整合性を崩さない。保守モード、アドバタイズ、ソースからの実行、任意の機能属性、エラー詳細の厳密な一致は対象外。
+
+### 即時実行 DLL による選択と保存済み製品の読み戻し
+
+2026-12-30 に Windows Installer 5.0 の [Type 1](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-1)、[Binary](https://learn.microsoft.com/en-us/windows/win32/msi/binary-table)、[MsiGetComponentStateW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetcomponentstatew)、[RemoveFile](https://learn.microsoft.com/en-us/windows/win32/msi/removefile-table)、[RemoveFolders](https://learn.microsoft.com/en-us/windows/win32/msi/removefolders-action)、[RemoveShortcuts](https://learn.microsoft.com/en-us/windows/win32/msi/removeshortcuts-action)、[RemoveEnvironmentStrings](https://learn.microsoft.com/en-us/windows/win32/msi/removeenvironmentstrings-action)、[MsiOpenProductW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiopenproductw) を確認。
+
+- 自作 DLL は CostFinalize 後の借用ハンドルで機能を選び直す。未導入の機能を明示的に除外すると機能の要求は ABSENT、未導入のままの部品は UNKNOWN とする。後者は [Server 2025 x64 での観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52788613378/job/163395718072) に合わせた。
+- 共有部品を差し引いた除外対象は内部で別に保持する。削除の指定や所有者を検査し、未対応の変更は公開前に拒否する。既存製品の削除、修復や更新は対象外。
+- 新規導入した製品の 32 KiB 以下の保存媒体も、大きな媒体と同じ Binary と Icon の列型・名前・存在マーカーを確認する。小さい媒体は全表を検証し、大きな媒体は利用する表を順に検証する。製品を閉じた後も開いているデータベースとビューが参照を保つ。保存済み製品の Binary、Icon、_Streams を使うビューは 50 で拒否。これはこの実装の制約で、Windows との一致を主張しない。

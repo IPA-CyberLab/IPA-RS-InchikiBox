@@ -128,6 +128,7 @@ static u32 msi_read_book(unsigned index, const Name *path, int product) {
         return 1619;
     unsigned size;
     u32 err = msi_read_contents(handle, db->file, sizeof(db->file), &size);
+    db->product_snapshot = product;
     if (product && err == 50)
         return msi_cache_open(index, handle);
     err = msi_finish_read(handle, err);
@@ -301,7 +302,7 @@ static u32 msi_database_api(unsigned id, const u64 *a) {
     MsiCached *reader = msi_cache_reader(o->count);
     // A cached catalog supplies relational data. Its streams are not
     // handles on the original installation medium.
-    if (reader && (select.binary || msi_stream_table(select.table)))
+    if (db->product_snapshot && (select.binary || msi_stream_table(select.table)))
         return 50;
     if (!select.binary && (o->count == MsiBooks || reader) && !select.table->data) {
         MsiCatalog *catalog = reader ? &reader->catalog : msi_external;

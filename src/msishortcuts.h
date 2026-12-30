@@ -204,16 +204,9 @@ static u32 msi_shortcut_row(MsiPlan *p, MsiTable *t, unsigned r, u32 serial) {
 static u32 msi_plan_shortcuts(MsiPlan *p) {
     p->action_stop = "link-table";
     MsiTable *t;
-    u32 err = msi_action_table(p, MSI_LITERAL("Shortcut"), &t);
+    u32 err = msi_resource_table(p, MSI_LITERAL("Shortcut"), &t);
     if (err)
         return err;
-    if (!msi_columns_limit(t, "Shortcut Directory_ Name Component_ Target Arguments Description "
-                             "Hotkey Icon_ IconIndex ShowCmd WkDir", 0x680, 1, MsiRows) &&
-        !msi_columns_limit(t, "Shortcut Directory_ Name Component_ Target Arguments Description "
-                             "Hotkey Icon_ IconIndex ShowCmd WkDir DisplayResourceDLL "
-                             "DisplayResourceId DescriptionResourceDLL DescriptionResourceId",
-                           0xa680, 1, MsiRows))
-        return 50;
     Message volume = {.op = VolumeInfo};
     if (!rpc(&volume) || volume.n != 16)
         return 5;

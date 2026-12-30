@@ -93,8 +93,9 @@ for cpu in x86_64 aarch64; do
     timeout 16 build/inchiki "tests/msiplanslots/$cpu.exe" </dev/null >"$dir/$cpu.txt" 2>"$dir/err"
     [[ ! -s $dir/err ]]
     {
-        printf '%s' "$(cut -d, -f1-3 tests/msiplanslots/observed.txt)"
-        printf ',0%.0s' {1..9}
+        printf '%s' "$(cut -d, -f1-5 tests/msiplanslots/observed.txt)"
+        printf ',0,0,%s' "$(cut -d, -f8 tests/msiplanslots/observed.txt)"
+        printf ',0%.0s' {1..4}
         printf ',%s' "$(cut -d, -f13-16 tests/msiplanslots/observed.txt)"
         printf ',0%.0s' {1..4}
         printf ',%s' "$(cut -d, -f21-25 tests/msiplanslots/observed.txt)"

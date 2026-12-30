@@ -397,7 +397,9 @@ static int cost_state(MsiSession *s, MsiText key, int feature, int *installed, i
                 return 1;
             }
             *installed = 2; // fresh package, INSTALLSTATE_ABSENT
-            u64 removed = feature ? s->choices.removed : s->choices.absent;
+            // Deselecting an uninstalled feature explicitly requests ABSENT.
+            // A component already absent has no work (INSTALLSTATE_UNKNOWN).
+            u64 removed = feature ? s->choices.removed : 0;
             *action = (choices & (1ull << i)) ? 3 : (removed & (1ull << i)) ? 2 : -1;
             return 1;
         }

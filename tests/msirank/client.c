@@ -26,15 +26,15 @@ void start(void) {
     CHECK(!MsiSetInstallLevel(h, 2), 24);
     check(3, 3, 3, 3, 25);
     CHECK(!MsiSetFeatureStateA(h, "Extras", 2), 29);
-    check(3, 2, 3, 2, 30);
+    check(3, 2, 3, -1, 30);
     CHECK(MsiSetFeatureStateW(h, L"Extras", 4) == 50, 34);
     CHECK(MsiSetFeatureStateA(h, "extraS", 3) == 1606, 35);
     CHECK(MsiSetInstallLevel(h, 32768) == 87, 36);
-    check(3, 2, 3, 2, 37);
+    check(3, 2, 3, -1, 37);
     CHECK(!MsiSetInstallLevel(h, 0), 41);
     check(3, 3, 3, 3, 42);
     CHECK(!MsiSetFeatureStateW(h, L"Main", 2), 46);
-    check(2, 2, 2, 2, 47);
+    check(2, 2, -1, -1, 47);
     CHECK(MsiSetFeatureStateW(h, L"Extras", 3) == 1627, 51);
     CHECK(!MsiSetFeatureStateA(h, "Main", 3), 52);
     check(3, 3, 3, 3, 53);

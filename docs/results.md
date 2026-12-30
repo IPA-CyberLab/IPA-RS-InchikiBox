@@ -3998,8 +3998,19 @@ Linux x86-64 で `tools/host && tests/native-entrypoints --pool && tests/runtime
 
 Linux x86-64 の試験。`tools/host && tests/native-entrypoints --installer && tests/installer-choice && tests/install-selected-client` で再現。既存の両 PE は [msilevel](../tests/msilevel/SHA256SUMS) と [msirank](../tests/msirank/SHA256SUMS)、後者の [媒体](../tests/msirank/PACKAGES.sha256) も ISA ごとに共通。クリーンな作業ツリーでの生成は `tools/msilevel-probe`、`tools/msirank-probe`、`tools/author-msi --shared-choices`。
 
-- `msilevel` は 2、0、負数でのレベル設定、明示的な除外、再選択、未知の機能、状態と条件式の 62 項目。手元の両 ISA が一致。Windows との比較は未検証。
+- `msilevel` は 2、0、負数でのレベル設定、明示的な除外、再選択、未知の機能、状態と条件式の 62 項目。下記の Windows Server 2025 x64 との比較で部品の要求状態を修正した。
 - `msirank` は共有部品、親子、条件により無効な部品、しきい値、無効な引数の後の状態を検査。両媒体を両 PE から開いた 4 通りとも `rank`、終了 0。照会起動の通常ハンドルでは導入が 1601、制限付きハンドルでは 5、対象ディレクトリは作られず、媒体は全バイト一致した。
 - 別の自作サービス用 MSI では、既定の 1 ファイルと `EXTRAS=1` を明示して許可した 2 ファイルの導入に同じ媒体を使用。指定と異なる値を拒否した時はディスク全体のハッシュが不変。再起動後に両 PE で保存したファイルとキャッシュ、機能、部品の状態を確認した。
 
 最適化ビルドで関連 13 組と `deploy mszip compound lzx` 単体試験を実行。`tests/install-cache` は 171,610,112 バイトと 178,188,288 バイトの自作媒体を両 PE から再照会。`tests/install-large` では 125,829,152 バイトの保存をクライアントとサービスの 4 通りについて再起動後に照合した。これらは自作パッケージの結果。
+
+### 自作 DLL から追加機能を切り替える
+
+2026-12-30。`0c7fd661` の [CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52788613378) では両 Linux の `systems` が未割り当ての公開番号で停止した。[測定済みの番号](../tests/msiplanslots/observed.txt) 138、139、140 を登録し、`tools/unit` 内の単体試験と `tests/installer-linkage` の両 PE で照合した。[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52788613378/job/163395718072) の `msilevel` は 62 項目中 22 番目が -1、当初の Linux は 2。機能を外した後も未導入の部品の要求状態を -1 とし、比較用 PE を変更せず Linux x86-64 上で x64 と ARM64 の 62 項目が一致した。
+
+`tools/host && tests/install-choice-dll`。同じ [媒体](../tests/msiselectdll/PACKAGES.sha256) と [DLL](../tests/msiselectdll/SHA256SUMS) を ISA ごとに固定し、サービスと同じ ISA の DLL に `PICK=0`、`PICK=1` を渡した。手元の Linux x86-64 上のインタープリターで 4 通りとも新規導入が成功した。
+
+- 再起動後に両 PE で機能、部品、フォルダー、サービス実行ファイル、キャッシュ全体の SHA-256 と、選択時にだけ存在する 11 バイトのファイルを確認。登録製品を開いてから媒体のストリーム照会が拒否され、通常の表を引き続き読めた。反対側の ISA から自作サービスを起動、稼働と停止を確認した。
+- 両媒体で DLL による取消は 1602、削除要求を含む 3 条件は該当アクションで 50。保存ディスク全体の SHA-256 はすべて不変。第三者パッケージの試験は含まない。
+
+[別の待機試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52786148609/job/163387281076) では Server 2025 x64 の `regwait` 30 項目が一致。[Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52775038570/job/163349283683) の `timerdispatch` は 46 項目一致。どちらも CI の参考値。

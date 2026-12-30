@@ -1347,3 +1347,5 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 従来の待機登録と `tests/regwait`、`tests/regwaitlife` は自作 MIT。既存の Ubuntu LLVM 18.1.3 で CRT なしの PE を生成。x64 と ARM64 の 13、17 インポートを自作 DEF に照合した。Windows 比較は自プロセス内で作る無名イベントだけを対象とし、枠数を仮定する `regwaitlife` は Linux 側の回帰試験に限る。第三者部品の追加なし。
 
 機能の選択と `tests/msilevel`、`tests/msirank` は自作 MIT。既存の Ubuntu LLVM 18.1.3 で CRT なしの PE を作り、両 CPU で各 21、17 インポートを自作 DEF に照合。`tools/author-msi` が組み立てる自作の表、文字列、媒体のみを使う。`msilevel` は従来の小型パッケージを埋め込み Windows 参照側で導入を要求せずに照会、`msirank` の共有部品入り媒体は Linux 用。既存の自作サービスと呼び出し側で選択付きの導入を検査する。新規の第三者依存なし。
+
+選択用の即時実行 DLL、`tests/msicacheguard` と改訂した `tests/msirank`、MSI の表と試験用データは本体と同じ自作 MIT。既存の Ubuntu LLVM 18.1.3 の clang、llvm-dlltool、lld-link で CRT なしの x64、ARM64 を作成。各 7、14、17 件のインポートを自作 DEF と照合した。`tools/author-msi --selection-dll` が組み込むのは自作 DLL と既存の自作サービス PE、メモの文字列だけ。追加の第三者部品はない。試験用の配布範囲はリポジトリと試験環境。

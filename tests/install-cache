@@ -8,7 +8,7 @@ completed=0
 mode=standard
 if [[ $# == 1 && $1 == --limit ]]; then mode=limit; elif [[ $# != 0 ]]; then exit 2; fi
 tools/preflight build/inchiki build/measure
-for suite in tests/{longsvc,msisetup,msistart,scquery,installstate,msicachedopen} guest/system; do
+for suite in tests/{longsvc,msisetup,msistart,scquery,installstate,msicachedopen,msicacheguard} guest/system; do
     (cd "$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 if [[ ! -e build/msicache/PACKAGES.sha256 ]]; then tools/author-msi --cached-service; fi
@@ -105,6 +105,7 @@ while read -r group arch bytes digest; do
     opened=X
     if [[ $arch == aarch64 ]]; then opened=A; fi
     for reader_arch in "$arch" "$other"; do
+        check 0 R "${reader[@]}" "tests/msicacheguard/$reader_arch.exe"
         pe=tests/msicachedopen/$reader_arch.exe
         read -r pe_hash _ < <(sha256sum "$pe")
         if ! timeout 45 build/measure build/inchiki "${reader[@]}" "$pe" </dev/null >"$dir/result" 2>"$dir/log"; then

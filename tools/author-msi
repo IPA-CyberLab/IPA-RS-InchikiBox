@@ -170,6 +170,11 @@ elif [[ $# == 1 && $1 == --shortcuts ]]; then
     flags=(-DWITH_CABINET -DSERVICE_CABINET -DCOST_PHASE -DQUIET_SCRIPT -DREGISTER_PRODUCT
            -DCLIENT_LINKS -DSHORTCUT_FILES)
     (cd tests/services && sha256sum --strict --quiet -c SHA256SUMS)
+elif [[ $# == 1 && $1 == --selection-dll ]]; then
+    suite=msiselectdll
+    flags=(-DWITH_CABINET -DSERVICE_CABINET -DCOST_PHASE -DQUIET_SCRIPT -DREGISTER_PRODUCT
+           -DCLIENT_LINKS -DFRESH_FOLDERS -DCOST_CHOICES -DSELECTED_CLIENT -DCHOICE_DLL)
+    for d in tests/services tests/msiselectdll; do (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS); done
 elif [[ $# == 1 && $1 == --selected-client ]]; then
     suite=msiselectclient
     flags=(-DWITH_CABINET -DSERVICE_CABINET -DCOST_PHASE -DQUIET_SCRIPT -DREGISTER_PRODUCT
@@ -232,7 +237,15 @@ for arch in x86_64 aarch64;do
     out=build/$suite/$arch
     mkdir -p "$out"
     [[ ! -e "$out/Files.msi" ]]
-    if [[ $suite == msicoupled || $suite == msicachestart ]]; then
+    if [[ $suite == msiselectdll ]]; then
+        build/$suite/author "$arch" <"tests/services/$arch/job.exe" \
+            3<"tests/msiselectdll/$arch/Actions.dll" >"$out/Files.msi"
+        for action in RemoveFiles RemoveFolders; do
+            [[ ! -e $out/$action.msi ]]
+            build/$suite/author "$arch" "$action" <"tests/services/$arch/job.exe" \
+                3<"tests/msiselectdll/$arch/Actions.dll" >"$out/$action.msi"
+        done
+    elif [[ $suite == msicoupled || $suite == msicachestart ]]; then
         cat "tests/fullsvc/$arch/job.exe" "tests/pagedimage/$arch/job.exe" "tests/msidll/$arch/Actions.dll" |
             build/$suite/author "$arch" >"$out/Files.msi"
     elif [[ $suite == msiflow || $suite == msideps || $suite == msiscmview || $suite == msiassigned || $suite == msistartpeers || $suite == msischeduled ]]; then
@@ -266,6 +279,11 @@ for arch in x86_64 aarch64;do
         build/$suite/author "$arch" >"$out/Files.msi"
     fi
 done
+if [[ $suite == msiselectdll ]]; then
+    (cd build/$suite && sha256sum */{Files,RemoveFiles,RemoveFolders}.msi >PACKAGES.sha256)
+    cmp tests/$suite/PACKAGES.sha256 build/$suite/PACKAGES.sha256
+    exit 0
+fi
 (cd build/$suite && sha256sum */Files.msi >PACKAGES.sha256)
 cmp tests/$suite/PACKAGES.sha256 build/$suite/PACKAGES.sha256
 if [[ $suite == msicoupled || $suite == msicachestart || $suite == msiresident || $suite == msislice || $suite == msithread || $suite == attacherr || $suite == msiflow || $suite == msideps || $suite == msiscmview || $suite == msiassigned || $suite == msistartpeers || $suite == msischeduled || $suite == msipair || $suite == msitenant || $suite == msiscope || $suite == msibind || $suite == msidll || $suite == msiguard || $suite == msilarge || $suite == msisearch || $suite == msiapp || $suite == msiseq || $suite == msiseqfiles || $suite == msiwide || $suite == msienvpath || $suite == msiregwrite || $suite == msishortcut || $suite == msiselectclient || $suite == msifresh || $suite == msiinherited || $suite == msilisted || $suite == msitree || $suite == msiprotect || $suite == msiclients || $suite == msipublish || $suite == msiquiet || $suite == msicostphase || $suite == msisvc || $suite == msistart || $suite == msiproduct || $suite == msirequires || $suite == msiasync || $suite == msilocal || $suite == msiroute || $suite == msicache || $suite == longsvc || $suite == fullsvc || $suite == pagedimage || $suite == msiprogram || $suite == msibare ]]; then exit 0; fi

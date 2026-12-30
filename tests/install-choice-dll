@@ -1,0 +1,108 @@
+#!/bin/bash
+# Only our synthetic MSI and approved selection DLL. A failed action must leave both
+# copies of the private volume and its archive unchanged.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msiselectdll,msioption,scquery,services,msiclients,msilinks,msipublished,msiopenid,msicacheguard,msiselectclient,msisize,installstate} guest/option; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msiselectdll/PACKAGES.sha256 ]]; then tools/author-msi --selection-dll; fi
+cmp build/msiselectdll/PACKAGES.sha256 tests/msiselectdll/PACKAGES.sha256
+(cd build/msiselectdll && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    for file in "$work"/*; do if [[ -f $file ]]; then unlink "$file"; fi; done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local rc=0 want=$1 text=$2
+    shift 2
+    timeout 20 build/inchiki "$@" </dev/null >"$work/stdout" 2>"$work/log" || rc=$?
+    printf %s "$text" >"$work/expected"
+    if [[ $rc != "$want" ]] || ! cmp "$work/stdout" "$work/expected"; then
+        echo "Unexpected status $rc in $cpu file selection test" >&2
+        cat "$work/log" "$work/stdout" >&2
+        exit 1
+    fi
+}
+name=IBoxTest-F64A19D5
+for cpu in x86_64 aarch64; do
+    other=x86_64
+    opened=A
+    guid='{B55D5902-C323-4085-80B0-55C6C8B56A14}'
+    if [[ $cpu == x86_64 ]]; then
+        other=aarch64
+        opened=X
+        guid='{4F6E797D-5EE7-4FE2-A1A1-0C1CD26BB9A2}'
+    fi
+    opts=(--state-scope fixture/selector --package-mib 4)
+    disk=$work/$cpu.empty
+    expect 0 '' "${opts[@]}" --create-state "$disk"
+    before=$(sha256sum "$disk")
+    media=$work/$cpu.msi
+    install -m400 "build/msiselectdll/$cpu/Files.msi" "$media"
+    job=tests/services/$cpu/job.exe
+    bytes=$(stat -c%s "$job")
+    size=$(stat -c%s "$media")
+    read -r hash _ < <(sha256sum "$media")
+    read -r job_hash _ < <(sha256sum "$job")
+    read -r note_hash _ < <(printf 'hello guest' | sha256sum)
+    setup=(--assign-msi "$guid" --msi-media "$media" --msi-action GuestActions
+           --dynamic --peer-dll "tests/msiselectdll/$cpu/Actions.dll")
+    caller=(--install-service "tests/msioption/$cpu.exe" "guest/option/$cpu.exe")
+    expect 1 'MsiInstallProduct=1602' "${opts[@]}" --state "$disk" "${setup[@]}" \
+        --msi-property PICK=1 --msi-property CANCEL=1 --args 'PICK=1 CANCEL=1' "${caller[@]}"
+    grep -Fq 'MSI action=ChooseNotes sequence=1250 type=1 status=1602' "$work/log"
+    [[ "$before" == "$(sha256sum "$disk")" ]]
+    sed 's/ERASE/NOT X/' "$media" >"$media.remove"
+    chmod 0400 "$media.remove"
+    expect 1 'MsiInstallProduct=50' "${opts[@]}" --state "$disk" --assign-msi "$guid" \
+        --msi-media "$media.remove" --msi-action GuestActions --dynamic --peer-dll "tests/msiselectdll/$cpu/Actions.dll" \
+        --msi-property PICK=0 --args PICK=0 "${caller[@]}"
+    grep -Fq 'MSI action=RemoveRegistryValues sequence=2600 type=0 status=50' "$work/log"
+    [[ "$before" == "$(sha256sum "$disk")" ]]
+    for action in RemoveFiles RemoveFolders; do
+        install -m400 "build/msiselectdll/$cpu/$action.msi" "$media.$action"
+        expect 1 'MsiInstallProduct=50' "${opts[@]}" --state "$disk" --assign-msi "$guid" \
+            --msi-media "$media.$action" --msi-action GuestActions --dynamic --peer-dll "tests/msiselectdll/$cpu/Actions.dll" \
+            --msi-property PICK=0 --args PICK=0 "${caller[@]}"
+        grep -Fq "MSI action=$action sequence=" "$work/log"
+        [[ "$before" == "$(sha256sum "$disk")" ]]
+    done
+    for pick in 0 1; do
+        vol=$work/$cpu.$pick
+        cp "$disk" "$vol"
+        state=("${opts[@]}" --state "$vol")
+        inspect=("${opts[@]}" --inspect-state "$vol")
+        expect 0 'MsiInstallProduct=0' "${state[@]}" "${setup[@]}" --msi-property "PICK=$pick" \
+            --args "PICK=$pick" "${caller[@]}"
+        cmp "$media" "build/msiselectdll/$cpu/Files.msi"
+        links=main
+        if ((pick)); then links='main + extras'; fi
+        product='"InchikiBox Machine Product" IBoxTest-F64A19D5'
+        status='matches=1 installed=1 service-state=1'
+        for reader in x86_64 aarch64; do
+            expect 0 "extras=$((pick + 2)) key=3" "${inspect[@]}" "tests/msiselectclient/$reader.exe"
+            expect 0 "$links + folder" "${inspect[@]}" "tests/msilinks/$reader.exe"
+            expect 0 "$((pick + 2))" "${inspect[@]}" "tests/msipublished/$reader.exe"
+            expect 0 "$opened" "${inspect[@]}" "tests/msiopenid/$reader.exe"
+            expect 0 B "${inspect[@]}" "tests/msicacheguard/$reader.exe"
+            verify=tests/installstate/$reader.exe
+            expect 0 "$status bytes=$bytes sha256=$job_hash" "${inspect[@]}" --args "$product GuestApp\job.exe" "$verify"
+            expect 0 "$status bytes=$size sha256=$hash" "${inspect[@]}" --args "$product Installer\Local.msi" "$verify"
+            if ((pick)); then
+                expect 0 "$status bytes=11 sha256=$note_hash" "${inspect[@]}" --args "$product GuestApp\Note.txt" "$verify"
+            else
+                expect 11 '' "${state[@]}" --args 'GuestApp\Note.txt' "tests/msisize/$reader.exe"
+            fi
+        done
+        query=tests/scquery/$other.exe
+        expect 0 "DR$name state 4"$'\nPSX' "${state[@]}" --peer-image-dir GuestApp --args "$name" \
+            --boot-installed-service "$query" "$job"
+        expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "$query"
+        echo "MSI DLL $cpu selected=$pick, both readers, exact cache and service restart with $other"
+    done
+done

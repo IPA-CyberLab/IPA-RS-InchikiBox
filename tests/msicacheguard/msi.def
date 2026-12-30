@@ -1,0 +1,11 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiEnumProductsW
+MsiOpenProductW
+MsiGetActiveDatabase
+MsiDatabaseOpenViewW
+MsiDatabaseIsTablePersistentW
+MsiViewExecute
+MsiViewFetch
+MsiCloseHandle
+MsiCloseAllHandles

@@ -1,0 +1,9 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiGetPropertyW
+MsiSetInstallLevel
+MsiSetFeatureStateA
+MsiSetFeatureStateW
+MsiGetFeatureStateW
+MsiGetComponentStateW
+MsiEvaluateConditionW

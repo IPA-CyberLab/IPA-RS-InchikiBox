@@ -590,6 +590,8 @@ tools/class-probe windirs winprofile winphysical winlabels tempdir tempnames tem
 
 `tools/host && tests/install-clients && tests/install-selected-client` で自作パッケージを導入し、別プロセスから製品、機能と親子関係、コンポーネント、ファイルの登録先と現在の有無を調べます。保存したボリュームを両 ISA で再度開き、隣のセッションで登録が見えないことも検査します。
 
+`tools/host && tests/install-choice-dll` では、自作 MSI 内の DLL で追加機能を切り替えます。保存後に別の PE で製品、ファイルとサービスを確認します。取消と未対応の削除を含む場合は、書き込み前後のディスク全体を照合します。手順と限界は[試験結果](docs/results.md#自作-dll-から追加機能を切り替える)に記載しています。
+
 `tools/host && tests/file-ranges` は同じセッションで 2 個の自作 PE が通常ファイルを別々に開き、排他と共有、競合時の読み書き、開いたままの名前変更、解除と再読込みを検査します。待機する要求では、名前変更後に相手が取得し、最後のハンドルを閉じてから元の側が再取得できることも検査します。x64 同士、ARM64 同士と異種 ISA の両方向を別の 4 セッションで同時に実行します。[範囲ロックの実装と制限](docs/design.md#通常ファイルのバイト範囲ロック2026-12-30) も参照してください。
 
 `tools/host && tests/install-cache && tests/install-cache --limit` は、導入媒体を取り外してから同じ製品を x64 と ARM64 の両方から開きます。自作のサービス MSI だけを使い、上限は 256 MiB です。`MSI reopen` に PE と媒体のハッシュ、照会実行時の経過時間、CPU 時間、ピークメモリを記録します。`MSI cache` は導入時の計測です。

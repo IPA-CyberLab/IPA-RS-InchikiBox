@@ -9,7 +9,7 @@
         if (!(x))                                                                                  \
             quit(1);                                                                               \
     } while (0)
-#ifdef SCOPED_TREE
+#if defined(SCOPED_TREE) || defined(CHOICE_DLL)
 enum { MiniFatSectors = 2, MaxStreams = 32 };
 #else
 enum { MiniFatSectors = 1, MaxStreams = 24 };
@@ -32,6 +32,10 @@ static const char *values[MaxText];
 static u16 references[MaxText];
 static u16 column[4][128];
 static Stream *catalog;
+#ifdef CHOICE_DLL
+// Negative fixtures link the excluded component to an uninstall action.
+static int remove_extra, remove_folder;
+#endif
 #if defined(LARGE_CABINET) || defined(PAIR_DLL) || defined(LONG_SERVICE) || defined(GUARDED_ACTION)
 static u8 file[4 * 1024 * 1024];
 #else
@@ -146,6 +150,9 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #elif defined(SHORTCUT_FILES)
 #define PACKAGE_X64 "{23017835-B88E-483A-A93C-4702FAC87543}"
 #define PACKAGE_A64 "{DB5508AA-7D66-43C3-8D9D-BED0A6ED2950}"
+#elif defined(CHOICE_DLL)
+#define PACKAGE_X64 "{4F6E797D-5EE7-4FE2-A1A1-0C1CD26BB9A2}"
+#define PACKAGE_A64 "{B55D5902-C323-4085-80B0-55C6C8B56A14}"
 #elif defined(SELECTED_CLIENT)
 #define PACKAGE_X64 "{69E949A3-024C-4827-9911-823FB558747A}"
 #define PACKAGE_A64 "{FDB9CF29-FE65-40BE-923B-70C35682A4D2}"
@@ -395,7 +402,15 @@ static void rows(int arm) {
     TABLE(Upgrade, limits);
     static const Col CustomAction[] = {{"Action", 0x2d48}, {"Type", 0x0502},
                                        {"Source", 0x1d48}, {"Target", 0x1dff}};
+#ifdef CHOICE_DLL
+    static const Col Binary[] = {{"Name", 0x2d48}, {"Data", 0x0900}};
+    static const char *const binaries[] = {"GuestActions", "1"};
+    TABLE(Binary, binaries);
+#endif
     static const char *const setters[] = {
+#ifdef CHOICE_DLL
+        "ChooseNotes", "1", "GuestActions", "SelectNotes",
+#endif
 #ifdef DUAL_EXE
         "ProbeMachine", "257", "GuestActions", "Machine",
         "Carry", "1", "GuestActions", "Carry",
@@ -477,18 +492,26 @@ static void rows(int arm) {
     static const Col RemoveFile[] = {
         {"FileKey", 0x2d48}, {"Component_", 0x0d48}, {"FileName", 0x1fff},
         {"DirProperty", 0x0d48}, {"InstallMode", 0x0502}};
-    static const char *const old_files[] = {
+    const char *old_files[] = {
         "Old", "Documents", "OLD.TMP|Legacy.tmp", "TARGETDIR", "1",
         "Uninstall", "Documents", "Keep.tmp", "TARGETDIR", "2"};
+#ifdef CHOICE_DLL
+    if (remove_extra)
+        old_files[6] = "Addendum";
+#endif
     TABLE(RemoveFile, old_files);
     static const Col CreateFolder[] = {{"Directory_", 0x2d48}, {"Component_", 0x2d48}};
-    static const char *const create[] = {
+    const char *create[] = {
 #ifdef SCOPED_TREE
         "SAME", "Documents", "A", "Documents", "B", "Documents", "C", "Documents",
         "D", "Documents", "E", "Documents", "F", "Documents", "G", "Documents",
         "H", "Documents", "I", "Documents",
 #endif
         "HOLD", "Documents"};
+#ifdef CHOICE_DLL
+    if (remove_folder)
+        create[1] = "Addendum";
+#endif
     TABLE(CreateFolder, create);
 #ifdef ACCESS_LISTS
     static const Col MsiLockPermissionsEx[] = {
@@ -699,6 +722,9 @@ static void rows(int arm) {
 #ifdef COST_PHASE
         "CheckChoice", "&Main=3 AND $Documents=3 AND NOT PREVIOUS", "1397",
         "MigrateFeatureStates", 0, "1200",
+#ifdef CHOICE_DLL
+        "ChooseNotes", 0, "1250",
+#endif
         "SaveFolder", 0, "1001",
         "ResetFolder", "RELOCATE", "1002",
         "InstallValidate", "CHOICEOK AND OUTPUTDIR = \"C:\\Inchiki\\GuestApp\\\"", "1400",
@@ -912,7 +938,14 @@ static unsigned pack(void) {
 #include "../msicachestart/cache.h"
 #endif
 void boot(u64 *args) {
-    REQUIRE(args[0] == 2);
+#ifdef CHOICE_DLL
+    if (args[0] == 3) {
+        remove_extra = same((const char *)args[3], "RemoveFiles");
+        remove_folder = same((const char *)args[3], "RemoveFolders");
+        REQUIRE(remove_extra || remove_folder);
+    } else
+#endif
+        REQUIRE(args[0] == 2);
     const char *name = (const char *)args[2];
     int arm = same(name, "aarch64");
     REQUIRE(arm || same(name, "x86_64"));
@@ -920,6 +953,20 @@ void boot(u64 *args) {
     rows(arm);
     schema();
     summary(arm);
+#ifdef CHOICE_DLL
+    // The installer service PE comes from stdin. The separate, authored
+    // action DLL fits in one mini stream before the regular cabinet.
+    Stream *dll = stream("#Binary.GuestActions");
+    for (;;) {
+        REQUIRE(dll->size < sizeof dll->bytes);
+        long n = call(Read, 3, dll->bytes + dll->size, sizeof dll->bytes - dll->size);
+        REQUIRE(n >= 0);
+        if (!n)
+            break;
+        dll->size += n;
+    }
+    REQUIRE(dll->size == 3072);
+#endif
 #if defined(WITH_CABINET) && !defined(DUAL_EXE)
     make_cabinet();
 #endif
