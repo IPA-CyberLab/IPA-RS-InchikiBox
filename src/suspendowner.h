@@ -22,7 +22,7 @@ static u32 suspend_owner(unsigned owner, u64 hwnd, unsigned thread, u32 children
         dropped.owner == owner + 1 || (transients && transients[owner].view))
         return 170;
     unsigned stride = surface_stride(owner), height = client_height(owner);
-    if (!height || stride > (frames->plane_bytes >> !!headless) / height)
+    if (stride > (frames->plane_bytes >> !!headless) / (height ? height : 1))
         return 8;
     u8 *pixels = plane_at(frames->visible, owner);
     if (headless) {

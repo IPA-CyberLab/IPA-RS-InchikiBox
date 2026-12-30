@@ -128,7 +128,7 @@ $shellProbes = @('taskmem','shellpath','shellbad','shelltree','shellset')
 $topologyProbes = @('topocpu','topolegacy','toponuma')
 $whoProbes = @('windirs','winprofile','winphysical')
 # volnames selects the filesystem expectation for all later probes.
-$wordProbes = @('volnames','cqjp','ucrtdll','ucrtheap','ucrttext','ucrtargs','ucrtenv','ucrtio','ucrtfile','ucrtseek','dlgname','ucrtexit','ucrtworker','crtlegacy','ownerbox') + $executeProbes + $showProbes + $binaryProbes + $imageProbes + $startupProbes + $layoutProbes + $argumentProbes + $shellProbes + $whoProbes + $tempProbes + $topologyProbes + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes + $tzProbes + $asProbes + $zxProbes
+$wordProbes = @('volnames','cqjp','ucrtdll','ucrtheap','ucrttext','ucrtargs','ucrtenv','ucrtio','ucrtfile','ucrtseek','dlgname','ucrtexit','ucrtworker','crtlegacy','ownerbox','ownfocus') + $executeProbes + $showProbes + $binaryProbes + $imageProbes + $startupProbes + $layoutProbes + $argumentProbes + $shellProbes + $whoProbes + $tempProbes + $topologyProbes + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes + $tzProbes + $asProbes + $zxProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -254,7 +254,15 @@ function Invoke-RecordProbe {
                     }
                     continue
                 }
+                if ($Opt -eq 'ownfocus') {
+                    if ($report.Split(' ')[95] -ne '43') { throw 'Incomplete dialog focus record' }
+                    continue
+                }
                 if ($Opt -eq 'ownerbox') {
+                    if ($serverSystem -and $Guest -eq 'x86_64' -and
+                        $report -cne (Get-Content "$Folder/observed.txt")) {
+                        $recordFailures.Add($Opt)
+                    }
                     if ($report.Split(' ')[95] -ne '57') { throw 'Incomplete dialog owner record' }
                     continue
                 }

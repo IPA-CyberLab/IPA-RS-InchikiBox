@@ -3227,3 +3227,9 @@ UCRT の通常終了、quick_exit、MSVCRT の通常終了は別々の登録先�
 [WNDCLASSW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-wndclassw) と [FillRect](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-fillrect) で使える色番号＋1 を解釈し、[WM_ERASEBKGND](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-erasebkgnd) でクリップ内に描く。[GetSysColor](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getsyscolor) と [GetSysColorBrush](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getsyscolorbrush) は同じ独自の明色パレットを参照する。EDIT は WS_BORDER の枠を内側に描く。テーマの切替、色の完全一致、非クライアント寸法、任意のクラスブラシは未検証または未対応。
 
 範囲はワークスペースと非表示の単一 UI スレッドで、所有者一つとダイアログ一つ。固定タイル、二重のモーダル、別スレッド、使用中の描画コンテキスト、退避領域を超える寸法は拒否する。所有者への既存の投稿とタイマーは復帰まで保留する。所有者への任意の同期通知や複数の独立したトップレベル窓、他プロセスからの所有者操作、非同期の再入順序は残る。
+
+### 共有メモのウィンドウ（2026-12-30）
+
+Windows 11 の Win64、Microsoft Learn オンライン版。同一デスクトップで両 ISA の [自作アプリ](../tests/ownerfile/client.c) を起動する。引数は左右の配置だけを選ぶ。[標準 EDIT](https://learn.microsoft.com/en-us/windows/win32/controls/about-edit-controls) で確定した日本語を、ゲストが BOM 付き UTF-16LE で書く。[CreateFileW](https://learn.microsoft.com/ja-jp/windows/win32/api/fileapi/nf-fileapi-createfilew) の CREATE_NEW で一時ファイルを作り、書き込み、[FlushFileBuffers](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-flushfilebuffers)、クローズのすべてが成功した後に [MoveFileExW](https://learn.microsoft.com/ja-jp/windows/win32/api/winbase/nf-winbase-movefileexw) で置換する。既存の一時ファイルは上書きしない。一行 256 UTF-16 符号単位までで、競合編集の統合や電源断時の復旧は未対応。
+
+ボタンの通知は DispatchMessage 内で発生する。外側の描画をまとめたまま別の入力を待つと、ダイアログが見えず操作できない。そこで所有者の表示を確定し、モーダルループに専用の描画深度を持たせ、終了後に元に戻す。テストは画面が現れてから次の入力を渡す。左と右の起動順による差は、表示された両窓を確認しビューアーの「次へ」で一度切り替えてから左の入力欄を選ぶことで抑えた。

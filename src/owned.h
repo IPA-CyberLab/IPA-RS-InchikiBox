@@ -3,7 +3,8 @@
 // control slots. No guest pointers or callbacks are sent to the broker.
 static struct {
     int busy, enable, activate, clipboard;
-    u64 focus;
+    u64 focus, pending;
+    unsigned depth;
     GuestWindow root;
     WindowMenu menu;
     MenuLabels bar;
@@ -48,7 +49,7 @@ static int begin_owned(u64 owner) {
     if (owner == window.hwnd && window.disabled)
         activate_popup(0);
     GuestWindow *focus = child_by_id(owner_context.focus);
-    if (workspace && focus && focus->update && !focus->dc.id && !repaint_depth)
+    if (workspace && focus && focus->update && !focus->dc.id)
         deliver_paints(focus);
     // WM_CANCELMODE, WM_ENABLE and activation dispatch arbitrary guest
     // callbacks. Recheck lifetime and exclusivity after the last one.
@@ -65,6 +66,12 @@ static int begin_owned(u64 owner) {
             return error(170);
         }
     }
+    // A button can enter the modal loop during DispatchMessage.
+    // Publish the old focus before suspending that outer drawing batch.
+    if (pending_display == owner && window.shown) {
+        present_display();
+        pending_display = 0;
+    }
     u32 mask = 0;
     for (unsigned i = 0; i < child_count; i++)
         mask |= 1u << child_order[i];
@@ -74,6 +81,10 @@ static int begin_owned(u64 owner) {
         resume_input(owner);
         return error(reason);
     }
+    owner_context.depth = repaint_depth;
+    owner_context.pending = pending_display;
+    repaint_depth = 0;
+    pending_display = 0;
     owner_context.root = window;
     owner_context.dialog = dialog_state;
     owner_context.language = ime;
@@ -101,6 +112,8 @@ static void finish_owned(u64 owner) {
     if (owner != modal_owner || window.hwnd || child_count || !rpc(&restore))
         fail("dialog owner restore", owner);
     modal_owner = reserved_children = 0;
+    repaint_depth = owner_context.depth;
+    pending_display = owner_context.pending;
     window = owner_context.root;
     dialog_state = owner_context.dialog;
     ime = owner_context.language;

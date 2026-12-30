@@ -1107,3 +1107,7 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布物に含めない。両参照機で同じ結果になった [関数の有無の記録](../tests/ucrtdll/observed.txt) にゲストのコードは含まれない。
 
 [所有者付きダイアログ](../tests/ownerbox) は独自の MIT の C/DEF を同じ LLVM 18.1.3 で生成した試験用 x64、ARM64 PE。`tools/abi-probe ownerbox` で再現する。両 PE のインポートは KERNEL32 5 名と USER32 25 名で DEF と照合した。CRT、SDK 起動コード、Windows の画像、色設定、フォントを含めない。アプリの描画試験には既存の IB16 とその OFL 表示を使う。配布する画面検査用の記録は自作シーンのハッシュのみ。
+
+[共有メモ](../tests/ownerfile) は同じ独自 MIT の C と DEF、既存の自作宣言 [editor/windows.h](../tests/editor/windows.h)、LLVM 18.1.3。再現は `tools/abi-probe ownerfile`。x64 と ARM64 の試験用 PE の各インポートは KERNEL32 11 名、USER32 19 名、COMDLG32 3 名で、両 ISA とも宣言の全件と一致した。CRT、SDK、他のライブラリ本体、追加の素材を取り込まない。コンソールの実測 TSV は自作の試験結果のみ。
+
+[所有者のフォーカス](../tests/ownfocus) は同じ LLVM 18.1.3 で独自 MIT の C/DEF から生成した x64 と ARM64 の試験用 PE。`tools/abi-probe ownfocus` で再現する。両 ISA の取り込み名は KERNEL32 6 名と USER32 13 名。参照記録は数値とハンドルの一致関係だけを保存する。

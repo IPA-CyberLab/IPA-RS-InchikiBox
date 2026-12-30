@@ -1,0 +1,21 @@
+LIBRARY USER32.dll
+EXPORTS
+GetWindowTextW
+SetWindowTextW
+GetDlgItem
+IsWindowEnabled
+MessageBoxW
+DestroyWindow
+GetFocus
+SetFocus
+PostQuitMessage
+DefWindowProcW
+RegisterClassW
+CreateWindowExW
+SendMessageW
+ShowWindow
+UpdateWindow
+GetMessageW
+GetKeyState
+TranslateMessage
+DispatchMessageW

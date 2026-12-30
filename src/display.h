@@ -76,8 +76,10 @@ static unsigned plane_capacity(unsigned owner) {
     return frames->plane_bytes >> !!frames->modal[owner];
 }
 static int surface_fits(unsigned owner, PopupBox box) {
-    return owner < frames->owners && box.h &&
-           3 * ((box.w + 31) & ~31u) <= plane_capacity(owner) / box.h;
+    // A valid frame can occupy all the height. Validate its stride
+    // but expose no client row until it grows beyond the caption.
+    return owner < frames->owners && box.w && box.w <= (unsigned)SurfaceWidth &&
+           3 * ((box.w + 31) & ~31u) <= plane_capacity(owner) / (box.h ? box.h : 1);
 }
 static u8 *plane_at(u8 *base, unsigned owner) {
     if (owner >= frames->owners || !frames->plane_bytes)

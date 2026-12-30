@@ -591,6 +591,17 @@ static void framed(void) {
     r = popup_client(0);
     CHECK(!r.x && r.y == 23 && r.w == 1024 && r.h == 361);
     CHECK(pixel(0, 23) == color(3) && pixel(0, 22) != color(3) && !pixel(1023, 383));
+    // The 39-pixel frame consumes the client height. Keep its row
+    // stride through a dialog and never expose stale pixels on growth.
+    pos.c = PopupVisible | PopupDisabled;
+    pos.b = pair16(136, 39);
+    CHECK(request(0, pos, 0) && !client_height(0) && client_width(0) == 120);
+    CHECK(request(0, (Message){.op = SuspendOwner, .value = ids[0]}, 0));
+    CHECK(request(0, (Message){.op = RestoreOwner, .value = ids[0]}, 0));
+    CHECK(!client_height(0) && surface_stride(0) == packed_stride(120));
+    pos.b = pair16(136, 40);
+    CHECK(request(0, pos, 0) && client_height(0) == 1);
+    CHECK(!decode(surface_at(frames->painted, 0, 90, 0), 3));
     retire_window(0, 1);
     CHECK(!keyboard_owner && !presented[0] && !titles[0].count && !popup_styles[0].style);
 }

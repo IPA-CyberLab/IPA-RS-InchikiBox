@@ -3357,3 +3357,29 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 手元の Linux x86-64 コンテナで `tools/host && tests/common-dialog` を実行。新しい [ownerbox の PE 2 本](../tests/ownerbox/SHA256SUMS) の 57 項目が一致。WM_CANCELMODE、無効化、有効化の順、入力欄の同一性と日本語、64 ビットの EndDialog 結果を記録。両方の PE で表示した [確認画面](../tests/ownerbox/frames.sha256) と Enter による「はい」6、無効な入力欄をクリックした後の「いいえ」7 を照合。旧ファイル選択の 7 画面と逆 ISA での再読込も両方向で成功した。所有者付きの文書保存操作、Windows 参照機とのイベント順序、実機 4 セルは別に検証する。
 
 `tests/groupdesk.c` に別のパイプからの要求、描画中の退避、領域上限、前後の画素と再描画領域、所有者の解放を追加して成功。`tests/fileselect-ui`、`tests/negative`、`tests/runtime-libs` も通過。これだけで顧客間の隔離全体や商用運用の可否は判定できない。
+
+### コンソールとファイル位置の再確認（2026-12-30）
+
+[7972c52a](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52661593629) の CI 実行を `tools/ci-log 52661593629 | tools/compare build/compare-7972` で照合。出力先はあらかじめ `mkdir -p build/compare-7972` で作成する。[Linux 352 件](console-7972c52a-linux.tsv) と [Windows 104 件](console-7972c52a-windows.tsv) に SHA-256 と入力、出力、終了コード、経過時間、ピークメモリを収録。Linux の 2 ホストとの 208 対が一致した。Windows のピークワーキングセットはバイトで記録し、この表では KiB に換算した。p50 は上と同じ定義。
+
+| 環境と CPU の報告値 | PE | 成功 | p50 (ns) | ピーク常駐量の最大値 (KiB) |
+|---|---|---:|---:|---:|
+| CI Linux x86-64 Xeon Platinum 8573C | x64 | 88/88 | 847868 | 1512 |
+| 同上 | ARM64 | 88/88 | 850820 | 1512 |
+| CI Linux ARM64 0x41 / 0xd49 | x64 | 88/88 | 1081543 | 1264 |
+| 同上 | ARM64 | 88/88 | 1111225 | 1264 |
+| 補助 Server 2025 en-US 26100.34034 EPYC 9V74 | x64 | 52/52 | 3160900 | 3336 |
+| 補助 Windows 11 en-US 26200.10251 Cobalt 100 | ARM64 | 52/52 | 5784200 | 4348 |
+| 物理 Kubernetes x86-64 | 両方 | 未検証 | | |
+| 物理 Kubernetes ARM64 | 両方 | 未検証 | | |
+| Windows 11 日本語版 26300.10253 | 両方 | 未検証 | | |
+
+[同じ実行の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52661593629/job/162971002998) で `ucrtfile` 79 項目、`ucrtseek` 89 項目が修正後の期待値に一致。これで 4 GiB 境界の修正を補助参照機の両 ISA で確認した。参照機の言語と版の差は残る。
+
+### 共有メモと小さな窓の再現（2026-12-30）
+
+[ddd19452 の実行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52671458444) で、両 Linux ジョブが `nxlimitover0` の窓作成で終了コード 64。枠だけで高さを使い切るクライアントの行数を 0 として扱い、行の幅と上限は引き続き検査する。手元で同じ両 PE の失敗を再現し、修正後に `tests/native-entrypoints` の nxbase から msbar3 まで 222 件が既存の参照記録に一致した。`tests/groupdesk.c` でも高さ 0 の所有者を退避・復帰して 1 行に広げたときの消去を確認した。
+
+[同コミットの Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52671458444/job/163003516257) で [ownerbox の観測](../tests/ownerbox/observed.txt) は手元と 53/57 一致。相違は 0 起算 24・26・50・52。閉じた後の GetFocus が入力欄と等しいか、GetWindow(GW_ENABLEDPOPUP) が所有者と等しいかの 2 点が 2 回とも異なった。戻り先を識別する [ownfocus](../tests/ownfocus/client.c) を追加し、アプリが明示的に子へ戻す場合と既定処理に任せる場合を分けた。
+
+手元の Linux x86-64 コンテナで `tools/host && tests/owned-document`。同じデスクトップに [両 PE](../tests/ownerfile/SHA256SUMS) が同時起動し、左で「東京の予定」を保存して右で同じファイルを開いた。左右を入れ替え、それぞれ入力、保存、ファイル選択、読込、終了を含む [9 画面](../tests/ownerfile/frames.sha256) が一致した。各回とも全プロセス終了後に x64 と ARM64 から同じディスクを再読込し内容が一致した。両方の画面を開いたままの自動同期、同じ文書を同時に更新した場合の競合解決、別顧客からの隔離の全項目は未検証。

@@ -25,6 +25,7 @@ done
 tests/negative
 tests/universal
 timeout 120 tests/common-dialog
+timeout 140 tests/owned-document
 timeout 120 tests/fileselect-ui
 tests/page-permissions
 tests/guard-reload

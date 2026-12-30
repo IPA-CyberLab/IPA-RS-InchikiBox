@@ -1,0 +1,93 @@
+#!/bin/bash
+# Two copies of the same Win64 application, one per ISA. Every transition
+# uses normal mouse, keyboard or committed text events on the shared seat.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C.UTF-8
+dir=$(mktemp -d)
+cleanup() {
+    if [[ -n ${desk:-} ]]; then kill "$desk" 2>/dev/null || true; fi
+    rm -rf -- "$dir"
+}
+trap cleanup EXIT
+tools/preflight build/inchiki
+for d in tests/ownerfile fonts; do (cd "$d";sha256sum -c --quiet SHA256SUMS); done
+declare -A expected
+while read -r hash name; do expected["$name"]=$hash; done <tests/ownerfile/frames.sha256
+mkdir -p build/ownerfile-check
+get_image() {
+    timeout 8 dd iflag=fullblock bs=1179664 count=1 status=none <&8 >"$dir/image"
+    [[ $(stat -c%s "$dir/image") == 1179664 ]]
+}
+expect_image() {
+    local file="$left-$1.ppm" hash i
+    for i in {1..32}; do
+        if ! get_image; then break; fi
+        hash=$(sha256sum "$dir/image")
+        if [[ ${hash%% *} == "${expected[$file]}" ]]; then
+            cp "$dir/image" "build/ownerfile-check/$file"
+            return
+        fi
+    done
+    echo "$file did not appear (last ${hash:-none})" >&2
+    exit 1
+}
+emit_byte() {
+    printf -v byte '%03o' "$1"
+    printf '%b' "\\$byte"
+}
+click() {
+    local x=$1 y=$2 byte step
+    for step in 2 3; do
+        emit_byte $((128 | (x >> 9)))
+        emit_byte $((step | ((x >> 8 & 1) << 4) | (y >> 8 << 6)))
+        emit_byte $((x & 255))
+        emit_byte $((y & 255))
+    done >&7
+}
+for left in x86_64 aarch64; do
+    right=aarch64
+    if [[ $left == aarch64 ]]; then right=x86_64; fi
+    disk=(--state-scope studio/memos --state "$dir/$left")
+    build/inchiki --state-scope studio/memos --create-state "$dir/$left"
+    coproc PAIR {
+        exec timeout 48 build/inchiki "${disk[@]}" --font fonts/IB16.ibf --interactive \
+            --process-args 1 1 --process-args 2 2 --workspace \
+            "tests/ownerfile/$left.exe" "tests/ownerfile/$right.exe"
+    }
+    desk=$PAIR_PID
+    exec 7>&"${PAIR[1]}" 8<&"${PAIR[0]}"
+    # Either app can reach ShowWindow first. Visit the other slot with
+    # the viewer's Next action before placing the caret in the left edit.
+    # No second press can race with release of an initial mouse capture.
+    get_image
+    get_image
+    printf '\340\001\000\000' >&7
+    click 96 160
+    expect_image left
+    # 東京の予定 (five committed UTF-16 code units)
+    printf '\300\000\161\147\300\000\254\116\300\000\156\060\300\000\210\116\300\000\232\133' >&7
+    expect_image draft
+    click 213 211
+    expect_image save
+    printf '\0\r' >&7
+    expect_image saved
+    click 610 215
+    expect_image opened
+    click 335 92
+    expect_image selected
+    printf '\0\r' >&7
+    expect_image read
+    click 934 211
+    expect_image single
+    click 420 211
+    expect_image ended
+    cat <&8 >/dev/null
+    wait "$desk"
+    desk=
+    exec 7>&- 8<&-
+    for peer in "$right" "$left"; do
+        timeout 10 build/inchiki "${disk[@]}" --args 'V 東京の予定' "tests/ownerfile/$peer.exe"
+    done
+    echo "Owned dialogs $left -> $right shared file passed (9 frames and both restarts)"
+done

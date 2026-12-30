@@ -91,6 +91,8 @@ build/seat --wide terminal "$dir"
 
 同じ試験の [所有者付きダイアログ](tests/ownerbox/client.c) では、編集中の日本語を残して保存確認を開きます。背後の入力欄をクリックしてから「いいえ」を押す操作と、Enter で「はい」を選ぶ操作を両 ISA で確認します。
 
+`tools/host && tests/owned-document` で [共有メモ](tests/ownerfile/client.c) を左右に並べ、片方で「東京の予定」を打ち、保存後にもう片方で開きます。x64 と ARM64 の左右を入れ替え、両プロセスを終了した後もそれぞれの PE で保存内容を再検査します。
+
 ### タイトルバーのある予定表を操作する
 
 [冬の予定表](docs/remote.md#冬の予定表) は 2 本の Win64 PE で 2 か月分の日付を選び、画面下に選択日数の合計を表示します。窓の移動、8 方向のサイズ変更、最大化、最小化、復元、ドラッグ中の切断を `tools/host && tools/unit && tests/almanac-ui` で検査できます。[タイトルのメニュー](docs/remote.md#タイトルから窓を操作する) を使う場合は `tests/almanac-ui menu` も実行します。
