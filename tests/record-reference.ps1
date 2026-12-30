@@ -255,10 +255,14 @@ function Invoke-RecordProbe {
                     continue
                 }
                 if ($Opt -eq 'dlgname') {
-                    # Record the reference without assuming extension display
-                    # settings or undocumented error values on a new image.
+                    # Extension display settings and invalid-name errors
+                    # can vary. Check the observed profile separately.
                     if ($report.Split(' ')[95] -ne '94') {
                         throw 'Incomplete GetFileTitle record'
+                    }
+                    if ($serverSystem -and $Guest -eq 'x86_64' -and
+                        $report -cne (Get-Content "$Folder/expected.txt")) {
+                        $recordFailures.Add($Opt)
                     }
                     continue
                 }

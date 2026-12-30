@@ -34,18 +34,18 @@ static u32 file_title(int wide, const u64 *a) {
     u64 source = a[0];
     u8 path[520];
     unsigned n;
-    if (!guest_text(&source, wide, path, sizeof path, &n) || !n)
+    if (!guest_text(&source, wide, path, sizeof path, &n))
         return 0xffffffffu;
-    unsigned leaf = 0;
-    for (unsigned i = 0; i < n; i += 2) {
-        u16 c = decode(path + i, 2);
-        if (c == '*' || c == '?' || c == '[' || c == ']')
-            return 0xffffffffu;
-        if (c == '\\' || c == '/' || c == ':')
-            leaf = i + 2;
-    }
-    if (leaf == n)
-        return 0xffffffffu;
+    // The observed display name uses the last non-empty backslash
+    // component. It is not a path to open. Slashes, colons and wildcard
+    // characters survive here. Filesystem validation remains separate.
+    while (n && decode(path + n - 2, 2) == '\\')
+        n -= 2;
+    if (!n)
+        return (u32)-10;
+    unsigned leaf = n;
+    while (leaf && decode(path + leaf - 2, 2) != '\\')
+        leaf -= 2;
     unsigned cap = (u16)a[2],
              size = (wide ? (n - leaf) / 2 : ansi_bytes(path + leaf, n - leaf, 0)) + 1;
     if (cap < size)

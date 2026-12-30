@@ -685,3 +685,36 @@ Windows の管理用端末で [起動手順](rdp.md#windows-から-linux-のア�
 道具の Ctrl+W または閉じるボタンはその窓を破棄します。アプリのプロセスは残り、一覧から再度選ぶと窓を作り直します。同じセッションのメモの下書きと計算の途中の状態はその間も保持します。カレンダーは再表示時に窓を新しく作れば今日に戻ります。最小化と再表示では選択を保ちます。
 
 **Esc または一覧の閉じるボタンは全アプリを終了します。** 未保存の内容は失われます。接続を切るだけならクライアントを閉じ、起動用の端末は開いたままにします。再起動時は本人の `RESUME` に表示された保存先を使います。電卓、カレンダー、開いていた窓の位置は再起動後には復元しません。
+
+### 名前を付けて保存し、別の ISA で読む
+
+`tools/host && tools/unit && tests/fileselect-ui` で Linux 上の表示中継とローカルの HTTP 試験クライアントから確認できます。手で操作する場合は、次の例で東京の予定を既定の「日記.txt」に保存します。2 番目のスロットは画面を使わずに終了する自作のヒープ試験です。
+
+```bash
+source tools/workspace-env || exit 1
+tools/host
+for f in tests/{fileselect,ucrtheap} fonts; do (cd "$f" && sha256sum -c SHA256SUMS) || exit 1; done
+dir=$(mktemp -d)
+printf '%s\n' "$dir"
+build/inchiki --state-scope tokyo/book --create-state "$dir/disk"
+build/seat --state-scope tokyo/book --workspace --interactive \
+  --process-args 1 'S 東京の予定' --process-args 2 + \
+  serve "$dir" build/inchiki tests/fileselect/x86_64.exe tests/ucrtheap/aarch64.exe \
+  fonts/IB16.ibf --state "$dir/disk" &
+relay=$!
+build/seat --workspace web "$dir" 8841
+```
+
+[起動](#起動) の手順で接続します。「保存」をクリックし「保存しました」が表示されたらブラウザーを切断し、同じ接続先に戻れることを確認します。OK を押すとアプリが終了します。端末の中継を Enter で終了し、同じシェルで次を実行します。
+
+```bash
+wait "$relay"
+build/seat --state-scope tokyo/book --workspace --interactive \
+  --process-args 1 O --process-args 2 + \
+  serve "$dir" build/inchiki tests/fileselect/aarch64.exe tests/ucrtheap/x86_64.exe \
+  fonts/IB16.ibf --state "$dir/disk" &
+relay=$!
+build/seat --workspace web "$dir" 8841
+```
+
+新しい接続コードで入り、「日記.txt」を選択して「開く」を押します。「東京の予定」が表示されます。自動試験では別の保存先に同名で「京都の予定」も記録します。`tests/fileselect-ui` は表示中継を二つ同時に起動して順に接続します。外部ネットワークやブラウザーの DOM、実際の入力装置を介した検証は別途必要です。

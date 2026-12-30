@@ -1,0 +1,87 @@
+#!/bin/bash
+# Two real displays, each served by a different session broker. The
+# clients save the same virtual path, disconnect, restart, then exchange
+# PE architectures while the session scopes stay with their own disks.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C.UTF-8
+tools/preflight build/inchiki build/seat build/web-test
+for d in tests/{fileselect,ucrtheap} fonts; do (cd "$d"; sha256sum -c --quiet SHA256SUMS); done
+layout=--workspace
+mode=fileselect
+root=$(mktemp -d)
+cleanup() {
+    local child
+    for child in $(jobs -pr); do kill "$child" 2>/dev/null || true; done
+    rm -rf -- "$root"
+}
+trap cleanup EXIT
+source tests/remote-helper.sh
+declare -A expected relays
+frame_dir=build/fileselect-check
+mkdir -p "$frame_dir"
+while read -r hash name; do expected["$mode-$name"]=$hash; done <tests/fileselect/frames.sha256
+launch_picker() {
+    local name=$1 ui=$2 peer=$3 command=$4 target=$root/$1 ready
+    mkfifo "$target/ready"
+    build/seat --state-scope "$name/book" --workspace --interactive --notify \
+        --process-args 1 "$command" --process-args 2 + \
+        serve "$target" build/inchiki "tests/fileselect/$ui.exe" "tests/ucrtheap/$peer.exe" \
+        fonts/IB16.ibf --state "$target/disk" >"$target/ready" &
+    relays[$name]=$!
+    read -r ready <"$target/ready"
+    unlink "$target/ready"
+    [[ $ready == R && -S $target/display ]]
+}
+connect_picker() {
+    dir="$root/$1"
+    host=$dir
+    seat=${relays[$1]}
+    mkfifo "$dir/stop" "$dir/credentials"
+    start_viewer
+}
+for name in tokyo kyoto; do
+    mkdir -m700 "$root/$name"
+    build/inchiki --state-scope "$name/book" --create-state "$root/$name/disk"
+done
+launch_picker tokyo x86_64 aarch64 'S 東京の予定'
+launch_picker kyoto aarch64 x86_64 'S 京都の予定'
+for name in tokyo kyoto; do
+    connect_picker "$name"
+    expect_frame write
+    send 0 13
+    expect_frame wrote
+    postcard_disconnect
+    expect_frame wrote
+    stop
+done
+for name in tokyo kyoto; do
+    other=tokyo
+    if [[ $name == tokyo ]]; then other=kyoto; fi
+    volume="$root/$name/disk"
+    before=$(sha256sum "$volume")
+    rc=0
+    timeout 8 build/inchiki --state-scope "$other/book" --state "$volume" \
+        --args R tests/fileselect/x86_64.exe >"$root/out" 2>"$root/err" || rc=$?
+    [[ $rc == 255 && ! -s $root/out && $before == "$(sha256sum "$volume")" ]]
+    grep -q 'state scope mismatch' "$root/err"
+done
+launch_picker tokyo aarch64 x86_64 O
+launch_picker kyoto x86_64 aarch64 O
+for name in kyoto tokyo; do
+    connect_picker "$name"
+    expect_frame pick
+    click 0 325 92
+    expect_frame select
+    postcard_disconnect
+    expect_frame select
+    send 0 13
+    if [[ $name == tokyo ]]; then expect_frame read; else expect_frame kyoto; fi
+    stop
+    guest=aarch64
+    body=東京の予定
+    if [[ $name == kyoto ]]; then guest=x86_64; body=京都の予定; fi
+    timeout 8 build/inchiki --state-scope "$name/book" --state "$dir/disk" \
+        --args "R $body" "tests/fileselect/$guest.exe"
+    echo "Scoped document $name passed (reconnect, restart as $guest, UTF-16 contents)"
+done

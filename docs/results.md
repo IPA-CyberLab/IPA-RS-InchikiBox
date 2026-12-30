@@ -3341,3 +3341,11 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 | [両方の CRT](../tests/crtlegacy) | 14 項目、追加 6 条件に合格 | 同左 |
 
 通常終了は BA と終了値 76、quick_exit は Q と 75、_exit は出力なしで 77。登録先が異なる場合は M!U と 82。1,024 件目までの登録と実行、上限超過、登録後の不一致の停止も個別に検査した。新規 PE の日本語 Windows 11 実機での比較は未検証。
+
+### 表示名と複数セッションの文書（2026-12-30）
+
+[cc0887b3 の ARM64 Linux](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52665006215/job/162982343503) と [x86-64 Linux](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52665006215/job/162982343875) で共通ダイアログの 7 画面、再起動、逆 ISA からの読み戻しが両方向で合格した。一方、[同じ x64 PE の Server 2025 26100.34034 参照](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52665006215/job/162982343949) を調べると GetFileTitleW の戻り値と表示名に差があった。参照機ではバックスラッシュ区切りの最後の空でない要素を使い、スラッシュ、コロン、角括弧、ワイルドカードは文字として残った。空文字の短整数は -10。[仕様](https://learn.microsoft.com/en-us/windows/win32/api/commdlg/nf-commdlg-getfiletitlew) は不正な名前に対する値を保証していない。観測した範囲で表示名を修正し、手元の Linux x86-64 で既存の同一 PE を再実行して x64、ARM64 とも 94 項目一致。仮想ディスクに渡す名前の検査はこの変更の対象外。
+
+[2 セッションの操作試験](../tests/fileselect-ui) を手元の Linux x86-64 で実行。2 組を並行起動し、HTTP 表示の切断と再接続を保存後と選択中に実施した。再起動して順番を逆にし、東京は ARM64、京都は x64 で読み直した。別のスコープを指定した起動は両方とも終了値 255、出力なし。拒否前後でディスクの SHA-256 は同じ。独立した顧客の権限や Kubernetes の分離全体は未検証。
+
+[830bfc4f の Windows 11 ARM64 25H2 英語版](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52656202527/job/162953138382) でも ucrtio の 91 項目と標準出力 57 バイトが一致した。
