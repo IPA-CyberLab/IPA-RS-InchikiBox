@@ -1,12 +1,6 @@
 // The tree belongs to a fully validated, immutable PE mapping. Never
 // dereference an alleged HRSRC or HGLOBAL supplied by guest code. Check
 // membership in the module before converting it to a data RVA.
-enum {
-    NoResourceData = 1812,
-    NoResourceType = 1813,
-    NoResourceName = 1814,
-    NoResourceLanguage = 1815
-};
 typedef struct {
     unsigned number, units;
     u16 name[ImageUnits];

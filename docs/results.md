@@ -3463,3 +3463,7 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 ### C ロケールのバイト比較（2026-12-30）
 
 [a098d221 の補助 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52688588207/job/163059621986) と [補助 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52688588207/job/163059621883) のうち記録が完了した `ucrtcase` 68、`ucrtfold` と `msfold` 各 88 項目について、同じ PE の参照値と手元の x86-64 上で修正した実装の出力が 244 項目ずつ一致した。両列の値が異なるので `tests/universal` は PE ごとの記録を使う。Windows のジョブ全体は別試験 `editrange` で失敗している。共通接頭辞を 0～94 文字に変えた `ucrtlex` と `mslex` は各 90 項目、補助機での確認待ち。
+
+### 仮想ボリュームの版情報（2026-12-30）
+
+手元の Linux x86-64 で `tests/installer-inspect` の `vervolume` 80 項目が両ゲストで一致。自作の資源だけを含む 1 KiB のデータファイルを作り、排他オープン中はエラー 32、閉じた後は W/A でサイズ 324 と版・言語を取得、削除後はエラー 2。ファイルの機械種別に I386 も使ったが 32 ビット命令は実行していない。新規試験の補助 Windows 結果は未取得。既存の `fileversion`、`versionbounds`、`versionedge`、`versionbytes` は両ゲストとも各 96 項目が保存済み記録と一致。`peinventory` 単体試験で中立・日本語の優先、バッファ長、ファイル末尾、表の範囲、形式不正を確認した。

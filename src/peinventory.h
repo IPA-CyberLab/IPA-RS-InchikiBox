@@ -172,36 +172,85 @@ static int link_descriptors(LinkInput *in, LinkInventory *r, unsigned start, uns
 }
 #include "linkpolicy.h"
 #include "linkexport.h"
-static int link_inventory(LinkInput *in, unsigned length, LinkInventory *r) {
-    u8 h[264];
-    if (length < sizeof h || !in->read(in->source, 0, h, 64) || decode(h, 2) != 0x5a4d)
+// The read-only linkage report and VERSIONINFO lookup use the same
+// physical section map. Parsing the map never resolves imports or maps code.
+typedef struct {
+    u8 bytes[264];
+    unsigned directories, zero;
+} LinkImageHeader;
+static int link_header(LinkInput *in, unsigned length, LinkImageHeader *head) {
+    u8 *h = head->bytes;
+    if (length < sizeof head->bytes || !in->read(in->source, 0, h, 64) || decode(h, 2) != 0x5a4d)
         return 0;
     u32 pe = decode(h + 60, 4);
-    if (pe < 64 || pe > length - sizeof h || !in->read(in->source, pe, h, sizeof h) ||
-        decode(h, 4) != 0x4550)
+    if (pe < 64 || pe > length - sizeof head->bytes ||
+        !in->read(in->source, pe, h, sizeof head->bytes) || decode(h, 4) != 0x4550)
         return 0;
-    memset(r, 0, sizeof *r);
-    r->machine = decode(h + 4, 2);
+    unsigned machine = decode(h + 4, 2);
     // An x86 DLL in a 64-bit package still uses the PE32 directory
     // offsets and four-byte lookup entries. This grants no execution.
     if (in->direct_export && (decode(h + 22, 2) & 0x2002) != 0x2002)
         return 0;
-    int x86 = r->machine == 0x14c;
+    int x86 = machine == 0x14c;
     unsigned nt = x86 ? 248 : 264;
     unsigned directories = nt - 16 * 8;
-    if ((!x86 && r->machine != 0x8664 && r->machine != 0xaa64) || decode(h + 20, 2) != nt - 24 ||
+    if ((!x86 && machine != 0x8664 && machine != 0xaa64) || decode(h + 20, 2) != nt - 24 ||
         decode(h + 24, 2) != (x86 ? 0x10bu : 0x20bu) || decode(h + directories - 4, 4) != 16)
         return 0;
+    head->directories = directories;
+    head->zero = 0;
+    in->count = decode(h + 6, 2);
+    unsigned image = decode(h + 80, 4), headers = decode(h + 84, 4);
+    if (!in->count || in->count > LinkSections || headers > length || headers > image ||
+        (u64)pe + nt + 40 * in->count > headers)
+        return 0;
+    u8 row[40];
+    for (unsigned i = 0; i < in->count; i++) {
+        if (!in->read(in->source, pe + nt + i * 40, row, sizeof row))
+            return 0;
+        LinkSection *s = in->section + i;
+        s->va = decode(row + 12, 4);
+        s->size = decode(row + 16, 4);
+        s->offset = decode(row + 20, 4);
+        s->extent = decode(row + 8, 4);
+        if (s->size > s->extent)
+            s->extent = s->size;
+        s->flags = decode(row + 36, 4);
+        if (s->va < headers || s->va > image || s->extent > image - s->va ||
+            (s->size &&
+             (s->offset < headers || s->offset > length || s->size > length - s->offset)))
+            return 0;
+        u64 first;
+        unsigned omitted = zero_region(s->va, s->extent, s->size, s->flags, &first);
+        if (omitted > head->zero)
+            head->zero = omitted;
+        for (unsigned j = 0; j < i; j++) {
+            const LinkSection *p = in->section + j;
+            if ((s->va < p->va + p->extent && p->va < s->va + s->extent) ||
+                (s->size && p->size && s->offset < p->offset + p->size &&
+                 p->offset < s->offset + s->size))
+                return 0;
+        }
+    }
+    return 1;
+}
+static int link_inventory(LinkInput *in, unsigned length, LinkInventory *r) {
+    LinkImageHeader head;
+    if (!link_header(in, length, &head))
+        return 0;
+    u8 *h = head.bytes;
+    unsigned directories = head.directories;
+    memset(r, 0, sizeof *r);
+    r->machine = decode(h + 4, 2);
     // A managed AnyCPU assembly can declare I386 without requiring an
     // x86 execution engine. Keep CLR images outside this native report.
     if (decode(h + directories + 14 * 8, 8))
         return 0;
     r->length = length;
-    r->sections = in->count = decode(h + 6, 2);
+    r->sections = in->count;
     r->image = decode(h + 80, 4);
     r->delay = decode(h + directories + 13 * 8 + 4, 4);
     r->certificate = decode(h + directories + 4 * 8 + 4, 4);
-    unsigned headers = decode(h + 84, 4);
     u64 exports = decode(h + directories, 8);
     u64 debug = decode(h + directories + 6 * 8, 8);
     u64 config = decode(h + directories + 10 * 8, 8);
@@ -219,36 +268,7 @@ static int link_inventory(LinkInput *in, unsigned length, LinkInventory *r) {
         layout[LinkImportSize + i] = decode(h + directories + 8 * dirs[i] + 4, 4);
     layout[LinkDebugSize] = decode(h + directories + 6 * 8 + 4, 4);
     unsigned import_rva = decode(h + directories + 8, 4), bytes = decode(h + directories + 12, 4);
-    if (!in->count || in->count > LinkSections || headers > length || headers > r->image ||
-        (u64)pe + nt + 40 * in->count > headers)
-        return 0;
-    for (unsigned i = 0; i < in->count; i++) {
-        if (!in->read(in->source, pe + nt + i * 40, h, 40))
-            return 0;
-        LinkSection *s = in->section + i;
-        s->va = decode(h + 12, 4);
-        s->size = decode(h + 16, 4);
-        s->offset = decode(h + 20, 4);
-        s->extent = decode(h + 8, 4);
-        if (s->size > s->extent)
-            s->extent = s->size;
-        s->flags = decode(h + 36, 4);
-        if (s->va < headers || s->va > r->image || s->extent > r->image - s->va ||
-            (s->size &&
-             (s->offset < headers || s->offset > length || s->size > length - s->offset)))
-            return 0;
-        u64 first;
-        unsigned omitted = zero_region(s->va, s->extent, s->size, s->flags, &first);
-        if (omitted > layout[LinkZero])
-            layout[LinkZero] = omitted;
-        for (unsigned j = 0; j < i; j++) {
-            const LinkSection *p = in->section + j;
-            if ((s->va < p->va + p->extent && p->va < s->va + s->extent) ||
-                (s->size && p->size && s->offset < p->offset + p->size &&
-                 p->offset < s->offset + s->size))
-                return 0;
-        }
-    }
+    layout[LinkZero] = head.zero;
     layout[LinkDense] = r->image - layout[LinkZero];
     if (in->direct_export && !link_direct_export(in, exports, in->direct_export, r->machine))
         return 0;

@@ -1,26 +1,71 @@
 #include "versioninfo.h"
-// Search only the virtual identities supplied by the operator. This covers
-// an approved DLL even when the guest has not run its entry point yet.
+#include "versionfile.h"
+// A synchronous query owns this buffer through the copy into guest memory.
+// Keep it out of the broker, guest address space and the per-thread stack.
+static u8 version_buffer[65536];
+static u32 version_read(u64 handle, unsigned *length) {
+    Message m = {.op = SizeDisk, .value = handle};
+    if (!rpc(&m))
+        return last_error;
+    if (m.b)
+        return 50;
+    FileLink view = {.handle = handle, .length = m.a};
+    LinkInput input = {.source = &view, .read = file_link_read};
+    u32 status =
+        version_file_data(&input, view.length, version_buffer, sizeof version_buffer, length);
+    return view.status ? view.status : status;
+}
+static u32 version_disk(u64 name, int wide, unsigned *length) {
+    ResolvedPath path;
+    if (!resolve_path(name, wide, 0, &path))
+        return last_error;
+    if (!path.relative.ch[0] || path.trailing)
+        return 5;
+    Message m = {.op = OpenDisk, .a = disk_access(0x80000000), .b = 1, .c = 3};
+    put_path(&m, &path.relative);
+    u64 handle = rpc(&m);
+    if (handle == ~0ul)
+        return last_error;
+    u32 result = version_read(handle, length);
+    m = (Message){.op = CloseObject, .value = handle};
+    if (!rpc(&m))
+        return last_error;
+    return result;
+}
+// Prefer loader identities for approved images. All other reads go through
+// the caller's virtual volume, with the usual sharing and access checks.
 static const u8 *version_resource(u64 name, int wide, unsigned *length) {
-    int index = name ? by_module_name(name, wide, 0, 0) : -1;
-    if (index < 0 && name)
+    if (!name) {
+        last_error = 87;
+        return 0;
+    }
+    int index = by_module_name(name, wide, 0, 0);
+    if (index < 0)
         index = by_module_name(name, wide, 1, 0);
+    const u8 *bytes;
+    unsigned size = 0;
     if (index < 0) {
-        last_error = name ? 2 : 87;
-        return 0;
+        u32 status = version_disk(name, wide, &size);
+        if (status) {
+            last_error = status;
+            return 0;
+        }
+        bytes = version_buffer;
+    } else {
+        Module *m = module_image(index);
+        if (!m->size[2]) {
+            last_error = NoResourceData;
+            return 0;
+        }
+        ResourceKey type = {.number = 16}, key = {.number = 1};
+        const u8 *entry = resource_info(m, &type, &key, 0);
+        if (!entry)
+            return 0;
+        size = decode(entry + 4, 4);
+        bytes = image_table(m, decode(entry, 4), size);
     }
-    Module *m = module_image(index);
-    if (!m->size[2]) {
-        last_error = NoResourceData;
-        return 0;
-    }
-    ResourceKey type = {.number = 16}, key = {.number = 1};
-    const u8 *entry = resource_info(m, &type, &key, 0);
-    if (!entry)
-        return 0;
-    const u8 *bytes = image_table(m, decode(entry, 4), decode(entry + 4, 4));
     VersionNode root;
-    if (!version_root(bytes, decode(entry + 4, 4), &root)) {
+    if (!version_root(bytes, size, &root)) {
         last_error = 13;
         return 0;
     }

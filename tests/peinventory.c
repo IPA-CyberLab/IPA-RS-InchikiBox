@@ -2,6 +2,9 @@
 #include "../src/bytes.h"
 #include "../src/encoding.h"
 #include "../src/peinventory.h"
+#include "../src/resourcefmt.h"
+#include "../src/versionfile.h"
+#include "vervolume/image.h"
 static _Noreturn void fail(const char *s, u64 value) {
     (void)s;
     quit(value);
@@ -297,7 +300,54 @@ static void check_layout(void) {
     encode(h + 264 + 36, 4, 0x40000040);
     CHECK(inspect(sizeof data) && !p[LinkZero]);
 }
+static u32 read_version(unsigned n, unsigned capacity, unsigned language, unsigned major) {
+    LinkInput in = {.source = data, .read = read_at};
+    unsigned size = ~0u;
+    u8 output[164] = {0};
+    CHECK(capacity <= sizeof output - 4);
+    u32 status = version_file_data(&in, n, output, capacity, &size);
+    CHECK(!decode(output + capacity, 4));
+    if (!status) {
+        CHECK(size == 160 && decode(output + 50, 2) == major);
+        CHECK(decode(output + 156, 2) == language);
+    } else
+        CHECK(size == ~0u);
+    return status;
+}
+static void check_version_file(void) {
+    unsigned machines[] = {0x14c, 0x8664, 0xaa64};
+    for (unsigned i = 0; i < 3; ++i) {
+        volume_image(data, machines[i], 0x409, 31, 0);
+        CHECK(!read_version(sizeof data, 160, 0x409, 31));
+        CHECK(read_version(sizeof data, 159, 0, 0) == 50);
+        CHECK(read_version(sizeof data - 1, 160, 0, 0) == NoResourceData);
+        volume_image(data, machines[i], 0x409, 31, 1);
+        CHECK(!read_version(sizeof data, 160, 0x411, 32));
+        volume_image(data, machines[i], 0, 31, 1);
+        CHECK(!read_version(sizeof data, 160, 0, 31));
+    }
+    u8 *r = data + 512;
+    put32(r + 16, 9);
+    CHECK(read_version(sizeof data, 160, 0, 0) == NoResourceType);
+    put32(r + 16, 16);
+    put32(r + 40, 2);
+    CHECK(read_version(sizeof data, 160, 0, 0) == NoResourceName);
+    put32(r + 40, 1);
+    put16(r + 62, 0);
+    CHECK(read_version(sizeof data, 160, 0, 0) == NoResourceLanguage);
+    // A selected directory, entry and payload must each fit inside the
+    // resource section. No partial result is returned on a short field.
+    const unsigned mistakes[][2] = {{20, 0x80000000}, {44, 0x80000031}, {62, 4097},      {72, 0},
+                                    {68, 0x80000050}, {68, 72},         {80, 4096 + 80}, {84, 432},
+                                    {92, 1},          {80, ~0u}};
+    for (unsigned i = 0; i < sizeof mistakes / sizeof mistakes[0]; i++) {
+        volume_image(data, 0x8664, 0, 31, 1);
+        put32(r + mistakes[i][0], mistakes[i][1]);
+        CHECK(read_version(sizeof data, 160, 0, 0) == 13);
+    }
+}
 void boot(void) {
+    check_version_file();
     check_layout();
     check_direct_exports(0x14c);
     check_direct_exports(0x8664);

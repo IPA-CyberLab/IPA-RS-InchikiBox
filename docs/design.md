@@ -3311,3 +3311,11 @@ Win32 公開仕様の [MsiGetFileVersionW](https://learn.microsoft.com/en-us/win
 ### 比較するバイトの符号と個数（2026-12-30）
 
 [自作入力](../tests/ucrtfold/trace.h) の C ロケールでは、ARM64 の ucrtbase の `_stricmp` と `_strnicmp` は ASCII 小文字変換後の差が符号付き 8 ビットの順序と一致した。`_memicmp`、msvcrt の小文字化比較、x64 版は符号なしだった。ARM64 の `strncmp` は両 DLL とも最初に違う符号なしバイトの差を返した。x64 の `strncmp` と両 CPU の `strcmp`、`memcmp` は比較した範囲で -1、0、1 を返した。この観測を PE の Machine で切り替える。ホストの char 型の既定符号や処理系のライブラリに依存しない。長さや位置で差の大きさが変わるかを別の試験で記録する。
+
+### 仮想ファイルの VERSIONINFO（2026-12-30）
+
+[PE Format](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) の PE32、PE32+ と資源ディレクトリ、Win32 の [GetFileVersionInfoSizeW](https://learn.microsoft.com/en-us/windows/win32/api/winver/nf-winver-getfileversioninfosizew)、[GetFileVersionInfoExW](https://learn.microsoft.com/en-us/windows/win32/api/winver/nf-winver-getfileversioninfoexw)、[VS_VERSIONINFO](https://learn.microsoft.com/en-us/windows/win32/menurc/vs-versioninfo)、[VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)、[Var](https://learn.microsoft.com/en-us/windows/win32/menurc/var-str) を参照した。
+
+承認済みイメージは従来どおり検証済みの読み取り専用資源から取得する。それ以外のファイルはワーカーが現在の仮想ボリュームで共有規則を適用して開き、位置指定で読む。リンク宣言検査とヘッダー・セクションの確認を共用する。セクションの範囲と重なりを検査し、RT_VERSION、ID 1、言語の 3 段をたどる。言語指定がなければ中立、日本語、日本語の主言語、米国英語、最初の ID の順。選択した表と値の位置を個別に検査し、メタデータに続く同じ資源領域内のデータだけを扱う。コードのマップ、DLL 初期化、インポート解決、ホストパスへのアクセスは行わない。
+
+1 件につき既存の 4 KiB 読取り最大 12 回と 2 ページのキャッシュを使う。最大 64 KiB の出力用配列はワーカー内で逐次再利用する。名前による資源、複数ファイルの MUI 合成、別セクションに分かれた値、通常とは異なる表の配置や読取り上限を超えるものは未対応。データを読めた場合でもロード可能・実行可能とは判断しない。

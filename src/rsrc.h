@@ -1,8 +1,7 @@
 // The resource tree contains offsets relative to the directory root. Only
 // the payload address in a data entry is a module-relative RVA. Validate
 // all three levels once after loader fixups, before exposing any handles.
-enum { ResourceNodes = 4096, ResourceNameUnits = 127, StringType = 6 };
-#define ResourceFlag 0x80000000u
+#include "resourcefmt.h"
 typedef struct {
     u32 first, end;
 } ResourceSpan;
