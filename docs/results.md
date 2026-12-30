@@ -3666,3 +3666,9 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 `dbbd51f1` の [Windows 11 ARM64 25H2 26200.10251 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52716089416/job/163149958356) と [Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52716089416/job/163149958753) で、自作の UCRT と MSVCRT 用の各 5 種（`lex`、`cnt`、`bytes`、`limits`、`ends`）を採取した。手元の Linux x86-64 で対応する同一 PE の SHA-256 を確認し、両ゲストでそれぞれ 900 項目が参照値とビット単位で一致した。これらの比較を参照 CI にも追加した。
 
 `tools/host && tests/universal` で再現する。追加の `ucrtshift` と `msshift` は左右の開始位置、整列の前後、比較数 15・16・17 を変え、1 種 90 項目の符号を両 ISA で比較する。`tools/unit` の `arena` では等しくない 65,280 組のバイトと 2 通りの後続値について大小関係と範囲を検査し、ガードページへ状態を残さないことを確認した。日本語版 Windows 11 26H2 は未検証。
+
+### 同期ファイルの競合時点と成功時点（2026-12-30）
+
+`tools/host && tests/file-ranges` で検査する。手元の Linux x86-64 で x64・ARM64 PE が出力した値を [Server 2025 x64 1 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52724978936/job/163179899154) と [2 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52725783775/job/163182608366) と照合。`rangefast` は修正前の差 3 件を解消し 92 項目一致。`ntconflict` は修正前の差 17 件のうち 15 件を解消し 90/92 項目一致。後者の 2 件は成功時に状態ブロックのオフセット 4 の値が 0 になる場合。先行する 14 種 1,069 項目の一致も維持した。`rangeattach` と `rangedrain` の 175 項目は [Windows 11 ARM64 25H2 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52717752696/job/163155550759) とも合った。`ntbyte` は同環境で競合書き込み時の状態とバイト数に 4 件の差が残る。OS ビルドと CPU の効果は切り分けていない。
+
+自作の `ntcompletion` と `ntoffset` は成功・EOF・競合の順に位置、状態ブロック、ファイルとイベントの待機を記録する。既存の NT 直接呼出しに加えて同期ハンドルと Win32 OVERLAPPED の組み合わせを比較できる。試験対象は各プロセスの作業ディレクトリに作る 1 ファイルと無名イベントだけ。

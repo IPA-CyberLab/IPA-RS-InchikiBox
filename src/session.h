@@ -764,6 +764,12 @@ static void disk_io(unsigned owner, Handle *o, Message *msg) {
         }
     }
     if (used_ranges && !range_permits(owner, o, pos, n, !reading)) {
+        if (!o->cursor->overlapped) {
+            // The seek precedes the attempted transfer. No bytes move.
+            // A synchronous read completes, a rejected write does not.
+            o->cursor->offset = pos;
+            o->cursor->completed = reading;
+        }
         msg->error = 33;
         return;
     }
@@ -864,8 +870,16 @@ static void disk_request(unsigned owner, Handle *o, Message *msg) {
         push_packet(port, (PortEntry){cursor->port_key, msg->io_context, status, msg->n,
                                       delay ? cursor->port_id : 0, 0});
     }
-    if (msg->value && event)
-        signal_wait_target(event);
+    if (event) {
+        if (msg->value)
+            signal_wait_target(event);
+        else if (msg->error == 33 && cursor && !cursor->overlapped) {
+            if (reading)
+                signal_wait_target(event);
+            else
+                event->signaled = 0;
+        }
+    }
 }
 static int shareable_handle(const Handle *o) {
     return (o->file && o->cursor && !o->cursor->port) || o->sync || o->section ||

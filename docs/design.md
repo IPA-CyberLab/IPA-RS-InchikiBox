@@ -3484,3 +3484,9 @@ Windows 11 の Win32 [NORM_FORM](https://learn.microsoft.com/en-us/windows/win32
 [MSVC 17 系の strncmp](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/strncmp-wcsncmp-mbsncmp-mbsncmp-l?view=msvc-170) の大小関係に加え、[Windows 11 ARM64 25H2 の観測値](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52716089416/job/163149958356) に合わせた。両ポインターの 8 バイト整列が異なる場合は長さ 16 未満、または左の先頭から整列までの比較で単純な差を使う。左の最初の相違バイトが NUL の場合も単純な差になる。それ以外は最初の異なるビットを最上位に置く 8 ビットずつの差を取る。後続バイトも整数の大きさに影響する例がある。これは参照機の挙動から得た規則で、CRT の公開仕様が値の大きさまで固定しているという意味ではない。
 
 後続を参照するのは、最初の違いを確定した後、左の 8 バイト区間の末尾に達する前だけ。各オペランドでゲストのページ境界を越えず、読み取り許可のある範囲で既存の `OptionalRead` を使う。ガードページ消費、共有ビューの追加取得、ゲスト例外の発生を許さない。読めない場合は下位の補充ビットを 0 とし、符号を保つ。この場合や参照機と異なる整列での値の絶対値は未検証。x64 の `strncmp`、`strcmp`、`wcsncmp`、`memcmp` の経路は変えない。
+
+### 同期ファイルの位置とロック競合（2026-12-30）
+
+[WDK の ZwReadFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwreadfile)、[ZwWriteFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwwritefile)、[IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_io_status_block)、[完了通知の設定](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setfilecompletionnotificationmodes) と [Server 2025 x64 の観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52724978936/job/163179899154) を照合した。同期ファイルに明示位置を指定すると競合時にも位置は指定先になり、転送バイト数による加算はない。読み取りの競合はファイルと呼出元イベントをシグナル状態にする。書き込みの拒否は両方を非シグナル状態にする。これらを同じ仲介要求の中で処理し、通常の転送やキュー処理は重複させない。
+
+通常の同期ファイルの完了モードは 0 の指定で既存状態を保つ。1、2、3 の指定は 87 を返し、現在のシグナルだけを解除する。重複ハンドル間では同じファイル状態を参照する。スロットを閉じて開き直した場合やオーバーラップ I/O は別のケースとして検査する。

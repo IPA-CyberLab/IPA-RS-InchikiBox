@@ -269,10 +269,10 @@ static u32 port_request(unsigned owner, Message *m) {
         if (!cursor)
             return 6;
         int regular = h && h->file && !h->file->directory;
-        if (!cursor->overlapped) {
-            // The invalid synchronous mode request can clear the
-            // current signal, without enabling notification modes.
-            if (regular && (m->a & FileSkipSignal))
+        if (!cursor->overlapped && (!regular || m->a)) {
+            // A zero mask on a synchronous disk handle has no effect.
+            // Nonzero modes fail after clearing its existing signal.
+            if (regular)
                 cursor->completed = 0;
             return 87;
         }
