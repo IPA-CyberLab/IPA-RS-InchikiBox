@@ -5,6 +5,7 @@ typedef struct {
 } RecordSource;
 static RecordSource record_sources[MsiHandles];
 static void view_reset(MsiSelect *v, u32 view) {
+    v->next_error = 0;
     memset(v->errors, 0, sizeof v->errors);
     for (unsigned i = 0; i < MsiHandles; i++)
         if (record_sources[i].view == view)
@@ -170,6 +171,10 @@ static u32 view_validate(MsiSelect *v, MsiObject *row, int mode) {
         unsigned type = v->table->columns[v->columns[i]].type;
         const ValidationRule *rule = constraints + v->columns[i];
         if (!p) {
+            // VALIDATE_NEW needs a representable key before the rule
+            // checks. Conversion failures leave no column diagnostics.
+            if (mode == 9 && rules && (type & MsiKey) && !(type & MsiOptional))
+                return 1627;
             if (!(type & MsiOptional) || rule->required)
                 pending[i] = ViewRequired;
         } else if (p->stream)
@@ -188,6 +193,8 @@ static u32 view_validate(MsiSelect *v, MsiObject *row, int mode) {
             else if (rules && n < rule->low)
                 pending[i] = ViewUnderflow;
             if ((type & 255) == 2) {
+                if (mode == 9 && rules && (n > 32767 || n < -32767))
+                    return 1627;
                 if (n > 32767)
                     pending[i] = ViewOverflow;
                 else if (n < -32767)
@@ -197,6 +204,7 @@ static u32 view_validate(MsiSelect *v, MsiObject *row, int mode) {
     }
     if (mode == 9 && view_seek_row(v, row, 0) < v->table->rows)
         pending[first] = ViewDuplicate;
+    v->next_error = 0;
     memcpy(v->errors, pending, sizeof pending);
     for (unsigned i = 0; i < v->count; i++)
         if (pending[i])
@@ -211,6 +219,7 @@ static u32 view_modify(MsiSelect *v, u32 view, int mode, u32 record) {
         return 87;
     if (!v->active || row->count != v->count)
         return 1627;
+    v->next_error = 0;
     memset(v->errors, 0, sizeof v->errors);
     if (v->binary || !v->table)
         return 50;
@@ -264,16 +273,19 @@ static u32 view_modify(MsiSelect *v, u32 view, int mode, u32 record) {
 static u32 view_get_error(MsiSelect *v, u64 column, u64 length, int wide) {
     if (!length || !column)
         return (u32)-3;
-    for (unsigned i = 0; i < v->count; i++) {
+    // A and W walk the same list. Even a truncated column advances
+    // the cursor. The empty result ends a pass and rewinds the list.
+    for (unsigned i = v->next_error; i < v->count; i++) {
         if (!v->errors[i])
             continue;
         MsiText name = v->table->columns[v->columns[i]].name;
         u32 code = v->errors[i];
         u32 status = msi_copy_text(name.s, name.n, wide, column, length);
-        if (status)
-            return status == 234 ? (u32)-2 : (u32)-1;
-        v->errors[i] = 0;
-        return code;
+        if (status && status != 234)
+            return (u32)-1;
+        v->next_error = i + 1;
+        return status ? (u32)-2 : code;
     }
+    v->next_error = 0;
     return msi_copy_text(u"", 0, wide, column, length) ? (u32)-1 : 0;
 }

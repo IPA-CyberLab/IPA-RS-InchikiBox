@@ -43,22 +43,23 @@ static u32 msi_product_state(unsigned id, const u64 *a) {
     u64 dest = feature ? 0 : a[index], length = feature ? 0 : a[index + 1];
     if (dest && !length)
         return (u32)-2;
-    if (extended) {
-        u32 context = a[3];
-        if (!context || context & ~7u || a[2])
-            return (u32)-2;
-        if (!(context & MsiMachine))
-            return (u32)-1;
-    }
+    u32 context = extended ? (u32)a[3] : MsiMachine;
+    if (extended && (context & ~7u || a[2]))
+        return (u32)-2;
     MsiRegistration data;
-    u32 status = msi_registration(&data, locate ? 0 : &product);
+    u32 status = (context & MsiMachine) ? msi_registration(&data, locate ? 0 : &product) : 1605;
     u32 state;
     if (!status)
         status = msi_link_at(&data, feature, &key, 0, &entry, &state);
-    if (status)
-        return status == 1610 ? (u32)-6 : (u32)-1;
-    if (state != 2 && state != 3)
+    if (status == 1610)
+        return (u32)-6;
+    if (status || (state != 2 && state != 3)) {
+        // On an unknown component only the extended ANSI entry point
+        // clears the path count. The wide entry point preserves it.
+        if (extended && !wide && length)
+            save(length, 4, 0);
         return (u32)-1;
+    }
     if (!length)
         return state;
     u16 text[2 * NameUnits + 5];

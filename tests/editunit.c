@@ -220,7 +220,37 @@ static void rows(void) {
     CHECK(!edit_undo(line) && line->caret == 3 && line->first == 3);
     CHECK(!edit_undo(line) && line->first == 3 && line->last == 4);
 }
+static void format_lines(void) {
+    static u16 work[EditCapacity + 1];
+    static EditRows map;
+    const u16 text[] = {'a', 'b', 'c', 'd', 13, 10, 'x'};
+    const u16 formatted[] = {'a', 'b', 13, 13, 10, 'c', 'd', 13, 10, 'x'};
+    edit_initialize(line, EMulti);
+    edit_write(line, ESet, 0, 0, 0, text, 7);
+    edit_selection(line, 2, 5);
+    EditVersion *v = edit_version(line);
+    map = (EditRows){.count = 3, .rows = {{0, 2}, {2, 4}, {6, 7}}};
+    CHECK(edit_format_lines(line, &map, work));
+    expect(formatted, 10);
+    CHECK(line->first == 2 && line->last == 5 && !line->modified && !line->history);
+    edit_rows(&map, v, 0, 0, &line->tabs);
+    CHECK(map.count == 3 && map.rows[1].first == 5 && edit_row_number(&map, 4) == 0);
+    CHECK(edit_format_lines(line, &map, work));
+    expect(formatted, 10);
+    CHECK(edit_format_lines(line, 0, work));
+    expect(text, 7);
+    v->length = EditCapacity;
+    for (unsigned i = 0; i < EditCapacity; i++)
+        v->value[i] = 'Q';
+    v->value[EditCapacity] = 0;
+    edit_rows(&map, v, 1, cluster_width, &line->tabs);
+    unsigned revision = line->revision;
+    CHECK(!edit_format_lines(line, &map, work) && line->revision == revision);
+    CHECK(v->length == EditCapacity && v->value[1] == 'Q' && v->value[EditCapacity - 1] == 'Q' &&
+          !v->value[EditCapacity]);
+}
 void boot(void) {
+    format_lines();
     box.guard1 = 0xaabbccdd;
     box.guard2 = 0xbbccddaa;
     nested_text();

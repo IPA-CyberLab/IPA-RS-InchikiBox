@@ -125,8 +125,6 @@ static int edit_replace(GuestWindow *c, unsigned op, int undo, const u16 *text, 
     if (op == ESet) {
         e->origin = e->top = e->hscroll = 0;
         if (c->style & EMulti) {
-            // A new document has no stored soft breaks.
-            e->soft_lines = 0;
             // A multiline WM_SETTEXT bypasses EN_UPDATE and EN_CHANGE.
             change_control(c);
             return 1;
@@ -311,9 +309,9 @@ static u64 edit_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
         case EmSetPassword:
             return error(50);
         case EmFmtLines:
-            if (w)
-                e->soft_width = edit_area(c).width;
-            e->soft_lines = !!w;
+            if (!edit_format_lines(e, w ? edit_wrapped_rows(c, edit_area(c).width) : 0,
+                                   control_storage->work))
+                return edit_failure(c);
             return w;
         case EmSetTabStops:
             return edit_tab_stops(e, w, l);
@@ -343,11 +341,9 @@ static u64 edit_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
     case WmGetText:
         if (l && (int)w > 0)
             last_error = 0;
-        if (e->soft_lines)
-            return edit_export(c, 0, (int)w, l);
         return copy_label(v->value, l, w);
     case WmTextLength:
-        return e->soft_lines ? edit_export(c, 1, 0, 0) : v->length;
+        return v->length;
     case EmGetSel:
         if (w)
             save(w, 4, e->first);

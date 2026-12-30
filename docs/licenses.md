@@ -1187,3 +1187,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### 製品登録とファイル情報の試験（2026-12-30）
 
 `tools/abi-probe msilinks msilookup msifileparts` は自作 MIT の C、宣言、DEF だけを使用した。既存の Ubuntu LLVM 18.1.3 で ISA ごとに一度生成し、各 22、19、8 件のインポートを照合した。`msilinks` は自作の製品を導入した Linux の仮想ボリューム専用。Windows 比較側の `msilookup` は自作の ID だけを指定し、`msifileparts` は自分で書いたバイト列だけを照会する。新規依存や第三者の配布物はない。
+
+### 追加の照会、行と比較長の試験（2026-12-30）
+
+`src/msifilehash.h` はプロジェクト独自の MIT 実装。数式は [RFC 1321（1992 年 4 月）第 3 節](https://www.rfc-editor.org/rfc/rfc1321#section-3) に基づき、64 定数を `floor(2^32 × abs(sin(i+1)))`（i は 0〜63）で数値化した。付録のソース、ライブラリ、外部バイナリは取り込んでいない。ホスト用ランタイムに含む。`tools/abi-probe msicolumns msiposition msipages msichunks editwrap editmetrics ucrtcnt mscnt` は各 ISA に対し既採用の Ubuntu LLVM 18.1.3 で生成し、各 DEF とインポートを照合した。自作 C、元からある自作の表データと宣言、PE は MIT の試験資材。Windows の DLL は名前で参照し、コード、CRT 起動部、SDK ライブラリを同梱しない。ビルド用の新規依存と配布時の第三者表示の変更はない。

@@ -150,7 +150,11 @@ static u32 msi_record_piece(unsigned slot, unsigned start, u8 *dest, unsigned n)
 static u32 msi_read_stream(MsiObject *o, unsigned field, MsiCell *p, u64 out, u64 count) {
     if (!count || !field || field > o->count)
         return 87;
-    if (!p || !p->stream)
+    if (!p) {
+        save(count, 4, 0);
+        return 13;
+    }
+    if (!p->stream)
         return 1629;
     unsigned remaining = p->size - p->position;
     unsigned n = load(count, 4);

@@ -139,19 +139,25 @@ static void view_checks(void) {
     save(STACK, 4, 2);
     CHECK(view_get_error(&v, STACK + 8, STACK, 1) == (u32)-2 && load(STACK, 4) == 4);
     save(STACK, 4, 5);
+    CHECK(!view_get_error(&v, STACK + 8, STACK, 0) && !load(STACK, 4));
+    save(STACK, 4, 5);
     CHECK(view_get_error(&v, STACK + 8, STACK, 1) == ViewDuplicate &&
           load(STACK + 8, 8) == 0x0065006d0061004eul && !load(STACK + 16, 2));
     CHECK(!view_get_error(&v, STACK + 8, STACK, 1) && !load(STACK, 4));
-    // A short ANSI buffer retains the same pending column for both APIs.
+    // A short ANSI read reaches the same list terminator as a wide read.
     CHECK(view_validate(&v, p, 9) == 13);
     save(STACK, 4, 2);
     save(STACK + 8, 8, ~0ul);
     CHECK(view_get_error(&v, STACK + 8, STACK, 0) == (u32)-2 && load(STACK, 4) == 4 &&
           load(STACK + 8, 4) == 0xffff004eu);
     save(STACK, 4, 5);
+    CHECK(!view_get_error(&v, STACK + 8, STACK, 0) && !load(STACK, 4));
+    save(STACK, 4, 5);
     CHECK(view_get_error(&v, STACK + 8, STACK, 0) == ViewDuplicate && load(STACK, 4) == 4 &&
           load(STACK + 8, 8) == 0xffffff00656d614eul);
     CHECK(!view_get_error(&v, STACK + 8, STACK, 1) && !load(STACK, 4));
+    save(STACK, 4, 5);
+    CHECK(view_get_error(&v, STACK + 8, STACK, 1) == ViewDuplicate);
     CHECK(!msi_put(p, 2, 32768, 0, 0) && !msi_put(p, 3, MsiNull, 0, 0));
     CHECK(view_modify(&v, view, 8, p->token) == 1627);
     CHECK(!view_modify(&v, view, 0, p->token));

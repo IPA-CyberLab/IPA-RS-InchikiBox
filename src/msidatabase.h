@@ -247,8 +247,11 @@ static u32 msi_database_api(unsigned id, const u64 *a) {
     int view_error = id == ApiMsiViewGetErrorA || id == ApiMsiViewGetErrorW;
     if (id == ApiMsiViewGetColumnInfo || id == ApiMsiViewExecute || id == ApiMsiViewFetch ||
         id == ApiMsiViewClose || id == ApiMsiViewModify || view_error) {
-        if (!o || o->kind != MsiView)
+        if (!o || o->kind != MsiView) {
+            if (view_error && a[2])
+                save(a[2], 4, 0);
             return view_error ? (u32)-3 : 6;
+        }
         return msi_view_api(msi_views + (o - msi.handles), id, a);
     }
     int valid = o && o->kind == MsiDatabase;

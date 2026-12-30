@@ -1,7 +1,7 @@
 // In a multiline EDIT the parent sees deletion and insertion separately,
 // even during Undo. A parent can replace the text or destroy this HWND in
 // either notification. Resume an insertion only at the current position
-// of the original control. A nested change owns its own undo state.
+// of the original control. Adjacent inserted ranges can form one step.
 static int edit_same_step(GuestWindow *c, u64 h, unsigned revision) {
     return c->hwnd == h && edit_line(c)->revision == revision;
 }
@@ -9,6 +9,7 @@ static int edit_multiline_change(GuestWindow *c, unsigned op, int undo, unsigned
                                  unsigned last, const u16 *text, unsigned count, int clipped) {
     EditLine *e = edit_line(c);
     const u64 h = c->hwnd;
+    unsigned prefix = 0;
     int replacing = first < last && (count || clipped);
     if (replacing) {
         // Store the pending input outside both versions. The parent
@@ -28,6 +29,12 @@ static int edit_multiline_change(GuestWindow *c, unsigned op, int undo, unsigned
         if (e->revision != revision || e->first != first || e->last != first) {
             first = e->caret;
             replacing = 0;
+            // When the parent replaced text at this position and left
+            // its caret at the end, the remainder belongs to the same
+            // insertion. Keep the parent's original deleted range.
+            if (undo && e->revision != revision && e->history && e->merge == EReplace &&
+                e->first == e->last && v->at + v->span == first)
+                prefix = v->span;
         }
         last = first;
         unsigned room = v->length < e->limit ? e->limit - v->length : 0;
@@ -63,13 +70,13 @@ static int edit_multiline_change(GuestWindow *c, unsigned op, int undo, unsigned
         }
         return 1;
     }
-    int original = replacing && undo && e->history;
-    edit_write(e, op, undo && !replacing, first, last, text, count);
+    int original = (replacing || prefix) && undo && e->history;
+    edit_write(e, op, undo && !original, first, last, text, count);
     if (original) {
         // Keep the version prior to the deletion as the single undo step.
         EditVersion *v = edit_version(e);
-        v->at = first;
-        v->span = count;
+        v->at = first - prefix;
+        v->span = prefix + count;
         e->history = 1;
         e->merge = op;
     }

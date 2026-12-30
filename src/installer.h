@@ -1,5 +1,6 @@
 #include "msirecord.h"
 #include "msidatabase.h"
+#include "msifilehash.h"
 #include "msiinfo.h"
 #include "msipackage.h"
 #include "msiaction.h"
@@ -41,6 +42,9 @@ static u64 installer_api(unsigned id, const u64 *a) {
     case ApiMsiVerifyPackageA:
     case ApiMsiVerifyPackageW:
         return msi_verify_package(a[0], id == ApiMsiVerifyPackageW);
+    case ApiMsiGetFileHashA:
+    case ApiMsiGetFileHashW:
+        return msi_file_hash(a, id == ApiMsiGetFileHashW);
     case ApiMsiGetFileVersionA:
     case ApiMsiGetFileVersionW:
         return msi_file_version(a, id == ApiMsiGetFileVersionW);

@@ -3304,7 +3304,7 @@ Windows 11 26H2 日本語版を対象とする。Microsoft Learn Win32 の [EN_U
 
 ### 書式変更とデータ照会の比較手順（2026-12-30）
 
-[EM_SETRECT](https://learn.microsoft.com/en-us/windows/win32/controls/em-setrect) を送ると表示は新しい幅で折り返す。補助機での [EM_FMTLINES](https://learn.microsoft.com/en-us/windows/win32/controls/em-fmtlines) と WM_GETTEXT の観測から、出力用に書式を指定した時点の幅を残し、行索引の作業領域を描画と共用する。テキスト取得用の計算で表示位置を動かさない。フォントに依存する行数の固定値を避け、挿入した区切りの数、前後の本文と選択、通知を比較する。
+[EM_SETRECT](https://learn.microsoft.com/en-us/windows/win32/controls/em-setrect) を送ると表示は新しい幅で折り返す。補助機での [EM_FMTLINES](https://learn.microsoft.com/en-us/windows/win32/controls/em-fmtlines) と WM_GETTEXT の観測から、当初は書式を指定した時点の幅を保持した。後の文字位置の照合により、区切り文字を実際に保持する方式に更新した。フォントに依存する行数の固定値を避け、挿入した区切りの数、前後の本文と選択、通知を比較する。
 
 Win32 公開仕様の [MsiGetFileVersionW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetfileversionw)・[A](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetfileversiona) と [MsiVerifyPackageW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiverifypackagew)・[A の宣言](https://learn.microsoft.com/en-us/windows/win32/api/msi/) を参照。`msiverlang` は固定値、表示用文字列、製品版を区別できる自作 VERSIONINFO と複数の翻訳を持つ。`msiverify` は作成前、排他的に書き込み中、閉じた後、削除後を照会し、一般ファイルと 2 表だけの自作データベースを比較する。インストール、構成、修復は実行しない。
 
@@ -3336,7 +3336,7 @@ Windows 11 26H2 日本語版を対象とする。上記の照会 API と Microso
 
 Windows Installer 5.0 の [レコード操作](https://learn.microsoft.com/en-us/windows/win32/msi/working-with-records)、[ビューの変更](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiviewmodify)、[検査表](https://learn.microsoft.com/en-us/windows/win32/msi/-validation-table) と [MsiViewGetErrorA](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiviewgeterrora)・[W](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiviewgeterrorw) を参照。`MsiRecordClearData` はフィールド 0 を含めて値を取り除く。トークンとフィールド数を保ち、レコードが所有するストリームのバッファと文字列の領域を再利用できるようにする。取得元の行との関係は参照結果が得られるまで既存の処理に合わせて残した。
 
-同じビューでエラーを順番に取り出す。A は CP932 のバイト数、W は UTF-16 の符号単位数で列名の長さを報告する。既存の列検査と共通のエラーを使い、出力領域に収まらない間は消費しない。自作の `Metric` 表に対し、重複、数値の上下限、必須列、複数のエラーを比較する。外部参照や特殊な分類を伴う規則は未対応。
+同じビューでエラーを順番に取り出す。A は CP932 のバイト数、W は UTF-16 の符号単位数で列名の長さを報告する。列名が収まらない場合にも次のエラーに進む。列挙が終わると、空の結果を返して先頭に戻る。自作の `Metric` 表に対し、重複、数値の上下限、必須列、複数のエラーを比較する。外部参照や特殊な分類を伴う規則は未対応。
 
 ### インストール済みの機能とコンポーネント（2026-12-30）
 
@@ -3345,3 +3345,17 @@ Windows 11 26H2 日本語版を対象とする。Windows Installer 5.0 の [Feat
 仲介側から現在のボリュームに登録された 1 製品とキーの有無をまとめて取得する。機能名は大文字と小文字を区別し、コンポーネント ID は GUID を正規化する。親が子の後に現れても参照できるように、機能種別の上位 5 ビットに 1 から始まる親の番号を保持する。保存領域の大きさは同じ。読込み時に全経路で循環と範囲を調べる。旧形式では親の情報を保持していなかったため、保存済みの旧レコードはすべて最上位の機能として扱う。
 
 [製品の属性](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetproductinfoexw)、[機能の登録状態](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiqueryfeaturestateexw)、[コンポーネントの登録状態](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiquerycomponentstatew)、[キーの位置](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msilocatecomponentw) と [コンテキストを指定したパス](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetcomponentpathexw) は端末単位のローカル導入を扱う。登録後にキーのディレクトリが消えても、製品とコンポーネントの対応は残る。パス照会時には現在の有無を調べる。ユーザー別登録、別ユーザーの SID による検索、複数製品が共有するコンポーネント、ソースからの実行と広告状態は未対応。
+
+### ファイルの比較値と列の状態（2026-12-30）
+
+Windows 11 26H2 日本語版向けに Windows Installer 5.0 の [MsiGetFileHashW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetfilehashw)、[A](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetfilehasha)、[MSIFILEHASHINFO](https://learn.microsoft.com/en-us/windows/win32/api/msi/ns-msi-msifilehashinfo) と [MsiFileHash 表](https://learn.microsoft.com/en-us/windows/win32/msi/msifilehash-table) を照合した。公開仕様はアルゴリズムを保証していない。自作の空でないファイルで得た 4 個の DWORD は [RFC 1321 第 3 節](https://www.rfc-editor.org/rfc/rfc1321#section-3) の MD5 をリトルエンディアンで読むと一致した。空の場合は 4 個ともゼロだった。
+
+ゲストの通常ファイルを仲介側の共有規則に従って開き、サイズ確認後に 4 KiB ずつ読み、閉じた後に結果を出す。転送ごとに別のファイルは開かない。1 回 48 KiB 以下とし、先に行った書込み等も既存のプロセスの IPC 上限に算入する。版のないファイルの比較用 API に限り、パッケージの許可、サービスの照合、配布物の確認には使わない。既存の宛先を上書きする更新・修復は未対応。
+
+[MsiRecordReadStream](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msirecordreadstream) の空欄は 13 と転送数ゼロを返す。[MsiViewModify](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiviewmodify) の新規行で主キー欠落と短整数範囲外は列診断なしの失敗とした。列診断はビュー単位で A と W の位置を共有する。登録のない [MsiGetComponentPathExA](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetcomponentpathexa) では長さをゼロにし、W では元の値を保つ。いずれも補助 Windows 機で観測した範囲。
+
+### 複数行の書式と取り消し（2026-12-30）
+
+[EM_FMTLINES](https://learn.microsoft.com/en-us/windows/win32/controls/em-fmtlines)、[EM_LINEINDEX](https://learn.microsoft.com/en-us/windows/win32/controls/em-lineindex)、[EM_LINEFROMCHAR](https://learn.microsoft.com/en-us/windows/win32/controls/em-linefromchar) を照合した。書式を有効にした直後、折り返しに挿入した CR CR LF の分だけ次の行の開始位置が 3 増えた。選択の数値は保たれた。以後の編集で区切りを分割できるよう、入力欄のバッファに区切りを持たせる。解除時に完全な並びだけを除き、CR LF は残す。作業用の領域で長さを検査し、容量不足なら編集前の本文と取り消し状態を残す。通知中の [EM_REPLACESEL](https://learn.microsoft.com/en-us/windows/win32/controls/em-replacesel) で、親の置換が終わった位置に続けて挿入する場合は一度の [EM_UNDO](https://learn.microsoft.com/en-us/windows/win32/controls/em-undo) で元に戻す。文字幅と余白の違いは [EM_SETRECT](https://learn.microsoft.com/en-us/windows/win32/controls/em-setrect) と [EM_SETMARGINS](https://learn.microsoft.com/en-us/windows/win32/controls/em-setmargins) の測定を分ける。
+
+[Visual C++ 17 系の strncmp と wcsncmp](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/strncmp-wcsncmp-mbsncmp-mbsncmp-l?view=msvc-170) は順序を規定する。両参照機で `wcsncmp` は先に異なる符号なし 16 ビット値の差を返した。ARM64 の `strncmp` には順序が同じでも絶対値が違う例がある。比較長とバッファ位置を変える自作 PE で差を追跡する。

@@ -33,13 +33,15 @@ static unsigned edit_build_rows(EditRows *out, const EditVersion *v, unsigned wr
             }
             unsigned next = edit_next(v, i);
             unsigned step = advance(tabs, v->value + i, next - i, x);
-            if (i > first && x + step > wrap) {
-                // The delimiter belongs to the preceding visual line.
+            // A trailing delimiter stays with its line even at the
+            // right edge. CR LF and CR CR LF were handled above.
+            int trail = v->value[i] == ' ' || v->value[i] == 13;
+            if (i > first && x + step > wrap && !(wrap && trail)) {
                 if (word > first)
                     i = word;
                 break;
             }
-            if (v->value[i] == ' ' || v->value[i] == 9)
+            if (trail || v->value[i] == 9)
                 word = next;
             x += step;
             i = next;
@@ -74,4 +76,53 @@ static unsigned edit_unselected(const EditRows *lines, unsigned first, unsigned 
     // Use the raw endpoints: either may be between CR and LF. The
     // signed result can then be negative (returned through a DWORD).
     return first - a.first + b.end - last;
+}
+// The control exposes the break positions as UTF-16 indices. Materialize
+// them once at EM_FMTLINES, so subsequent changes can move or split a
+// break. A null map removes complete CR CR LF sequences. Preserve CR LF.
+static int edit_format_lines(EditLine *e, const EditRows *map, u16 *work) {
+    EditVersion *v = edit_version(e);
+    unsigned n = 0;
+    if (map) {
+        for (unsigned row = 0; row < map->count; row++) {
+            EditRow r = map->rows[row];
+            unsigned next = row + 1 < map->count ? map->rows[row + 1].first : v->length;
+            unsigned span = next - r.first;
+            if (span > EditCapacity - n)
+                return 0;
+            memcpy(work + n, v->value + r.first, 2 * span);
+            n += span;
+            if (r.end == next && next < v->length) {
+                if (EditCapacity - n < 3)
+                    return 0;
+                work[n++] = 13;
+                work[n++] = 13;
+                work[n++] = 10;
+            }
+        }
+    } else {
+        for (unsigned i = 0; i < v->length;) {
+            if (edit_break(v, i) == 3)
+                i += 3;
+            else
+                work[n++] = v->value[i++];
+        }
+    }
+    if (n != v->length) {
+        memcpy(v->value, work, n * 2);
+        v->value[n] = 0;
+        v->length = n;
+        e->revision++;
+        // The numeric selection survives formatting, including when
+        // it lies in a new separator. No edit notification is emitted.
+        e->first = edit_min(e->first, n);
+        e->last = edit_min(e->last, n);
+        e->anchor = edit_min(e->anchor, n);
+        e->caret = edit_min(e->caret, n);
+        e->origin = edit_min(e->origin, n);
+        e->merge = ESet;
+        if (e->history && (v->at > n || v->span > n - v->at))
+            edit_forget(e);
+    }
+    return 1;
 }

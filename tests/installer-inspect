@@ -12,7 +12,7 @@ trap 'rm -rf -- "$dir"' EXIT
 awk 'NR==1 {for(i=1;i<=NF;i++) id[i]=$i}
      NR==2 {if(NF!=96 || $96!=92)exit 1; for(i=1;i<=NF;i++)if($i&&$i!=id[i])exit 1}
      END {if(NR!=2)exit 1}' tests/msiidentity/{observed,expected}.txt
-for suite in msiidentity vervolume msiverlang msiverify msivolume msireuse msireplace msiclear msirules msilookup; do
+for suite in msiidentity vervolume msiverlang msiverify msivolume msireuse msireplace msiclear msirules msicolumns msiposition msilookup msifileparts msichunks; do
     (cd "tests/$suite" && sha256sum -c --strict --quiet SHA256SUMS)
     for guest in x86_64 aarch64; do
         status=0
@@ -22,4 +22,13 @@ for suite in msiidentity vervolume msiverlang msiverify msivolume msireuse msire
         echo "$guest $suite record=[$(cat "$dir/record")]"
         cmp "$dir/record" "tests/$suite/expected.txt"
     done
+done
+# Repeated transfers do not receive additional credit for hash queries.
+(cd tests/msipages && sha256sum -c --strict --quiet SHA256SUMS)
+for guest in x86_64 aarch64; do
+    status=0
+    timeout 12 build/inchiki "tests/msipages/$guest.exe" </dev/null >"$dir/raw" 2>"$dir/err" || status=$?
+    [[ $status == 255 && ! -s $dir/raw ]]
+    grep -q '^inchiki: IPC request budget exhausted for operation ' "$dir/err"
+    echo "$guest repeated file I/O reached the worker allowance"
 done

@@ -149,10 +149,11 @@ static u64 crt_string_api(unsigned id, const u64 *a) {
         return crt_length(left, width, op == CrtCount ? ~0ul : right);
     case CrtCompare:
     case CrtLimitedCompare:
-        // On both observed ARM64 CRTs strncmp returns the difference of
-        // unsigned bytes. strcmp and memcmp return only the ordering.
+        // Both CRTs return the unsigned UTF-16 code unit difference
+        // for wcsncmp. For ARM64 strncmp this reproduces the order,
+        // though some reference results have a larger magnitude.
         return (u32)crt_compare(left, right, width, op == CrtCompare ? ~0ul : a[2], 0,
-                                arm && width == 1 && op == CrtLimitedCompare);
+                                (arm || width == 2) && op == CrtLimitedCompare);
     case CrtFirst:
     case CrtLast:
         return crt_char(left, right, width, ~0ul, 0, op == CrtLast);

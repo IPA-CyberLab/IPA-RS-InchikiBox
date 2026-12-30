@@ -3483,3 +3483,21 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 手元の Linux x86-64 で `tests/install-clients` と `tests/install-selected-client` を実行。x64 と ARM64 の両方から自作パッケージを導入し、両 ISA の別プロセスから選択した機能、親機能、コンポーネント、登録パスを照会できた。保存後の読取り専用照会でボリュームの SHA-256 は維持された。キーを消した後の照会と別のボリュームの空の一覧も確認した。`tests/install-tenants --service` は 4 セッションで起動と停止、`tests/state-scope` は 32 件の誤った割当て拒否、`tests/tenants` は 8 セッションのファイルと IPC 等、`tests/owned-document --journal` は両方向で 9 枚ずつの描画と再起動後の読込みを確認した。実クラスタや第三者製品は検証対象外。
 
 [補助 Windows x64 機の記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52698552247/job/163092104752) と照合した。言語の順序を修正した `msivolume` 88 項目、再入時の選択と取り消しを修正した `editcascade` 56 項目が両ゲストで一致。`msiclear` 4 項目、`msirules` 35 項目、`editscope` 5 項目、`editmarks` 4 項目、`editoffset` 20 項目に差が残った。`msilookup` は手元の両 ISA で 90 項目を記録。`msifileparts` は両方とも `MsiGetFileHash` の未実装で停止し、比較用に自作 PE を固定した。登録一覧を照会する `msilinks` は専用ボリュームだけで実行する。日本語版 Windows 11 での結果は未検証。
+
+### 列診断、ファイル比較と文字位置（2026-12-30）
+
+手元の Linux x86-64 で `tools/host` の後に `tests/installer-inspect`、`tests/installer-records`、`tests/installer-database`、`tests/installer-linkage`、`tests/multiline-edit`、`tests/owned-document --journal` を実行。さらに修正後の `tests/universal`、`tests/installer-inspect`、`tests/install-clients`、`tests/install-selected-client` と単体試験を実行した。x64 と ARM64 の自作 PE をそれぞれローカルで解釈した。
+
+[補助 Windows x64 機で実行した PE](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52700996102/job/163100104164) と同じハッシュを確認して、結果を比較した。
+
+| 試験 | 照合した結果 |
+| --- | --- |
+| `msiclear`、`msirules` | レコード消去 87 項目、列の診断 95 項目が両ゲストで一致 |
+| `msilookup`、`msifileparts` | 登録のない製品等の照会 90 項目、ファイル比較 90 項目が両ゲストで一致 |
+| `editscope`、`editmarks`、`editoffset` | 通知、区切り、文字位置の 76、92、82 項目が両ゲストで一致 |
+| `editreflow` | 88 項目中 87 一致。書式矩形を広げてから追記した場合の表示行数に差が残る |
+| `ucrtlex`、`mslex` | x64 は各 90 項目一致。[補助 Windows 11 ARM64 機](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52691686437/job/163069718279) とは ARM64 各 87 項目一致。`strncmp` の 3 件は符号が同じで絶対値が異なる |
+
+`msichunks` は 4,095〜8,192 バイトの自作ファイルで両ゲストが一致し、同じ長さで末尾だけ異なるファイルも区別できた。`msipages` の一連の処理は両ゲストとも IPC 上限に達し、結果を出さずに 255 で停止した。上限値は据え置いた。`msichunks`、`msicolumns`、`msiposition`、`editwrap`、`editmetrics`、`ucrtcnt`、`mscnt` は新たに固定したローカルの観測値。日本語版 Windows 11 の実機検証は残っている。
+
+[1cf9a3b0 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52691068656) は 4 ジョブが成功。`tools/ci-log 52691068656` と `tools/compare` により、Linux の 352 行と Windows の 104 行からコンソールの対応する 208 組の一致を確認した。実行場所は GitHub の仮想環境。

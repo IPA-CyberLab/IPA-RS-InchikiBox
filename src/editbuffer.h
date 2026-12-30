@@ -28,8 +28,8 @@ typedef struct {
 typedef struct {
     unsigned first, last, anchor, caret, limit, password, current, merge;
     unsigned origin, revision, left, right;
-    unsigned top, hscroll, soft_width;
-    int area[4], custom, soft_lines, multiline;
+    unsigned top, hscroll;
+    int area[4], custom, multiline;
     EditTabs tabs;
     u64 word_proc;
     int modified, history, dragging;
@@ -82,7 +82,7 @@ static void edit_initialize(EditLine *e, unsigned style) {
     e->first = e->last = e->anchor = e->caret = e->origin = 0;
     e->current = e->merge = e->modified = e->history = e->dragging = 0;
     e->revision = 0;
-    e->top = e->hscroll = e->custom = e->soft_lines = e->tabs.count = 0;
+    e->top = e->hscroll = e->custom = e->tabs.count = 0;
     memset(e->area, 0, sizeof e->area);
     e->multiline = !!(style & EMulti);
     e->word_proc = 0;

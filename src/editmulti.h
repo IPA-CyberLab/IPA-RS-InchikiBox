@@ -176,38 +176,6 @@ static int edit_tab_stops(EditLine *e, u32 count, u64 ptr) {
     e->revision++;
     return 1;
 }
-// EM_FMTLINES only changes the exported text. The application can ask
-// for a prefix that ends inside CR CR LF. Never write past that prefix.
-static unsigned edit_export(GuestWindow *c, int length_only, int capacity, u64 ptr) {
-    if (!length_only && capacity <= 0)
-        return 0;
-    // A new drawing rectangle reflows the display. WM_GETTEXT keeps the
-    // width captured at EM_FMTLINES and must not scroll the control.
-    EditLine *e = edit_line(c);
-    const EditRows *map = edit_wrapped_rows(c, e->soft_width);
-    const EditVersion *v = edit_version(e);
-    unsigned size = v->length;
-    for (unsigned i = 1; i < map->count; ++i)
-        if (map->rows[i].first == map->rows[i - 1].end && map->rows[i].first < v->length)
-            size += 3;
-    if (length_only)
-        return size;
-    unsigned limit = edit_min(size, (unsigned)capacity - 1);
-    u8 *out = access_at(ptr, 2 * (limit + 1), W);
-    unsigned copied = 0;
-    for (unsigned k = 0; k < map->count && copied < limit; ++k) {
-        EditRow row = map->rows[k];
-        unsigned stop = k + 1 == map->count ? v->length : map->rows[k + 1].first;
-        unsigned take = edit_min(stop - row.first, limit - copied);
-        memcpy(out + 2 * copied, v->value + row.first, 2 * take);
-        copied += take;
-        if (stop == row.end && stop < v->length)
-            for (unsigned j = 0; j < 3 && copied < limit; ++j)
-                encode(out + 2 * copied++, 2, j == 2 ? 10 : 13);
-    }
-    encode(out + 2 * copied, 2, 0);
-    return copied;
-}
 static u64 edit_multi(GuestWindow *c, u32 m, u32 w, u64 l) {
     EditLine *e = edit_line(c);
     const EditVersion *v = edit_version(e);

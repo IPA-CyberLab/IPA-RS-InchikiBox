@@ -1,0 +1,14 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiOpenDatabaseW
+MsiDatabaseOpenViewW
+MsiViewExecute
+MsiViewFetch
+MsiCreateRecord
+MsiRecordSetStringW
+MsiRecordSetInteger
+MsiRecordClearData
+MsiViewModify
+MsiViewGetErrorW
+MsiViewClose
+MsiCloseHandle
