@@ -72,12 +72,8 @@ void start(void) {
     note(MsiGetFeatureInfoA(h, "Main", 0, 0, 0, 0, 0));
     note(MsiGetFeatureInfoA(h, "main", 0, 0, 0, 0, 0));
     CHECK(GetFileAttributesW(L"GuestApp") == ~0ul, 13);
-    CHECK(!MsiCloseHandle(h) && DeleteFileW(file), 12);
-    note(MsiGetFeatureInfoW(h, L"Main", &attr, 0, 0, 0, 0));
-    CoUninitialize();
-    fields[95] = used;
-    D sent = 0;
-    CHECK(WriteFile(GetStdHandle(-11), fields, sizeof fields, &sent, 0) && sent == sizeof fields,
-          21);
-    ExitProcess(0);
+    D status = MsiCloseHandle(h);
+    if (!status)
+        note(MsiGetFeatureInfoW(h, L"Main", &attr, 0, 0, 0, 0));
+    finish_feature_trace(fields, used, status ? (status << 8) | 61 : 0, file);
 }

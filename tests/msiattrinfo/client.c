@@ -57,11 +57,6 @@ void start(void) {
     note(help[0]);
     note(help[1]);
     note(help[2]);
-    CHECK(!MsiCloseHandle(h) && DeleteFileW(file), 3);
-    CoUninitialize();
-    fields[95] = used;
-    D sent = 0;
-    CHECK(WriteFile(GetStdHandle(-11), fields, sizeof fields, &sent, 0) && sent == sizeof fields,
-          4);
-    ExitProcess(0);
+    D status = MsiCloseHandle(h);
+    finish_feature_trace(fields, used, status ? (status << 8) | 61 : 0, file);
 }

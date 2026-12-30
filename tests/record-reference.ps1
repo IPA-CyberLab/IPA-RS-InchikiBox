@@ -235,6 +235,27 @@ function Invoke-RecordProbe {
                     Write-Warning "$Guest $Opt $Hash step $($p.ExitCode)"
                     continue
                 }
+                if ($Opt -in 'msifeaturetext','msiattrinfo' -and $p.ExitCode -ne 0) {
+                    # Report a cleanup error separately from a complete, passing trace.
+                    # Leave the final job failure in place and collect independent probes.
+                    $step = $p.ExitCode -band 255
+                    $code = $p.ExitCode -shr 8
+                    $operation = switch ($step) {
+                        12 { 'CloseHandle' }
+                        61 { 'MsiCloseHandle' }
+                        62 { 'DeleteFileW' }
+                        default { 'probe' }
+                    }
+                    $failure = "$Opt $operation step=$step code=$code bytes=$($memory.Length)"
+                    $recordFailures.Add($failure)
+                    Write-Warning "$Guest $Hash $failure"
+                    if ($memory.Length -eq 4*$count) {
+                        $raw = $memory.ToArray()
+                        $partial = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
+                        Write-Host "$Guest $Opt $Hash failed-trace=[$partial]"
+                    }
+                    continue
+                }
                 $prefix = if ($Opt -eq 'ucrtio') { 57 } else { 0 }
                 if ($p.ExitCode -ne 0 -or $memory.Length -ne $prefix + 4*$count) { throw "$Opt step $($p.ExitCode) bytes=$($memory.Length)" }
                 $raw = $memory.ToArray()

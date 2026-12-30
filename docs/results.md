@@ -4033,3 +4033,8 @@ Linux x86-64 の試験。`tools/host && tests/native-entrypoints --installer && 
 - `-O0` で timerqueue、timerqueuelife、regwait、pooltimer、poolwait、poolcancel を各 PE 16 回ずつ計 192 回、`-O2` で timerqueue、timerqueuelife、timercadence を各 PE 12 回ずつ計 72 回照合した。
 
 [自作の導入試験 f5c427cf](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52791535650) は [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52791535650/job/163405762124) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52791535650/job/163405761342) の両 CI で通過。各ホストで DLL の機能選択 4 通りを確認。[Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52791535650/job/163405761800) でも msilevel の修正後の 62 項目が一致した。
+
+### 起動直後の保存領域と機能情報の追跡
+
+- e40a219c の [Linux ARM64 再試行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52793783233/job/163421754766) は `tests/state-scope` の旧形式の保存領域 `legacy` が不一致。ログから原因は確定できない。既存の最終照合に加えて、PE 2 種 × 保存形式 2 種 × 標準入出力 3 種の各直後に初期 SHA-256 と照合するよう変更した。手元の Linux x86-64 の `-O0` で同試験と `tests/isolation` は通過。
+- 同版の [Server x64 再試行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52793783233/job/163421753061) と [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52793783233/job/163421851029) は `msifeaturetext` の終了 12、出力 0 バイト。旧版では複数の処理が同じ終了値を使っていた。返された属性や文字列の一致はこの結果から判定できない。

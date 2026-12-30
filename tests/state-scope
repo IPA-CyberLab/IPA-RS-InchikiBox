@@ -52,6 +52,12 @@ build/inchiki --state-scope teashop/desk2 --create-state "$dir/two"
 (cd "$dir" && sha256sum legacy tea two >hashes)
 # Use this script only with the harness's own freshly provisioned files.
 # A duplicate file description is a valid regular stream before the guard.
+verify_unchanged() {
+    if ! (cd "$dir" && sha256sum -c --quiet hashes); then
+        printf 'State changed after guest=%s volume=%s standard-stream=%s\n' "$guest" "$file" "$1" >&2
+        exit 1
+    fi
+}
 for guest in x86_64 aarch64; do
     pe=tests/pe/$guest-Oz.exe
     for file in legacy tea; do
@@ -62,13 +68,16 @@ for guest in x86_64 aarch64; do
         "${run[@]}" <"$dir/$file" >"$dir/output" 2>"$dir/error" || rc=$?
         [[ $rc == 255 && ! -s $dir/output ]]
         grep -q 'state file aliases standard stream' "$dir/error"
+        verify_unchanged stdin
         rc=0
         printf ABC | "${run[@]}" >>"$dir/$file" 2>"$dir/error" || rc=$?
         [[ $rc == 255 ]]
         grep -q 'state file aliases standard stream' "$dir/error"
+        verify_unchanged stdout
         rc=0
         printf ABC | "${run[@]}" >"$dir/output" 2>>"$dir/$file" || rc=$?
         [[ $rc == 255 && ! -s $dir/output ]]
+        verify_unchanged stderr
     done
 done
 (cd "$dir" && sha256sum -c --quiet hashes)

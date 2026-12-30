@@ -1718,12 +1718,18 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
             channels[i].thread_mask = channels[i].thread_total = 1;
             continue;
         }
+        // The broker can reject startup and exit before this child runs.
+        // Until the worker owns a diagnostic pipe, fd 2 is unverified and
+        // may refer to the private state. Match the verifier's silent exit.
         if (!bind_parent(owner) || call(Prctl, 3, 0, 0))
-            fail("worker parent or dump protection", i);
-        worker = 1;
-        own_delivery(i);
+            quit(255);
+        for (int fd = 0; fd < 3; fd++)
+            if (call(Close, fd, 0, 0))
+                quit(255);
         requests[1] = channels[i].request[1];
         replies[0] = channels[i].reply[0];
+        worker = 1;
+        own_delivery(i);
         for (unsigned j = 0; j < count; j++) {
             call(Close, channels[j].request[0], 0, 0);
             call(Close, channels[j].reply[1], 0, 0);
@@ -1732,8 +1738,6 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
                 call(Close, channels[j].reply[0], 0, 0);
             }
         }
-        for (int fd = 0; fd < 3; fd++)
-            call(Close, fd, 0, 0);
         long allocation_error = allocate_worker ? allocate_worker(i) : 0;
         restrict_syscalls();
         if (zip_peer && (i != 1 || !submission || !zip_output ||
