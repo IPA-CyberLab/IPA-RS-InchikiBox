@@ -1289,3 +1289,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### サービス列挙と追加の観測（2026-12-30）
 
 `src/scenum.h`、`src/scnames.h` の追加処理と `tests/scenum`、`clipcount`、`normreplace`、`normblock` は自作 MIT。既存の審査済み CP932 表と LLVM 18.1.3 を利用した。新規外部依存なし。両 PE の 13、22、7、7 関数を自作の DEF と照合した。SDK、CRT、サービス製品や素材の取り込みなし。試験 PE はリポジトリにのみ含める。列挙の試験 PE は Windows 参照機で実行しない。
+
+### ANSI サービスの起動（2026-12-30）
+
+自作 MIT の `tests/scmaina`、`tests/scctrljp`、`tests/scgroupa` と実装の変更。手書きの宣言・DEF と審査済みの LLVM 18.1.3 で各 ISA の PE を 1 回生成し、インポート 13、13、15 関数を照合した。別名での実行時もバイト一致を確認する。外部依存の追加、SDK・CRT の取り込みはなく、各 PE はリポジトリ内の互換環境向け試験専用。

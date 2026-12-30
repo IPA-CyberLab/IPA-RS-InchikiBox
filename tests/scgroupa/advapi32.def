@@ -1,0 +1,8 @@
+LIBRARY ADVAPI32.dll
+EXPORTS
+StartServiceCtrlDispatcherA
+RegisterServiceCtrlHandlerA
+RegisterServiceCtrlHandlerExA
+SetServiceStatus
+RegisterServiceCtrlHandlerW
+RegisterServiceCtrlHandlerExW

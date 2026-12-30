@@ -3747,3 +3747,9 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 - `tests/service-names`、`service-description`、`service-persistence`、`service-group`、`service-query`、`network-services`、`system-services`、`driver-service`、`clipboard-formats`、`installer-inspect` が通った。Windows の SCM に登録・照会は行っていない。対象 Windows 上での列挙比較は未検証。
 
 追加観測は `clipcount`、`normreplace`、`normblock` 各 90 項目。両形式で手元の記録が一致。先の [Server 2025 x64 の記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52740380185/job/163231826826) で判明した通知や結合文字を含む短い出力の差を切り分ける。この実行の Linux 2 ジョブは前節の編集欄の問題で失敗している。
+
+### ANSI サービスと 4 種の制御ハンドラー（2026-12-30）
+
+手元の Linux x86-64。`tools/host && tests/service-dispatch` は制御 PE とサービス PE の 4 組で通った。単独サービスは従来型で `CDRIPSX`、UTF-16 で作成した登録名「日本語」を CP932 で受け取り拡張型で制御した場合は `CDJIPSX`。登録前、異なる名前、二重登録をエラーにした。共用プロセスでは 4 つの登録（A、W、ExA、ExW）を同時に使い、指定順 2 通りで `dacbABCD2013X`。最初と最後のスレッド、サービスごとの開始と状態照会、停止、重複名の拒否を確認した。参照機の SCM は操作していない。
+
+同じ最適化ビルドで `tests/control`、`tests/service-enumeration`、`tests/service-names`、`tests/service-description`、`tests/service-persistence`、`tests/service-group`、`tests/service-query`、`tests/network-services`、`tests/system-services`、`tests/driver-service`、`tests/clipboard-formats`、`tests/installer-inspect` も実行した。

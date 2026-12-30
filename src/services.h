@@ -1,11 +1,35 @@
 static struct {
-    unsigned active, thread, stopped;
+    unsigned active, thread, stopped, wide, basic;
     u64 handler, context, return_pc;
 } dispatcher;
+#include "scstrings.h"
+// ServiceMain sees one registered name and a final null pointer. Its
+// encoding follows the dispatcher API, independently of the handler API.
+static void service_arguments(unsigned index, const u8 *name, unsigned bytes, int wide) {
+    if (bytes < 4 || bytes > 2 * NameUnits || (bytes & 1) || little16(name + bytes - 2))
+        fail("invalid service argument", bytes);
+    u64 argv = TEB_AT(index) + 0x2400;
+    save(argv, 8, argv + 16);
+    save(argv + 8, 8, 0);
+    if (wide)
+        memcpy(access_at(argv + 16, bytes, W), name, bytes);
+    else {
+        u8 text[2 * NameUnits];
+        unsigned length = ansi_bytes(name, bytes, text);
+        memcpy(access_at(argv + 16, length, W), text, length);
+    }
+    threads[index].second = argv;
+}
+// Handler is VOID WINAPI(DWORD). Only HandlerEx supplies a reply code.
+// Always deliver the control on the dispatcher thread before acknowledging.
+static u32 service_invoke(u64 handler, int basic, u32 code, u64 context) {
+    u32 result = call_guest4(handler, code, 0, 0, basic ? 0 : context);
+    return basic ? 0 : result;
+}
 #include "sharedhost.h"
 static unsigned package_request;
 
-static u64 start_dispatcher(u64 table) {
+static u64 start_dispatcher(u64 table, int wide) {
     if (!service_mode || (process_id != guest_pid(1) &&
         !((start_installed || boot_network) && process_id == guest_pid(2)) &&
         !(split_network && process_id == guest_pid(peer_slot()))))
@@ -13,7 +37,7 @@ static u64 start_dispatcher(u64 table) {
     if (dispatcher.active || running || nesting || in_callback)
         return error(1056);
     if (service_group.count)
-        return shared_dispatcher(table);
+        return shared_dispatcher(table, wide);
     if (!table || !load(table, 8) || !load(table + 8, 8) || load(table + 16, 8) ||
         load(table + 24, 8))
         return error(13);
@@ -26,13 +50,7 @@ static u64 start_dispatcher(u64 table) {
         return 0;
     unsigned index = (thread - ThreadHandle) / 4;
     close_thread(thread);
-    // Keep the argument vector below the thread's TLS vector and outside
-    // its stack. ServiceMain sees argc=1 and its registered name in argv[0].
-    u64 argv = TEB_AT(index) + 0x2400;
-    save(argv, 8, argv + 16);
-    save(argv + 8, 8, 0);
-    memcpy(access_at(argv + 16, name.n, W), name.data, name.n);
-    threads[index].second = argv;
+    service_arguments(index, name.data, name.n, wide);
     Message start = {.op = ScDispatch};
     if (!rpc(&start))
         fail("service dispatcher connection", last_error);
@@ -58,14 +76,14 @@ static void dispatch_command(void) {
     }
     if (!service_command || !dispatcher.handler)
         fail("unexpected service control", service_command);
-    u32 result = call_guest4(dispatcher.handler, service_command, 0, 0, dispatcher.context);
+    u32 result =
+        service_invoke(dispatcher.handler, dispatcher.basic, service_command, dispatcher.context);
     service_command = 0;
     Message reply = {.op = ScAcknowledge, .a = result};
     if (!rpc(&reply))
         fail("service control acknowledgement", last_error);
     block_until(CONTROL_WAIT, 0, 0xffffffffu);
 }
-#include "scstrings.h"
 #include "scenum.h"
 static u64 create_service(const u64 *a, int wide) {
     if (!a[1] || !a[7])
@@ -246,27 +264,36 @@ static u64 service_api(unsigned id, const u64 *a) {
         memcpy(p, m.data, m.n);
         return 1;
     }
+    case ApiStartServiceCtrlDispatcherA:
     case ApiStartServiceCtrlDispatcherW:
-        return start_dispatcher(a[0]);
-    case ApiRegisterServiceCtrlHandlerExW:
+        return start_dispatcher(a[0], id == ApiStartServiceCtrlDispatcherW);
+    case ApiRegisterServiceCtrlHandlerA:
+    case ApiRegisterServiceCtrlHandlerW:
+    case ApiRegisterServiceCtrlHandlerExA:
+    case ApiRegisterServiceCtrlHandlerExW: {
+        int basic = id == ApiRegisterServiceCtrlHandlerA || id == ApiRegisterServiceCtrlHandlerW;
+        int wide = id == ApiRegisterServiceCtrlHandlerW || id == ApiRegisterServiceCtrlHandlerExW;
         if (!dispatcher.active || !a[1])
             return error(1063);
         access_at(a[1], arm ? 4 : 1, X);
         m.op = ScRegister;
-        name_argument(&m, a[0]);
-        if (!rpc(&m))
+        m.value = 0;
+        if (!sc_text(&m, a[0], wide) || !rpc(&m))
             return 0;
         if (service_group.count) {
             if (m.value - GroupStatus >= service_group.count)
                 fail("invalid shared service status handle", m.value);
             ServiceThread *s = &service_threads[m.value - GroupStatus];
             s->handler = a[1];
-            s->context = a[2];
+            s->basic = basic;
+            s->context = basic ? 0 : a[2];
             return m.value;
         }
         dispatcher.handler = a[1];
-        dispatcher.context = a[2];
+        dispatcher.basic = basic;
+        dispatcher.context = basic ? 0 : a[2];
         return m.value;
+    }
     case ApiSetServiceStatus:
         m.op = ScReport;
         m.n = 28;

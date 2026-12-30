@@ -1,0 +1,10 @@
+LIBRARY ADVAPI32.dll
+EXPORTS
+OpenSCManagerW
+CreateServiceW
+OpenServiceW
+DeleteService
+StartServiceW
+ControlService
+QueryServiceStatus
+CloseServiceHandle

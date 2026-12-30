@@ -594,7 +594,7 @@ static void gateway(void) {
         fail("unknown service", id);
     }
     windows_return(sp);
-    if (id == ApiStartServiceCtrlDispatcherW && reg[0]) {
+    if ((id == ApiStartServiceCtrlDispatcherW || id == ApiStartServiceCtrlDispatcherA) && reg[0]) {
         dispatcher.return_pc = pc;
         pc = DISPATCH_GATE;
     }

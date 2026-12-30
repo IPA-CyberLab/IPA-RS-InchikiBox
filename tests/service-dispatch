@@ -1,0 +1,39 @@
+#!/bin/bash
+# Only the guest SCM. Preserve each PE, including under the installed image name.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+for directory in tests/{scmaina,scgroupa,scctrljp,services,scgroup}; do
+    (cd "$directory"; sha256sum -c --strict --quiet SHA256SUMS)
+done
+dir=$(mktemp -d)
+job=$dir/job.exe
+cleanup() {
+    if [[ -f $job ]]; then unlink "$job"; fi
+    rmdir "$dir"
+}
+trap cleanup EXIT
+check() {
+    local expected=$1 rc=$2 actual result=0
+    shift 2
+    actual=$(timeout 12 build/inchiki "$@" </dev/null) || result=$?
+    if [[ $rc != "$result" || $actual != "$expected" ]]; then
+        echo "Dispatcher output '$actual' exit $result, expected '$expected' exit $rc" >&2
+        exit 1
+    fi
+}
+for server in x86_64 aarch64; do
+    cp "tests/scmaina/$server.exe" "$job"
+    cmp "tests/scmaina/$server.exe" "$job"
+    check D 41 "$job"
+    for client in x86_64 aarch64; do
+        check CDRIPSX 0 --service IBoxTest-F64A19D5 "tests/services/$client/controller.exe" "$job"
+        check CDJIPSX 0 --service "tests/scctrljp/$client.exe" "$job"
+        for names in S0,S1,S2,S3 S1,S3,S2,S0; do
+            check dacbABCD2013X 0 --service-group "$names" \
+                "tests/scgroup/$client/controller.exe" "tests/scgroupa/$server.exe"
+        done
+        echo "Service dispatcher client=$client host=$server ANSI arguments, CP932, A/W and ExA/ExW"
+    done
+    unlink "$job"
+done

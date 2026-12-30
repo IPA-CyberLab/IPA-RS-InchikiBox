@@ -3559,3 +3559,11 @@ Windows 11 向け [EnumServicesStatusW](https://learn.microsoft.com/en-us/window
 - 保存済み、単独起動、共用プロセスの登録を表示名検索と共通の処理で取り出す。1 回の要求で最大 6 件。再開値は次の対象の位置を示す。仮想 PID は個別の状態照会と同じ規則で決める。
 - 通信には整数と終端付き UTF-16 を用いる。両端で長さを検査し、ゲスト側の 48 または 56 バイトの構造体配列の後に名前を格納する。A 版は CP932 変換後の長さを使う。途中の 1 件を分割せず、残りの必要量と再開位置を返す。
 - 対象はローカルの仮想 SCM のみ。指定可能な種類はドライバーと Win32 単独・共用サービスのマスク。ロード順グループへの登録を扱っていないので、非空のグループを指定した結果は空。列挙中の同時変更と版固有のエラー優先順位は未検証。
+
+### サービスの起動テーブルとハンドラー（2026-12-30）
+
+Windows 11 向け Win32 の [StartServiceCtrlDispatcherA](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-startservicectrldispatchera)、[ServiceMainA](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nc-winsvc-lpservice_main_functiona)、[RegisterServiceCtrlHandlerA](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-registerservicectrlhandlera)、[W](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-registerservicectrlhandlerw)、[ExA](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-registerservicectrlhandlerexa)、[Handler](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nc-winsvc-lphandler_function)、[HandlerEx](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nc-winsvc-lphandler_function_ex) を参照した。
+
+- ディスパッチャーの文字種で `ServiceMain` の引数を選ぶ。共用プロセスでは起動テーブルの名前を先に検証し、起動順が異なる場合にも登録に対応する関数とスレッドを選ぶ。制御ハンドラーの文字種は登録 API で別に決まる。
+- 従来型は 1 引数で戻り値のない関数であり、呼び出しから復帰したことを確認して応答する。拡張型は 4 引数で、登録時のコンテキストを受け取り、戻り値を制御側へ渡す。どちらもゲスト関数をディスパッチャーのスレッドで実行し、状態は `SetServiceStatus` の報告で遷移する。ゲストの関数とコンテキストは実行プロセスだけに保持する。
+- 単独・共用ともに起動と停止はセッション内のみ。従来の登録名検査と起動対象の制限は維持した。未対応の制御コードはエラーとする。

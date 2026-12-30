@@ -1,8 +1,8 @@
-// Guest-side SERVICE_TABLE_ENTRYW dispatcher. Resolve the table once by
+// Guest-side SERVICE_TABLE_ENTRY dispatcher. Resolve the table once by
 // service name. The launcher order, table order and start order may differ.
 typedef struct {
     u64 entry, handler, context;
-    unsigned thread, stopped;
+    unsigned thread, stopped, basic;
 } ServiceThread;
 static ServiceThread service_threads[SharedServices];
 static void check_shared_threads(void) {
@@ -24,17 +24,12 @@ static u32 shared_start(unsigned slot) {
         return last_error;
     unsigned index = (handle - ThreadHandle) / 4;
     close_thread(handle);
-    u64 argv = TEB_AT(index) + 0x2400;
-    save(argv, 8, argv + 16);
-    save(argv + 8, 8, 0);
     Name *name = &service_group.entries[slot].name;
-    unsigned bytes = 2 * (units(name) + 1);
-    memcpy(access_at(argv + 16, bytes, W), name->ch, bytes);
-    threads[index].second = argv;
+    service_arguments(index, (const u8 *)name->ch, 2 * (units(name) + 1), dispatcher.wide);
     s->thread = index;
     return 0;
 }
-static u64 shared_dispatcher(u64 table) {
+static u64 shared_dispatcher(u64 table, int wide) {
     if (!table)
         return error(13);
     unsigned count = service_group.count;
@@ -56,7 +51,8 @@ static u64 shared_dispatcher(u64 table) {
         if (!name || !entry)
             return error(1083);
         Message arg = {.op = ScRegister};
-        name_argument(&arg, name);
+        if (!sc_text(&arg, name, wide))
+            return 0;
         Name label = {0};
         if (!parse_name(&label, &arg, 0))
             return error(123);
@@ -73,6 +69,7 @@ static u64 shared_dispatcher(u64 table) {
         return error(1063);
     for (unsigned i = 0; i < count; i++)
         service_threads[i].entry = entries[i];
+    dispatcher.wide = wide;
     u32 code = shared_start(select.c);
     if (code)
         return error(code);
@@ -108,7 +105,7 @@ static void shared_command(void) {
     else {
         if (!s->handler || (opcode != 1 && opcode != 4))
             fail("shared service command", service_command);
-        result = call_guest4(s->handler, opcode, 0, 0, s->context);
+        result = service_invoke(s->handler, s->basic, opcode, s->context);
     }
     service_command = 0;
     Message reply = {.op = ScAcknowledge, .a = result, .b = slot};
