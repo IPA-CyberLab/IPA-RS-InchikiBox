@@ -273,13 +273,16 @@ static u32 window_labels(unsigned owner, Message *m, unsigned n, u64 after, Fram
 }
 // Only the broker can create WM_CLIPBOARDUPDATE. An application cannot
 // post arbitrary system messages through the peer PostMessage path.
-static void clipboard_post(DeskWindow *w, unsigned target, u64 now) {
+static void clipboard_post(DeskWindow *w, unsigned target, u64 now, u32 formats) {
     if (w->count == PostedLimit) {
-        w->clip_deferred = 1;
+        // Keep the last published count even if a writer reopens
+        // the clipboard before the queue drains. Zero is a real count.
+        w->clip_deferred = formats + 1;
         return;
     }
     DeskPost *p = &w->posts[(w->head + w->count) % PostedLimit];
     *p = (DeskPost){.code = 0x31d, .time = (now - session_start) / 1000000};
+    encode(p->parameters, 8, formats);
     w->count++;
     w->clip_deferred = 0;
     if (w == desk + target)
@@ -292,9 +295,9 @@ static void announce_clipboard(void) {
     u64 now = monotonic();
     for (unsigned i = 0; i < clients; i++) {
         if (desk[i].id && desk[i].clip_listener)
-            clipboard_post(desk + i, i, now);
+            clipboard_post(desk + i, i, now, clip.count);
         if (suspended[i].id && suspended[i].clip_listener)
-            clipboard_post(suspended + i, i, now);
+            clipboard_post(suspended + i, i, now, clip.count);
     }
 }
 static u32 receive_window(unsigned owner, Message *m) {
@@ -316,7 +319,7 @@ static u32 receive_window(unsigned owner, Message *m) {
         w->head = (w->head + 1) % PostedLimit;
         w->count--;
         if (w->clip_deferred)
-            clipboard_post(w, owner, monotonic());
+            clipboard_post(w, owner, monotonic(), w->clip_deferred - 1);
     }
     return 0;
 }

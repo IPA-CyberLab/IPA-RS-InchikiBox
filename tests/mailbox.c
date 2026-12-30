@@ -706,6 +706,21 @@ void boot(void) {
         encode(m.data, 8, ~(u64)i);
         CHECK(deliver(0, &m) == (i == PostedLimit ? 1816u : 0u));
     }
+    // Coalesce updates while full. A new writer's unpublished formats
+    // must not change the count captured at the previous close.
+    clients = 2;
+    desk[1].clip_listener = 1;
+    clip.changed = 1;
+    announce_clipboard();
+    CHECK(desk[1].clip_deferred && desk[1].count == PostedLimit);
+    clip.count = 4;
+    clip.changed = 1;
+    announce_clipboard();
+    clip.open = 1;
+    clip.count = 2;
+    clip.changed = 1;
+    announce_clipboard();
+    CHECK(desk[1].clip_deferred && clip.changed && desk[1].count == PostedLimit);
     Message *pending = &source->pending;
     *pending = (Message){
         .op = SendWindow, .value = receiver, .a = CopyWindowData, .n = 16 + WindowPayload};
@@ -732,6 +747,16 @@ void boot(void) {
         CHECK(!deliver(1, &m) && m.value == 2 && m.a == 0x8000 + i &&
               decode(m.data, 8) == ~(u64)i && m.b == 123);
     }
+    m = (Message){.op = ReceiveWindow, .value = receiver};
+    CHECK(!deliver(1, &m) && m.value == 2 && m.a == 0x31d && m.n == 16 &&
+          decode(m.data, 8) == 4 && !decode(m.data + 8, 8));
+    CHECK(!desk[1].clip_deferred && !window_pending(1));
+    clip.open = clip.count = 0;
+    announce_clipboard();
+    m = (Message){.op = ReceiveWindow, .value = receiver};
+    CHECK(!deliver(1, &m) && m.value == 2 && m.a == 0x31d && !decode(m.data, 8));
+    desk[1].clip_listener = 0;
+    clients = 0;
     CHECK(!window_pending(1));
     m = (Message){.op = ListWindows};
     CHECK(!deliver(0, &m) && m.value && m.n == 8);

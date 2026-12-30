@@ -3778,3 +3778,13 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 - 23 本、1,903 項目が [Windows 11 ARM64 25H2](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52737260615/job/163221367457) と一致した。このうち `ntbyte`、`ntconflict`、`ntoffset`、`ntblocks`、`ntresult` で同期書き込みの競合後の 66 項目、`rangeinitial` で非同期用ファイル作成直後の 6 項目は [Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52742984069/job/163240605996) と異なる。後者を各ディレクトリの `expected-server.txt` に保存し、CI では参照機別に全欄を検査する。
 - 残る `ntcoldclose`、`ntzerofast`、`ntgrow`、`ntmode`、`ntduppos` の 460 項目は同じ Server と [その前の実行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52741826303/job/163236679288) に一致した。Windows 11 の照合は別途必要。
 - 同じビルドで `tests/file-identity`、`tests/file-positions`、`tests/native-dequeue`、`tests/dirwalk`、`tests/stream-io`、`tests/file-hints`、`tests/native-entrypoints` の exwrite から anapcevent までの 218 記録を確認した。物理 ARM64 と Windows 11 日本語版は未検証。
+
+### 結合記号とクリップボード通知の再測定（2026-12-30）
+
+`tools/host && tests/normalization && tests/clipboard-formats`。手元の Linux x86-64 上の x64 と ARM64 の両形式で、正規化 17 本 1,540 項目、クリップボード 10 本 829 項目が [Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52742984069/job/163240605996) と [再実行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52744099764/job/163244370417) に一致した。[Windows 11 ARM64 25H2](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52737260615/job/163221367457) の同じ PE がある 21 本 1,829 項目も一致。残る 6 本は `normastral`、`normreorder`、`normblock`、`normreplace`、`clipnotice`、`clipcount`。日本語版での実測はない。
+
+`normblock` の `o`、U+0302、U+0300、U+0315、U+0323、`Z` に出力 2 単位を指定すると、途中結果の先頭は U+1ECD。全体の正規化を先に行うと U+1ED9 になり差が出た。`clipcount` では、空の状態、独自形式 1～3 個、テキストと自動追加形式を組み合わせたときの通知を照合した。`tests/mailbox.c` ではキュー満杯、再オープン、空の通知を検査する。
+
+`tools/abi-probe normstack normshift cliplate` で追加観測用の PE を再生成できる。各 90、90、88 項目は両形式で一致した。Windows 比較件数には含めていない。
+
+同じ最適化ビルドで `tests/shared`、`tests/service-names`、`tests/file-ranges` と書き手・読み手の 4 組を両方の起動順で確認した。`tests/unicode-conformance` は UCD 17.0.0 の 20,034 行、400,680 変換と残りの 4,379,912 項目が通った。

@@ -3583,3 +3583,10 @@ Windows 11 の [WriteFile](https://learn.microsoft.com/en-us/windows/win32/api/f
 - 通常ファイルの作成直後は非同期用のハンドルでも待機できる。後続の非同期操作にイベントを指定した場合、イベントとファイルの信号を個別に変える。
 - 同期用ハンドルでロックと競合した転送は、指定位置までの移動を反映する。内容と更新回数を保ち、失敗と転送量 0 を返す。仲介側は明示イベントとファイルを通知し、ゲスト側は該当する `IO_STATUS_BLOCK` や `OVERLAPPED` を更新する。未完了の非同期書き込みには適用しない。
 - 同期転送済みのオープンで長さ 0 を要求したときは、既存の信号を維持する。長さ 0 だけでは転送履歴を作らない。これは Server 2025 の追加観測で、対象ビルドでの再測定が必要。
+
+### 正規化の出力途中とクリップボード更新（2026-12-30）
+
+Windows 11 の [NormalizeString](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-normalizestring)、[WM_CLIPBOARDUPDATE](https://learn.microsoft.com/en-us/windows/win32/dataxchg/wm-clipboardupdate)、[CountClipboardFormats](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-countclipboardformats) を確認した。短いバッファーの途中内容と通知の予約引数は、自作 PE からの観測を別に記録する。
+
+- 容量を超えた入力が補助面の場合、再試行時の長さの見積もりは下位サロゲート位置を使う。先行する文字で出力先が埋まっている場合も同じ。C と KC の結合順が変わる場合は、収まらなかった最初の結合記号が既出のアクセントより前に入ると、基底文字を再合成できることがある。既存の末尾を保ち、その 1 文字だけを同じ幅で置き換える。通常の変換と UCD の表は変更していない。
+- 公開仕様では更新通知の両引数を 0 としている。参照機で観測した `wParam` は形式の自動追加を終えた時点の個数で、`lParam` は 0 だった。この差を再現するが、アプリが引数を使えるという保証はない。自作セッションのウィンドウだけを対象とする。キューが満杯の場合は、最後の通知の形式数を保持する。次に開いた書き手の確定前の値は使わない。満杯時の扱いは独自上限のための処理で、Windows での再現性は未確認。

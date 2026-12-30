@@ -6,7 +6,7 @@ export LC_ALL=C
 tools/preflight build/inchiki
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-for suite in clipdict clipmeta cliptext clipblob clipupdate cliprepeat clipmix; do
+for suite in clipdict clipmeta cliptext clipblob clipupdate cliprepeat clipmix cliplisten clipnotice clipcount; do
     (cd "tests/$suite" && sha256sum -c --quiet --strict SHA256SUMS)
     for guest in x86_64 aarch64; do
         image=tests/$suite/$guest.exe

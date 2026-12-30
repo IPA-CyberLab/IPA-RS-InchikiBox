@@ -1297,3 +1297,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### サービスの起動引数（2026-12-30）
 
 `src/scargs.h` と `tests/scargctl`、`tests/scargw`、`tests/scarga` は本体と同じ MIT の自作コード。既存の審査済み CP932 対応表・LLVM 18.1.3 と手書き DEF を使用した。各 ISA の PE で 13、10、10 関数のインポートを照合した。SDK・CRT・Windows 部品や外部ライブラリの追加なし。自作 PE はリポジトリ用。通常 OCI・接続クライアントに追加せず、参照機のサービスも起動しない。
+
+### 正規化の短い出力と通知の追加観測（2026-12-30）
+
+`tests/normstack`、`tests/normshift`、`tests/cliplate` は自作 MIT の比較用 PE。既存の自作宣言、DEF、審査済みの LLVM 18.1.3 を使い、両形式でインポートが各 7、7、22 関数に限られることを確認した。SDK、CRT、ライブラリ、生成表の新規取り込みなし。Windows で測定する値は自作試験の数値出力だけ。PE と観測結果はリポジトリ用。

@@ -18,7 +18,7 @@ static unsigned norm_retry(unsigned length, unsigned prefix, unsigned written, u
 }
 _Static_assert(ConversionLimit <= 65536 && NormScalars <= 65536, "normalization index width");
 // A short buffer exposes the prefix that was converted before the first
-// overflow. A later combining mark cannot reorder that prefix retroactively.
+// overflow. A combining mark can still replace the last starter in place.
 static unsigned norm_width(u32 cp) {
     return (cp & ScalarMask) > 0xffff ? 2 : 1;
 }
@@ -63,11 +63,34 @@ static unsigned norm_short_composed(Normalization *work, const u8 *src, unsigned
             lo = mid;
     }
     unsigned count = norm_composed_prefix(work, src, lo, form);
-    *prefix = lo;
-    if (norm_measure(work, count) < capacity) {
-        // There is room for part of the expansion of the next scalar.
-        count = norm_composed_prefix(work, src, hi, form);
-        *prefix += hi - lo == 2;
+    // Even when the previous scalar filled the buffer, the retry
+    // estimate counts the trail unit of a supplementary input.
+    *prefix = lo + (hi - lo == 2);
+    if (norm_measure(work, count) < capacity)
+        return norm_composed_prefix(work, src, hi, form);
+    // A mark can replace a higher-class accent on the last starter
+    // in place. When its displaced accents no longer fit, they are
+    // not recomposed, and previously written trailing marks stay put.
+    unsigned used;
+    u32 mark = decode_utf16(src + 2 * lo, hi - lo, &used);
+    unsigned cls = combining_class(mark);
+    if (cls) {
+        unsigned at = count;
+        while (at && combining_class(work->points[at - 1]))
+            at--;
+        if (at) {
+            u32 original = work->points[at - 1], base = original;
+            for (;;) {
+                const Decomposition *pair = norm_mapping(base);
+                if (!pair || pair->compatibility || pair->count != 2 ||
+                    combining_class(unicode_parts[pair->offset + 1]) <= cls)
+                    break;
+                base = unicode_parts[pair->offset];
+            }
+            u32 replacement = base == original ? 0 : norm_pair(base, mark);
+            if (replacement && norm_width(replacement) == norm_width(original))
+                work->points[at - 1] = replacement;
+        }
     }
     return count;
 }
@@ -121,7 +144,7 @@ static u32 normalization_api(int check, const u64 *args) {
                 unsigned width = norm_width(work->points[j]);
                 if (used + width > (unsigned)capacity) {
                     clipped = 1;
-                    prefix = i + (consumed == 2 && (used < (unsigned)capacity || j > begin));
+                    prefix = i + (consumed == 2);
                     n = j + (used < (unsigned)capacity);
                     break;
                 }
@@ -141,7 +164,7 @@ static u32 normalization_api(int check, const u64 *args) {
                 prefix = work->source[i];
                 if (reordered)
                     n = norm_short_composed(work, src, valid, form, capacity, &prefix);
-                else if (used < (unsigned)capacity && decode(src + 2 * prefix, 2) - 0xd800 < 0x400)
+                else if (decode(src + 2 * prefix, 2) - 0xd800 < 0x400)
                     prefix++;
                 break;
             }
