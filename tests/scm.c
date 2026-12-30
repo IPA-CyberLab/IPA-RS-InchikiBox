@@ -123,6 +123,55 @@ static void labels(void) {
     CHECK(issue(&m) == 6);
     memset(&scm, 0, sizeof scm);
 }
+static Message listing(u64 manager) {
+    return (Message){.op = ScEnumerate, .value = manager, .a = 0x3b, .b = 3};
+}
+static void enumeration(void) {
+    Message m = {.op = ScManager, .a = 4};
+    CHECK(!issue(&m));
+    u64 reader = m.value;
+    m = make(reader, u"job.exe", 4);
+    CHECK(issue(&m) == 5);
+    m = listing(reader);
+    CHECK(!issue(&m) && !m.n && m.value);
+    saved_service = (ScRecord){.name.ch = u"Stored", .display.ch = u"日本語 Job"};
+    m = listing(reader);
+    CHECK(request_as(1, &m) == 6 && !m.n);
+    m = listing(reader);
+    m.n = 2;
+    CHECK(issue(&m) == 87 && !m.n);
+    m = listing(reader);
+    m.c = SharedServices + 3;
+    CHECK(issue(&m) == 87 && !m.n);
+    m = listing(reader);
+    CHECK(!issue(&m) && m.n == ScEnumBytes && decode(m.data + 8, 4) == ServiceStopped);
+    CHECK(decode(m.data + 32, 4) == 0 && decode(m.data + 40, 2) == 'S');
+    saved_service.protection = (ScProtection){.dacl = 8, .data = {2, 0, 8, 0}};
+    m = listing(reader);
+    CHECK(!issue(&m) && !m.n);
+    configure_group("One,Two");
+    SharedService *one = &service_group.entries[0];
+    one->status[1] = ServiceRunning;
+    m = listing(reader);
+    CHECK(!issue(&m) && m.n == 2 * ScEnumBytes && decode(m.data + 40, 2) == 'O');
+    CHECK(decode(m.data + 32, 4) == guest_pid(1));
+    unsigned next = decode(m.data + ScEnumBytes, 4);
+    m = listing(reader);
+    m.c = next;
+    CHECK(!issue(&m) && m.n == ScEnumBytes && decode(m.data + 40, 2) == 'T');
+    m = listing(reader);
+    m.b = 2;
+    CHECK(!issue(&m) && m.n == ScEnumBytes && decode(m.data + 40, 2) == 'T');
+    m = listing(reader);
+    m.b = 1;
+    CHECK(!issue(&m) && m.n == ScEnumBytes && decode(m.data + 40, 2) == 'O');
+    memset(&service_group, 0, sizeof service_group);
+    saved_service = (ScRecord){0};
+    service_disconnect(0);
+    m = listing(reader);
+    CHECK(issue(&m) == 6 && !m.n);
+    memset(&scm, 0, sizeof scm);
+}
 static void ordinary(void) {
     Message m = {.op = ScManager, .a = 3};
     CHECK(request_as(1, &m) == 5);
@@ -988,6 +1037,7 @@ void boot(void) {
     split_hosts();
     ordinary();
     labels();
+    enumeration();
     shared();
     service_mode = 1;
     select_service("/pe/selected.exe");

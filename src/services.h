@@ -66,6 +66,7 @@ static void dispatch_command(void) {
     block_until(CONTROL_WAIT, 0, 0xffffffffu);
 }
 #include "scstrings.h"
+#include "scenum.h"
 static u64 create_service(const u64 *a, int wide) {
     if (!a[1] || !a[7])
         return error(87);
@@ -139,6 +140,11 @@ static u64 service_api(unsigned id, const u64 *a) {
     case ApiGetServiceKeyNameA:
     case ApiGetServiceKeyNameW:
         return sc_lookup_api(a, id == ApiGetServiceKeyNameW, 1);
+    case ApiEnumServicesStatusW:
+    case ApiEnumServicesStatusA:
+    case ApiEnumServicesStatusExW:
+    case ApiEnumServicesStatusExA:
+        return sc_enum_api(id, a);
     case ApiDeleteService:
         m.op = ScDelete;
         return rpc(&m);

@@ -2,7 +2,6 @@
 // as a dedicated service. Only the trusted launcher can create this list.
 // service_mode is exclusive with drivers, desktops, and child launching.
 enum {
-    SharedServices = 5,
     GroupHandle = 3,
     SharedProcess = 32,
     StartEntry = 0x10,

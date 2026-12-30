@@ -175,6 +175,10 @@ static int packet(int op, int fd, Message *m, int reply) {
         return m->n <= DirectoryBytes && exact(op, fd, m->data, m->n);
     if (m->op == ShareCatalog)
         return m->n <= ShareBytes && exact(op, fd, m->data, m->n);
+    if (m->op == ScEnumerate)
+        return reply ? m->n <= ScEnumLimit * ScEnumBytes && !(m->n % ScEnumBytes) &&
+                           exact(op, fd, m->data, m->n)
+                     : !m->n;
     if (m->op == ScLookup)
         return m->n < NameUnits * 2 && !(m->n & 1) && exact(op, fd, m->data, m->n);
     if (m->op == SessionAtom || m->op == ClipFormatName)
@@ -902,8 +906,8 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
-    if ((m->op >= ScManager && m->op <= ScAcknowledge) || m->op == ScConfig ||
-        m->op == ScLookup) {
+    if ((m->op >= ScManager && m->op <= ScAcknowledge) || m->op == ScConfig || m->op == ScLookup ||
+        m->op == ScEnumerate) {
         service_request(i, c);
         return;
     }

@@ -1,0 +1,45 @@
+#!/bin/bash
+# Only the scoped, synthetic SCM in this guest session. No host SCM.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+for directory in tests/{scenum,scansi,services} guest/system; do
+    (cd "$directory"; sha256sum -c --strict --quiet SHA256SUMS)
+done
+dir=$(mktemp -d)
+slot=$dir/state
+cleanup() {
+    if [[ -f $slot ]]; then unlink "$slot"; fi
+    rmdir "$dir"
+}
+trap cleanup EXIT
+verify() {
+    local expected=$1 actual code=0
+    shift
+    actual=$(timeout 12 build/inchiki "$@" </dev/null) || code=$?
+    if [[ $code != 0 || $actual != "$expected" ]]; then
+        echo "Enumeration exit $code, output '$actual', expected '$expected'" >&2
+        exit 1
+    fi
+}
+for client in x86_64 aarch64; do
+    other=x86_64
+    if [[ $client == x86_64 ]]; then other=aarch64; fi
+    reader=tests/scenum/$client.exe
+    verify E --args empty "$reader"
+    verify '' --state-scope catalog/one --create-state "$slot"
+    state=(--state-scope catalog/one --state "$slot")
+    verify A "${state[@]}" --args add --persistent-service \
+        "tests/scansi/$other.exe" "tests/services/$client/job.exe"
+    before=$(sha256sum "$slot")
+    verify E "${state[@]}" --args stored "$reader"
+    for worker in x86_64 aarch64; do
+        host=guest/system/$worker.exe
+        verify E --args running --system-services "$reader" "$host"
+        verify E "${state[@]}" --args mixed --system-services "$reader" "$host"
+        echo "SCM enumeration $client + $worker A/W basic, process, paging, filters and saved name"
+    done
+    [[ $before == "$(sha256sum "$slot")" ]]
+    verify E --args empty "$reader"
+    unlink "$slot"
+done

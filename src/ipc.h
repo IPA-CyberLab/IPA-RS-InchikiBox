@@ -31,6 +31,8 @@ static u64 rpc(Message *m) {
         n = m->a ? ProductBytes + LinkStates + LinkLimit + LinkHeader : ProductBytes;
     if (op == ScLookup)
         n = 2 * (NameUnits - 1);
+    if (op == ScEnumerate)
+        n = ScEnumLimit * ScEnumBytes;
     if (op == ScConfig)
         n = m->a < FileBytes ? m->a : FileBytes;
     if (op == VolumeInfo)

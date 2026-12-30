@@ -21,6 +21,9 @@ enum {
     ClusterBytes = SectorBytes * SectorsPerCluster,
     VolumeBytes = BaseVolume, // upper bound of a single transfer
     NameUnits = 64,
+    SharedServices = 5,
+    ScEnumLimit = SharedServices + 1, // shared host and stored service
+    ScEnumBytes = 40 + 4 * NameUnits,
     CatalogField = NameUnits * 2,
     ShareBytes = CatalogField * 3,
     DirectorySlots = 8,
@@ -277,7 +280,8 @@ enum {
     ClipNext,
     ClipListen,
     ScLookup,
-    LastRequest = ScLookup,
+    ScEnumerate,
+    LastRequest = ScEnumerate,
     Chunk = 256
 };
 enum {

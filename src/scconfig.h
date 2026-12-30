@@ -232,14 +232,17 @@ static unsigned sc_config_reply(const ScHandle *h, Message *m, unsigned n) {
     m->n = size;
     return 0;
 }
+static int sc_saved_active(void) {
+    return (start_installed || boot_network) && installing.installed &&
+           name_equal_folded(&saved_service.name, &installing.name);
+}
 static unsigned sc_saved_status(const ScHandle *h, Message *m, unsigned n) {
     if (m->op != ScQuery || !(h->access & ScQueryStatus))
         return 5;
     if (n != 28 && n != 36)
         return 87;
     u32 stopped[7] = {ServiceOwn, ServiceStopped};
-    if ((start_installed || boot_network) && installing.installed &&
-        name_equal_folded(&saved_service.name, &installing.name)) {
+    if (sc_saved_active()) {
         sc_write_status(m, n, installing.status);
         if (n == 36 && installing.status[1] == ServiceRunning)
             encode(m->data + 28, 4, guest_pid(2));

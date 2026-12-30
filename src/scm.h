@@ -217,11 +217,11 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
     if (!service_mode || boot_service) {
         if (m->op >= ScName && m->op <= ScAcknowledge)
             return 1063;
-        if (m->op == ScManager && (m->a & ~1u))
+        if (m->op == ScManager && (m->a & ~(1u | ScEnumerateAccess)))
             return 5;
     }
     if (m->op == ScManager) {
-        if (m->a & (service_group.count ? ~1u : ~3u))
+        if (m->a & ~(ScEnumerateAccess | (service_group.count ? 1u : 3u)))
             return 5;
         unsigned slot = sc_slot();
         if (slot == OpenCount)
@@ -240,6 +240,8 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
         m->value = 1;
         return 0;
     }
+    if (m->op == ScEnumerate)
+        return service_enumerate(h, m, n);
     if (m->op == ScLookup)
         return service_name_lookup(h, m, n);
     if (m->op == ScOpen || m->op == ScCreate) {
@@ -438,7 +440,7 @@ static void service_request(unsigned owner, Channel *channel) {
     m->n = 0;
     int defer = 0;
     unsigned err;
-    if (service_mode && owner && m->op == ScLookup)
+    if (service_mode && owner && (m->op == ScLookup || m->op == ScEnumerate))
         err = 5; // no extra authority for an installer or service worker
     else if (job_worker(owner))
         err = own_worker(&installing, m, n);

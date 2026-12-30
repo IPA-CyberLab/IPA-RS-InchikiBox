@@ -1285,3 +1285,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### 同期転送の追加試験（2026-12-30）
 
 `ntcoldclose`、`ntzerofast`、`ntgrow`、`ntmode`、`ntduppos` の C、API 宣言、DEF と生成 PE は自作の MIT。審査済み LLVM 18.1.3 のビルド専用構成を継続使用した。インポートは順に 13、14、14、15、16 関数で、両 ISA とも手書きの一覧と一致。Windows のヘッダー、DLL や CRT の取り込みなし。リポジトリ内の自作試験に限定し、通常用 OCI と接続クライアントに追加しない。
+
+### サービス列挙と追加の観測（2026-12-30）
+
+`src/scenum.h`、`src/scnames.h` の追加処理と `tests/scenum`、`clipcount`、`normreplace`、`normblock` は自作 MIT。既存の審査済み CP932 表と LLVM 18.1.3 を利用した。新規外部依存なし。両 PE の 13、22、7、7 関数を自作の DEF と照合した。SDK、CRT、サービス製品や素材の取り込みなし。試験 PE はリポジトリにのみ含める。列挙の試験 PE は Windows 参照機で実行しない。

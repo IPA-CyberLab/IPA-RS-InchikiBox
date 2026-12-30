@@ -3550,3 +3550,12 @@ WDK の [ZwReadFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/
 - その後の 0 バイト以外の読み取りと既存長内の書き込みでは、ファイルのシグナル状態を保持する。明示イベントは別に通知する。読み取りで EOF までに 1 バイトも得られなかった場合は位置を維持し、転送できた場合は実際のバイト数を反映する。
 - `IO_STATUS_BLOCK` は先頭の共用体全体を置き換える場合と 32 ビットの状態だけを更新する場合を区別する。上位 32 ビットへの依存は推奨しない。判定は権限・範囲ロック検査の後で行い、仲介側から応答で通知する。要求に応答専用のビットを付けると拒否する。
 - 非同期、アーカイブ、パイプの経路は分離している。対象の日本語版 Windows 11 では未検証。Windows 11 ARM64 25H2 の書き込み競合時の通知には別の観測値があり、ISA だけで振り分ける根拠はない。
+
+### セッション内のサービス一覧（2026-12-30）
+
+Windows 11 向け [EnumServicesStatusW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-enumservicesstatusw)、[EnumServicesStatusA](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-enumservicesstatusa)、[EnumServicesStatusExW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-enumservicesstatusexw)、[EnumServicesStatusExA](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-enumservicesstatusexa) と [通常の構造体](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-enum_service_statusw)、[プロセス付きの構造体](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-enum_service_status_processw) の Win32 公開仕様を参照した。
+
+- `SC_MANAGER_ENUMERATE_SERVICE` を独立して検査する。管理ハンドルの所有元・世代を確認し、状態照会権がない登録は必要バイト数にも含めない。サービスやインストーラーを実行するワーカーには列挙要求を許さない。ホストのサービス、PID、ファイルを問い合わせない。
+- 保存済み、単独起動、共用プロセスの登録を表示名検索と共通の処理で取り出す。1 回の要求で最大 6 件。再開値は次の対象の位置を示す。仮想 PID は個別の状態照会と同じ規則で決める。
+- 通信には整数と終端付き UTF-16 を用いる。両端で長さを検査し、ゲスト側の 48 または 56 バイトの構造体配列の後に名前を格納する。A 版は CP932 変換後の長さを使う。途中の 1 件を分割せず、残りの必要量と再開位置を返す。
+- 対象はローカルの仮想 SCM のみ。指定可能な種類はドライバーと Win32 単独・共用サービスのマスク。ロード順グループへの登録を扱っていないので、非空のグループを指定した結果は空。列挙中の同時変更と版固有のエラー優先順位は未検証。

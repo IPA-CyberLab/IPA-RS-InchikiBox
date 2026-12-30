@@ -3737,3 +3737,13 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 [8ceb9294 の Linux 2 ホスト](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52740380185) で `editclock` が失敗した。親が開いた状態で子の EDIT に `WM_COPY` を送った場合に、同じウィンドウの再オープンとして扱ってしまった。内部のコピー・切り取り・貼り付けに子のスロット番号を付け、親の再オープンと区別した。公開するウィンドウ ID は引き続き仲介側で決める。子に対する外部からの直接の `OpenClipboard` は未対応。
 
 修正後、手元の Linux x86-64 で既存 `tests/native-entrypoints` の editmeta ～ editsaturate の 38 本、両 PE 計 76 件と `tests/clipboard-formats`、`tests/shared`、`objects` の単体試験が通った。`editclock` は [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52730660983/job/163199085196) と [Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52738944188/job/163227003176) が記録した 25 項目と一致。期待値は変更していない。
+
+### 仮想サービスの一覧と再開（2026-12-30）
+
+手元の Linux x86-64 の最適化ビルドで `tests/service-enumeration` を実行。x64 と ARM64 のクライアントと共用サービスホストの計 4 組が通った。空の状態、停止中のみ、起動中 5 件、両方の計 6 件を比較した。自作サービスを登録した PE と別 ISA のクライアントから日本語の表示名を照合し、読み取り前後で保存領域の SHA-256 が変わらないこと、別の新規セッションに登録が現れないことを確認した。
+
+- A/W の通常・拡張形式で 1 件単位に分割した列挙と一括取得を比較した。種別、状態、必要量、終了後の再開値、バッファ境界、アクセス拒否、クローズ後のエラーを検査。個別の状態照会と PID も突き合わせた。
+- `tests/scm.c` で別プロセスのハンドル、列挙権だけでの作成拒否、照会不可のサービスを含む一覧、範囲外の再開値、入力ペイロードを検査した。`scm`、`objects`、`peinventory`、`boundary` の単体試験が通った。
+- `tests/service-names`、`service-description`、`service-persistence`、`service-group`、`service-query`、`network-services`、`system-services`、`driver-service`、`clipboard-formats`、`installer-inspect` が通った。Windows の SCM に登録・照会は行っていない。対象 Windows 上での列挙比較は未検証。
+
+追加観測は `clipcount`、`normreplace`、`normblock` 各 90 項目。両形式で手元の記録が一致。先の [Server 2025 x64 の記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52740380185/job/163231826826) で判明した通知や結合文字を含む短い出力の差を切り分ける。この実行の Linux 2 ジョブは前節の編集欄の問題で失敗している。
