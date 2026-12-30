@@ -51,6 +51,7 @@ static unsigned holder_id(unsigned owner, unsigned thread) {
     return owner * ThreadLimit + thread + 1;
 }
 static void retire_thread(unsigned owner, unsigned thread) {
+    retire_timer_notices(owner, thread);
     key_retire(owner, thread);
     pending_retire(owner, thread);
     port_retire(owner, thread);

@@ -30,6 +30,8 @@ enum {
     ScStateMask = 0x7f,
     ScDeletePending = 0x200,
     ScWaitReady = 0x73636e74,
+    TimerWaitReady = 0x746d6170,
+    TimerReplaceOnly = 1u << 8,
     ScEnumLimit = SharedServices + 1, // shared host and stored service
     ScEnumBytes = 40 + 4 * NameUnits,
     ScCommentBytes = 127 * 2,
@@ -300,7 +302,8 @@ enum {
     ScWatch,
     ScUnwatch,
     ScReceive,
-    LastRequest = ScReceive,
+    TimerReceive,
+    LastRequest = TimerReceive,
     Chunk = 256
 };
 enum {

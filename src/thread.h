@@ -356,6 +356,8 @@ static void end_thread(u32 status) {
     }
     if (sc_waiting)
         sc_exit_thread(running);
+    if (timer_waiting)
+        timer_exit_thread(running);
     apcs[running].count = apcs[running].deliver = apcs[running].depth = 0;
     threads[running].status = status;
     notify_threads(3);

@@ -351,11 +351,17 @@ recheck:
             batch.b |= 1u << i;
         }
     }
-    u64 key = count && !pending_io && !io_notices && !sc_waiting ? idle_poll_key(&batch) : 0;
+    u64 key = count && !pending_io && !io_notices && !sc_waiting && !timer_waiting
+                  ? idle_poll_key(&batch)
+                  : 0;
     if (count && !(key && idle_waits == key && batch.b == idle_runnable)) {
         unsigned runnable = batch.b;
         unsigned short_waits = pack_system_waits(&batch);
         u64 result = rpc(&batch);
+        if (batch.c == TimerWaitReady && timer_waiting) {
+            collect_timer_apcs();
+            goto recheck;
+        }
         if (batch.c == ScWaitReady && sc_waiting) {
             sc_collect_local();
             goto recheck;

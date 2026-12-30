@@ -390,6 +390,8 @@ static void refresh_idle(unsigned owner, Message *m);
 static void respond(Channel *c) {
     advance_requests();
     unsigned owner = c - channels;
+    if (c->pending.op == CloseObject && c->pending.value)
+        c->pending.a = timer_bound[owner];
     c->pending.notices = pipe_notice(owner);
     if (pipe_store)
         c->pending.notices |= pipe_store->held[owner] << RequestLimit;
@@ -520,6 +522,12 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
     if (pipe_store && pipe_store->ready[owner]) {
         m->a = m->b = m->n = m->value = 0;
         m->c = PipeDeferred;
+        respond(channel);
+        return;
+    }
+    if (timer_bound[owner] && timer_notice_wait(owner, limit)) {
+        m->a = m->b = m->n = m->value = 0;
+        m->c = TimerWaitReady;
         respond(channel);
         return;
     }
@@ -1049,17 +1057,26 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
+    if (m->op == TimerReceive) {
+        if (armed_timers)
+            expire_timers(monotonic());
+        receive_timer_notice(i, m);
+        respond(c);
+        return;
+    }
     if (m->op == ArmTimer || m->op == StopTimer) {
         u64 now = monotonic();
-        u64 utc = m->op == ArmTimer && !(m->c >> 31) ? utc_filetime() : 0;
+        int absolute = !(m->c >> 31);
+        u64 utc = m->op == ArmTimer && (absolute || (m->inherit >> 1)) ? utc_filetime() : 0;
         u32 status = change_waitable(i, m, now, utc);
         if (status)
             m->error = status;
         respond(c);
         return;
     }
-    if (armed_timers && (m->op == BeginWait || m->op == SignalWait || m->op == ReadPort ||
-                         m->op == BindWaitPacket || m->op == CancelWaitPacket || m->op == Pulse))
+    if (armed_timers &&
+        (m->op == BeginWait || m->op == SignalWait || m->op == ReadPort || m->op == RetireThread ||
+         m->op == BindWaitPacket || m->op == CancelWaitPacket || m->op == Pulse))
         expire_timers(monotonic());
     if (m->op == Pulse || (m->op >= NewWaitPacket && m->op <= QueryWaitPacket)) {
         object_request(i, m);

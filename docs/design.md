@@ -2115,7 +2115,15 @@ CUI のハンドラー登録と解除、NULL による Ctrl+C の無視を扱う
 
 2026-12-28 に Win32 [タイマーの種類](https://learn.microsoft.com/en-us/windows/win32/sync/waitable-timer-objects)、[作成とフラグ](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createwaitabletimerexw)、[権限](https://learn.microsoft.com/en-us/windows/win32/sync/synchronization-object-security-and-access-rights)、[設定](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-setwaitabletimer)、[取消し](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-cancelwaitabletimer) を参照。
 
-セッション内の名前付き同期オブジェクトと権限検査を共用。仲介側で相対 100 ns 単位または設定時の UTC 絶対時刻を単調時計に換算し、待機中の集合に含まれる次の期限で ppoll を起こす。誰も待っていない周期タイマーは起床せず次回の観測時に進める。周期は初回の位相を保ち、複数回を一つの通知にまとめる。取消しは既に立った通知を消さず、最後の参照が消えれば期限も破棄。スリープ解除の要求は設定成功時にも最後のエラー 50 を返す。高分解能指定も同じ時計で扱い、実機での分解能は未測定。設定後の壁時計の修正、サスペンド、APC、電源要求と非ゼロの遅延許容幅は未対応。
+セッション内の名前付き同期オブジェクトと権限検査を共用。仲介側で相対 100 ns 単位または設定時の UTC 絶対時刻を単調時計に換算し、待機中の集合に含まれる次の期限で ppoll を起こす。誰も待っていない周期タイマーは起床せず次回の観測時に進める。周期は初回の位相を保ち、複数回を一つの通知にまとめる。取消しは既に立ったオブジェクトの信号を消さず、最後の参照が消えれば期限も破棄。スリープ解除の要求は設定成功時にも最後のエラー 50 を返す。高分解能指定も同じ時計で扱い、実機での分解能は未測定。設定後の壁時計の修正、サスペンド、電源要求と非ゼロの遅延許容幅は未対応。
+
+#### 待機可能タイマーの完了関数
+
+Windows 11 向け Win32 の [SetWaitableTimer](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-setwaitabletimer)、[SetWaitableTimerEx](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-setwaitabletimerex)、[完了関数の引数](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nc-synchapi-ptimerapcroutine)、[取消](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-cancelwaitabletimer)、[最後のハンドルを閉じた時の扱い](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createwaitabletimerw) を 2026-12-30 に照合。
+
+- 発行スレッドごとに既存の APC キューを使い、警告可能な待機で実行する。引数は指定した文脈と、設定時の UTC と単調時計から算出した発火時刻の下位・上位 DWORD。時刻の粒度や時計変更時の補正は実機と未比較。対象は実行可能な PE コード内の関数。関数ポインターと引数はゲストのプロセス内にのみ保持する。
+- 仲介側がタイマーオブジェクト単位で期限と配送先を管理する。完了関数がある場合はタイマー自体を待っていないスレッドにも通知する。配送済みでも呼出し直前の確認まで取消可能。周期を何回またいでも未実行の通知は 1 件。保留中の分だけで起床を繰り返さない。
+- 別のハンドルでの再設定や取消も同じオブジェクトに適用する。設定スレッドの終了時は完了関数付きのタイマーだけを取り消す。キュー上限 64 は本実装の値。満杯のときは同じスレッドの同じタイマーに限り既存の予約枠を再利用できる。別プロセスからの操作で予約がなくなる場合は、待機時と上限に達した時に仲介側と突き合わせる。
 
 ### 旧 MSVCRT の割当てと初期化
 

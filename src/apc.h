@@ -7,13 +7,18 @@ typedef struct {
 } UserApc;
 typedef struct {
     UserApc pending[ApcLimit];
+    u8 timer[ApcLimit]; // one-based slot for a cancellable timer APC
     unsigned head, count, deliver, depth, reserved;
 } ApcQueue;
 static ApcQueue apcs[ThreadLimit];
 static void resume_wait(GuestThread *thread, u32 status);
+static u32 timer_waiting;
+static void collect_timer_apcs(void);
 static unsigned sc_waiting;
 static void sc_collect_local(void);
 static int has_apc(int alertable) {
+    if (alertable && timer_waiting)
+        collect_timer_apcs();
     if (alertable && sc_waiting)
         sc_collect_local();
     return alertable && apcs[running].count;
@@ -26,15 +31,22 @@ static u32 alert_apc(void) {
 }
 // The interpreter cannot switch guest threads during a disk RPC. Reserve
 // queue capacity before changing file contents, then append without yielding.
+static int apc_full(const ApcQueue *q) {
+    if (timer_waiting && q->count + q->reserved >= ApcLimit)
+        collect_timer_apcs(); // A peer may have retired a reservation.
+    return q->count + q->reserved >= ApcLimit;
+}
 static int apc_space(const ApcQueue *q, u64 target) {
-    if (q->count + q->reserved >= ApcLimit)
+    if (apc_full(q))
         return error(8);
     if (!target || (arm && (target & 3)))
         return error(87);
     return 1;
 }
 static void append_apc(ApcQueue *q, UserApc item) {
-    q->pending[(q->head + q->count) % ApcLimit] = item;
+    unsigned tail = (q->head + q->count) % ApcLimit;
+    q->pending[tail] = item;
+    q->timer[tail] = 0;
     q->count++;
 }
 static void interrupt_message(unsigned slot, u32 status) {
@@ -86,6 +98,7 @@ static void wake_apc(unsigned slot) {
     }
 }
 #include "scwatchapi.h"
+#include "timerapc.h"
 static u64 queue_apc(u64 target, u64 handle, u64 cookie) {
     GuestThread *t = handle == ~1ul ? &threads[running] : thread_object(handle);
     if (!t)

@@ -11,6 +11,13 @@ static void start_apc(void) {
     ApcQueue *q = &apcs[running];
     if (!q->count || q->depth >= ApcDepth || in_callback || threads[running].state != Runnable)
         fail("APC dispatch state or depth", q->depth);
+    while (q->timer[q->head] && !dispatch_timer_apc(q->timer[q->head])) {
+        q->head = (q->head + 1) % ApcLimit;
+        if (!--q->count) {
+            q->deliver = 0;
+            return;
+        }
+    }
     UserApc item = q->pending[q->head];
     access_at(item.target, arm ? 4 : 1, X);
     u64 sp = reg[arm ? 31 : 4], base = STACK_AT(running);

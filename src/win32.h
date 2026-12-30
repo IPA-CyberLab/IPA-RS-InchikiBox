@@ -24,7 +24,10 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
     }
     if (api == ApiCloseHandle && handle >= FirstFile) {
         Message m = {.op = CloseObject, .value = handle};
-        return rpc(&m);
+        u64 ok = rpc(&m);
+        if (ok && timer_waiting)
+            reap_timer_apcs(m.a);
+        return ok;
     }
     if (api == ApiCloseHandle)
         return close_handle(handle);

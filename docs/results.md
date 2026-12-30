@@ -3921,3 +3921,14 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 |同期 ReadFile|0, 7|38|38|38|
 
 イベント、転送量、バッファ先頭、コールバック回数の記録はこの回では一致。初回の保留を常に再現できたとは判定しない。折り返し 5 件 450 項目と正規化 2 件 180 項目は一致、`txmaxwrap` は先述の 11 項目に差が残った。
+
+### 待機可能タイマーと APC
+
+手元の Linux x86-64 で同じ自作 PE を実行した。`tools/host` の後に `tests/native-entrypoints --timers`、`tests/runtime-values`、`tests/wait-packets` で再現できる。
+
+- `timerdispatch` で x64 と ARM64 とも 46 項目が期待値と一致。手動と自動のリセット、周期通知の集約、未実行の通知の取消、発行したスレッドと引数、時刻の範囲、別の待機対象による復帰、スレッド終了を検査。Windows での比較用に同じ PE を登録した。結果は未検証。
+- `timerhost` の制御側と `alarmedit` のサービス側を 4 通りに組み合わせ、別のハンドルからの再設定・取消と、リング状のキューの途中の 1 件を除いた残りの順序を確認。すべて `RCL`。終了時のサービスによる権限確認まで制御側は名前付きオブジェクトを保持する。
+- `timerquota` は最後のハンドルを閉じた後も予約が残る不具合を両 PE で再現した。修正前は終了 32。修正後は上限までの 64 件、別ハンドル経由の同一タイマーの予約再利用、無関係なタイマーの拒否、再度 64 件の実行ができ、両方で `CRF`、終了 0。
+- `tests/watch.c` は異なる期限の順序、既に渡した通知の再確認、別の発行者による予約の再利用拒否を人工時計で検査。単体試験 5 組と、無最適化・最適化双方の APC、非同期 I/O、完了キュー計 100 件、最適化の 12 組が完走。最後の確認と同時に別プロセスが取り消す場合の実 Windows の競合順序は未検証。
+
+[e9c12c86 のコンソール試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52760541458) も `tools/compare` で再照合。Linux 352 行、Windows 104 行から作る同一 PE の 208 組は一致。GitHub Actions の Linux 2 CPU、Windows 11 ARM64 英語版と補助の Windows Server x64 での結果であり、今回のタイマー変更より前の実行。

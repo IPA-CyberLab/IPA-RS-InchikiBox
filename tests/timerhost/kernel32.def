@@ -1,0 +1,13 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+Sleep
+CreateWaitableTimerW
+WaitForSingleObject
+CancelWaitableTimer
+SetWaitableTimer
+QueueUserAPC
+GetCurrentThread
+SleepEx
+GetStdHandle
+WriteFile
