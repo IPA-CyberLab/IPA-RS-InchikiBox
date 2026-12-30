@@ -17,7 +17,7 @@ static u32 msi_open_product(u64 code, u64 out, int wide) {
     Name filter = {0};
     if (!out || !msi_read_product_code(code, wide, &filter))
         return 87;
-    // A full-length lookup with a non-hex digit cannot match a
+    // A braced code of the right length with bad digits or delimiters cannot match a
     // registered code. Never pass it into the registration parser.
     if (!product_guid(&filter))
         return 1605;

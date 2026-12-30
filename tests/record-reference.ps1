@@ -280,7 +280,7 @@ function Invoke-RecordProbe {
                     $words = [int]$report.Split(' ')[95]
                     $sizes = @{ editlf=92; editpoint=87; editmutate=90; ucrtpivot=95; mspivot=95; ucrtfold=88; msfold=88; edittabs=60; editformat=65; editquota=89; editreflow=88; msiidentity=92; msiverlang=92; msiverify=72; msivolume=88; msireuse=46; msireplace=22; msiclear=87; msirules=95; msilookup=90; msifileparts=90; msicolumns=95; msiposition=80; vervolume=80; ucrtlex=90; mslex=90; ucrtcnt=90; mscnt=90; ucrtbytes=90; msbytes=90; ucrtlimits=90; mslimits=90; ucrtends=90; msends=90; editcascade=56; editscope=76; editmarks=92; editoffset=82; editwrap=94; editmetrics=94; msichunks=30; bytelock=64; sharedlock=92; ntbyte=80; editsplits=94; editdelim=94; editinset=94; rangeevents=76; rangeasync=74; rangethread=25; rangezero=90; rangeport=65; rangent=72; rangepoint=88; rangeflags=84; rangeattach=87; rangedrain=88; rangeinitial=84; ntconflict=92; rangefast=92; editcontrol=94; editpunct=92; editchars=95; editwords=95; editdigit=94; editbracket=94; editundoformat=94; edithitthreshold=94; msienumex=92; msiexargs=88; msiindexes=88; msiabsent=84; msicodelen=90; udfault=56; normforms=88; normlimits=94; normerrors=90; normexports=89 }
                     if ($serverSystem -and $Guest -eq 'x86_64' -and
-                        $Opt -in 'ntbyte','ucrtcnt','mscnt','ucrtlex','mslex','rangeattach','rangedrain','msiabsent' -and
+                        $Opt -in 'ntbyte','ucrtcnt','mscnt','ucrtlex','mslex','rangeattach','rangedrain','msiabsent','msicodelen' -and
                         $report -cne (Get-Content "$Folder/expected.txt")) {
                         $recordFailures.Add($Opt)
                     }

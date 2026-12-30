@@ -3646,3 +3646,9 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 変更前の `ed294d8f` は自作 `udfault` の最初の UD2 と UDF #0 で各 255、出力なし。手元の Linux x86-64 で `tools/host && tests/illegal-opcodes` を実行し、変更後は両 ISA で各 56 項目が一致。各 5 回の発生位置、ベクターハンドラーの優先順位、登録解除、PC と戻り値を書き換えた後の再開を検査した。ハンドラー未登録の場合は両方で 255 と出力なしを維持し、例外コード 0xc000001d と PC（AMD64 は 0x140001004、ARM64 は 0x14000100c）を確認した。`tests/bits.c` はフラグとレジスターが保たれることと、UDF の即値 0、中間値、65535 を検査する。
 
 `tests/handlers`、`tests/fail-fast`、`tests/lookup-faults`、`tests/resume-faults`、`tests/denied-access`、`tests/guard-reload`、`tests/page-permissions` に合格。補助 Windows ではハンドラーを登録する経路だけを比較し、結果は現時点では未反映。
+
+### MsiOpenProduct の波括弧と製品コード（2026-12-30）
+
+[Server 2025 x64 1 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52723740504/job/163175704106) と [2 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52724978936/job/163179899154) で `msicodelen` の全 90 項目が一致した。参照側は 38 文字でも外側の波括弧が壊れた場合に 87、内側の不正文字には 1605。出力のハンドルは保たれる。以前の実装と異なった 8 項目を修正し、サーバーの参照試験でも検査する。
+
+`tools/host && tests/installer-inspect && tests/install-clients && tests/install-product` で再試験できる。手元の Linux x86-64 で自作 x64・ARM64 PE の `msicodelen` 90 項目と `msiabsent` 84 項目を両方とも上記参照値と照合した。サービスと製品の作成・照会は自作の MSI を使った独立した試験。日本語版 Windows 11 の実測は未検証。

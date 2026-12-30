@@ -19,7 +19,8 @@ static int msi_product_match(const ProductRecord *r, unsigned field, MsiText val
 // component/feature records in a single snapshot.
 static int msi_read_product_code(u64 src, int wide, Name *out) {
     unsigned n;
-    if (!src || msi_read_text(src, wide, &n) || n != 38)
+    if (!src || msi_read_text(src, wide, &n) || n != 38 || msi.scratch[0] != '{' ||
+        msi.scratch[37] != '}')
         return 0;
     for (unsigned i = 0; i < n; i++) {
         unsigned c = msi.scratch[i];
