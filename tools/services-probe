@@ -3,12 +3,18 @@ set -euo pipefail
 source tools/workspace-env
 tools/toolchain
 suite=services
+kernel=services
 roles=(controller job)
 flags=()
 if [[ $# == 1 && $1 == --control-arguments ]]; then
     suite=msiargs
     roles=(job)
     flags=(-DCONTROL_ARGUMENTS)
+elif [[ $# == 1 && $1 == --service-command ]]; then
+    suite=msicommand
+    kernel=msicommand
+    roles=(job)
+    flags=(-DCONTROL_ARGUMENTS -DSERVICE_COMMAND)
 elif [[ $# != 0 ]]; then
     exit 2
 fi
@@ -18,7 +24,9 @@ for arch in x86_64 aarch64; do
     out=build/$suite/$arch
     mkdir -p "$out"
     for dll in kernel32 advapi32; do
-        llvm-dlltool -m "$m" -d "tests/services/$dll.def" -l "$out/$dll.lib"
+        from=services
+        if [[ $dll == kernel32 ]]; then from=$kernel; fi
+        llvm-dlltool -m "$m" -d "tests/$from/$dll.def" -l "$out/$dll.lib"
     done
     for role in "${roles[@]}"; do
         [[ ! -e $out/$role.exe ]]

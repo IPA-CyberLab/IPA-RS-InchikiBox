@@ -1,0 +1,14 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetLastError
+GetCurrentThreadId
+GetStdHandle
+WriteFile
+Sleep
+CreateEventW
+WaitForSingleObject
+CloseHandle
+SetEvent
+GetCommandLineW
+GetCommandLineA

@@ -1147,6 +1147,7 @@ static unsigned acl_entry(u8 *out, unsigned kind, unsigned mask, unsigned sid) {
     memcpy(out + 8, s.data, size - 8);
     return size;
 }
+#include "msicommand/storage.h"
 static void protected_records(void) {
     state_scope[0] = 'p';
     archive_capacity = archive_option("4");
@@ -1190,6 +1191,7 @@ static void protected_records(void) {
     CHECK(scan_service_record(buf, 0, end + IdentityHeader) == end);
     CHECK(sc_permits(&saved_service.protection, 0, 4) &&
           !sc_permits(&saved_service.protection, 0, 32));
+    command_records(r);
     saved_service = (ScRecord){0};
     sc_event_count = state_scope[0] = archive_capacity = 0;
 }

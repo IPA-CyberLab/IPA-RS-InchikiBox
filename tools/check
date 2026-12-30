@@ -204,6 +204,7 @@ timeout 180 tests/install-product
 timeout 180 tests/install-cache
 timeout 180 tests/install-requirements
 timeout 180 tests/install-requirements --localized
+timeout 180 tests/install-requirements --service-command
 timeout 150 tests/install-net-client
 timeout 150 tests/install-local-service
 timeout 150 tests/install-local-service --async

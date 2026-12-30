@@ -24,7 +24,7 @@ check() {
 opts=(--state-scope test/required --package-mib 4)
 state=("${opts[@]}" --state "$dir/volume")
 inspect=("${opts[@]}" --inspect-state "$dir/volume")
-if [[ $# == 1 && $1 == --localized ]]; then
+if [[ $# == 1 && ( $1 == --localized || $1 == --service-command ) ]]; then
     source tests/msilocalized/exercise.sh
     exit 0
 elif [[ $# != 0 ]]; then

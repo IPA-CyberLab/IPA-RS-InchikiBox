@@ -52,6 +52,11 @@ static void check_labels(H manager, H job) {
     CHECK(QueryServiceConfigA(job, &data.config, required, &n) && data.bytes[required] == 0x56 &&
               same_bytes(data.config.display, ansi_display),
           47);
+#ifdef SERVICE_COMMAND
+    CHECK(same_bytes(data.config.path, SERVICE_LINE_A) &&
+              same_bytes(data.config.user, "LocalSystem"),
+          50);
+#endif
     CHECK(!QueryServiceConfig2A(job, 1, 0, 0, &required) && GetLastError() == 122 &&
               required == 8 + sizeof(ansi_desc),
           48);

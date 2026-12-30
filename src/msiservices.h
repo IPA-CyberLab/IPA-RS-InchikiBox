@@ -222,7 +222,7 @@ static u32 msi_install_services(MsiPlan *p) {
         if (t->columns[i].width != 4)
             return 50;
     for (unsigned i = 6; i <= 12; i++)
-        if (i != 7 && i != 11 && i != 12 && msi_raw(t, 0, i))
+        if (i != 7 && i != 10 && i != 11 && i != 12 && msi_raw(t, 0, i))
             return 50;
     if (msi_int(t, 0, 3) != ServiceOwn || msi_int(t, 0, 4) != 2 || msi_int(t, 0, 5) != 1)
         return 50;
@@ -231,6 +231,12 @@ static u32 msi_install_services(MsiPlan *p) {
     unsigned words;
     if (!msi_service_dependencies(p->session, msi_field(p, t, 0, 7), multi, &words))
         return 50;
+    p->action_stop = "services-command";
+    Name command = {0};
+    MsiText line = msi_field(p, t, 0, 10);
+    if (line.n && !msi_service_text(p->session, line, &command))
+        return 50;
+    unsigned image_args = line.n ? 2 + 2 * units(&command) : 0;
     p->action_stop = "services-description";
     Name description = {0}, key = {0}, display = {0};
     MsiText desc = msi_field(p, t, 0, 12);
@@ -284,13 +290,16 @@ static u32 msi_install_services(MsiPlan *p) {
     unsigned metadata = words || description_units ? 4 + 2 * (words + description_units) : 0;
     p->action_stop = "services-record-size";
     unsigned startup = args.count ? 4 + args.used * 2 : 0;
-    if (m->n > FileBytes || extra + metadata + startup + 8 + a + b + c > ServiceManifestBytes)
+    if (m->n > FileBytes ||
+        extra + metadata + startup + image_args + 8 + a + b + c > ServiceManifestBytes)
         return 1603;
     u8 *h = service_manifest;
     encode(h, 2, a);
     encode(h + 2, 2, b);
     encode(h + 4, 2, c);
-    encode(h + 6, 2, msi_int(t, 0, 4) | (metadata ? ScExtra : 0) | (startup ? ScStartArgs : 0));
+    encode(h + 6, 2,
+           msi_int(t, 0, 4) | (metadata ? ScExtra : 0) | (startup ? ScStartArgs : 0) |
+               (image_args ? ScImageArgs : 0));
     memcpy(h + 8, key.ch, a);
     memcpy(h + 8 + a, display.ch, b);
     memcpy(h + 8 + a + b, image.ch, c);
@@ -311,6 +320,12 @@ static u32 msi_install_services(MsiPlan *p) {
         encode(info + 2, 2, args.used * 2);
         memcpy(info + 4, args.text, args.used * 2);
         m->service_bytes += startup;
+    }
+    if (image_args) {
+        u8 *info = h + m->service_bytes;
+        encode(info, 2, image_args - 2);
+        memcpy(info + 2, command.ch, image_args - 2);
+        m->service_bytes += image_args;
     }
     p->action_stop = "services-permissions";
     unsigned permissions = 0;

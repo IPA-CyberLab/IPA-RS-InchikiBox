@@ -574,6 +574,7 @@ void boot(long *args) {
     if (count && same_option((char *)files[0], "--inspect-msi-export"))
         inspect_action_metadata(files, count, 1);
     const char *suffix[Clients] = {0};
+    const char *service_args = 0;
     long *permit = 0;
     int bare_program = 0;
     int size_given = 0, defer_child = 0;
@@ -772,6 +773,10 @@ void boot(long *args) {
             media_path = (const char *)files[1];
         } else if (same_option((char *)files[0], "--state") && !state_path) {
             state_path = (const char *)files[1];
+        } else if (same_option((char *)files[0], "--approve-service-args")) {
+            if (service_args || !*(const char *)files[1])
+                fail("expected one nonempty service argument suffix", 0);
+            service_args = (const char *)files[1];
         } else if (same_option((char *)files[0], "--args") && !suffix[0]) {
             suffix[0] = (const char *)files[1];
         } else if (count >= 4 && (same_option((char *)files[0], "--process-args") ||
@@ -893,6 +898,8 @@ void boot(long *args) {
     boot_from_volume = count == 3 && same_option((char *)files[0], "--boot-installed-service");
     if (boot_from_volume && !archive_capacity)
         fail("installed service needs scoped package storage", 0);
+    if (service_args && !(boot_from_volume || boot_network || start_installed))
+        fail("service arguments require an approved installed service", 0);
     boot_service = boot_from_volume || (count == 3 && same_option((char *)files[0], "--boot-service"));
     persistent_service = boot_service || (count == 3 && same_option((char *)files[0], "--persistent-service"));
     if (persistent_service && (!state_path || !state_scope[0]))
@@ -987,7 +994,17 @@ void boot(long *args) {
         snapshot_program(i, files[i + (processes > 1)]);
         if (installed || (i && (volume_child || boot_from_volume)) || job_worker(i))
             select_volume_program(i);
-        set_arguments(i, suffix[i]);
+        if (service_args && ((i == 1 && boot_from_volume) || job_worker(i))) {
+            // The worker receives only the operator's literal text. The
+            // broker checks the manifest or stored field before dispatch.
+            set_arguments(i, service_args);
+            unsigned start = image_paths[i].length + 3; // quoted path, one space
+            if (arguments[i].units <= start ||
+                !sc_display_name(&approved_service_args, (const u8 *)(arguments[i].line + start),
+                                 2 * (arguments[i].units - start)))
+                fail("invalid approved service argument suffix", i);
+        } else
+            set_arguments(i, suffix[i]);
     }
     if (program_slices && !permit &&
         (processes != 1 || total_libraries || desktop || interactive || service_mode ||

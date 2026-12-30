@@ -3894,7 +3894,7 @@ Windows 11 26H2 の Windows Installer 5.0 を対象に 2026-12-30 に Microsoft 
 
 - 明示的に起動を指定したインストールで `ServiceControl.Arguments` を扱う。元の書式にある `[~]` で分け、各要素を 1 回だけ展開する。日本語や空白はそのまま渡し、展開された文字列をコマンドとして解釈しない。実行ファイルは既存の承認と媒体内の全バイト比較で決まる。`ServiceInstall.Arguments` が指定する永続的なコマンドラインは未対応。
 - 個数、UTF-16 のバイト数、終端を仲介側で再検査する。上限は既存のサービス API と同じく登録名を除いて 16 個、終端込みで合計 2,048 バイト。登録名が最初の要素になる。引数の渡し方は [単独起動](#startservice-の起動引数2026-12-30) と共通で、引数を供給する領域を分けた。
-- 仲介側が承認済みの起動を開始するときだけ、照合した非公開のインストール要求の中を参照する。通常のサービス名照会、別のサービス、引数を受け取る領域が小さい場合には消費しない。対象のディスパッチャーへの受け渡し、要求の破棄、公開時に参照を消す。登録データには引数を保存しない。
+- 仲介側が承認済みの起動を開始するときだけ、照合した非公開のインストール要求の中を参照する。通常のサービス名照会、別のサービス、引数を受け取る領域が小さい場合には消費しない。対象のディスパッチャーへの受け渡し、要求の破棄、公開時に参照を消す。登録データには `ServiceControl` の引数を保存しない。
 - 空要素や未対応の書式がある MSI はこの試作では拒否する。通常の `StartService` に渡す空文字列の処理は維持する。起動時の引数だけを変えて別の実行ファイルを選ぶ機能、既存サービスの上書き、待機しない制御、削除処理には広げていない。
 
 ### MSI のサービス設定を展開する範囲
@@ -3903,10 +3903,19 @@ Windows 11 26H2 の Windows Installer 5.0 を対象に 2026-12-30 に [ServiceIn
 
 - `ServiceInstall` の Name、DisplayName、Description と `ServiceControl` の Name をインストールセッションで展開する。登録名は元のつづりを保存し、起動先の照合には既存のサービス管理と同じく ASCII の英字に限って大文字と小文字を同一視する。表示名の列が空なら登録名を使う。
 - Dependencies は元の書式だけを `[~]` で分けてから展開する。末尾には 2 個の終端を必要とする。途中の空要素、長さ超過、未対応の書式を拒否する。仲介側は重複、循環する自己参照、実際の起動条件を別に検査する。
-- 元の制限を維持し、各名前と説明は UTF-16 コード単位で 63 文字分まで、依存先は 4 件、全体で終端込み 64 単位まで。角かっこ・波かっこを結果に含む名前、グループを指定する依存関係、サービスの置換、永続コマンドライン、既存の説明の削除、別アカウントは未対応。Windows の文字数上限全体や全言語の大文字・小文字比較には達していない。
+- 元の制限を維持し、各名前と説明は UTF-16 コード単位で 63 文字分まで、依存先は 4 件、全体で終端込み 64 単位まで。角かっこ・波かっこを結果に含む名前、グループを指定する依存関係、サービスの置換、既存の説明の削除、別アカウントは未対応。Windows の文字数上限全体や全言語の大文字・小文字比較には達していない。
 
 ### コンソール実測の履歴を検査する方法
 
 `tools/verify-records --console <40桁のコミット> <LinuxのTSV> <WindowsのTSV>` は、各行の入力から合計と 251 での剰余を再計算する。Windows の入力と対にならない乱数も対象にする。ローカル分は TSV を 1 個だけ渡す。PE は [8 本の固定ハッシュ](../tests/pe/SHA256SUMS) を両ホストで共用し、実行方式、固定入力の順と乱数の長さ、重複、測定列、組み合わせごとの件数を検査する。`tools/compare` も現行形式についてはこの検査を先に通す。
 
 [履歴](../tests/console-history) は浅いチェックアウトでも検査できるよう完全なコミット ID と比較の種類を固定する。CI では [再検査](../tests/console-records) によって未登録の履歴や欠けた行を検出する。TSV の内部整合性を調べるものであり、実行機の物理的な証明や測定値の真正性の保証には使えない。Linux の最大 RSS は KiB、Windows のピークワーキングセットはバイトであり、別の列で示す。
+
+### 自動開始サービスの実行ファイルと引数
+
+Windows 11 26H2 日本語版、Windows Installer 5.0 を対象に 2026-12-30 に Microsoft の [ServiceInstall](https://learn.microsoft.com/en-us/windows/win32/msi/serviceinstall-table)（2021-01-07 版）、[CreateServiceW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-createservicew) と [QUERY_SERVICE_CONFIGW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-query_service_configw)（2022-07-27 版）、[StartServiceW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-startservicew)（2023-02-09 版）、[GetCommandLineW](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-getcommandlinew)（2024-02-22 版）と [GetCommandLineA](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-getcommandlinea)（2024-10-23 版）を確認した。
+
+- `ServiceInstall.Arguments` はプロセスの起動時に使う。専用の自動開始サービスに限り、MSI のプロパティを一度展開して保存する。制御文字、サロゲート、かっこ `[]{}`、空への展開、UTF-16 で 63 単位を超える値は対象外。`ServiceControl.Arguments` の区切り規則は適用しない。
+- 実行ファイルを選ぶのは起動側だけとする。引数がある場合、起動側は毎回 `--approve-service-args '--label "日本 Offline"'` のように UTF-8 の文字列を一つ指定する。承認の有無と各 UTF-16 単位を照合し、空白や大文字・小文字も区別する。設定や MSI の文字列から実行ファイルを探さず、サービス用の承認を別のプロセスに適用しない。実行ファイル本体の承認も独立に必要。
+- 引数付きの `QueryServiceConfigA/W` では、ゲストのパスを二重引用符で囲み、空白を一つ挟んで引数を続ける。`GetCommandLineA/W` との一致と CP932 変換を検査する。Windows 上の個々のインストーラーによる引用符の付け方との比較は未実施。
+- 保存するのは展開した引数だけ。サービス記録の第 5 版は第 4 版の長さ欄に 2 バイト追加し、権限設定の後ろに終端を含む UTF-16LE を置く。引数がない場合は従来の第 1～4 版のまま。ボリュームの容量は変更せず、ファイル 1 件の最大メタデータ長を 4 バイトの固定欄、24 バイトの時刻、最大 8 バイトの追加欄、終端を含まない 126 バイトのパスから算出する。

@@ -29,6 +29,11 @@ static int equal(const W *a, const W *b) {
     }
     return *a == *b;
 }
+#ifdef SERVICE_COMMAND
+#include "../msicommand/command.h"
+#else
+#define SERVICE_LINE_W L"C:\\Inchiki\\GuestApp\\job.exe"
+#endif
 #ifdef FORMATTED_SERVICE
 #include "../msilocalized/labels.h"
 #define SERVICE_DISPLAY display
@@ -53,7 +58,8 @@ static void check_config(H job) {
     Config *c = &data.config;
     CHECK(c->type == 16 && c->start == 2 && c->error == 1 && !c->group && !c->tag, 24);
     CHECK(equal(c->display, SERVICE_DISPLAY) && equal(c->user, L"LocalSystem") &&
-          equal(c->path, L"C:\\Inchiki\\GuestApp\\job.exe"), 25);
+              equal(c->path, SERVICE_LINE_W),
+          25);
     unsigned long long offset = (unsigned long long)c->dependencies -
                                 (unsigned long long)data.bytes;
     CHECK(!(offset & 1) && offset >= 64 && offset <= n - sizeof(list), 26);

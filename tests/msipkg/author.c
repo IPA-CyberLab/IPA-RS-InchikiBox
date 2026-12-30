@@ -810,8 +810,13 @@ static void rows(int arm) {
     static const char *const service[]={"Agent",
 #ifdef FORMATTED_SERVICE
         "[BOX]-F64A19D5", "[Caption] [Mode]", "16", "2", "1", 0,
-        "[DNS][~][HELPER][~]net[PROF][~][WINHTTP][~][~]", 0, 0, 0, "Documents",
-        "[Caption] v[ProductVersion] ([Mode])"};
+        "[DNS][~][HELPER][~]net[PROF][~][WINHTTP][~][~]", 0, 0,
+#ifdef SERVICE_COMMAND
+        "--label \"[Caption] [Mode]\"",
+#else
+        0,
+#endif
+        "Documents", "[Caption] v[ProductVersion] ([Mode])"};
 #elif defined(REQUIRED_SERVICES)
         "IBoxTest-F64A19D5","InchikiBox Boot Job",
         "16","2","1",0,"Dnscache[~]iphlpsvc[~]netprofm[~]WinHttpAutoProxySvc[~][~]",

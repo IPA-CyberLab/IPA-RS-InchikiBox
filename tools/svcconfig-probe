@@ -9,6 +9,10 @@ if [[ $# == 1 && $1 == --localized ]]; then
     suite=msilocalized
     definitions=msilocalized
     flags=(-DFORMATTED_SERVICE)
+elif [[ $# == 1 && $1 == --service-command ]]; then
+    suite=msiline
+    definitions=msilocalized
+    flags=(-DFORMATTED_SERVICE -DSERVICE_COMMAND)
 elif [[ $# != 0 ]]; then
     exit 2
 fi

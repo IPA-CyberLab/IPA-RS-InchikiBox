@@ -193,6 +193,11 @@ static u32 state_crc(const u8 *p, unsigned n) {
 // full 32-bit length between its flags and path, with no inline length.
 // Old readers reject that flag as a size exceeding the former capacity.
 enum {
+    // Two 16-bit fields, three timestamps, at most two 32-bit
+    // extensions (length, archive offset). Paths exclude the NUL.
+    StoredFileBase = 4 + 24,
+    StoredFileExtra = 4,
+    StoredFileMax = StoredFileBase + 2 * StoredFileExtra + 2 * (NameUnits - 1),
     StoredLong = 0x2000,
     StoredTimes = 0x4000,
     StoredDirectory = 0x8000,
@@ -200,7 +205,7 @@ enum {
 };
 _Static_assert(PrefixBytes + ScopeBytes + IdentityHeader + 8 + ScRecordBytes + 8 + ProductBytes +
                        LinkHeader + LinkLimit + ArpRecordBytes +
-                       PackageEntries * (40 + IdentityRow + 2 * NameUnits) + 8 + VolumeAclBytes +
+                       PackageEntries * (StoredFileMax + IdentityRow) + 8 + VolumeAclBytes +
                        KeyLimit * (4 + KeyExtraBytes + 2 * NameUnits) +
                        ValueLimit * (8 + 2 * NameUnits + ValueBytes) <=
                    StateOverhead,
@@ -235,7 +240,8 @@ static void state_save(void) {
                          f->length > archive_used - (f->archive - 1) || f->attributes != 0x21))
             fail("invalid package file", i);
         if (!n || n == NameUnits || logical > volume_capacity || (f->directory && f->length) ||
-            28 + 4 * (extended + archived) + n * 2 + logical > SlotBytes - used)
+            StoredFileBase + StoredFileExtra * (extended + archived) + n * 2 + logical >
+                SlotBytes - used)
             fail("state file size", i);
         encode(p + used, 2, n);
         unsigned flags = (extended ? StoredLong : f->length) | StoredTimes |

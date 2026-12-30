@@ -2,6 +2,9 @@
 #ifdef CONTROL_ARGUMENTS
 #include "../msiargs/arguments.h"
 #endif
+#ifdef SERVICE_COMMAND
+#include "../msicommand/verify.h"
+#endif
 #ifdef LOCAL_JOB
 #include "../svclocal/pipe.h"
 #endif
@@ -79,6 +82,9 @@ static Dispatch table[] = {{NAME, service_main}, {0, 0}};
 void start(void) {
     dispatcher = GetCurrentThreadId();
     mark('D');
+#ifdef SERVICE_COMMAND
+    verify_line();
+#endif
     CHECK(StartServiceCtrlDispatcherW(table), 29);
     CHECK(report.state == 1 && dispatcher == GetCurrentThreadId(), 30);
     mark('X');

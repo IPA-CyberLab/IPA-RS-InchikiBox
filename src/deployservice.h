@@ -18,7 +18,7 @@ static u32 deploy_service(ScRecord *r, ProductRecord *product, RegDraft *draft, 
     unsigned a = decode(p, 2), b = decode(p + 2, 2), c = decode(p + 4, 2);
     unsigned base = a + b + c + 8;
     unsigned options = decode(p + 6, 2);
-    if (base > n || (options & ~(ScExtra | ScRights | ScPanel | ScStartArgs)) != 2 ||
+    if (base > n || (options & ~(ScExtra | ScRights | ScPanel | ScStartArgs | ScImageArgs)) != 2 ||
         !parse_units(&r->name, p + 8, a, 0) || !sc_display_name(&r->display, p + 8 + a, b) ||
         !disk_name(&r->image, p + 8 + a + b, c, 0))
         return 123;
@@ -49,6 +49,15 @@ static u32 deploy_service(ScRecord *r, ProductRecord *product, RegDraft *draft, 
             !sc_valid_vector(p + base, bytes, count))
             return 13;
         args = (ScArgView){p + base, bytes, count};
+        base += bytes;
+    }
+    if (options & ScImageArgs) {
+        if (n - base < 2)
+            return 13;
+        unsigned bytes = decode(p + base, 2);
+        base += 2;
+        if (bytes > n - base || !sc_display_name(&r->command, p + base, bytes))
+            return 13;
         base += bytes;
     }
     if (options & ScRights) {
@@ -86,8 +95,9 @@ static u32 deploy_service(ScRecord *r, ProductRecord *product, RegDraft *draft, 
     }
     if (start_installed) {
         const Approval *a = &approved[2];
-        if (!a->reference || approved_library_count[2] || a->bytes != f->length ||
-            f->length > LargeExeLimit || !same_name(&a->name, &r->image))
+        if (!same_name(&r->command, &approved_service_args) || !a->reference ||
+            approved_library_count[2] || a->bytes != f->length || f->length > LargeExeLimit ||
+            !same_name(&a->name, &r->image))
             return 193;
         // Only install_begin asks for the view, on its recheck of
         // the private staged manifest. Validation and publication do not.

@@ -177,6 +177,9 @@ static unsigned sc_requirements(const ScRecord *r) {
     return 0;
 }
 static void sc_restore(void) {
+    if ((boot_network || boot_from_volume) &&
+        !same_name(&saved_service.command, &approved_service_args))
+        fail("registered service arguments do not match launcher", 193);
     if (boot_network) {
         // A stored name cannot select another approved guest executable.
         if (!saved_service.bound || !saved_service.name.ch[0] || saved_service.start != 2 ||
@@ -266,7 +269,8 @@ static unsigned sc_config_reply(const ScHandle *h, Message *m, unsigned n) {
     unsigned a = units(&r->image), d = units(&r->display);
     if (!a || !d)
         return 13;
-    unsigned user = 64 + sizeof(prefix) + 2 * a;
+    unsigned command = units(&r->command);
+    unsigned user = 64 + sizeof(prefix) + 2 * a + (command ? 2 * (command + 3) : 0);
     unsigned label = user + sizeof(account);
     unsigned deps = label + 2 * (d + 1);
     unsigned size = deps + r->dependency_units * 2;
@@ -287,8 +291,20 @@ static unsigned sc_config_reply(const ScHandle *h, Message *m, unsigned n) {
     }
     encode(m->data + 48, 8, user);
     encode(m->data + 56, 8, label);
-    memcpy(m->data + 64, prefix, sizeof(prefix) - 2);
-    memcpy(m->data + 64 + sizeof(prefix) - 2, r->image.ch, 2 * a);
+    u8 *path = m->data + 64;
+    if (command) {
+        encode(path, 2, '"');
+        path += 2;
+    }
+    memcpy(path, prefix, sizeof(prefix) - 2);
+    path += sizeof(prefix) - 2;
+    memcpy(path, r->image.ch, 2 * a);
+    if (command) {
+        path += 2 * a;
+        encode(path, 2, '"');
+        encode(path + 2, 2, ' ');
+        memcpy(path + 4, r->command.ch, 2 * command);
+    }
     memcpy(m->data + user, account, sizeof(account));
     memcpy(m->data + label, r->display.ch, d * 2);
     m->value = 1;

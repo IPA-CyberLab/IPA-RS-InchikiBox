@@ -4234,3 +4234,20 @@ tests/console-records
 tools/console-summary 5dace9b624673ebf0ec52f79c1904d21c987c65f docs/console-5dace9b6-{linux,windows}.tsv
 tools/console-summary 3bbef01b1b8e0201cb3a3871c0fa21e754c876b6 docs/console-3bbef01b-local.tsv
 ```
+
+### 自動開始サービスのコマンドラインと一度だけ渡す引数
+
+2026-12-30、手元の Linux x86-64 で `tools/host && tests/install-requirements --service-command` を実行した。[サービス PE](../tests/msicommand/SHA256SUMS)、[MSI](../tests/msicommand/PACKAGES.sha256)、[設定照会 PE](../tests/msiline/SHA256SUMS) はいずれも自作。インストーラーとサービスは同一ホスト上の独立した Windows プロセス。
+
+| サービス | インストーラー | 導入と通知 | 再起動と設定照会 | 再起動と依存先照会 |
+|---|---|---|---|---|
+| x64 | x64 | DLARCPSX | DLBRRPSX | DLBRYPSX |
+| x64 | ARM64 | DLARCPSX | DLBRRPSX | DLBRYPSX |
+| ARM64 | x64 | DLARCPSX | DLBRRPSX | DLBRYPSX |
+| ARM64 | ARM64 | DLARCPSX | DLBRRPSX | DLBRYPSX |
+
+`L` はサービス自身が `"C:\Inchiki\GuestApp\job.exe" --label "日本 Offline"` の UTF-16 と CP932 表現を末尾のゼロまで照合した印。`A` は開始時の 3 引数の照合、`B` は再起動時に登録名だけを受信した印。各行で x64、ARM64 の両方から停止中と再起動後に照会した。承認なしと `offline` への変更はいずれも導入・再起動を拒否し、保存領域のハッシュは変化しなかった。
+
+`tools/unit` の `deploy` と `scm` で、長さ、終端、途中切れ、制御文字、63 単位と 64 単位の境界、権限設定との併用を検査する。対象日本語版 Windows 11 でのサービス登録と物理ホストでの試験は未検証。外部製品の導入試験は含まない。
+
+同じ x86-64 環境の回帰試験では `tests/install-requirements --localized`、`tests/install-start --arguments`、`tests/state-scope`、`tests/install-permissions`、`tests/install-coupled`、`tests/install-coupled --cache-start` など 18 通りが通った。後者は x64 と ARM64 の両サービスで 164 MiB の自作パッケージ全体を照合した。`tools/host aarch64` はクロスビルドのみ。
