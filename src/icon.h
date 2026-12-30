@@ -179,11 +179,19 @@ static u64 icon_handle(unsigned id, const u64 *a) {
 static u32 icon_pixel(const PrivateIcon *icon, unsigned i, unsigned mode, u32 background) {
     if (mode == 1)
         return icon_mask(icon, i);
+    u32 src = icon_sample(icon, i);
     if (mode == 2)
-        return icon_sample(icon, i);
-    if (icon->alpha)
-        return blend_color(icon_sample(icon, i), background, 0x01ff0000);
-    return (background & icon_mask(icon, i)) ^ icon_sample(icon, i);
+        return src;
+    if (icon->alpha) {
+        // Keep the original color for DI_IMAGE and GetIconInfo. The
+        // source-over operation consumes premultiplied channels instead.
+        unsigned alpha = src >> 24;
+        u32 premultiplied = alpha << 24;
+        for (unsigned bit = 0; bit != 24; bit += 8)
+            premultiplied |= (((src >> bit & 255) * alpha + 127) / 255) << bit;
+        return blend_color(premultiplied, background, 0x01ff0000);
+    }
+    return (background & icon_mask(icon, i)) ^ src;
 }
 static u64 draw_icon(ContextDC *dc, const u64 *a, int extended) {
     long x = (int)a[1], y = (int)a[2];

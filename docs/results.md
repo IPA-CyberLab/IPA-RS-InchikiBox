@@ -4074,3 +4074,8 @@ Linux x86-64 の手元の環境で `tests/native-entrypoints --icons` 相当を�
 - [f5c427cf の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52791535650/job/163405761824) で `msilevel` 62、`timerdispatch` 46、`poolwait` 26、`regwait` 30 項目が一致。Enterprise 10.0.26200 の CI。日本語版の対象ビルドの結果には数えない。
 - [82012031 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52800856646/job/163437673703) では `msifeaturetext` 85 項目と終了後の媒体照合・削除が成功。旧 `msiattrbase` は 86 項目中 8 件が異なった。`Main` は 1606 で出力が初期値のまま、`Extras` は属性が 6 回とも 17。旧 `msiattrinfo` は `MsiOpenPackageExW` が 1620 で失敗。インストール処理は実行していない。
 - 改訂した [小さい媒体](../tests/msiattrbase/PACKAGES.sha256) と [サービスを含む媒体](../tests/msilabels/PACKAGES.sha256) で `tests/native-entrypoints --installer` を実行。手元の Linux x86-64 で両 ISA とも各 95 項目がローカルの期待値と一致した。`tests/install-labels` では旧 ID を指定すると 1625 で状態は不変。現行 ID の導入後に元の媒体を外し、両 ISA の読み手から機能名を照合できた。Windows 参照結果は媒体と PE の版ごとに分ける。
+
+### アイコンの半透明描画と分離後の計測（2026-12-30）
+
+- 手元の Linux x86-64 で `tests/native-entrypoints --icons` を実施。両 ISA の `iconmono`、`iconcolor`、[iconplanes](../tests/iconplanes/SHA256SUMS)、[iconcoverage](../tests/iconcoverage/SHA256SUMS) がそれぞれ 91、95、88、92 項目のローカル期待値に一致。`iconcolor` の同一 x64 PE は [82012031 の Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52800856646/job/163437673703) と比較し、半透明の 6 項目を解消。24 ビット入力の 17 項目はまだ異なる。新しい 2 本の Windows での観測は別途記録する。
+- [0f9f620d の Linux 両 CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52806115123) は `tests/install-coupled` の両モードが成功した後、旧計測が `.bss` だけを参照して停止した。改訂後は `tools/nls-usage >build/nls-usage.tsv && tests/nls-records` で手元の 40 回を照合。3 区間の合計は通常版 1,665,704 バイト、比較版 2,124,456 バイト。差は 448 KiB。入力時の欠落・重複、異なる属性・種別、サイズの破損も拒否できた。

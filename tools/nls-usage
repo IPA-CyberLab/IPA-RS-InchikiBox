@@ -30,11 +30,13 @@ elf[separate]=$tmp/separate
 for layout in shared separate; do
     file=${elf[$layout]}
     digest[$layout]=$(sha256sum "$file" |cut -d' ' -f1)
-    hex=$(llvm-readelf -W -S "$file" |awk '$3==".bss" {print $7}')
-    [[ $hex =~ ^[0-9a-fA-F]+$ ]]
-    bss[$layout]=$((16#$hex))
+    bss[$layout]=$(llvm-readelf -W -S "$file" | tools/nls-bss)
 done
-(( bss[shared] < bss[separate] ))
+if (( bss[shared] >= bss[separate] )); then
+    printf 'NLS BSS size comparison failed (shared=%s separate=%s)\n' \
+        "${bss[shared]}" "${bss[separate]}" >&2
+    exit 1
+fi
 printf 'commit\thost\tmachine\tpe_sha256\tlayout\telf_sha256\tbss_bytes\ttrial\twall_ns\tcpu_us\tmaxrss_kib\n'
 for guest in x86_64 aarch64; do
     pe=tests/nlsload/$guest.exe

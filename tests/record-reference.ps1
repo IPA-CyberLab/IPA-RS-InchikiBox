@@ -54,7 +54,7 @@ $lbProbes = @('lbmeta','lbstyle','lbbase','lbdata','lbinsert','lbdelete','lbempt
 $lxProbes = @('lbcursor','lbpos','lbdelpos','lbkeyboard','lbmultikey','lbextkey','lbmulticlick','lbextclick','lbcancel','lbspace','lbwheel','lbvertical','lbcharplain','lbquery','lballoc','lbstep','lbout','lbedges','lbtrack','lbroute')
 $lyProbes = @('lbcompare','lbcache','lbreserve','lbgrowth','lberrors','lbtexterr','lbrecterr','lbexplicit')
 $cbProbes = @('cbmeta','cbstyle','cbbase','cbtext','cblabel','cbdata','cbselect','cbinsert','cbdelete','cbclear','cbsearch','cbsort','cberrors','cbsize','cbview','cbstorage','cbheight','cbextended','cbkeys','cbchars','cbfocus','cbnotify','cbshow','cbnav','cbreturn','cbescape','cbwheel','cbreenter','cbmouse','cbwidth')
-$gdProbes = @('iconmono','iconcolor','gdiscale','gdiorigin','gdilarge','gdisqueeze','gdifold','gdimirror','gdicrop','gdiinplace','gdirop','gdihalf','gdizero','gditrans','gditmask','gditrans24','gdialpha','gdipixel','gdifade','gdiarea','gdiblend24','gdibadblend','gdiacolor','gdigrad','gditriangle','gdigclip')
+$gdProbes = @('iconmono','iconcolor','iconplanes','iconcoverage','gdiscale','gdiorigin','gdilarge','gdisqueeze','gdifold','gdimirror','gdicrop','gdiinplace','gdirop','gdihalf','gdizero','gditrans','gditmask','gditrans24','gdialpha','gdipixel','gdifade','gdiarea','gdiblend24','gdibadblend','gdiacolor','gdigrad','gditriangle','gdigclip')
 $ghProbes = @('gdihaxis','gdihwider','gdihnarrow','gdihlevels','gdihup','gdihdown','gdihmid','gdihthin','gdihred','gdihbasis','gdihcross','gdihone','gdihsmall','gdihplain','gdihexact','gdihstep','gdih24','gdihshift','gdihflip','gdihedge')
 $gyProbes = @('ghcolumn','ghrow','ghlevel','ghpair','ghfaint','ghsingle','ghtwice','ghcombo','ghwide','ghmixed','ghmirror','ghscale','ghline','ghpale','ghslope','ghsolid','ghblank','ghfull','ghsplit','ghpartial')
 $gzProbes = @('gha23','gha34','gha56','gha68','gha78','gha810','gha710','gha47','gha49','gha36','gha69','gha58','ghshiftx','ghshifty','ghwhite','ghleft','ghtop','ghright','ghcorner','ghaxis')
@@ -557,7 +557,7 @@ function Invoke-RecordProbe {
                     $basis = 'signaled'
                     Write-Host "$Guest iostate initial file was signaled"
                 }
-                if ($Opt -in 'handlelife','iconmono','iconcolor','msilevel','msifeaturetext','msiattrbase','msiattrinfo','timerdispatch','poolwork','pooltimer','poolwait','poolcancel','regwait','timerqueue','timercadence') { $basis = 'expected' }
+                if ($Opt -in 'handlelife','iconmono','iconcolor','iconplanes','iconcoverage','msilevel','msifeaturetext','msiattrbase','msiattrinfo','timerdispatch','poolwork','pooltimer','poolwait','poolcancel','regwait','timerqueue','timercadence') { $basis = 'expected' }
                 if ($Opt -eq 'startwide' -and (Get-WinSystemLocale).TextInfo.ANSICodePage -eq 932) {
                     $basis = 'expected'
                 }

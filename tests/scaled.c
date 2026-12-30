@@ -45,6 +45,15 @@ static void icon_budget(void) {
     PrivateIcon *icon = allocate_icon(32, 32, 32);
     CHECK(icon && icon->offset == 2 * Page && icon->committed == 2 * Page);
     icon_store(icon, 1023, 1, 0x40102030);
+    icon_store(icon, 0, 1, 0x80402010);
+    icon_store(icon, 1, 0, 0x00ff00ff);
+    icon_store(icon, 2, 1, 0xff123456);
+    CHECK(icon_pixel(icon, 0, 1, 0x235688) == 0xffffff);
+    CHECK(icon_pixel(icon, 0, 2, 0x235688) == 0x80402010);
+    CHECK((icon_pixel(icon, 0, 3, 0x235688) & 0xffffff) == 0x313b4c);
+    CHECK(icon_pixel(icon, 1, 3, 0xff235688) == 0xff235688);
+    CHECK(icon_pixel(icon, 2, 3, 0xff235688) == 0xff123456);
+    CHECK(icon_sample(icon, 0) == 0x80402010);
     CHECK(!allocate_icon(32, 32, 32));
     Surface *edge = allocate_bitmap(1, 1, 32, 1, 1);
     CHECK(edge && edge->offset == 4 * Page);

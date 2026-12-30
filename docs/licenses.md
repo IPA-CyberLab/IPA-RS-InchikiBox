@@ -1363,3 +1363,5 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 プロセス別の ELF セクション、起動スタック上のページサイズの読み取り、画素領域の管理と試験は本体の MIT 実装。既存の Ubuntu Clang / LLD 18.1.3 でゼロ初期化領域の配置を指定した。追加のリンカースクリプト、ライブラリ、Linux ヘッダー、配布素材はない。
 
 `tests/msipkg/author.c` の行の並べ替え、`tests/msiattrbase`、`tests/msiattrinfo`、`tests/msilabels` の改訂は自作 MIT。媒体内のサービスも既存の自作 PE。Ubuntu LLVM 18.1.3 で生成し、両 ISA の実インポートは順に 20、20、12 件を宣言と突合した。追加の依存、Windows 部品の取り込み、配布範囲の変更はない。
+
+`tests/iconplanes` と `tests/iconcoverage` の元画像、マスク、C ソースと DEF は自作 MIT。Ubuntu LLVM 18.1.3 で x64、ARM64 の CRT なし PE を生成し、実インポート 17、16 件を各宣言と照合。`tools/nls-bss` は既存のビルド用 Bash、awk、LLVM で動く独自の計測処理。追加の依存と再配布素材はない。

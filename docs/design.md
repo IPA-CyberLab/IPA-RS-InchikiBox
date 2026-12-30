@@ -3797,3 +3797,13 @@ Windows Installer 5.0 の [Feature 表](https://learn.microsoft.com/en-us/window
 
 - 読み取り専用の [MsiOpenDatabaseW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiopendatabasew) と [MsiDatabaseOpenViewW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msidatabaseopenvieww) で親機能のタイトルと属性を調べ、全ハンドルを閉じてからパッケージを開く。先頭 9 項目はデータベースの戻り値 5 件、タイトルの長さと UTF-16 の 2 語、属性の生値。後続 86 項目が従来の機能情報の照会。失敗時にも途中までの記録と失敗箇所を残す。
 - 比較用の 2 媒体では親を子より先に定義する。生成した表の各列を、整数と文字列 ID で表現した主キー順に並べる。複合キーの全列を比較し、重複は生成時に拒否する。比較条件をそろえるための処置で、以前の失敗の原因は未確定。媒体の改訂に伴って PackageCode を変更し、以前の割り当てのままでは導入できないことも試験する。
+
+### 半透明アイコンと画素の観測
+
+2026-12-30 に Windows 11 向け [CreateIcon](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-createicon)、[CreateIconIndirect](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-createiconindirect)、[GetIconInfo](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-geticoninfo)、[DrawIconEx](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-drawiconex) を確認。元の BGRA 入力をそのまま保持し、アルファ付きの合成時だけ色ごとに不透明度を掛けてから背景と合成する。`DI_IMAGE` とアイコン情報の取得では合成前の画像を使う。
+
+`iconplanes` は 24 ビットと全画素のアルファが 0 の 32 ビットで、直接生成、ビットマップ経由、情報取得後の再生成の差を記録。`iconcoverage` は 0、1、64、127、128、160、254、255 の 8 段階を上下方向も異なる 2 種類の DIB に描く。32 ビットの場合は出力の上位 8 ビットも比較する。
+
+### ゼロ初期化領域の計測
+
+`tools/nls-bss` は既存の LLVM 18.1.3 の `llvm-readelf -W -S` 出力から `.bss`、`ib_station`、`ib_guest` の NOBITS 領域だけを足す。セクション番号の桁数に依存しない。重複、欠落、サイズや属性の異常はエラー。リンカーの `.relro_padding` はこの計測に含めないため、`llvm-size` の集計とは区別する。`tools/nls-usage` の比較では制御用の追加バッファが `ib_guest` に配置される。表示用の静的サイズと、実際に触ったページによるピーク常駐量は別に記録する。

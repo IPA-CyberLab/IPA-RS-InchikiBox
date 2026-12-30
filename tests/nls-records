@@ -1,6 +1,18 @@
 #!/bin/bash
 set -euo pipefail
 export LC_ALL=C
+# llvm-readelf pads section indices below 10 and includes RELRO padding.
+sections='  [ 5] .relro_padding NOBITS 000000 0020 fff 00 WA 0 0 1
+  [ 8] .bss NOBITS 000000 0020 001a 00 WA 0 0 16
+  [ 9] ib_station NOBITS 000000 0020 00b0 00 WA 0 0 16
+  [10] ib_guest NOBITS 000000 0020 00C4 00 WA 0 0 16'
+[[ $(tools/nls-bss <<<"$sections") == 398 ]]
+for bad in '/ib_guest/d' '/ib_station/p' 's/ WA / A /' 's/NOBITS/PROGBITS/' 's/00C4/xx/'; do
+    if sed "$bad" <<<"$sections" | tools/nls-bss >/dev/null; then
+        echo "unexpectedly accepted $bad in BSS measurement" >&2
+        exit 1
+    fi
+done
 input=${1:-build/nls-usage.tsv}
 ref=$(git rev-parse HEAD)
 tools/nls-records local "$ref" "$input"

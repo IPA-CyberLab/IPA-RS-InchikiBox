@@ -1,0 +1,21 @@
+#!/bin/bash
+# Read llvm-readelf -W -S output. Match the three work areas by name,
+# independent of the number of digits inside the section index. Linker
+# alignment padding is not storage for an application object.
+set -euo pipefail
+export LC_ALL=C
+areas=$(awk '
+    sub(/^[[:space:]]*\[[[:space:]]*[0-9]+\][[:space:]]+/, "") &&
+    ($1==".bss" || $1=="ib_station" || $1=="ib_guest") {
+        if (seen[$1]++ || $2!="NOBITS" || $7!="WA" || $5!~/^[0-9a-fA-F]+$/ ||
+            length($5)>12) exit 1
+        print $5
+    }
+    END {if (!seen[".bss"] || !seen["ib_guest"] || !seen["ib_station"]) exit 1}
+')
+bytes=0
+for hex in $areas; do
+    (( 16#$hex > 0 ))
+    bytes=$((bytes + 16#$hex))
+done
+printf '%d\n' "$bytes"
