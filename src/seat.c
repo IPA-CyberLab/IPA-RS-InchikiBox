@@ -12,8 +12,8 @@
 #include "volumesize.h"
 #include "statescope.h"
 static u8 *latest, *incoming, *sending;
-static char *state_file, *volume_kib, *scope;
-static int interactive, installed, workspace, defer_child;
+static char *state_file, *volume_kib, *package_mib, *scope;
+static int interactive, installed, workspace, defer_child, application_child;
 static char *dll_files[ClientLimit][LibraryLimit];
 static char *image_dirs[ClientLimit];
 static unsigned dll_count[ClientLimit];
@@ -60,11 +60,15 @@ static long start(char **args, int *keys, int *pixels) {
             die("desktop stdio");
         // Fixed options plus one path and up to 2 + LibraryLimit triples
         // per client. Include the terminator and never invoke a shell.
-        char *argv[16 + (1 + 3 * (2 + LibraryLimit)) * ClientLimit] = {args[0]};
+        char *argv[18 + (1 + 3 * (2 + LibraryLimit)) * ClientLimit] = {args[0]};
         unsigned at = 1;
         if (volume_kib) {
             argv[at++] = "--volume-kib";
             argv[at++] = volume_kib;
+        }
+        if (package_mib) {
+            argv[at++] = "--package-mib";
+            argv[at++] = package_mib;
         }
         if (scope) {
             argv[at++] = "--state-scope";
@@ -101,7 +105,9 @@ static long start(char **args, int *keys, int *pixels) {
         if (allow_dynamic)
             argv[at++] = "--dynamic";
         if (defer_child)
-            argv[at++] = defer_child == 2 ? "--defer-children" : "--defer-child";
+            argv[at++] = application_child  ? "--application-child"
+                         : defer_child == 2 ? "--defer-children"
+                                            : "--defer-child";
         if (installed)
             argv[at++] = "--installed";
         argv[at++] = tall_screen   ? "--workspace-720-rows"
@@ -496,6 +502,8 @@ void boot(long *a) {
             workspace = wide_screen = 1;
         else if (!wide_screen && equal(argv[1], "--workspace-720"))
             tall_screen = workspace = wide_screen = 1;
+        else if (!defer_child && equal(argv[1], "--application-child"))
+            application_child = defer_child = 1;
         else if (!defer_child && equal(argv[1], "--defer-child"))
             defer_child = 1;
         else if (!defer_child && equal(argv[1], "--defer-children"))
@@ -510,6 +518,12 @@ void boot(long *a) {
             if (scope || !valid_scope(argv[2]))
                 die("expected state scope TENANT/SESSION");
             scope = argv[2];
+            argc--;
+            argv++;
+        } else if (argc > 2 && equal(argv[1], "--package-mib")) {
+            if (package_mib || !archive_option(argv[2]))
+                die("invalid package capacity");
+            package_mib = argv[2];
             argc--;
             argv++;
         } else if (argc > 2 && equal(argv[1], "--volume-kib")) {
@@ -578,6 +592,9 @@ void boot(long *a) {
     int packed_output = passed == 3 && equal(argv[1], "export");
     int attach = passed == 3 && equal(argv[1], "attach");
     unsigned libraries = 0;
+    if (application_child != !!package_mib ||
+        (application_child && (installed || !scope || !state_file || dll_count[1])))
+        die("--application-child needs a scoped package and one approved executable");
     if (defer_child == 1 && (!workspace || !serve || extra_count || suffix[1]))
         die("--defer-child needs a served pair and parent-supplied child arguments");
     if (defer_child == 2 &&
@@ -592,13 +609,15 @@ void boot(long *a) {
         if ((image_dirs[i] || dll_count[i]) && (!serve || i >= 2 + extra_count))
             die("no process for image options");
         libraries += dll_count[i];
-        if ((image_dirs[i] && !installed) || (installed && dll_count[i] && !image_dirs[i]))
+        int on_disk = installed || (application_child && i == 1);
+        if ((image_dirs[i] && !on_disk) || (on_disk && dll_count[i] && !image_dirs[i]))
             die("installed DLLs require an image directory for their process");
     }
     if (((installed || scope) && (!serve || !state_file)) || (allow_dynamic && !libraries) ||
         (!serve && (notify || interactive || libraries || volume_kib)) ||
         !(prepare || serve || browser || ascii || once || attach || remote || packed_output))
-        die("usage: seat [--wide|--workspace|--workspace-720 [--defer-child|--defer-children]] "
+        die("usage: seat [--wide|--workspace|--workspace-720 "
+            "[--defer-child|--defer-children|--application-child --package-mib N]] "
             "[--notify] "
             "[--interactive] "
             "[--volume-kib N] "

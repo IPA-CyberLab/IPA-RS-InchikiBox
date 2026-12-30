@@ -827,7 +827,16 @@ void boot(long *args) {
         files++;
         count--;
     }
-    application_child = count == 3 && same_option((char *)files[0], "--application-child");
+    application_child =
+        (count == 3 || count == 4) && same_option((char *)files[0], "--application-child");
+    if (application_child && count == 4) {
+        if (defer_child)
+            fail("--application-child already defers one workspace child", 0);
+        // The ordinary deferred-pair check below requires a two-window workspace.
+        defer_child = 1;
+        files++;
+        count--;
+    }
     if (application_child && (installed || !state_path || !state_scope[0] || !archive_capacity ||
                               media_path || programs[1].count || inspect_state))
         fail("--application-child requires scoped package storage and a single reference EXE", 0);
@@ -966,7 +975,8 @@ void boot(long *args) {
              "--defer-children [--installed] --session|--workspace[-720][-rows] a.exe b.exe c.exe "
              "[d.exe] | "
              "[--interactive] [--installed] --desktop[-wide|-rows] a.exe b.exe | "
-             "--child|--volume-child|--application-child a.exe b.exe | "
+             "--child|--volume-child a.exe b.exe | "
+             "--application-child [--workspace[-720][-rows]] a.exe b.exe | "
              "--device a.exe d.sys | --driver-service [NAME] a.exe d.sys | "
              "--service [NAME] a.exe b.exe | --persistent-service a.exe b.exe | --boot-service "
              "a.exe b.exe | "

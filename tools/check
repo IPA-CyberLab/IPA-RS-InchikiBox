@@ -256,6 +256,7 @@ timeout 120 tests/install-choice-dll
 timeout 90 tests/install-labels
 timeout 120 tests/install-shortcuts
 timeout 120 tests/install-application --measure
+timeout 120 tests/install-application-ui
 timeout 120 tests/install-registry
 timeout 135 tests/install-environment
 timeout 180 tools/msi-profile | tee build/msi-profile.tsv

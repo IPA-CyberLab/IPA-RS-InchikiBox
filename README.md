@@ -613,3 +613,5 @@ tools/class-probe windirs winprofile winphysical winlabels tempdir tempnames tem
 [通知領域](docs/rdp.md#通知領域) は `tools/rdp-start new iconarea` で試せます。右下の封筒とメモは別々の Windows PE が登録します。RDP に `Win＋B` を送ると、左右キーで選べます。両方の「通知を送る」を押すと、日本語の通知が順番に出ます。通知の選択、取消、時間切れ、ツールチップ、キーボード操作、左右クリック、非表示と再表示、削除と再登録、押下中の切断を `tools/host && tools/unit && tests/notification-ui` で検査できます。
 
 自作のサービスなし MSI を試すには `tools/host && tests/install-application` を実行します。アプリと親プロセスの CPU を入れ替え、日本語名の PE をリンクから開き、保存、終了、別のリンクからの再読込を確認します。`tools/unit` を先に実行すると `tests/install-application --measure` で各コマンドの時間とメモリも記録できます。[対応範囲と起動条件](docs/design.md#サービスを持たないアプリの導入と起動)を参照してください。
+
+ウィンドウから操作する場合の自動試験は `tools/host && tools/unit && tests/install-application-ui` です。自作 MSI の登録内容を起動元の画面で読み、別プロセスの [メモ帳](docs/design.md#インストール済みメモ帳の起動) で日本語を入力します。保存と再起動を含む画面と、終了後のファイル内容を別々に検査します。

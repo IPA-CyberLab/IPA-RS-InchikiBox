@@ -1,0 +1,98 @@
+#!/bin/bash
+# Real, unmodified GUI application installed from our own MSI. The viewer
+# matches complete frames. A separate PE checks the save after shutdown.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C.UTF-8
+tools/preflight build/inchiki build/seat build/web-test
+for suite in tests/{msipaper,notedesk,msisetup,installstate} guest/system; do
+    (cd "$suite" && sha256sum -c --strict --quiet SHA256SUMS)
+done
+if [[ ! -f build/msipaper/PACKAGES.sha256 ]]; then tools/author-msi --desktop-application; fi
+cmp build/msipaper/PACKAGES.sha256 tests/msipaper/PACKAGES.sha256
+(cd build/msipaper && sha256sum -c --strict --quiet PACKAGES.sha256)
+dir=$(mktemp -d)
+cleanup() {
+    local child
+    for child in $(jobs -pr); do kill "$child" 2>/dev/null || true; done
+    wait || :
+    find "$dir" -depth -delete
+}
+trap cleanup EXIT
+host=$dir
+program=$dir/bin
+layout=--workspace
+frame_dir=build/installed-desktop
+left=Home
+right=メモ帳
+mkdir "$program"
+mkdir -p "$frame_dir"
+source tests/remote-helper.sh
+declare -A expected
+while read -r digest path; do expected[$path]=$digest; done <tests/msipaper/frames.sha256
+pair() {
+    cp "tests/msipaper/$1.exe" "$program/$left.exe"
+    cp "tests/notedesk/$cpu.exe" "$program/$right.exe"
+    cmp "tests/notedesk/$cpu.exe" "$program/$right.exe"
+    start
+}
+# BOM, two Japanese lines, three empty lines. No locale conversion.
+printf '\xff\xfe\x00\x4e\xe5\x65\x6e\x30\x88\x4e\x9a\x5b\r\0\n\0' >"$dir/text"
+printf '\x5d\x4e\x42\x66\x6b\x30\xc6\x96\x08\x54\r\0\n\0' >>"$dir/text"
+printf '\r\0\n\0\r\0\n\0\r\0\n\0' >>"$dir/text"
+read -r digest _ < <(sha256sum "$dir/text")
+[[ $(stat -c%s "$dir/text") == 42 ]]
+check_memo() {
+    local report
+    report=$(timeout 10 build/inchiki "${state[@]}" --inspect-state "$volume" \
+        --args '"メモ帳" IBoxTest-F64A19D5 "GuestApp\机のメモ.txt"' "tests/installstate/$1.exe" </dev/null)
+    [[ $report == "matches=1 installed=1 service-error=1060 bytes=42 sha256=$digest" ]]
+}
+for cpu in aarch64 x86_64; do
+    mode=msipaper-$cpu
+    volume=$dir/$cpu.vol
+    media=$dir/$cpu.msi
+    guid='{25E56541-C76B-47E4-B0EA-C4F52C79EDBC}'
+    other=x86_64
+    if [[ $cpu == x86_64 ]]; then
+        guid='{FE6DDD9B-B9F2-4550-B5E0-2459700947F1}'
+        other=aarch64
+    fi
+    cp "build/msipaper/$cpu/Files.msi" "$media"
+    chmod 0400 "$media"
+    state=(--state-scope fixture/paper --package-mib 4)
+    build/inchiki "${state[@]}" --create-state "$volume"
+    timeout 20 build/inchiki "${state[@]}" --state "$volume" --assign-msi "$guid" \
+        --msi-media "$media" --install-application "tests/msisetup/$cpu.exe" "guest/system/$cpu.exe" \
+        </dev/null >"$dir/installed"
+    printf MsiInstallProduct=0 | cmp - "$dir/installed"
+    unlink "$media"
+    options=(--application-child --peer-image-dir GuestApp "${state[@]}")
+    pair "$other"
+    expect_frame start
+    send 0 13
+    expect_frame open
+    text 0 '一日の予定'
+    send 0 13
+    text 0 '九時に集合'
+    expect_frame written
+    control 0 S
+    expect_frame save
+    postcard_disconnect
+    expect_frame resumed
+    control 0 W
+    expect_frame closed
+    click 0 92 302
+    expect_frame again
+    stop
+    check_memo "$other"
+    saved=$(sha256sum <"$volume")
+    pair "$cpu"
+    expect_frame restart
+    click 0 92 302
+    expect_frame reopened
+    stop
+    check_memo "$cpu"
+    [[ $(sha256sum <"$volume") == "$saved" ]]
+    echo "MSI desktop app=$cpu parent=$other/$cpu 9 frames, reconnect and 42-byte memo verified"
+done

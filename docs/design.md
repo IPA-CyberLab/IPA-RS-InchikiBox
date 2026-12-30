@@ -3983,3 +3983,11 @@ Windows 11 日本語向けに [MS-SHLLINK 10.0（2025-11-21）の LinkInfo](http
 - `--install-application` はスコープ、永続状態、読み取り専用の MSI、保管容量、PackageCode の明示指定を必要とする。新規のマシン単位の製品登録に限定し、ServiceInstall / ServiceControl テーブル、外部指定のカスタム DLL やプログラムを受け付けない。サービスを持つ従来の経路は引き続きサービスの定義を必要とする。
 - 仲介側では 8 バイトのアプリ用ヘッダー、製品情報、キャッシュ末尾、ファイルの参照先を照合する。サービス専用欄の形式と区別し、指定された PackageCode を製品レコードでも検査する。検証と確定で同じ検査を行う。SCM への登録と作成通知はサービス用の経路に限る。PackageCode は版の識別に使う。実行を許す根拠は別に必要となる。
 - `--application-child` は専用の保存領域に登録済みのファイルを 1 本だけ子として指定できる。製品のコンポーネントのキーパスに該当すること、アーカイブ内のファイルであること、起動側が選んだ同名の PE と全バイトが一致することを条件とする。手元の参照ファイルは照合用。ゲストには仲介側が保管領域から再読込・再照合したバイトを渡す。`--volume-child` は従来どおり、このアーカイブから起動できない。インストールが完了してもリンクを自動起動しない。
+
+### インストール済みメモ帳の起動
+
+2026-12-30 に Windows Installer 5.0 系の [MsiEnumProductsW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msienumproductsw)、[MsiGetProductInfoW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetproductinfow)、[MsiQueryProductStateW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiqueryproductstatew)、[ShellExecuteExW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shellexecuteexw)、[PE/COFF の Machine](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#machine-types) を確認。Windows 11 日本語向けの試験。
+
+[製品を表示する自作 PE](../tests/msipaper/client.c) は登録済み製品 1 件の名前・版と、非広告ショートカットに保存した説明・実行先を読み取る。CPU の表示には配置先のファイルの先頭 512 バイト、長さには GetFileSizeEx を使う。起動時にはランタイム本体が PE を検証する。ボタンまたは Enter で初回起動し、ウィンドウを閉じた後は既存のメモ帳プロセスにイベントで再表示を依頼する。
+
+`--application-child --workspace` のペアは通常の `--defer-child` と同じ起動制御に従う。画面の中継プロセスは管理側の指定した容量とスコープを転送し、起動対象のファイルや容量をゲストから受け取らない。アプリ用の起動では子の DLL は渡せない。接続中の実行と保存の試験は同一ユーザーのローカル環境に限定した。

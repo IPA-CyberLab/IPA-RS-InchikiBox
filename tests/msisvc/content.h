@@ -67,6 +67,10 @@
 #define PRODUCT_NAME "InchikiBox Session Service"
 #define PRODUCT_X64 "{35B9CF04-BCE7-4AA5-8C90-1F5385E8FCA7}"
 #define PRODUCT_A64 "{25363AE9-CB3F-4EE2-B621-AB0B18C1C2BB}"
+#elif defined(NOTE_APPLICATION)
+#define PRODUCT_NAME "\x83\x81\x83\x82\x92\xa0" // メモ帳
+#define PRODUCT_X64 "{31A3CA39-ACEF-4DD9-B18C-243CD62E5367}"
+#define PRODUCT_A64 "{2DAB3ECF-577D-4963-8131-AFEDA801AB8A}"
 #elif defined(LINK_APPLICATION)
 #define PRODUCT_NAME "InchikiBox Link Application"
 #define PRODUCT_X64 "{CAE04858-FC2B-4B27-B07B-E9BBD5507868}"
@@ -86,7 +90,12 @@
 #endif
 #define FIXTURE_WORD 2
 #define FIXTURE_CABINET "#Job.cab"
-static u8 service_data[6144 + 1]; // one more byte to distinguish EOF from overflow
+// One more byte distinguishes EOF from overflow.
+#ifdef NOTE_APPLICATION
+static u8 service_data[8704 + 1];
+#else
+static u8 service_data[6144 + 1];
+#endif
 static unsigned service_bytes;
 static const char *read_service(int arm) {
     for (;;) {
@@ -104,7 +113,10 @@ static const char *read_service(int arm) {
             break;
         service_bytes += n;
     }
-#ifdef LINK_APPLICATION
+#ifdef NOTE_APPLICATION
+    REQUIRE(service_bytes == (arm ? 8704u : 8192u));
+    return arm ? "8704" : "8192";
+#elif defined(LINK_APPLICATION)
     (void)arm;
     REQUIRE(service_bytes == 3584u);
     return "3584";

@@ -18,17 +18,6 @@ _Static_assert(ArchiveBurst % SubmitPages == 0, "complete submissions in a stora
 // Each allocation receives whole wire packets. Keep the deadline credit
 // interval fixed at ArchiveBatch even if the broker flushes more often.
 static unsigned archive_rows = ArchiveBatch;
-static unsigned archive_option(const char *s) {
-    if (!s || *s < '1' || *s > '9')
-        return 0;
-    unsigned mib = 0;
-    while (*s) {
-        if (*s < '0' || *s > '9' || mib > 51)
-            return 0;
-        mib = 10 * mib + *s++ - '0';
-    }
-    return mib >= 4 && mib <= 512 && !(mib & (mib - 1)) ? mib * 1024 * 1024 : 0;
-}
 // Start with the rest of the current packet. This permits a single
 // partial page shared by the final CAB member and the raw MSI cache.
 static unsigned archive_cache_step(unsigned pos, unsigned total) {

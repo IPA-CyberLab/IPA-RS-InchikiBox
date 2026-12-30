@@ -11,8 +11,15 @@ static const Col Shortcut[] = {
     {"DisplayResourceDLL", 0x1dff}, {"DisplayResourceId", 0x1502},
     {"DescriptionResourceDLL", 0x1dff}, {"DescriptionResourceId", 0x1502}};
 static const char *const shortcuts[] = {
+#ifdef NOTE_APPLICATION
+    "Link1", "MENU", "NOTES|" PRODUCT_NAME, "Documents", "[HELD]", 0,
+    // 文章を入力して保存 in the package code page.
+    "\x95\xb6\x8f\xcd\x82\xf0\x93\xfc\x97\xcd\x82\xb5\x82\xc4\x95\xdb\x91\xb6",
+    0, "Badge", 0, 0, "APPDIR", 0, 0, 0, 0,
+#else
     "Link1", "MENU", "LAUNCH|Launch utility", "Documents", "[HELD]", 0,
     "Guest utility", 0, "Badge", 0, 0, "APPDIR", 0, 0, 0, 0,
+#endif
     "Link2", "AUTORUN", "Startup", "Documents", "[#First]", "--instance",
     0, 0, "Badge", "0", "7", "APPDIR", 0, 0, 0, 0};
 TABLE(Shortcut, shortcuts);

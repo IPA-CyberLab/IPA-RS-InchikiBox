@@ -68,7 +68,10 @@ API Word GlobalSize(H);
 #define ARCH L"x64"
 #endif
 enum { Home, Paper, Calculator, Month, Arrived = 0x8071, Departed, Quit = 0x0010 };
-static const W *const label[] = {L"アプリ一覧", L"メモ帳", L"電卓", L"カレンダー"};
+#ifndef HOME_TITLE
+#define HOME_TITLE L"アプリ一覧"
+#endif
+static const W *const label[] = {HOME_TITLE, L"メモ帳", L"電卓", L"カレンダー"};
 static const W *const classes[] = {L"Inchiki.Launchpad", L"Inchiki.Paper", L"Inchiki.Calculator",
                                    L"Inchiki.Month"};
 static const W *const events[] = {L"机を閉じる", L"メモ帳を開く", L"電卓を開く", L"暦を開く"};

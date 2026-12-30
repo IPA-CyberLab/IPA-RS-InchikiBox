@@ -16,3 +16,14 @@ static unsigned volume_size_option(const char *text) {
         return 0;
     return size * 1024;
 }
+static unsigned archive_option(const char *s) {
+    if (!s || *s < '1' || *s > '9')
+        return 0;
+    unsigned mib = 0;
+    while (*s) {
+        if (*s < '0' || *s > '9' || mib > 51)
+            return 0;
+        mib = 10 * mib + *s++ - '0';
+    }
+    return mib >= 4 && mib <= 512 && !(mib & (mib - 1)) ? mib * 1024 * 1024 : 0;
+}
