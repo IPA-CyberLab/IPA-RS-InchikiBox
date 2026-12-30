@@ -4257,3 +4257,16 @@ tools/console-summary 3bbef01b1b8e0201cb3a3871c0fa21e754c876b6 docs/console-3bbe
 2026-12-30 手元の Linux x86-64 で `tools/host && tests/native-entrypoints --streams`。同一ソースから生成した各形式の自作 PE で、[複製と入出力](../tests/memstream) の 83 項目、[位置と転送](../tests/memseek) の 86 項目がそれぞれ x64 と ARM64 で一致した。末尾でバッファの未使用部分が変わらないことも記録した。`expected.txt` はこの実装の回帰用で、Windows の観測値は別に照合する。
 
 `tests/runtime-values` の [memcaps](../tests/memcaps) は両形式で `MEM`。上限に達した後、最後の複製を解放するまで空きができない。別スレッドによる 4 KiB 境界をまたぐ書き込みを元のストリームから確認し、再拡張分がゼロで、上限を超えた書き込みが現在位置に影響しないことを検査した。`tools/unit` の `scaled` では、私有のページを画像用に重複確保せず、解放後に再利用した DIB ではページ全体がゼロになることを確認した。
+
+### シェルリンクをメモリで開く
+
+2026-12-30 手元の Linux x86-64 で `tools/host && tests/runtime-values && tests/native-entrypoints --streams`。[同じ SHA-256 の linkcheck](../tests/linkcheck/SHA256SUMS) による照合は次のとおり。各数は通常パス 1、保存パス 2、説明 4、作業先 8、引数 16、アイコン 32、表示方法 64 が期待と一致したときの合計。
+
+| 環境 | PE | LinkInfo のみ | 両方 | 両方、保存パス優先 | 追加ブロックのみ | 追加ブロックのみ、保存パス優先 | 終了 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Linux x86-64 | x64 | 124 | 126 | 127 | 126 | 127 | 0 |
+| Linux x86-64 | ARM64 | 124 | 126 | 127 | 126 | 127 | 0 |
+| [Windows Server 2025 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52838115022/job/163564510012) | x64 | 124 | 126 | 127 | 126 | 127 | 0 |
+| [Windows 11 ARM64 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52824926709/job/163519753126) | ARM64 | 124 | 126 | 127 | 126 | 127 | 0 |
+
+[linkedit](../tests/linkedit) は日本語の説明、引数、作業先、アイコン番号、キー、表示方法を別オブジェクトで読み戻し、両 PE の 52 項目が一致。[linklimit](../tests/linklimit) は `LNK`。同じストリームの 3 バイト目の直後から 2 件を連続保存し、保存容量不足と読み取り途中の切断で編集内容・変更状態・現在位置が維持された。`tools/unit` の `shelllink` は最終バイトを含め途中で切れる全長と、2 か所の対象パスが異なる場合を拒否した。これらの編集試験と対象日本語版 Windows 11 の比較は未検証。

@@ -1,4 +1,4 @@
-// Reference Windows only. Exercise Unicode Shell Link reads in memory.
+// Read Unicode Shell Links in memory on the runtime and reference Windows.
 // No paths from the command line, target resolution, Save or launch.
 #include "../msipkg/output.h"
 typedef struct { D head; W mid, tail; B rest[8]; } Guid;

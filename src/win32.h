@@ -125,6 +125,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "comfactory.h"
 #include "combridge.h"
 #include "comstream.h"
+#include "comlink.h"
 #include "comfolder.h"
 #include "unwindcall.h"
 #include "ads.h"

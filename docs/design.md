@@ -3927,3 +3927,11 @@ Windows 11 26H2 日本語版、Windows Installer 5.0 を対象に 2026-12-30 に
 - 初期値はプロセス内に複製し、同じストリームから作った複製はデータを共有する。各 COM オブジェクトは独立した現在位置と参照数を持つ。別のゲストスレッドからも、同じプロセス内のこの種類のストリームだけを直接扱える。実行中のメソッドはゲストのコールバックを呼ばず、スレッドの切替えを挟まない。外部 COM サーバーやホストの COM は使わない。
 - ストリームのために全プロセスのメモリ上限を増やさず、描画にも使う既存の非実行領域からページ単位で確保する。ゲストからアドレスで読める範囲は従来どおり DIB のみ。1 件 64 KiB、同時に 16 件まで。末尾を超える書き込みや再拡張で新たに読める範囲をゼロで埋める。位置は 32 ビットの範囲内とする。
 - `CopyTo` は本ランタイムの別のメモリストリームまたは複製に限る。書き込みは共有先に即時反映し、トランザクションを使わない。外部オブジェクトへの転送、自身への転送、領域のロックと取り消しなど未対応の操作はエラーを返す。
+
+### シェルリンクの COM オブジェクト
+
+2026-12-30 に Windows 11 26H2 向けに [MS-SHLLINK 10.0、2025-11-21](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-shllink/16cb4ca1-9339-4d0c-a68d-bf1d6cc0f943) の 2.1、2.3、2.4、2.5.4 と、[IShellLinkW](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nn-shobjidl_core-ishelllinkw)、[GetPath](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ishelllinkw-getpath)、[SetPath](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ishelllinkw-setpath)、[QueryInterface](https://learn.microsoft.com/en-us/windows/win32/api/unknwn/nf-unknwn-iunknown-queryinterface%28refiid_void%29)、IPersistStream の [Load](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-ipersiststream-load)、[Save](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-ipersiststream-save)、[IsDirty](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-ipersiststream-isdirty)、[GetSizeMax](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-ipersiststream-getsizemax) を確認した。
+
+- 単一の COM オブジェクトにインターフェイスごとのゲストアドレスを割り当て、同じ IUnknown と参照数を共有する。最後の解放まで 1 件ごとに私有ページ 1 枚を使用し、16 件まで同時に扱う。作成スレッドに限定し、外部 COM サーバーや別プロセスを呼び出さない。
+- ローカルの固定ディスク、ASCII の対象パス、UTF-16 の説明・作業先・引数・アイコン、表示方法、ホットキーに限定する。リンク内の各文字列は 259 単位まで。オフセット、長さ、終端、複数のパス表現が一致することを確認してから読み取る。通常のパスと `SLGP_RAWPATH` の違いは [比較用 PE](../tests/linkcheck) の観測範囲に限る。
+- 保存には MSI と同じ書き出し処理を使う。対象パスの表現を両方含む形式で最大 3,784 バイト。現在位置からの読み書きに成功した場合のみその長さだけ進める。容量不足、壊れたデータ、未対応のストリームではメソッドを失敗させる。ID リスト、UNC、環境変数の展開、対象の探索や実行は含めない。

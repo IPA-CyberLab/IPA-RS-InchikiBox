@@ -1,0 +1,85 @@
+// Only our own strings, memory streams and link objects. No Save to
+// disk, path resolution, launch, UI, or requests to an external server.
+#include "api.h"
+static const W target[] = L"C:\\Inchiki\\Launch\\client.exe";
+static const W working[] = L"C:\\Inchiki\\Launch";
+static const W arguments[] = L"--title \"日本語\"";
+static const W description[] = L"記録用のリンク";
+static const W icon[] = L"C:\\Inchiki\\Icons\\badge.ico";
+static void fields(Link *s) {
+    W text[300];
+    int index = 0, command = 0;
+    W key = 0;
+    note(s->v->path(s, text, 300, 0, 0));
+    note(equal(text, target));
+    note(s->v->desc(s, text, 300));
+    note(equal(text, description));
+    note(s->v->dir(s, text, 300));
+    note(equal(text, working));
+    note(s->v->args(s, text, 300));
+    note(equal(text, arguments));
+    note(s->v->icon(s, text, 300, &index));
+    note(equal(text, icon));
+    note(index == -7);
+    note(s->v->show(s, &command));
+    note(command);
+    note(s->v->key(s, &key));
+    note(key);
+}
+void start(void) {
+    CHECK(!CoInitializeEx(0, 2), 20);
+    Factory *f = 0;
+    Link *s = 0;
+    CHECK(!CoGetClassObject(&link_class, 1, 0, &factory_iid, &f) && f, 21);
+    CHECK(!f->v->create(f, 0, &link_iid, &s) && s, 22);
+    f->v->release(f);
+    Persist *p = 0;
+    CHECK(!s->v->query(s, &persist_iid, &p) && p, 23);
+    Iid cls;
+    note(p->v->class_id(p, &cls));
+    note(cls.first == link_class.first && cls.last == link_class.last);
+    Link *a = 0, *b = 0;
+    CHECK(!p->v->query(p, &identity_iid, &a) && a, 24);
+    CHECK(!s->v->query(s, &identity_iid, &b) && b, 25);
+    note(a == b);
+    a->v->release(a);
+    b->v->release(b);
+    note(p->v->dirty(p));
+    note(s->v->set_path(s, target));
+    note(s->v->set_desc(s, description));
+    note(s->v->set_args(s, arguments));
+    note(s->v->set_dir(s, working));
+    note(s->v->set_icon(s, icon, -7));
+    note(s->v->set_show(s, 3));
+    note(s->v->set_key(s, 0x024b));
+    note(p->v->dirty(p));
+    fields(s);
+    s->v->release(s);
+    Stream *data = SHCreateMemStream(0, 0);
+    CHECK(data, 26);
+    Q upper = 0;
+    note(p->v->size(p, &upper));
+    note(upper > 0);
+    note(p->v->save(p, data, 0));
+    note(p->v->dirty(p));
+    Q bytes = 0;
+    note(data->v->seek(data, 0, 1, &bytes));
+    note(bytes > 76 && bytes <= upper);
+    CHECK(!data->v->seek(data, 0, 0, 0), 27);
+    note(p->v->save(p, data, 1));
+    note(p->v->dirty(p));
+    p->v->release(p);
+    Persist *copy = 0;
+    CHECK(!CoCreateInstance(&link_class, 0, 1, &persist_iid, &copy) && copy, 28);
+    CHECK(!data->v->seek(data, 0, 0, 0), 29);
+    note(copy->v->load(copy, data));
+    data->v->drop(data);
+    note(copy->v->dirty(copy));
+    Link *read = 0;
+    CHECK(!copy->v->query(copy, &link_iid, &read) && read, 30);
+    copy->v->release(copy);
+    fields(read);
+    read->v->release(read);
+    CoUninitialize();
+    finish();
+}

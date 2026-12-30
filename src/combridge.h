@@ -7,6 +7,9 @@ enum {
     AdsGroupKind,
     DesktopFactoryKind,
     MemoryStreamKind,
+    LinkFactoryKind,
+    ShellLinkWideKind,
+    PersistStreamKind,
     ComKinds,
     ComSlotCount = 32,
     ComObjectStart = Page / 2,
@@ -27,6 +30,8 @@ static u32 com_from_win32(u32 e) {
 static unsigned com_arity(unsigned method) {
     static const u8 factory[] = {3, 1, 1, 4, 2};
     static const u8 stream[] = {3, 1, 1, 4, 4, 4, 2, 5, 2, 1, 4, 4, 3, 2};
+    static const u8 link[] = {3, 1, 1, 5, 2, 2, 3, 2, 3, 2, 3, 2, 2, 2, 2, 2, 4, 3, 3, 3, 2};
+    static const u8 persist[] = {3, 1, 1, 2, 1, 2, 3, 2};
     static const u8 desktop[] = {3, 1, 1, 7, 4, 5, 5, 4, 4, 4, 7, 4, 6};
     // IUnknown, IDispatch, IADs and the IADsGroup extension. No slot
     // is exposed on a user for the unsupported IADsUser extension.
@@ -35,8 +40,12 @@ static unsigned com_arity(unsigned method) {
     unsigned slot = method % ComSlotCount, kind = method / ComSlotCount;
     if ((kind == AdsGroupKind && slot < sizeof ads) || (kind == AdsUserKind && slot < 20))
         return ads[slot];
-    if (kind == DesktopFactoryKind && slot < sizeof factory)
+    if ((kind == DesktopFactoryKind || kind == LinkFactoryKind) && slot < sizeof factory)
         return factory[slot];
+    if (kind == ShellLinkWideKind && slot < sizeof link)
+        return link[slot];
+    if (kind == PersistStreamKind && slot < sizeof persist)
+        return persist[slot];
     if (kind == MemoryStreamKind && slot < sizeof stream)
         return stream[slot];
     if (kind == DesktopKind && slot < sizeof desktop)
@@ -76,7 +85,7 @@ static int com_supports(unsigned kind, u64 riid) {
         return 1;
     if (kind == MemoryStreamKind)
         return first == 12; // IID_IStream
-    if (kind == DesktopFactoryKind)
+    if (kind == DesktopFactoryKind || kind == LinkFactoryKind)
         return first == 1;                          // IID_IClassFactory
     return kind == DesktopKind && first == 0x214e6; // IID_IShellFolder
 }
@@ -96,6 +105,10 @@ static ComObject *com_allocate(unsigned kind) {
     }
     return 0;
 }
+static void com_forget(ComObject *o) {
+    encode(com_data + ComObjectStart + 8 * (o - com_objects), 8, 0);
+    *o = (ComObject){0};
+}
 static u32 com_offer(unsigned kind, u64 riid, u64 output) {
     if (!output)
         return ComPointer;
@@ -108,33 +121,36 @@ static u32 com_offer(unsigned kind, u64 riid, u64 output) {
     save(output, 8, com_address(o));
     return 0;
 }
-static u32 desktop_create(u64 outer, u64 iid, u64 out) {
+static u32 link_create(u64 iid, u64 out);
+static u32 link_method(ComObject *o, unsigned slot, const u64 *a);
+static u32 shell_com_create(int link, u64 outer, u64 iid, u64 out) {
     if (!iid || !out)
         return ComPointer;
     save(out, 8, 0);
     if (outer)
         return ComNoAggregation;
-    return com_offer(DesktopKind, iid, out);
+    return link ? link_create(iid, out) : com_offer(DesktopKind, iid, out);
 }
-static u32 shell_activation(int create, const u64 *a) {
-    return create ? desktop_create(a[1], a[3], a[4]) : com_offer(DesktopFactoryKind, a[3], a[4]);
+static u32 shell_activation(int create, int link, const u64 *a) {
+    return create ? shell_com_create(link, a[1], a[3], a[4])
+                  : com_offer(link ? LinkFactoryKind : DesktopFactoryKind, a[3], a[4]);
 }
-static u32 desktop_factory(unsigned slot, const u64 *a) {
-    static unsigned locks;
+static u32 shell_factory(int link, unsigned slot, const u64 *a) {
+    static unsigned locks[2];
     if (slot == 3)
-        return desktop_create(a[1], a[2], a[3]);
+        return shell_com_create(link, a[1], a[2], a[3]);
     if (slot != 4)
         return ComNotImplemented;
     // This built-in server remains resident. Balance explicit locks across
     // factory lifetimes and reject unmatched releases.
     if ((u32)a[1]) {
-        if (locks == ~0u)
+        if (locks[link] == ~0u)
             return ComNoMemory;
-        locks++;
+        locks[link]++;
     } else {
-        if (!locks)
+        if (!locks[link])
             return 0x8000ffffu;
-        locks--;
+        locks[link]--;
     }
     return 0;
 }
@@ -152,6 +168,8 @@ static u32 com_dispatch(unsigned method, const u64 *a) {
         return ComPointer;
     if (kind != MemoryStreamKind && o->owner != running)
         return ComSameThread;
+    if (kind == ShellLinkWideKind || kind == PersistStreamKind)
+        return link_method(o, slot, a);
     if (!slot) {
         if (!a[1] || !a[2])
             return ComPointer;
@@ -173,14 +191,14 @@ static u32 com_dispatch(unsigned method, const u64 *a) {
         if (!--o->refs) {
             if (kind == MemoryStreamKind)
                 memory_stream_close(o);
-            encode(com_data + ComObjectStart + off, 8, 0);
+            com_forget(o);
         }
         return o->refs;
     }
     if (kind == MemoryStreamKind)
         return memory_stream_call(o, slot, a);
-    if (kind == DesktopFactoryKind)
-        return desktop_factory(slot, a);
+    if (kind == DesktopFactoryKind || kind == LinkFactoryKind)
+        return shell_factory(kind == LinkFactoryKind, slot, a);
     if (kind == DesktopKind)
         return desktop_method(slot, a);
     if (kind == AdsUserKind || kind == AdsGroupKind)

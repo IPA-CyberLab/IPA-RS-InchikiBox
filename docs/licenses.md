@@ -1401,3 +1401,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-30。サービス引数、[コマンドライン照合](../tests/msicommand)、[構成照会](../tests/msiline)、MSI の作成と検査は自作 MIT。`tools/services-probe --service-command` と `tools/svcconfig-probe --service-command` は既確認の Ubuntu LLVM 18.1.3 と自作 C、DEF を使う。CRT なしの x64 / ARM64 各組でインポートがそれぞれ 13 件と 17 件で一致し、KERNEL32 と ADVAPI32 の自作宣言の範囲内。`tools/author-msi --service-command` が両 PE のうちサービスだけを自作 MSI に収録する。いずれも試験専用で通常配布物に追加しない。外部の DLL やコード、新しい依存はない。
 
 2026-12-30。メモリストリーム本体、[複製と入出力](../tests/memstream)、[位置と転送](../tests/memseek)、[容量とスレッド](../tests/memcaps) は自作 MIT。`tools/abi-probe memstream memseek memcaps` と既確認の Ubuntu LLVM 18.1.3 で自作 C と DEF から CRT なしで生成。各 PE のインポートは両 ISA 共通で 6、4、8 件、KERNEL32 と SHLWAPI の自作宣言に一致した。いずれも試験用。Windows SDK、シェルや COM の実装コード、実行バイナリの取り込みはない。依存の変更なし。
+
+2026-12-30。シェルリンクの読み取り、COM による編集、[編集と再読込](../tests/linkedit)、[容量と失敗時の確認](../tests/linklimit) は自作 MIT。`tools/abi-probe linkedit linklimit` は既確認の Ubuntu LLVM 18.1.3 と自作の宣言を使用した。CRT なしの自作 PE の KERNEL32、OLE32、SHLWAPI に対するインポートは両 ISA とも順に計 8、7 件で宣言と照合した。既存の `tests/linkcheck` の PE は変更せず両環境で共用する。テスト専用で Windows の COM 実装と DLL は同梱しない。依存の追加なし。

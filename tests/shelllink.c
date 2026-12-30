@@ -1,6 +1,6 @@
 #include "../src/linux.h"
 #include "../src/bytes.h"
-#include "../src/shelllink.h"
+#include "../src/shellread.h"
 #define TEXT(x) ((LinkString){u##x, sizeof(u##x) / 2 - 1})
 #define CHECK(x) do { if (!(x)) quit(__LINE__); } while (0)
 void boot(void) {
@@ -37,6 +37,34 @@ void boot(void) {
         CHECK(env[8 + i] == c && decode(env + 268 + 2 * i, 2) == c);
     }
     CHECK(decode(block + len - 4, 4) == 0);
+    ShellLinkValues value = {.show = 111};
+    for (unsigned i = 0; i < len; i++)
+        CHECK(!shell_link_read(&value, block, i) && value.show == 111);
+    CHECK(shell_link_read(&value, block, sizeof block) == len);
+    CHECK(value.size == 13579 && value.show == 1 && value.serial == link.serial && value.raw &&
+          value.preferred);
+    const LinkString fields[] = {link.target, link.description, link.working, link.arguments,
+                                 link.icon};
+    for (unsigned i = 0; i < LinkParts; i++) {
+        CHECK(value.part[i].length == fields[i].n && !value.part[i].text[fields[i].n]);
+        for (unsigned j = 0; j < fields[i].n; j++)
+            CHECK(value.part[i].text[j] == fields[i].p[j]);
+    }
+    unsigned extra = len - 792;
+    const unsigned bad_fields[] = {
+        0,   4,      12,    20,        60,        66,          74,          76,     80,  84,
+        88,  92,     96,    100,       104,       108,         112,         116,    124, 128,
+        129, 76 + n, extra, extra + 4, extra + 8, extra + 268, extra + 787, len - 4};
+    for (unsigned i = 0; i < sizeof bad_fields / sizeof *bad_fields; ++i) {
+        unsigned offset = bad_fields[i];
+        block[offset] ^= 0x7f;
+        CHECK(!shell_link_read(&value, block, len));
+        block[offset] ^= 0x7f;
+    }
+    // Even two internally consistent environment copies must match LinkInfo.
+    block[extra + 11] = block[extra + 274] = 'F';
+    CHECK(!shell_link_read(&value, block, len) && value.part[LinkPath].text[3] == 'I');
+    block[extra + 11] = block[extra + 274] = 'I';
     u8 scratch[1536];
     memset(scratch, 0xab, sizeof scratch);
     for (unsigned i = 0; i < len; i++)
