@@ -1,0 +1,26 @@
+#!/bin/bash
+# Offline maintenance only. Source archives and reference vectors stay outside the distribution.
+set -euo pipefail
+export LC_ALL=C
+folder=${1:?directory with Unicode 17.0.0 UCD files and license.txt}
+(cd -- "$folder" && sha256sum -c - <<'SUMS'
+9fe1a90bd32659d7953616283dc2bffaa165518aae9ace026040c42c559ba606  ReadMe.txt
+2e1efc1dcb59c575eedf5ccae60f95229f706ee6d031835247d843c11d96470c  UnicodeData.txt
+71fd6a206a2c0cdd41feb6b7f656aa31091db45e9cedc926985d718397f9e488  DerivedNormalizationProps.txt
+5019ffd530751a741900c849c0e010332f142a3612234639bd200b82138a87db  NormalizationTest.txt
+e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96  license.txt
+SUMS
+)
+if [[ ${2:-} == verify ]]; then exit; fi
+[[ $# == 1 ]]
+tools/rdp-node verify
+env -i LC_ALL=C build/rdp-node/node --no-addons --no-global-search-paths tools/unicode-tables.cjs "$folder" >src/unicode17.h
+{
+    echo 'Unicode Character Database 17.0.0'
+    echo 'https://www.unicode.org/Public/17.0.0/ucd/'
+    echo 'UnicodeData.txt and DerivedNormalizationProps.txt, derived normalization data.'
+    sed -n '3,5s/^# //p' "$folder/ReadMe.txt"
+    echo
+    cat "$folder/license.txt"
+} >licenses/Unicode-3.0.txt
+tools/notices >THIRD_PARTY_NOTICES

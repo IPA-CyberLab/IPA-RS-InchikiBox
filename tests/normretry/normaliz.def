@@ -1,0 +1,4 @@
+LIBRARY Normaliz.dll
+EXPORTS
+NormalizeString
+IsNormalizedString

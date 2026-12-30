@@ -1,0 +1,6 @@
+#!/bin/bash
+# Keep independent upstream notices intact when regenerating either data table.
+set -euo pipefail
+cat licenses/WHATWG-Encoding.txt
+echo
+cat licenses/Unicode-3.0.txt

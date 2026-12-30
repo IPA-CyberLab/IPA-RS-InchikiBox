@@ -6,6 +6,11 @@ if [[ ${1:-} == sources ]]; then
     ! git ls-files -s | grep -E '^(120000|160000)' > /dev/null || exit 1
     cmp <(git ls-files | grep -vE '^(README.md|docs/[^/]+\.(md|tsv)|review.sha256)$' | sort) \
         <(cut -c67- review.sha256 | sort)
+    cmp <(tools/notices) THIRD_PARTY_NOTICES
+    sha256sum --quiet -c - <<'SUMS'
+388265fd61677bd10c405021aff3442699568a289f155aaf3686ac9716dbd1a7  licenses/WHATWG-Encoding.txt
+dcdf50cc7cc86a6b7da69cf4dff8b72ad559f7b358fa8d1c98ac166182105440  licenses/Unicode-3.0.txt
+SUMS
     sha256sum -c review.sha256
     exit
 fi

@@ -121,6 +121,9 @@ static void conversion_bounds(void) {
     encode(alias_data, 8, 0xcccccccc00420041ul);
     CHECK(LANGUAGE(WideCharToMultiByte, UTF8, 0, VIEW_BASE, 2, VIEW_BASE + ViewStep, 6, 0, 0) == 2);
     CHECK(decode(alias_data, 8) == 0xcccccccc672c4241ul);
+    encode(alias_data, 8, 0xcccccccc3099304bul);
+    CHECK(LANGUAGE(NormalizeString, 1, VIEW_BASE, 2, VIEW_BASE + ViewStep, 6) == 1);
+    CHECK(decode(alias_data, 8) == 0xcccccccc672c304cul);
     view_access = 0;
 }
 static void capacity_limit(void) {
@@ -152,7 +155,29 @@ static void character_classes(void) {
     CHECK(!LANGUAGE(GetStringTypeW, 1, STACK, 2, STACK + 8) && last_error == 50);
     CHECK(load(STACK + 8, 4) == 0x55cc1234);
 }
+static void normalization_bounds(void) {
+    u64 end = STACK + StackSize;
+    save(end - 6, 2, 0x30cf);
+    save(end - 4, 2, 0x309a);
+    save(end - 2, 2, 0);
+    CHECK(LANGUAGE(NormalizeString, 1, end - 6, ~0u, STACK, 2) == 2);
+    CHECK(load(STACK, 4) == 0x30d1);
+    CHECK(LANGUAGE(IsNormalizedString, 1, STACK, 1));
+    CHECK(!LANGUAGE(IsNormalizedString, 2, STACK, 1));
+    // An oversized capacity must not write or validate past the result.
+    CHECK(LANGUAGE(NormalizeString, 2, STACK, 1, end - 4, 500) == 2);
+    CHECK(load(end - 4, 4) == 0x309a30cf);
+    // A two-unit source may expand to two surrogate pairs.
+    save(end - 4, 4, 0xdd5ed834);
+    CHECK(LANGUAGE(NormalizeString, 2, end - 4, 2, STACK, 4) == 4);
+    CHECK(load(STACK, 8) == 0xdd65d834dd57d834ul);
+    CHECK(LANGUAGE(IsNormalizedString, 2, STACK, 4));
+    save(end - 2, 2, 0xd800);
+    CHECK(!LANGUAGE(IsNormalizedString, 1, end - 2, 1) && last_error == 1113);
+    CHECK(!LANGUAGE(NormalizeString, 3, STACK, 2, end - 4, 2) && last_error == 87);
+}
 void boot(void) {
+    normalization_bounds();
     character_classes();
     capacity_limit();
     conversion_bounds();

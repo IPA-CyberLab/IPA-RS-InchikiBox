@@ -485,6 +485,10 @@ tools/class-probe windirs winprofile winphysical winlabels tempdir tempnames tem
 
 `tools/host && tests/native-entrypoints` は、[文字コード](tests/pageinfo)、[文字移動](tests/charstep)、[短い出力](tests/defchars) など 12 組の共通 PE を両 ISA で照合します。CP932 と UTF-8 に対応し、既定の ANSI と OEM は 932 です。[近似変換、未対応文字、対象範囲](docs/design.md#日本語コードページとカーソル移動) を確認してください。
 
+### UTF-16 の正規化
+
+`tools/host && tests/normalization` で x64 と ARM64 の自作 PE を使います。`Normaliz.dll` の `NormalizeString` と `IsNormalizedString` に対し、濁点、半角カナ、補助文字、短いバッファ、エラーを検査します。Unicode 17.0.0 の数値表は両 CPU で共通です。[台帳](docs/licenses.md) にある 5 ファイルを保管した環境では `tests/unicode-conformance /path/to/ucd17` で全例をオフライン照合できます。
+
 ### 日本語のロケール名、全角と半角、かなの変換
 
 `tools/host && tests/native-entrypoints` では [ロケール](tests/localeid)、[濁点](tests/lcvoice)、[かな](tests/lckana)、[検索](tests/ordfind) も検査します。`tools/unit && tools/nls-usage` で [同じ入力](tests/nlsload) による一時領域の比較を実行できます。[実装の範囲](docs/design.md#日本語のロケールと文字列検索) と [比較の結果](docs/results.md#ロケール名とかなの変換) を参照してください。

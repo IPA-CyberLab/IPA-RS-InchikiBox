@@ -1,0 +1,12 @@
+#!/bin/bash
+# Local, independent of the network and of all platform NLS/ICU services.
+set -euo pipefail
+source tools/workspace-env
+tools/unicode-source "${1:?directory with reviewed Unicode files}" verify
+tools/toolchain
+mkdir -p build
+clang -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -nostdinc -nostdlib \
+    -fno-stack-protector -static -fuse-ld=lld -Wl,-z,noexecstack tests/uninorm.c -o build/uninorm
+tools/preflight build/uninorm
+tools/audit build/uninorm
+build/uninorm --ucd <"$1/NormalizationTest.txt"

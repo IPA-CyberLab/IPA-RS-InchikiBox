@@ -41,5 +41,6 @@ enum {
     Secur32,
     Ucrt,
     Comdlg32,
+    Normaliz,
     SystemLimit
 };

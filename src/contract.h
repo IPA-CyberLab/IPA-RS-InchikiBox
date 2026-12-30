@@ -76,6 +76,8 @@ static int module_exports(unsigned module, unsigned id) {
             return 1;
         }
     }
+    if (services[id].module == Normaliz && (module == Kernel32 || module == KernelBase))
+        return id == ApiNormalizeString || id == ApiIsNormalizedString;
     // The Win64 unwind entry points are present in both named DLLs.
     if (module == Ntdll)
         return id == ApiRtlCaptureContext || id == ApiRtlLookupFunctionEntry ||

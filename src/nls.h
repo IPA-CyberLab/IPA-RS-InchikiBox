@@ -1,6 +1,7 @@
 // Japanese target profile. No dependency on the Linux process locale.
 #include "utf8.h"
 #include "jis.h"
+#include "uninorm.h"
 enum { UTF8 = 65001, Japanese = 932, ConversionLimit = 65536 };
 static const struct {
     u32 ansi, language;
@@ -111,7 +112,9 @@ typedef struct {
 typedef union {
     u8 bytes[4 * ConversionLimit];
     SearchUnit pattern[ConversionLimit];
+    Normalization normalization;
 } NlsWork;
+_Static_assert(sizeof(NlsWork) == 4 * ConversionLimit, "fixed NLS workspace");
 #ifdef IB_NLS_IN_WORKER
 // Reserve the conversion buffer only in workers that can call Win32.
 // A metadata reader and the broker have no guest string conversion API.
@@ -131,8 +134,12 @@ static NlsWork nls_work;
 #include "width.h"
 #include "chartype.h"
 #include "wordorder.h"
+#include "normaliz.h"
 static u64 language_api(unsigned id, const u64 *args) {
     switch (id) {
+    case ApiNormalizeString:
+    case ApiIsNormalizedString:
+        return normalization_api(id == ApiIsNormalizedString, args);
     case ApiMultiByteToWideChar:
         return convert(0, args);
     case ApiWideCharToMultiByte:

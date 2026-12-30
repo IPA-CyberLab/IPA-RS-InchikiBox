@@ -3652,3 +3652,11 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 [Server 2025 x64 1 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52723740504/job/163175704106) と [2 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52724978936/job/163179899154) で `msicodelen` の全 90 項目が一致した。参照側は 38 文字でも外側の波括弧が壊れた場合に 87、内側の不正文字には 1605。出力のハンドルは保たれる。以前の実装と異なった 8 項目を修正し、サーバーの参照試験でも検査する。
 
 `tools/host && tests/installer-inspect && tests/install-clients && tests/install-product` で再試験できる。手元の Linux x86-64 で自作 x64・ARM64 PE の `msicodelen` 90 項目と `msiabsent` 84 項目を両方とも上記参照値と照合した。サービスと製品の作成・照会は自作の MSI を使った独立した試験。日本語版 Windows 11 の実測は未検証。
+
+### 正規化データ、Win32 と例外の比較（2026-12-30）
+
+手元の Linux x86-64 で `tests/unicode-conformance /path/to/ucd17` を実行。UCD 17.0.0 の 20,034 行について 5 列 × 4 形式の計 400,680 件が一致。Part 1 の対象外でサロゲートを除いた全スカラーにも 4 形式を適用し、4,379,912 件で元の値を保持した。`tools/unit` の短い試験では正規順序、合成を妨げる同じ結合クラス、半角カナとハングル、作業領域の上限、領域末尾のサロゲート、別アドレスへの出力を確認。生成入力 5 ファイルを作業用に複製して 1 件ずつ変更した場合、すべてハッシュ検査で拒否した。
+
+`tools/host && tests/normalization`。自作 9 種各 2 ISA の PE で 818 項目ずつを確認。`normforms` 88、`normlimits` 94、`normerrors` 90、`normexports` 89 の計 361 項目は [Server 2025 x64 の 1 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52726945719/job/163186513601) と [2 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52727425274/job/163188120193) とも一致した。残る 5 種 457 項目はこの時点ではゲスト間の一致のみ。参照機と同じ ISA の PE だけを Windows 上で実行した。日本語版 Windows 11 の NLS バージョンと結果の一致は未検証。
+
+[Server 2025 x64 の例外試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52725783775/job/163182608366) でも `udfault` の 56 項目が一致した。直近で 4 ジョブの全記録を集計した [dbbd51f1](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52716089416) は `tools/ci-log 52716089416 | tools/compare` で合計 PE の Linux 記録 352、Windows 記録 104、比較 208 組が一致。いずれもホステッドランナーを使用。

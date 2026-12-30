@@ -1253,3 +1253,19 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### 定義された不正命令の試験（2026-12-30）
 
 命令デコーダー、単体試験、`tests/udfault` の C、インラインアセンブリ、DEF は自作 MIT。既存の Ubuntu LLVM 18.1.3 と `tools/abi-probe udfault` で ISA ごとに 1 回生成。両 PE は KERNEL32 の宣言 8 件だけをインポートし、CRT、SDK ライブラリ、第三者の例外処理コードを含まない。試験用で顧客配布には追加しない。
+
+### Unicode 正規化データ 17.0.0（2026-12-30）
+
+導入前に Unicode, Inc. の [利用条件](https://www.unicode.org/copyright.html)、[Unicode License v3 原文](https://www.unicode.org/license.txt)、[UCD 17.0.0 の版表示](https://www.unicode.org/Public/17.0.0/ucd/ReadMe.txt) と各ファイルの表示を確認した。`/Public/` 配下の当該データに別個の制限は見当たらない。複製・改変・配布の許諾と、複製または付属文書に著作権表示と許諾文を残す条件を確認した。権利者名を販促に使わない。自作コードのライセンスを変える条項はない。数値表は元の Unicode-3.0 で保持し、自作部分を MIT で公開する。
+
+| 入力 | SHA-256 | 利用・配布先 |
+|---|---|---|
+| [ReadMe.txt](https://www.unicode.org/Public/17.0.0/ucd/ReadMe.txt) | `9fe1a90bd32659d7953616283dc2bffaa165518aae9ace026040c42c559ba606` | 版、著作権、商標表示の確認と抜粋 |
+| [UnicodeData.txt](https://www.unicode.org/Public/17.0.0/ucd/UnicodeData.txt) | `2e1efc1dcb59c575eedf5ccae60f95229f706ee6d031835247d843c11d96470c` | 結合クラス、分解規則、合成ペア |
+| [DerivedNormalizationProps.txt](https://www.unicode.org/Public/17.0.0/ucd/DerivedNormalizationProps.txt) | `71fd6a206a2c0cdd41feb6b7f656aa31091db45e9cedc926985d718397f9e488` | 合成除外集合を表の生成時だけ使用 |
+| [NormalizationTest.txt](https://www.unicode.org/Public/17.0.0/ucd/NormalizationTest.txt) | `5019ffd530751a741900c849c0e010332f142a3612234639bd200b82138a87db` | ローカルの適合試験入力のみ。同梱なし |
+| [license.txt](https://www.unicode.org/license.txt) | `e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96` | [当時の許諾文と表示](../licenses/Unicode-3.0.txt)を両 CPU のサーバー配布物に収録 |
+
+[生成表](../src/unicode17.h) はコードを含まない数値データを自作の配列定義で包み、x64 と ARM64 の静的 ELF に組み込む。ソース、`tools/host` の出力、両 OCI と接続用 Linux サーバーのアーカイブに [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES) を含める。Windows クライアント用 RDP 設定・スクリプト、Windows 試験 PE に表は入らない。静的・動的な外部ライブラリ、オプション機能、推移依存は追加しない。[変換器](../tools/unicode-tables.cjs)、[正規化](../src/uninorm.h)、[API](../src/normaliz.h)、適合試験と 9 種の自作 PE は MIT。既存の監査済み LLVM 18.1.3 でビルドし、SDK、CRT、ICU のコードは使わない。
+
+再生成時だけ既存の審査済み Node.js 24.21.0 を使う。標準のファイル操作とパス処理だけを使い、ホスト組込みの正規化関数は呼ばない。上の 5 ファイルを同じディレクトリに置き `tools/unicode-source /path/to/ucd17` で再生成する。上流 URL の内容変更時は各原文と由来の再審査が必要。通常ビルド・CI で上流へのアクセスは不要。`tools/audit sources` は審査済みファイル一覧・ダイジェストに加え、WHATWG と Unicode の表示原本 2 件のハッシュ、連結結果と配布用表示のバイト一致を確認する。
