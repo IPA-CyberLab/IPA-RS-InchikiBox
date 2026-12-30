@@ -85,7 +85,8 @@ static u32 range_change(unsigned owner, Handle *h, const Message *m) {
 }
 static void range_request(unsigned owner, Handle *h, Message *m) {
     u32 status = range_change(owner, h, m);
-    if (!status || status == 33 || status == 158)
+    // An immediate release does not post a new file notification.
+    if ((!status && m->a != RangeRelease) || status == 33 || status == 158)
         h->cursor->completed = !(h->cursor->modes & FileSkipSignal);
     // The one-shot operation has no pending slot. Only the queued
     // operation can keep a waiter when immediate acquisition fails.

@@ -17,7 +17,12 @@ static void byte_range_checks(void) {
     CHECK(open.value != ~0ul && !open.error);
     u64 id = open.value;
     Handle *a = lookup(0, id);
-    CHECK(a && a->cursor);
+    CHECK(a && a->cursor && a->cursor->completed);
+    CHECK(!lock_bytes(0, id, RangeTry | RangeExclusive, 4, 1));
+    Message modes = {.op = SetPortModes, .value = id, .a = FileSkipSignal};
+    object_request(0, &modes);
+    CHECK(modes.error == 87 && !a->cursor->modes && !a->cursor->completed);
+    CHECK(!lock_bytes(0, id, RangeRelease, 4, 1) && !a->cursor->completed);
     Message put = {.op = WriteDisk, .n = 4, .value = id, .data = {9, 8, 7, 6}};
     object_request(0, &put);
     CHECK(put.value && put.n == 4);

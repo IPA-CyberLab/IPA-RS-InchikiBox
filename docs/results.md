@@ -3634,3 +3634,9 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 | x86_64 | 268435456 | aarch64 | X | 188939257 | 220000 | 9260 |
 
 [`f2589189` の Windows 11 ARM64 25H2 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52714893308/job/163145933002) の編集 30 本も 2,575 項目が一致。[再実行後の `e4782763`](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52715581059) は補助 Windows と Linux の合計試験が 208 組一致。編集、製品照会、範囲ロックなど両比較機の記録を再照合した 45 本、3,670 項目の判定を補助 ARM64 でも有効にした。`ntbyte` は書込競合時の状態欄 4 項目に両比較機間の差が残る。
+
+### 同期オープンと即時完了（2026-12-30）
+
+[`4e6b869e` の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52722016092/job/163169880016) の `rangeinitial` は初回待機、即時取得、通知モード変更と解除の 27 項目に差があった。修正後は手元の Linux x86-64 の両ゲストで 14 本、1,069 項目が一致。`tools/host` に続けて `tests/file-ranges`、`tests/file-identity`、`tests/file-positions`、`tests/native-dequeue`、`tests/dirwalk`、`tests/stream-io`、`tests/file-hints` を実行した。`tests/native-entrypoints` の入出力関連 109 本の 218 レコードも最適化ビルドで一致。
+
+両補助機とも NTFS。`ntbyte` の書き込み競合は比較した [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52714893308/job/163145933002) の 7 記録で状態欄が `0xc0000054` と転送数 0 に変わり、[Server x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52717752696/job/163155551369) の 12 記録では初期値を保持した。戻り値は同じ。追加の `ntconflict` と `rangefast` は計 184 項目を両ゲストで比較し、副作用を含めて記録。Windows 照合は未反映。

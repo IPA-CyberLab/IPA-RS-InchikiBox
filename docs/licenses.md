@@ -1245,3 +1245,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### 登録済みキャッシュと製品コード（2026-12-30）
 
 `src/msicached.h`、既存の自作複合文書読取の拡張、`tools/abi-probe msicachedopen msicodelen` のソース、宣言、DEF、試験は自作 MIT。既存 Ubuntu LLVM 18.1.3 で各アーキテクチャにつき 1 回ずつ生成。各 PE は KERNEL32、MSI、OLE32 の 14 件または 8 件のインポートが宣言と一致。既存の自作サービスと自作 MSI だけを使用。第三者ライブラリ、ツール起動コード、Windows 由来のバイナリ、顧客向け配布物への追加なし。
+
+### ファイルの即時完了と NT の転送結果（2026-12-30）
+
+状態遷移の変更、単体試験、`tools/abi-probe ntconflict rangefast` の C と DEF は自作 MIT。既存 Ubuntu LLVM 18.1.3 で各 ISA につき 1 回生成。前者の KERNEL32 と ntdll の計 17 件、後者の KERNEL32 の 14 件がインポート宣言と一致。CRT、第三者の DLL、追加の配布物はない。

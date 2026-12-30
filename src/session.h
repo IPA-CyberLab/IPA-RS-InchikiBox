@@ -655,12 +655,12 @@ static u32 open_disk(Handle *o, Name *name, Message *msg, FileCursor *cursor) {
     o->rights = rights;
     o->granted = msg->a;
     o->share = share;
-    // Reopening an existing regular file leaves the file signaled.
-    // Keep the observed nonsignaled initial state for a new file.
-    // Both states belong to the open, including all its duplicates.
+    // A synchronous create and reopening an existing regular file
+    // leave the file signaled. For a new overlapped file use the
+    // observed nonsignaled state. Duplicates share the same cursor.
     *cursor = (FileCursor){.refs = 1,
                            .overlapped = !!(msg->c & OverlappedOpen),
-                           .completed = exists && !f->directory};
+                           .completed = !f->directory && (exists || !(msg->c & OverlappedOpen))};
     o->cursor = cursor;
     return 0;
 }

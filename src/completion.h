@@ -268,12 +268,18 @@ static u32 port_request(unsigned owner, Message *m) {
         FileCursor *cursor = h ? h->cursor : net_cursor(owner, handle);
         if (!cursor)
             return 6;
-        if (!cursor->overlapped)
+        int regular = h && h->file && !h->file->directory;
+        if (!cursor->overlapped) {
+            // The invalid synchronous mode request can clear the
+            // current signal, without enabling notification modes.
+            if (regular && (m->a & FileSkipSignal))
+                cursor->completed = 0;
             return 87;
+        }
         cursor->modes |= m->a;
         // Suppressing the file signal applies immediately, even when
         // the handle was already associated with a port.
-        if (h && h->file && !h->file->directory && (cursor->modes & FileSkipSignal))
+        if (regular && (cursor->modes & FileSkipSignal))
             cursor->completed = 0;
     } else
         return 87;

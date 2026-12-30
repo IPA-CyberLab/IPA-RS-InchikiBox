@@ -43,7 +43,10 @@ static void publish_pipe(PendingPipe *r, u32 err, int pending) {
         op->n = 0;
     r->status = pipe_status(err);
     r->queued_status = 0;
-    end->completed = (!r->event || op->op == QueueRangeLock) && !(end->modes & FileSkipSignal);
+    // A successful inline lock with no completion target leaves the
+    // previous file signal intact. A queued waiter still needs a wakeup.
+    if (op->op != QueueRangeLock || pending || err || r->event || r->destination)
+        end->completed = (!r->event || op->op == QueueRangeLock) && !(end->modes & FileSkipSignal);
     if (r->event) {
         signal_wait_target(r->event);
         r->event->refs--;

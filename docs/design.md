@@ -3454,3 +3454,9 @@ Windows 11 26H2 の標準 EDIT を対象に [EM_CHARFROMPOS](https://learn.micro
 Windows Installer 5.0 の [MsiOpenProductW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiopenproductw)、[MsiGetActiveDatabase](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetactivedatabase)、[MS-CFB v3/v4](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/05060311-bfce-4b12-874d-71fd4ce63aea) と同じセクター検査を使用。前節の一括読込上限を超える場合、製品照会だけは登録時に固定した読み取り専用ファイルに対して範囲読み取りを使う。通常のパスを指定して開くデータベースの上限は変えない。照会時の綴りが 38 文字で 16 進以外の文字を含む場合の応答を 1605 に修正した。登録、保存済み製品の復元、他の API での GUID 検証は維持する。
 
 媒体とキャッシュで要約とルートストレージの検証を共有する。後者は製品、データベース、ビューの最後の参照が閉じるまでブローカーのファイルハンドルを保持する。1 ファイル 256 MiB まで、1 要求 4,096 バイトまで。データベースごとに読み取り回数とバイト数を制限し、要約、表の定義、製品情報と SQL が要求した表を検証する。元の媒体の再接続やホストファイルの直接参照はしない。大きなキャッシュの _Streams、Binary、Icon は未実装のため 50。個々の表の上限や複合文書の読取予算は残り、媒体の全データの健全性を証明する処理ではない。
+
+### 通知抑止が失敗した直後の状態（2026-12-30）
+
+[Server 2025 x64 の `rangeinitial`](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52722016092/job/163169880016) で同期の新規作成と非同期の新規作成を分けて確認した。新しい通常ファイルでも同期ならシグナル状態で開始する。同期ファイルに `FILE_SKIP_SET_EVENT_ON_HANDLE` を設定すると設定は拒否されるが、直後の待機はタイムアウトした。モード自体の更新と現在の待機状態を分離した。イベント、ポートを指定しない即時取得と即時解除で余分な通知を行わず、実際に待ち行列に入った要求の起床と区別する。
+
+Windows 11 向けに WDK の [ZwReadFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwreadfile)、[ZwWriteFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwwritefile)、[IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_io_status_block) を確認した。処理保留以外の NTSTATUS が直接返る場合、判定に使うのは呼び出しの戻り値。元の出力欄が変更されるかは別に記録する。異なる比較機で結果が異なるため、CPU のみで書込失敗時の状態更新を切り替える根拠にはしていない。
