@@ -15,13 +15,20 @@ static int edit_clamp(long n, int min, int max) {
 }
 static EditArea edit_area(GuestWindow *c) {
     EditLine *e = edit_line(c);
-    int inset = c->style & StyleBorder ? 3 : 0;
+    // The border consumes two pixels on each edge at the current
+    // desktop DPI. An explicit formatting rectangle replaces the old
+    // inset from margins. Subsequent margin changes move its edges.
+    int inset = c->style & StyleBorder ? 2 : 0;
     int w = c->box.w, h = c->box.h;
-    int x = edit_clamp(e->area[0] + (long)e->left, 0, w);
-    int y = edit_clamp(e->custom ? e->area[1] : inset, 0, h);
-    int right = edit_clamp((e->custom ? (long)e->area[2] : w) - e->right, x, w);
-    int bottom = edit_clamp(e->custom ? e->area[3] : h - inset, y, h);
+    long left = e->custom ? (long)e->area[0] - e->rect_left : 0;
+    long limit = e->custom ? (long)e->area[2] + e->rect_right : w;
+    int x = edit_clamp(left + inset + e->left, 0, w);
+    int y = edit_clamp((long)e->area[1] + inset, 0, h);
+    int right = edit_clamp(limit - inset - e->right, x, w);
+    int bottom = edit_clamp((e->custom ? (long)e->area[3] : h) - inset, y, h);
     unsigned lines = (bottom - y) / 16;
+    if (lines)
+        bottom = y + lines * 16;
     return (EditArea){x, y, right, bottom, right - x, bottom - y, lines ? lines : 1};
 }
 // Try the complete replacement before modifying history. A line break
@@ -43,6 +50,10 @@ static const EditRows *edit_wrapped_rows(GuestWindow *c, unsigned wrap) {
     static u64 hwnd;
     static unsigned revision, width;
     EditLine *e = edit_line(c);
+    // Changing only the margins moves the text immediately. The
+    // existing line starts survive until text, tabs or layout change.
+    if (e->margin_wrap && e->margin_revision == e->revision && e->margin_client == c->box.w)
+        wrap = e->margin_wrap - 1;
     unsigned target = edit_horizontal(c) ? ~0u : wrap;
     if (hwnd != c->hwnd || revision != e->revision || width != target || !map->count) {
         edit_rows(map, edit_version(e), wrap, edit_horizontal(c) ? 0 : edit_advance, &e->tabs);
@@ -218,6 +229,9 @@ static u64 edit_multi(GuestWindow *c, u32 m, u32 w, u64 l) {
         for (unsigned i = 0; i < 4; ++i)
             e->area[i] = l ? (int)load(l + 4 * i, 4) : 0;
         e->custom = !!l;
+        e->rect_left = e->left;
+        e->rect_right = e->right;
+        e->margin_wrap = 0;
         if (m == EmSetRect)
             change_control(c);
         return 0;

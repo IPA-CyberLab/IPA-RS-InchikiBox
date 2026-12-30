@@ -3516,3 +3516,16 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 上記はセッション内の一時的なファイル操作の検査。Kubernetes の顧客間隔離、物理ホスト、Windows 参照機でのロック結果は未検証。
 
 [597c01be の Windows x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52703665505/job/163108853197) で `msicolumns` 95、`msichunks` 30、`ucrtcnt` と `mscnt` 各 90 項目が一致。`msiposition` は空欄と範囲外で 13、型違いで 1804 となるよう修正した後に 80 項目が両ゲストで一致した。`tests/installer-records`、`tests/installer-database` と `tests/installer-cabinet` も通った。`editmetrics` と `editwrap` は余白、タブ、単独の改行文字の扱いに差が残る。
+
+### 複数行の配置と共有日記（2026-12-30）
+
+[597c01be の補助 Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52703665505/job/163108853197) の `editmetrics` と、枠と余白を分けた後の手元の Linux x86-64 上の両ゲストで、94 項目が一致した。既定の 228 × 126 の枠付き欄は左上 (2, 2)、右下 (226, 114)。明示した矩形に左右 5、9 の余白を設定すると左端は 6 から 11、右端は 117 から 108 に変わる。次行の開始は 13 のままだった。補助機で一致を継続検査する。
+
+| 手元の Linux x86-64 での試験 | 確認範囲 |
+|---|---|
+| `tools/host` 後の `tests/multiline-edit` | 23 本 × 2 ISA、384 バイトの記録が全て各基準値と一致。`editsplits`、`editdelim`、`editinset` は比較用の新規観測。`editrange` は Linux 限定 |
+| `tests/owned-document --journal` と引数なし | 両方向の保存、選択、再読込、両 PE の再起動後の内容検査に成功。共有日記の全 28 画面を旧版と画素単位で照合。差は入力欄内の文字とカーソルの左上 1 画素の移動に限定 |
+| `tests/rdp/launch.cjs --src journal` | 自作クライアントで操作、再起動、証明書と接続コードの更新、旧コードの拒否を確認 |
+| `editwrap`、`editreflow` | 上記 Windows x64 と 31、1 項目に差が残る。単独 CR、LF、タブ、ハイフンの境界と追記時の行数を調査中 |
+
+この段階の日本語版 Windows 11 26H2、物理 ARM64、標準リモートデスクトップクライアントは未検証。

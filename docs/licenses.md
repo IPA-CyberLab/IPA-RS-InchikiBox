@@ -1195,3 +1195,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### 通常ファイルの範囲ロック（2026-12-30）
 
 本体、`tests/byteranges.h`、`tests/file-ranges` と `tools/abi-probe bytelock sharedlock ntbyte lockowner lockpeer` のソース・宣言・DEF は自作 MIT。上記の PE は Ubuntu LLVM 18.1.3 で設定ごとに 1 回ずつ生成し、インポートを両 ISA と DEF で突き合わせた。Kernel32 と ntdll への呼出しは名前だけを記録した。Microsoft の実装や Windows の起動コードは含まない。ランタイムの追加部分はサーバー側、試験 PE はリポジトリで配布する。依存の追加・更新はない。
+
+### 複数行の境界観測（2026-12-30）
+
+`tools/abi-probe editsplits editdelim editinset` で自作の C と DEF を Ubuntu LLVM 18.1.3 に渡した。生成した 6 PE は各設定、各 ISA につき 1 回。KERNEL32 と USER32 の 11 個の名前付きインポートを両 ISA で照合した。既存の自作ヘッダーだけで宣言し、SDK、CRT、Windows のライブラリや画像は取り込んでいない。試験用のソースと PE は MIT。共有日記の画像照合表は自作の描画結果の SHA-256。依存、配布条件、サーバーと接続用アーカイブの同梱範囲に変更なし。

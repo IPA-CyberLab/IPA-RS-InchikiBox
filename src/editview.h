@@ -96,6 +96,12 @@ static u64 edit_layout(GuestWindow *c, u32 m, u32 w, u32 l) {
     if (m == EmSetMargins) {
         // Each requested side is independent. The built-in 8x16 and
         // 16x16 font uses the same inset when EC_USEFONTINFO is requested.
+        if (e->multiline && (!e->margin_wrap || e->margin_revision != e->revision ||
+                             e->margin_client != c->box.w)) {
+            e->margin_wrap = edit_area(c).width + 1;
+            e->margin_revision = e->revision;
+            e->margin_client = c->box.w;
+        }
         unsigned left = (u16)l, right = l >> 16;
         if (left == 0xffff)
             left = 3;
