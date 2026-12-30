@@ -89,6 +89,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "temporary.h"
 #include "identity.h"
 #include "sid.h"
+#include "eventapi.h"
 #include "token.h"
 #include "crtruntime.h"
 #include "crtstrings.h"
@@ -447,6 +448,9 @@ static void gateway(void) {
     }
     case InstallerCall:
         reg[0] = installer_api(id, a);
+        break;
+    case EventLogCall:
+        reg[0] = event_log_api(id, a);
         break;
     case ServiceCall:
         reg[0] = service_api(id, a);

@@ -3605,3 +3605,12 @@ Windows 11 の [ControlService](https://learn.microsoft.com/en-us/windows/win32/
 
 - `SERVICE_CONTROL_PARAMCHANGE`（6）は制御側の `SERVICE_PAUSE_CONTINUE` とサービス側の `SERVICE_ACCEPT_PARAMCHANGE` の両方を必要とする。セッション内のレジストリを読み直すかどうかはハンドラーが決める。設定値やサービスごとの動作を仲介側に埋め込まない。
 - 独自コードは 128～255 を `SERVICE_USER_DEFINED_CONTROL` で許可した場合に限る。上位ビットを捨ててから判断すると共用先や起動操作を取り違えるため、制御側の DWORD 全体を検査した後に配送先の情報を付ける。専用のネットワーク・ドライバー経路の許可操作は変えていない。
+
+### セッション内のイベントログ（2026-12-30）
+
+Windows 11 の Win32 [RegisterEventSourceW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-registereventsourcew)、[ReportEventW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-reporteventw)、[OpenEventLogW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-openeventlogw)、[ReadEventLogW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readeventlogw)、[ReadEventLogA](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readeventloga)、[EVENTLOGRECORD](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-eventlogrecord)、[SID](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-sid) を確認した。読み取り順序には [MS-EVEN 第 26.0 版](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-even/) の [ElfrReadELW](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-even/1898e85b-10a1-43b9-a27e-92fc833cebea) を参照した。
+
+- 各セッションの仲介プロセスに Application と System の領域を確保する。アプリのイベントソースは Application にだけ書ける。未登録名の読み取りは Application に対応させる。Security は拒否し、外部サーバー名は未対応とする。ソース用ハンドルと読み取り用ハンドルは所有プロセス、用途、再利用番号で照合する。ワーカー終了時に残るハンドルを解放する。
+- 公開仕様の 56 バイトの固定部に続けて、ソース名、仮想コンピューター名、任意の SID、挿入文字列、添付バイト、整列用の 0、末尾の長さを構成する。SID はイベントのデータとしてのみ保持する。要求の文字列数、UTF-16 の境界、終端、SID の長さ、添付バイト数を再検査してから番号を進める。
+- 読み手ごとに直前のレコード番号を保持する。前進、後退、番号指定、文字コードの切り替えに対応する。収まらないレコードを途中までコピーせず、先頭すら入らない場合は必要なバイト数を返す。A 版は CP932 変換後に各領域の位置と長さを計算し直す。
+- 独自の上限は各ログ 16 件、1 件 4,096 バイト、挿入文字列 16 個、ソース名は基本多言語面の 63 文字まで。満杯時に最古の記録を置き換える。停止後の永続化、購読、Windows Event Log の新しい API、メッセージリソースの展開は未実装。実 Windows のイベントログへは書き込まず、公開仕様に沿った自己試験で評価する。

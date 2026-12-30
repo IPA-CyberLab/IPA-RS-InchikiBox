@@ -1309,3 +1309,9 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### 設定通知と独自制御（2026-12-30）
 
 改訂した自作 MIT の `tests/scpausectl`、`tests/scpause`、`tests/scpauses` は、それぞれ仮想レジストリ操作を含めてインポート 21、13、13 関数。手書き DEF と照合した。各形式の改訂版 PE を既存の LLVM 18.1.3 で一度ずつ生成し、すべての組み合わせで同じファイルを使用した。リポジトリの試験用で、依存追加なし。
+
+### イベントログ（2026-12-30）
+
+`src/eventstore.h`、`src/eventapi.h`、`tests/eventlog.c`、`tests/logwrite`、`tests/logread`、`tests/loglocal`、`tests/logsid` は自作 MIT。構造体は公開仕様から記述した。既存の手書き DEF と同じ方式で必要な関数名だけを宣言した。LLVM 18.1.3 で自作 PE を形式ごとに一度ずつ生成し、インポートは順に 14、17、11、9 関数を照合した。SDK、システム DLL、実際のイベントログ、外部ライブラリの取り込みなし。試験 PE はリポジトリ用。
+
+`tests/normtight`、`tests/normspare`、`tests/normchain` も同じ審査済みツールチェーンで生成した自作 MIT の比較試験。各形式で 7 関数のインポートを照合した。配布範囲はリポジトリ内。

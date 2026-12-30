@@ -281,6 +281,10 @@ build/inchiki --service-group S1,S3,S2,S0 tests/scgroup/x86_64/controller.exe te
 
 `tests/diskviews` では同じ仮想ファイルを別々のプロセスでメモリに割り当て、データの変更と保存、再起動後の再読込を検査します。
 
+### イベントログを読み書きする
+
+`tools/host && tests/event-logs` で、片方の PE が Application ログに記録した日本語の文字列と添付データを、もう片方の PE が読み出します。各セッションのログはメモリ上に直近 16 件を保ち、終了時に破棄します。実ホストのログへは接続しません。
+
 ### PE から子プロセスを起動する
 
 `build/inchiki --child tests/launch/x86_64/family.exe tests/launch/aarch64/family.exe` は x64 の親が ARM64 の子を `CreateProcessW` で作り、日本語の引数を渡して再開します。プロセス、スレッド、イベントをまとめて待ち、子が返した 32 ビット値を親が検査します。成功時は無出力で親が 0 を返します。`tests/processes` で両方向と同一 ISA、許可していない名前の拒否を試せます。セッション外のプログラムを起動する機能はありません。

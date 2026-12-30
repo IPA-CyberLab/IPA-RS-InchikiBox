@@ -8,9 +8,10 @@ enum {
     ReusedEnd = ReusedBase + TagSpan,
     KeyTags = ReusedEnd,
     ServiceTags = KeyTags + TagSpan,
-    DeviceTags = ServiceTags + TagSpan
+    DeviceTags = ServiceTags + TagSpan,
+    LogTags = DeviceTags + TagSpan
 };
-_Static_assert(TagSpan % TagStep == 0 && DeviceTags + TagSpan <= 0x7fffffff, "tag allocation");
+_Static_assert(TagSpan % TagStep == 0 && LogTags + TagSpan <= 0x7fffffff, "tag allocation");
 static unsigned number_index(u64 value, u32 first, u32 base) {
     if (value & 3)
         return OpenCount;

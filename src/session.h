@@ -281,7 +281,12 @@ enum {
     ClipListen,
     ScLookup,
     ScEnumerate,
-    LastRequest = ScEnumerate,
+    LogOpen,
+    LogClose,
+    LogInfo,
+    LogReport,
+    LogRead,
+    LastRequest = LogRead,
     Chunk = 256
 };
 enum {

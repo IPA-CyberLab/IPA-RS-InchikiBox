@@ -42,6 +42,7 @@ enum {
     OsVersionCall,
     PlatformCall,
     ServiceCall,
+    EventLogCall,
     UnwindCall,
     ExceptionCall,
     ClockCall,

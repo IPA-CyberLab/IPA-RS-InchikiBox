@@ -1,0 +1,9 @@
+LIBRARY ADVAPI32.dll
+EXPORTS
+OpenEventLogW
+CloseEventLog
+RegisterEventSourceW
+DeregisterEventSource
+ReadEventLogA
+ReadEventLogW
+ReportEventW

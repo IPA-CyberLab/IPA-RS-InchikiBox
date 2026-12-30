@@ -175,6 +175,10 @@ static int packet(int op, int fd, Message *m, int reply) {
         return m->n <= DirectoryBytes && exact(op, fd, m->data, m->n);
     if (m->op == ShareCatalog)
         return m->n <= ShareBytes && exact(op, fd, m->data, m->n);
+    if (m->op >= LogOpen && m->op <= LogRead) {
+        int payload = reply ? m->op == LogRead : m->op == LogOpen || m->op == LogReport;
+        return payload ? exact(op, fd, m->data, m->n) : !m->n;
+    }
     if (m->op == ScEnumerate)
         return reply ? m->n <= ScEnumLimit * ScEnumBytes && !(m->n % ScEnumBytes) &&
                            exact(op, fd, m->data, m->n)
@@ -380,6 +384,7 @@ static void respond(Channel *c) {
         fail("IPC reply", 0);
     c->pending.op = 0;
 }
+#include "eventstore.h"
 #include "scm.h"
 #include "inspectstate.h"
 #include "dnsbroker.h"
@@ -904,6 +909,15 @@ static void handle_request(unsigned i) {
     if ((m->op >= NetSocket && m->op <= NetClose) || m->op == NetSelectEvent ||
         m->op == NetEnumEvents) {
         net_request(i, m);
+        respond(c);
+        return;
+    }
+    if (m->op >= LogOpen && m->op <= LogRead) {
+        unsigned err = log_request(i, m);
+        if (err) {
+            m->error = err;
+            m->value = 0;
+        }
         respond(c);
         return;
     }
@@ -1550,6 +1564,7 @@ static _Noreturn void broker(void) {
                     if (capture_owner == i + 1)
                         capture_owner = 0;
                     retire_window(i, 1);
+                    log_disconnect(i);
                     release_all(i);
                     announce_clipboard();
                     child_disconnect(i, result[i]);
