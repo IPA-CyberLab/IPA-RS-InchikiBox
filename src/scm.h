@@ -112,6 +112,7 @@ static void sc_write_status(Message *m, unsigned bytes, const u32 status[7]) {
 static void sc_complete(unsigned failure);
 #include "scgroup.h"
 #include "scconfig.h"
+#include "scnames.h"
 #include "scboot.h"
 static void sc_status(Message *m, unsigned bytes) {
     const u32 *status = service_group.count ? service_group.entries[service_group.selected].status : scm.status;
@@ -239,6 +240,8 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
         m->value = 1;
         return 0;
     }
+    if (m->op == ScLookup)
+        return service_name_lookup(h, m, n);
     if (m->op == ScOpen || m->op == ScCreate) {
         if (h->kind != 1)
             return 6;
@@ -435,7 +438,9 @@ static void service_request(unsigned owner, Channel *channel) {
     m->n = 0;
     int defer = 0;
     unsigned err;
-    if (job_worker(owner))
+    if (service_mode && owner && m->op == ScLookup)
+        err = 5; // no extra authority for an installer or service worker
+    else if (job_worker(owner))
         err = own_worker(&installing, m, n);
     else if (service_mode && owner) {
         if (system_services && (m->op < ScName || m->op == ScConfig))

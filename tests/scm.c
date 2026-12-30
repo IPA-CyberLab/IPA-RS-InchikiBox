@@ -68,6 +68,61 @@ static void repeated(u64 manager, u64 original) {
         CHECK(!issue(&m));
     }
 }
+static Message label_request(u64 manager, int reverse, const u16 *text) {
+    Message m = {.op = ScLookup, .value = manager, .a = reverse};
+    while (*text) {
+        encode(m.data + m.n, 2, *text++);
+        m.n += 2;
+    }
+    return m;
+}
+static int label_reply(const Message *m, const u16 *text) {
+    unsigned i = 0;
+    while (text[i]) {
+        if (2 * i + 2 > m->n || decode(m->data + 2 * i, 2) != text[i])
+            return 0;
+        i++;
+    }
+    return m->value == 1 && m->n == 2 * i;
+}
+static void labels(void) {
+    Message m = {.op = ScManager, .a = 1};
+    CHECK(!issue(&m));
+    u64 manager = m.value;
+    saved_service = (ScRecord){.name.ch = u"Demo", .display.ch = u"日本語 Job"};
+    m = label_request(manager, 0, u"DEMO");
+    CHECK(request_as(1, &m) == 6 && !m.n);
+    m = label_request(manager, 0, u"DEMO");
+    CHECK(!issue(&m) && label_reply(&m, u"日本語 Job"));
+    m = label_request(manager, 1, u"日本語 job");
+    CHECK(!issue(&m) && label_reply(&m, u"Demo"));
+    m = label_request(manager, 0, u"Demo");
+    m.n--;
+    CHECK(issue(&m) == 87 && !m.n);
+    m = label_request(manager, 2, u"Demo");
+    CHECK(issue(&m) == 87);
+    m = label_request(manager, 0, u"Demo");
+    m.c = 1;
+    CHECK(issue(&m) == 87);
+    m = label_request(manager, 0, u"Demo");
+    m.n = NameUnits * 2;
+    CHECK(issue(&m) == 87);
+    m = label_request(manager, 0, u"x\\y");
+    CHECK(issue(&m) == 123);
+    m = label_request(manager, 1, u"Demo");
+    CHECK(issue(&m) == 1060);
+    saved_service.protection = (ScProtection){.dacl = 8, .data = {2, 0, 8, 0}};
+    m = label_request(manager, 0, u"Demo");
+    CHECK(issue(&m) == 5 && !m.n);
+    m = label_request(manager, 1, u"日本語 Job");
+    CHECK(issue(&m) == 5 && !m.n);
+    saved_service = (ScRecord){0};
+    m = (Message){.op = ScClose, .value = manager};
+    CHECK(!issue(&m));
+    m = label_request(manager, 0, u"Demo");
+    CHECK(issue(&m) == 6);
+    memset(&scm, 0, sizeof scm);
+}
 static void ordinary(void) {
     Message m = {.op = ScManager, .a = 3};
     CHECK(request_as(1, &m) == 5);
@@ -108,6 +163,10 @@ static void shared(void) {
     memcpy(m.data, u"TWO", 6);
     CHECK(!issue(&m));
     u64 two = m.value;
+    m = label_request(two, 0, u"One");
+    CHECK(issue(&m) == 6);
+    m = label_request(manager, 1, u"one");
+    CHECK(!issue(&m) && label_reply(&m, u"One"));
     m = (Message){.op = ScQuery, .value = two, .n = 36};
     CHECK(request_as(1, &m) == 6);
     m.n = 36;
@@ -928,6 +987,7 @@ void boot(void) {
     installer_queries();
     split_hosts();
     ordinary();
+    labels();
     shared();
     service_mode = 1;
     select_service("/pe/selected.exe");

@@ -175,6 +175,8 @@ static int packet(int op, int fd, Message *m, int reply) {
         return m->n <= DirectoryBytes && exact(op, fd, m->data, m->n);
     if (m->op == ShareCatalog)
         return m->n <= ShareBytes && exact(op, fd, m->data, m->n);
+    if (m->op == ScLookup)
+        return m->n < NameUnits * 2 && !(m->n & 1) && exact(op, fd, m->data, m->n);
     if (m->op == SessionAtom || m->op == ClipFormatName)
         return m->n <= AtomBytes && exact(op, fd, m->data, m->n);
     int payload =
@@ -900,7 +902,8 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
-    if ((m->op >= ScManager && m->op <= ScAcknowledge) || m->op == ScConfig) {
+    if ((m->op >= ScManager && m->op <= ScAcknowledge) || m->op == ScConfig ||
+        m->op == ScLookup) {
         service_request(i, c);
         return;
     }
@@ -993,9 +996,9 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
-    if (m->op == ChangeByteRange || m->op == QueueRangeLock || m->op == OpenTimer ||
-        m->op == FindTimer ||
-        net_queued(m->op) || m->op == NetCloseEvent) {
+    if ((m->op >= ClipFormatName && m->op <= ClipNext) ||
+        m->op == ChangeByteRange || m->op == QueueRangeLock || m->op == OpenTimer ||
+        m->op == FindTimer || net_queued(m->op) || m->op == NetCloseEvent) {
         object_request(i, m);
         respond(c);
         return;
@@ -1027,7 +1030,7 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
-    if (m->op >= Rectangle) {
+    if (m->op >= Rectangle && m->op <= Present) {
         if (!frames)
             fail("drawing request in console service session", m->op);
         if (frames->modal[i] && !desk[i].id)
@@ -1054,6 +1057,8 @@ static void handle_request(unsigned i) {
             return;
         }
     }
+    if (m->op > Present)
+        fail("unrouted IPC request", m->op);
     if (m->op >= OpenDisk) {
         object_request(i, m);
         if (m->op == ClipClose || m->op == ClipWindowGone)

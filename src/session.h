@@ -155,13 +155,8 @@ enum {
     ClipRead,
     ClipAvailable,
     ClipSequence,
-    ClipFormatName,
-    ClipWindows,
-    ClipFormats,
-    ClipNext,
     ClipWindowGone,
     ClipDelivered,
-    ClipListen,
     CreateKey,
     OpenKey,
     CreateRelativeKey,
@@ -276,7 +271,13 @@ enum {
     NextProgramSlice,
     ChangeByteRange,
     QueueRangeLock,
-    LastRequest = QueueRangeLock,
+    ClipFormatName,
+    ClipWindows,
+    ClipFormats,
+    ClipNext,
+    ClipListen,
+    ScLookup,
+    LastRequest = ScLookup,
     Chunk = 256
 };
 enum {
@@ -997,7 +998,8 @@ static void object_request(unsigned owner, Message *msg) {
         msg->value = registry_operation(owner, msg);
         return;
     }
-    if (msg->op >= ClipOpen && msg->op <= ClipWindowGone) {
+    if ((msg->op >= ClipOpen && msg->op <= ClipWindowGone) ||
+        (msg->op >= ClipFormatName && msg->op <= ClipNext)) {
         u32 status = clip_request(owner, msg);
         if (status)
             msg->error = status;

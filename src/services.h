@@ -65,7 +65,8 @@ static void dispatch_command(void) {
         fail("service control acknowledgement", last_error);
     block_until(CONTROL_WAIT, 0, 0xffffffffu);
 }
-static u64 create_service(const u64 *a) {
+#include "scstrings.h"
+static u64 create_service(const u64 *a, int wide) {
     if (!a[1] || !a[7])
         return error(87);
     if ((u32)a[4] != service_type() || ((u32)a[5] != 3 && (u32)a[5] != 2) ||
@@ -73,25 +74,29 @@ static u64 create_service(const u64 *a) {
         a[11] || a[12])
         return error(50);
     Message msg = {.op = ScCreate, .value = a[0], .a = a[3], .c = a[4]};
-    name_argument(&msg, a[1]);
+    if (!sc_text(&msg, a[1], wide))
+        return 0;
     msg.b = msg.n;
     // This prefix is entirely virtual. The leaf is checked against the
     // launcher's single selected PE. No guest-controlled path is opened.
     const u16 *prefix = u"C:\\Inchiki\\";
     u64 path = a[7];
+    unsigned width = wide ? 2 : 1;
     while (*prefix) {
-        if (load(path, 2) != *prefix++)
+        if (load(path, width) != *prefix++)
             return error(2);
-        path += 2;
+        path += width;
     }
     Message alias = {.op = ScCreate};
-    name_argument(&alias, path);
+    if (!sc_text(&alias, path, wide))
+        return 0;
     memcpy(msg.data + msg.n, alias.data, alias.n);
     msg.n += alias.n;
     if (!device_mode) {
         msg.view = (u32)a[5] << 16;
-        if (a[2] && load(a[2], 2)) {
-            name_argument(&alias, a[2]);
+        if (a[2] && load(a[2], width)) {
+            if (!sc_text(&alias, a[2], wide))
+                return 0;
             memcpy(msg.data + msg.n, alias.data, alias.n);
             msg.n += alias.n;
             msg.view |= alias.n;
@@ -110,31 +115,43 @@ static u64 service_api(unsigned id, const u64 *a) {
          (install_catalog && (id == ApiQueryServiceConfigW || id == ApiQueryServiceConfig2W))))
         m.c = package_request;
     switch (id) {
+    case ApiOpenSCManagerA:
     case ApiOpenSCManagerW:
         if (a[0] || a[1])
             return error(50);
         m.op = ScManager;
         m.a = a[2];
         return rpc(&m);
+    case ApiOpenServiceA:
     case ApiOpenServiceW:
         m.op = ScOpen;
         m.a = a[2];
-        name_argument(&m, a[1]);
+        if (!sc_text(&m, a[1], id == ApiOpenServiceW))
+            return 0;
         m.b = m.n;
         return rpc(&m);
+    case ApiCreateServiceA:
     case ApiCreateServiceW:
-        return create_service(a);
+        return create_service(a, id == ApiCreateServiceW);
+    case ApiGetServiceDisplayNameA:
+    case ApiGetServiceDisplayNameW:
+        return sc_lookup_api(a, id == ApiGetServiceDisplayNameW, 0);
+    case ApiGetServiceKeyNameA:
+    case ApiGetServiceKeyNameW:
+        return sc_lookup_api(a, id == ApiGetServiceKeyNameW, 1);
     case ApiDeleteService:
         m.op = ScDelete;
         return rpc(&m);
     case ApiCloseServiceHandle:
         m.op = ScClose;
         return rpc(&m);
+    case ApiStartServiceA:
     case ApiStartServiceW:
         if ((u32)a[1] || a[2])
             return error(50);
         m.op = ScStart;
         return rpc(&m);
+    case ApiChangeServiceConfig2A:
     case ApiChangeServiceConfig2W: {
         if ((u32)a[1] != 1)
             return error(50);
@@ -143,20 +160,17 @@ static u64 service_api(unsigned id, const u64 *a) {
         u64 text = load(a[2], 8);
         m.op = ScConfig;
         m.view = text ? ChangeDescription : KeepDescription;
-        if (text) {
-            for (unsigned i = 0;; i++) {
-                u32 ch = load(text + i * 2, 2);
-                if (!ch)
-                    break;
-                if (i >= NameUnits - 1)
-                    return error(87);
-                encode(m.data + m.n, 2, ch);
-                m.n += 2;
-            }
+        if (text &&
+            !guest_text(&text, id == ApiChangeServiceConfig2W, m.data, 2 * (NameUnits - 1), &m.n)) {
+            if (last_error == 206)
+                return error(87);
+            return 0;
         }
         return rpc(&m);
     }
+    case ApiQueryServiceConfig2A:
     case ApiQueryServiceConfig2W: {
+        int wide = id == ApiQueryServiceConfig2W;
         switch ((u32)a[1]) {
         case 1: m.view = ServiceDescription; break;
         case 3: m.view = ReadDelay; break;
@@ -173,7 +187,7 @@ static u64 service_api(unsigned id, const u64 *a) {
             return error(87);
         access_at(a[4], 4, W);
         m.op = ScConfig;
-        m.a = (u32)a[3];
+        m.a = wide || sc_number_view(m.view) ? (u32)a[3] : FileBytes;
         if (!rpc(&m)) {
             if (m.error == 122)
                 save(a[4], 4, m.b);
@@ -185,39 +199,22 @@ static u64 service_api(unsigned id, const u64 *a) {
             memcpy(access_at(a[2], 4, W), m.data, 4);
             return 1;
         }
-        if (m.n < 8 || m.n > (u32)a[3] || !a[2] || (m.n & 1) || m.n > 8 + 2 * NameUnits ||
-            decode(m.data, 8) != (m.n == 8 ? 0 : 8) || (m.n > 8 && decode(m.data + m.n - 2, 2)))
-            fail("invalid service description", m.n);
-        if (m.n > 8)
-            encode(m.data, 8, a[2] + 8);
-        memcpy(access_at(a[2], m.n, W), m.data, m.n);
-        return 1;
+        return sc_string_reply(&m, 1, wide, a[2], a[3], a[4]);
     }
+    case ApiQueryServiceConfigA:
     case ApiQueryServiceConfigW: {
+        int wide = id == ApiQueryServiceConfigW;
         if (!a[3] || (!a[1] && (u32)a[2]))
             return error(87);
         access_at(a[3], 4, W);
         m.op = ScConfig;
-        m.a = a[2];
+        m.a = wide ? (u32)a[2] : FileBytes;
         if (!rpc(&m)) {
             if (m.error == 122)
                 save(a[3], 4, m.b);
             return 0;
         }
-        if (m.n < 64 || !a[1] || m.n > (u32)a[2])
-            fail("invalid service configuration length", m.n);
-        unsigned fields[] = {16, 24, 40, 48, 56};
-        for (unsigned i = 0; i < sizeof(fields) / sizeof(*fields); i++) {
-            u8 *field = m.data + fields[i];
-            u64 offset = decode(field, 8);
-            if (!offset)
-                continue;
-            if (offset < 64 || (offset & 1) || offset > m.n - 2)
-                fail("invalid service string offset", offset);
-            encode(field, 8, a[1] + offset);
-        }
-        memcpy(access_at(a[1], m.n, W), m.data, m.n);
-        return 1;
+        return sc_string_reply(&m, 0, wide, a[1], a[2], a[3]);
     }
     case ApiQueryServiceStatus:
     case ApiQueryServiceStatusEx:

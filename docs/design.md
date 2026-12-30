@@ -3523,3 +3523,13 @@ Windows では `tests/record-reference.ps1` の `-DisposableClipboard` を明示
 同期ファイルの読み取りが範囲ロックで失敗した時は、仲介側からその条件を示す応答を返す。ReadFile 側は NTSTATUS 0xc0000054 と完了バイト数 0 をそれぞれ 64 ビットの Internal と InternalHigh に書き、Win32 エラーは 33 を保つ。書き込みを拒否した場合や非同期ハンドルでの拒否、無効なハンドルは別に扱う。ハンドルの状態は仲介側で確定する。呼び出し元が渡した構造体のアドレスを仲介側で参照しない。
 
 `ntcursor`、`ntwarm`、`ntblocks` は同じ 10 バイトの自作ファイルを使い、明示位置、同じ範囲の繰り返し、ロックを順に変える。`ntresult` と `nteofwin` は Win32 でも待ち時間なしで結果を照会する。観測用の状態欄の上位 32 ビットをアプリの利用条件にはしない。
+
+### サービスのキー名・表示名と ANSI API（2026-12-30）
+
+Windows 11 向けに [OpenSCManagerA](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-openscmanagera)、[OpenServiceA](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-openservicea)、[GetServiceDisplayNameW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-getservicedisplaynamew)、[GetServiceKeyNameA](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-getservicekeynamea)、[QueryServiceConfigA](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryserviceconfiga)、[追加構成](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryserviceconfig2a) と [アクセス権](https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights) の Win32 オンライン仕様を参照した。
+
+- `src/scnames.h` は接続権、発行先、ハンドルの種類と世代を検査し、保存済み、実行中、共用プロセスの各登録からキー名と表示名を相互に引く。既存の照会範囲を維持するため、アクセス制御を設定したレコードでは状態照会権も検査する。サービスやインストーラー用のプロセスにこの新規の照会経路は開けない。
+- `src/scstrings.h` は名前を 63 UTF-16 単位までに制限する。A 版の入力は CP932。照合時は ASCII の大文字と小文字を区別せず元の表記を返す。名前の必要長に終端を含めず、容量不足時は出力先に部分文字列を書き込まない。
+- 構成のサイズはポインターを含むヘッダーと終端を含む文字列の合計バイト数。仲介側はオフセットだけを返す。ゲスト側は 64 ビットの配置を使い、依存名の複数の終端を保ったまま CP932 に変換し、各オフセットから出力先アドレスを計算する。サービスの実行ファイルは起動側が指定した 1 本との照合を維持する。
+- クリップボードに追加した要求番号を末尾へ移し、追加前の診断に出る既存の通信番号を維持した。今回追加したサービス名照会も末尾に置く。
+- 汎用の Windows サービス登録・実行は未対応。別マシンへの接続、任意の実行パス、アカウント・引数の指定、任意の照合規則、63 単位を超える長い名前や表示名の重複は未実装または未検証。

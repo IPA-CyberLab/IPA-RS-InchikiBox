@@ -251,6 +251,8 @@ Windows の比較は、破棄できるプロファイルに限り `./tests/refer
 
 ### 仮想サービスを操作する
 
+`tools/host && tests/service-names` は ANSI 版の API から自作サービスを登録し、日本語の表示名と説明を保存します。別の CPU 形式の PE がサービス名と表示名を相互に引き、起動・照会・停止します。試験専用のサービスとセッションを使います。Windows の実サービス管理には使わないでください。
+
 ```bash
 tests/control
 build/inchiki --service IBoxTest-F64A19D5 tests/services/x86_64/controller.exe tests/services/aarch64/job.exe

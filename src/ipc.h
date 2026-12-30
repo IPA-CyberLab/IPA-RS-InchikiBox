@@ -29,6 +29,8 @@ static u64 rpc(Message *m) {
         n = 32;
     if (op == QueryProduct)
         n = m->a ? ProductBytes + LinkStates + LinkLimit + LinkHeader : ProductBytes;
+    if (op == ScLookup)
+        n = 2 * (NameUnits - 1);
     if (op == ScConfig)
         n = m->a < FileBytes ? m->a : FileBytes;
     if (op == VolumeInfo)

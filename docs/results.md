@@ -3696,3 +3696,11 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 [1 回目の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52732046487/job/163203742457) と [2 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52733000639/job/163206994677) で `ntoffset` の 94 項目は一致した。初回のジョブは別試験 `editclimit` で失敗した。以前の実装は競合した読み取りでも 259 と直前の値 66 を返していた。修正後、手元の Linux x86-64 で x64・ARM64 ともに全 94 項目が両記録に一致した。`tests/file-ranges` で再現する。
 
 同じ参照機の `ntconflict` と `ntcompletion` には、状態欄の上位 32 ビットや末尾位置に関する差が残る。上位が 0 になる場合と書き込み前の値が残る場合があり、一律に上書きする変更は見送った。追加の観測用 PE 5 種、計 464 項目は手元の両形式で一致。`tools/abi-probe ntcursor ntwarm ntblocks ntresult nteofwin` は審査済み LLVM 18.1.3、手書きの宣言と DEF、テスト専用のファイルのみを使用した。Microsoft 製のコード・素材や外部ライブラリの追加はない。
+
+### 自作サービスの日本語名を別プロセスで照会（2026-12-30）
+
+`tools/host && tests/service-names`。手元の Linux x86-64 で x64 登録・ARM64 再読込と ARM64 登録・x64 再読込、サービス本体もそれぞれ 2 通りの計 4 組が通過。自作の `job.exe` に限り、CP932 の作成要求、表示名「日本語 Demo」、説明「東京 Test」、必要な長さ、短いバッファの保持、保存ファイルの読み取り前後の SHA-256、再起動、起動・照会・停止順 `CDRIPSX` を確認した。別の空セッションでの未登録と共用プロセスの照会も検査した。
+
+単体試験 `scm` は別プロセスのハンドル・異なる種類のハンドル・閉じたハンドルの拒否、長さ・要求種別の検査、アクセス拒否も確認した。実 Windows の SCM に登録する試験は実施していない。実アプリの導入状況や顧客間の隔離の合否はこの結果から判断しない。
+
+サービス名照会の実装中に、後から追加したクリップボード要求が描画分岐に入り停止する事象を `tests/clipboard-formats` で再現した。描画用の番号を Rectangle から Present に限定し、追加のクリップボード要求をセッションの処理に渡すよう修正した。経路のない番号は診断で停止する。手元の再試験で `tests/clipboard-formats` と `tests/service-names` が通過した。
