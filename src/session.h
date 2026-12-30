@@ -270,7 +270,8 @@ enum {
     RunInstallProgram,
     NextProgramSlice,
     ChangeByteRange,
-    LastRequest = ChangeByteRange,
+    QueueRangeLock,
+    LastRequest = QueueRangeLock,
     Chunk = 256
 };
 enum {
@@ -528,8 +529,12 @@ static void release(Handle *o) {
         cancel_wait_packet(o->packet, 1);
     if (o->port)
         release_port(o->port);
-    if (used_ranges && file && o->cursor)
-        range_close(o);
+    if (file && !file->directory && o->cursor) {
+        if (pipe_store)
+            cancel_range_waiters(o);
+        if (used_ranges)
+            range_close(o);
+    }
     if (o->cursor && !--o->cursor->refs && o->cursor->port)
         release_port(o->cursor->port);
     *o = (Handle){0};
@@ -933,7 +938,8 @@ static void object_request(unsigned owner, Message *msg) {
             msg->error = status;
         return;
     }
-    if ((msg->op >= QueuePipeRead && msg->op <= PollRequests) || net_queued(msg->op)) {
+    if ((msg->op >= QueuePipeRead && msg->op <= PollRequests) || msg->op == QueueRangeLock ||
+        net_queued(msg->op)) {
         u32 status = pending_request(owner, msg);
         if (status) {
             msg->error = status;

@@ -97,35 +97,7 @@ static int request_byte_range(u64 handle, u32 action, u64 pos, u64 length) {
     encode(m.data + 8, 8, length);
     return rpc(&m);
 }
-static int change_bytes(unsigned id, const u64 *a) {
-    int unlock = id == ApiUnlockFile || id == ApiUnlockFileEx;
-    int extended = id == ApiLockFileEx || id == ApiUnlockFileEx;
-    u64 pos, ov = 0;
-    unsigned low = 3;
-    u32 action = unlock ? RangeRelease : RangeTry | RangeExclusive;
-    if (extended) {
-        if (unlock)
-            low = 2;
-        else
-            action = (u32)a[1];
-        ov = a[low + 2];
-        if (!ov || (u32)a[low - 1] || (!unlock && action > 3))
-            return error(87);
-        access_at(ov, 32, R);
-        access_at(ov, 16, W);
-        if (load(ov + 24, 8))
-            return error(50);
-        pos = load(ov + 16, 8);
-    } else
-        pos = (u32)a[1] | (a[2] << 32);
-    if (!request_byte_range(a[0], action, pos, (u32)a[low] | (a[low + 1] << 32)))
-        return 0;
-    if (ov) {
-        save(ov, 8, 0);
-        save(ov + 8, 8, 0);
-    }
-    return 1;
-}
+static int change_bytes(unsigned id, const u64 *a);
 static u64 disk_api(unsigned id, const u64 *a) {
     if (id == ApiLockFile || id == ApiUnlockFile || id == ApiLockFileEx || id == ApiUnlockFileEx)
         return change_bytes(id, a);

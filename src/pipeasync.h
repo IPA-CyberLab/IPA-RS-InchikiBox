@@ -4,9 +4,13 @@
 typedef struct {
     u64 block, buffer, routine, context;
     u32 length, thread, op;
-    int native;
+    int native, blocking;
 } AsyncRequest;
 static AsyncRequest async_requests[RequestLimit];
+typedef struct {
+    u64 start, length;
+    unsigned flags;
+} LockRange;
 static void publish_async(const AsyncRequest *r, Message *m) {
     if (m->a > r->length ||
         m->n != (r->op == QueuePipeRead || r->op == QueueDirectory ? m->a : 0) ||
@@ -29,6 +33,14 @@ static void publish_async(const AsyncRequest *r, Message *m) {
     if (m->c != DiskWaitStatus) {
         save(r->block + 8, 8, m->a);
         save(r->block, r->native ? 4 : 8, m->b);
+    }
+    if (r->blocking && threads[r->thread].state != Terminated) {
+        GuestThread *t = &threads[r->thread];
+        if (t->state != Blocked || t->waiting_on != WATCH_WAIT || r->op != QueueRangeLock)
+            fail("lost synchronous file lock waiter", r->thread);
+        if (!r->native && m->b)
+            save(TEB_AT(r->thread) + 0x68, 4, dos_status(m->b));
+        resume_wait(t, r->native ? m->b : !m->b);
     }
     if (r->routine && threads[r->thread].state != Terminated) {
         ApcQueue *q = &apcs[r->thread];
@@ -73,7 +85,7 @@ static void collect_pending(int poll) {
 // Report admission separately from completion. A partial message read is
 // accepted, has a byte count and can still report a warning to its caller.
 static u32 issue_async(AsyncRequest r, u64 handle, u64 event, int context, u32 watch, u32 *bytes,
-                       u32 *status) {
+                       u32 *status, const LockRange *range) {
     if (!object_number(handle) || (event && !object_number(event)))
         return 6;
     if (r.length > FileBytes)
@@ -104,12 +116,24 @@ static u32 issue_async(AsyncRequest r, u64 handle, u64 event, int context, u32 w
     if (r.op == QueueDirectory && !r.block)
         m.c |= WatchBlocking;
     m.c |= watch << WatchShift;
+    if (range) {
+        m.c |= range->flags;
+        m.n = 16;
+        encode(m.data, 8, range->start);
+        encode(m.data + 8, 8, range->length);
+    }
     if (r.op == QueuePipeWrite)
         copy_buffer(r.buffer, m.data, r.length, R);
-    if (r.block && !r.native && !r.routine)
+    if (r.block && !r.native && !r.routine && !range)
         save(r.block, 8, OverlapPending);
     if (!rpc(&m)) {
         if (m.error == 997) {
+            if (range) {
+                r.blocking = m.c == WatchBlocking;
+                *status = m.c;
+                if (!r.native)
+                    save(r.block, 8, OverlapPending);
+            }
             pending_io |= 1u << slot;
             async_requests[slot] = r;
             if (r.routine) {
@@ -131,8 +155,8 @@ static u32 issue_async(AsyncRequest r, u64 handle, u64 event, int context, u32 w
 static int submit_async(u32 op, u64 handle, u64 buf, u32 length, u64 count, u64 ov, u64 fn) {
     u64 tag = fn ? 0 : load(ov + 24, 8);
     u32 saved = last_error, bytes = 0, status = 0;
-    AsyncRequest r = {ov, buf, fn, ov, length, running, op, 0};
-    u32 err = issue_async(r, handle, tag & ~1ul, !(tag & 1), 0, &bytes, &status);
+    AsyncRequest r = {ov, buf, fn, ov, length, running, op, 0, 0};
+    u32 err = issue_async(r, handle, tag & ~1ul, !(tag & 1), 0, &bytes, &status, 0);
     if (err) {
         if (!fn || err != 997)
             return error(err);
@@ -174,13 +198,13 @@ static int read_changes(const u64 *a, u32 format) {
     }
     u64 tag = fn || !ov ? 0 : load(ov + 24, 8);
     u32 saved = last_error, bytes = 0, status = 0;
-    AsyncRequest r = {ov, a[1], fn, ov ? ov : a[5], length, running, QueueDirectory, 0};
+    AsyncRequest r = {ov, a[1], fn, ov ? ov : a[5], length, running, QueueDirectory, 0, 0};
     u32 options = filter | ((u32)a[3] ? WatchSubtree : 0);
     if (format == 2)
         options |= WatchExtended;
     if (format == 3)
         options |= WatchFull;
-    u32 err = issue_async(r, a[0], tag & ~1ul, ov && !(tag & 1), options, &bytes, &status);
+    u32 err = issue_async(r, a[0], tag & ~1ul, ov && !(tag & 1), options, &bytes, &status, 0);
     if (err && err != 997)
         return error(err);
     last_error = saved;
@@ -192,9 +216,9 @@ static u32 native_pipe(int reading, const u64 *a) {
     // An NT completion context is independent of the IO_STATUS_BLOCK.
     // With no context and no APC no completion packet is requested.
     AsyncRequest r = {
-        a[4], a[5], a[2], a[3], a[6], running, reading ? QueuePipeRead : QueuePipeWrite, 1};
+        a[4], a[5], a[2], a[3], a[6], running, reading ? QueuePipeRead : QueuePipeWrite, 1, 0};
     u32 bytes = 0, status = 0;
-    u32 err = issue_async(r, a[0], a[1], !!a[3], 0, &bytes, &status);
+    u32 err = issue_async(r, a[0], a[1], !!a[3], 0, &bytes, &status, 0);
     switch (err) {
     case 0:
         return status;

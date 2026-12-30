@@ -138,7 +138,8 @@ static int packet(int op, int fd, Message *m, int reply) {
     }
     if (!reply &&
         (m->op == ReadAtDisk || m->op == WriteAtDisk || long_transfer(m->op) ||
-         net_queued(m->op) || (m->op >= QueuePipeRead && m->op <= QueueDirectory)) &&
+         net_queued(m->op) || m->op == QueueRangeLock ||
+         (m->op >= QueuePipeRead && m->op <= QueueDirectory)) &&
         (m->c & DiskWithContext) && !exact(op, fd, &m->io_context, 8))
         return 0;
     if (m->op == ReadCodePage)
@@ -192,7 +193,7 @@ static int packet(int op, int fd, Message *m, int reply) {
                  m->op == QueueNetWrite || m->op == NetSend || m->op == ResolveDns || m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
                  m->op == SetTimes || m->op == VolumeInfo || m->op == PublishWindow ||
                  m->op == MovePopup || m->op == SavePlacement || m->op == SearchWindow ||
-                 m->op == ChangeByteRange || m->op == ChangeDetails ||
+                 m->op == ChangeByteRange || m->op == QueueRangeLock || m->op == ChangeDetails ||
                  m->op == SetDiskAttributes || m->op == QueryDirectory ||
                  (m->op >= PathDetails && m->op <= UnlinkDisk) || m->op == RenameWindow ||
                  m->op == SetWindowBar || m->op == SetMenuPanel || m->op == SendWindow ||
@@ -975,7 +976,8 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
-    if (m->op == ChangeByteRange || m->op == OpenTimer || m->op == FindTimer ||
+    if (m->op == ChangeByteRange || m->op == QueueRangeLock || m->op == OpenTimer ||
+        m->op == FindTimer ||
         net_queued(m->op) || m->op == NetCloseEvent) {
         object_request(i, m);
         respond(c);

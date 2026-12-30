@@ -135,17 +135,29 @@ static u32 native_byte_range(int unlock, const u64 *a) {
     unsigned i = unlock ? 1 : 4;
     if (!a[i] || !a[i + 1] || !a[i + 2])
         return NtFault;
-    if ((u32)a[i + 3] || (!unlock && (a[1] || a[2] || a[3])))
+    if ((u32)a[i + 3])
         return NtUnsupported;
     access_at(a[i], 16, W);
-    u32 action =
-        unlock ? RangeRelease : ((u8)a[8] ? RangeTry : 0) | ((u8)a[9] ? RangeExclusive : 0);
-    if (!request_byte_range(a[0], action, load(a[i + 1], 8), load(a[i + 2], 8))) {
-        // Lock acquisition and I/O conflict have different NT status
-        // codes, even though both translate to ERROR_LOCK_VIOLATION.
-        return last_error == 33 ? 0xc0000055u : native_error(last_error);
+    u64 start = load(a[i + 1], 8), length = load(a[i + 2], 8);
+    if (unlock) {
+        if (request_byte_range(a[0], RangeRelease, start, length))
+            return native_result(a[i], 0, 0);
+        u32 status = native_error(last_error);
+        return last_error == 158 ? native_result(a[i], status, 0) : status;
     }
-    return native_result(a[i], 0, 0);
+    if (a[2]) {
+        if (!apc_space(&apcs[running], a[2]))
+            return native_error(last_error);
+        access_at(a[2], arm ? 4 : 1, X);
+    }
+    u32 action = ((u8)a[8] ? RangeTry : 0) | ((u8)a[9] ? RangeExclusive : 0);
+    AsyncRequest r = {.block = a[i],
+                      .routine = a[2],
+                      .context = a[3],
+                      .thread = running,
+                      .op = QueueRangeLock,
+                      .native = 1};
+    return acquire_bytes(a[0], a[1], !!a[3], r, (LockRange){start, length, action});
 }
 static u32 native_transfer(int read, const u64 *a) {
     if (a[8])
@@ -189,8 +201,12 @@ static u32 native_transfer(int read, const u64 *a) {
         m.c |= DiskWithContext;
         m.io_context = a[3];
     }
-    if (!disk_transfer(&m, a[5], read, 1))
-        return native_error(m.error);
+    if (!disk_transfer(&m, a[5], read, 1)) {
+        // A conflicting synchronous read completes with no bytes.
+        // A rejected write leaves the supplied IOSB unchanged.
+        u32 status = native_error(m.error);
+        return read && m.error == 33 ? native_result(a[4], status, 0) : status;
+    }
     u32 status = read && length && !m.n ? NtEof : 0;
     native_result(a[4], status, m.n);
     // PIO_APC_ROUTINE takes context, IO_STATUS_BLOCK pointer and a

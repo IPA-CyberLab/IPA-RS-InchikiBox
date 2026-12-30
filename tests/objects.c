@@ -411,5 +411,6 @@ void boot(void) {
     port_tests();
     test_wait_packets();
     byte_range_checks();
+    pending_lock_checks();
     quit(0);
 }

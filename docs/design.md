@@ -3375,3 +3375,14 @@ Windows 11 26H2 日本語版を対象とし、Win32 の [LockFile](https://learn
 対象は日本語版 Windows 11 26H2。Win32 の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32/controls/em-getrect)、[EM_SETRECT](https://learn.microsoft.com/en-us/windows/win32/controls/em-setrect)、[EM_SETRECTNP](https://learn.microsoft.com/en-us/windows/win32/controls/em-setrectnp)、[EM_SETMARGINS](https://learn.microsoft.com/en-us/windows/win32/controls/em-setmargins) を参照した。矩形の取得値には丸めがある。既定の枠幅と余白、余白変更直後に行が移動するかは公開仕様だけで決めず、自作 PE `editmetrics` を補助機と比較した。
 
 現行の DPI と IB16 では枠の内側を 2 画素ずつ取り、複数行の左右余白は 0 で初期化する。完全な行が 1 行以上入る時は下端を 16 画素単位で揃える。明示した矩形には、その後の余白の増減だけを反映する。NULL で既定矩形に戻すと現在の余白を再適用する。余白の変更だけなら直前の折り返し幅を保持し、本文やタブの変更、幅の変更、矩形の再指定で再計算する。1 コントロールごとに行表を複製する必要はない。別の DPI、フォント、極端に小さい表示領域での互換性は未確認。
+
+### 競合中の範囲ロックと完了通知（2026-12-30）
+
+上記の初版に、同じ Windows 11 26H2 向けの待機経路を追加した。公開仕様は [LockFileEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-lockfileex)、[OVERLAPPED](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ns-minwinbase-overlapped)、[GetOverlappedResult](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getoverlappedresult)、[CancelIoEx](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-cancelioex)、[CreateIoCompletionPort](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-createiocompletionport) を参照。
+
+- `LOCKFILE_FAIL_IMMEDIATELY` のない競合では、仲介側がオープンと要求元を保持する。同期ハンドルではゲストの発行スレッドだけを待たせる。非同期なら `ERROR_IO_PENDING`、NT なら `STATUS_PENDING` を返す。保留中の要求にはまだ読み書きを排除する効力はない。
+- 既存の I/O 待ち行列で、発行順に取得可能な要求を処理する。他スレッドが行う解除、名前変更やファイルのクローズが進められる。処理が進まなければ走査を終える。ハンドル番号が再利用されても、同じプロセスに残った同一オープンのハンドルからしか再開しない。
+- 保留、取消し、完了ポートへの予約と取出しは同じ上限の中で扱う。対象のイベントは仲介側が参照を持ち、コールバック、完了ブロックへの書込み、待機の解除は発行元のワーカーが行う。完了ポートで使う識別値を仲介側でポインターとして参照しない。最後のローカルハンドルの解放とスレッド終了でも保留分を破棄して取消しを通知する。
+- ゲストの `OVERLAPPED` と NT の `IO_STATUS_BLOCK` は別の幅で状態を書き込む。取得競合と読取り競合はともに Win32 エラー 33 だが、NT 側では `0xc0000055` と `0xc0000054` を区別する。同期書込みが競合で拒否されたときの NT の出力欄は補助機の観測に従って保持した。
+
+キー 0、セッション内の通常ファイルが対象。長さ 0 の意味、複数待機者の公平性、割込み可能な同期 I/O、同じ同期オープンへの全 I/O の直列化は引き続き比較が必要。コールバック内での同期ロック待機は診断停止する。

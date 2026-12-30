@@ -1199,3 +1199,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### 複数行の境界観測（2026-12-30）
 
 `tools/abi-probe editsplits editdelim editinset` で自作の C と DEF を Ubuntu LLVM 18.1.3 に渡した。生成した 6 PE は各設定、各 ISA につき 1 回。KERNEL32 と USER32 の 11 個の名前付きインポートを両 ISA で照合した。既存の自作ヘッダーだけで宣言し、SDK、CRT、Windows のライブラリや画像は取り込んでいない。試験用のソースと PE は MIT。共有日記の画像照合表は自作の描画結果の SHA-256。依存、配布条件、サーバーと接続用アーカイブの同梱範囲に変更なし。
+
+### 待機する範囲ロック（2026-12-30）
+
+`src/rangelock.h`、仲介処理、試験と宣言は自作 MIT。`tools/abi-probe rangeevents rangeasync rangethread rangezero rangeport rangent rangewriter rangereader` が Ubuntu LLVM 18.1.3 で各 PE を生成する。試験修正後の同一ソース・同一設定から各 ISA で 1 回ずつ生成し、各組で 11〜16 個の名前付きインポートを DEF と照合した。参照 DLL 名は KERNEL32、ntdll。Windows 由来の DLL やヘッダー、CRT、外部の非同期 I/O 実装は含まない。試験 PE は検証用で、サーバーと接続用配布物の依存に追加なし。

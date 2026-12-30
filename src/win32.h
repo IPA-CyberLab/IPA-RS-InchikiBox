@@ -2,6 +2,7 @@
 #include "waittimerapi.h"
 #include "consolectrl.h"
 #include "pipeasync.h"
+#include "rangelock.h"
 #include "pipeapi.h"
 #include "overlapped.h"
 #include "netasync.h"

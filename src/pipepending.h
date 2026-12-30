@@ -5,6 +5,8 @@ static u32 pipe_status(u32 e) {
     switch (e) {
     case 0:
         return 0;
+    case 167:
+        return 0xc000009au; // No range slot available when a queued lock became eligible.
     case 109:
         return 0xc000014bu;
     case 232:
@@ -114,6 +116,21 @@ static void cancel_endpoint(FileCursor *end) {
     for (unsigned p = 0; p < Clients; p++)
         cancel_selected(p, ~0u, end, ThreadLimit, 1);
 }
+// Each pending file lock belongs to one process and one open. A
+// duplicate in another process cannot take over the request on close.
+static void cancel_range_waiters(const Handle *closing) {
+    for (unsigned p = 0; p < Clients; ++p) {
+        unsigned active = pipe_store->active[p];
+        while (active) {
+            unsigned i = __builtin_ctz(active);
+            active &= active - 1;
+            PendingPipe *r = &pipe_store->pending[p][i];
+            if (r->wait.operation.op == QueueRangeLock && r->endpoint == closing->cursor &&
+                !range_alias(p, closing))
+                end_request(p, i, 995);
+        }
+    }
+}
 static void pending_retire(unsigned owner, unsigned slot) {
     if (pipe_store)
         cancel_selected(owner, ~0u, 0, slot, 0);
@@ -198,6 +215,15 @@ static u32 net_step(unsigned owner, Message *op) {
     }
     return status;
 }
+// A range request carries two 64-bit integers on submission. There
+// is no data transfer on completion, even when the request had to wait.
+static u32 range_step(unsigned owner, Handle *h, Message *op) {
+    u32 status = range_change(owner, h, op);
+    if (status == 33 && !(op->a & RangeTry))
+        return PipeDeferred;
+    op->n = 0;
+    return status;
+}
 static u32 pending_request(unsigned owner, Message *m) {
     if (m->op == CancelRequests)
         return cancel_requests(owner, m);
@@ -230,9 +256,15 @@ static u32 pending_request(unsigned owner, Message *m) {
         return NetInvalid;
     int native = !!(m->c & PipeNative);
     int directory = m->op == QueueDirectory;
+    int range = m->op == QueueRangeLock;
     u32 watch = directory ? m->c >> WatchShift : 0;
     int blocking = directory && (m->c & WatchBlocking);
     u32 mode = (m->c & ~(PipeNative | address)) & ~(watch << WatchShift);
+    if (range) {
+        if (m->n != 16 || (!native && (mode & DiskWithRoutine)))
+            return 87;
+        mode &= ~(RangeTry | RangeExclusive);
+    }
     if (blocking) {
         if (mode != WatchBlocking || m->completion_event)
             return 87;
@@ -253,13 +285,13 @@ static u32 pending_request(unsigned owner, Message *m) {
         if (!end->overlapped)
             return NetUnsupported;
     } else {
-        if (!h || (directory ? !h->file : !h->pipe))
+        if (!h || ((directory || range) ? !h->file : !h->pipe))
             return 6;
         if (directory && native)
             return 50;
         if (h->pipe == &pipe_store->tombstone)
             return 233;
-        if (!h->cursor || (!!h->cursor->overlapped == !!blocking))
+        if (!h->cursor || (!range && !!h->cursor->overlapped == !!blocking))
             return 50;
         end = h->cursor;
     }
@@ -278,7 +310,7 @@ static u32 pending_request(unsigned owner, Message *m) {
         event = e->sync;
     }
     Message *op = &r->wait.operation;
-    *op = (Message){.op = network                   ? m->op
+    *op = (Message){.op = network || range          ? m->op
                           : directory               ? QueueDirectory
                           : m->op == QueuePipeRead  ? ReadDisk
                           : m->op == QueuePipeWrite ? WriteDisk
@@ -291,7 +323,13 @@ static u32 pending_request(unsigned owner, Message *m) {
     if (op->op == WriteDisk || op->op == QueueNetWrite)
         memcpy(op->data, m->data, m->n);
     u32 status;
-    if (network)
+    if (range) {
+        memcpy(op->data, m->data, 16);
+        op->a = m->c & (RangeTry | RangeExclusive);
+        status = range_step(owner, h, op);
+        if (status == PipeDeferred)
+            m->c = end->overlapped ? 0 : WatchBlocking;
+    } else if (network)
         status = net_step(owner, op);
     else if (directory) {
         status = watch_begin(h, m->n, watch, 0);
@@ -343,6 +381,8 @@ static u32 retry_request(unsigned owner, PendingPipe *r) {
         return PipeDeferred;
     for (unsigned i = 0; i < opens[owner]; i++) {
         Handle *h = &handles[owner][i];
+        if (op->op == QueueRangeLock && h->file && h->cursor == r->endpoint)
+            return range_step(owner, h, op);
         if (h->pipe && h->cursor == r->endpoint) {
             op->value = handle_number(owner, i);
             u32 ms;

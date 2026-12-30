@@ -255,8 +255,8 @@ static void switch_in(GuestThread *t) {
         notify_threads(2);
     }
 }
-// Keep the thread asleep in WaitBatch. A directory completion notice
-// resumes it from collect_pending, even with no other local runnable thread.
+// Keep the thread asleep in WaitBatch. Directory and file lock
+// completions can wake the last blocked thread from collect_pending.
 #define WATCH_WAIT 0xfffffffffffff005ul
 enum { OverlapPending = 259 };
 typedef struct {

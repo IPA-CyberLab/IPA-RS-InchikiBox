@@ -14,20 +14,20 @@ static void range_remove(unsigned i) {
     byte_ranges[i] = byte_ranges[--used_ranges];
     byte_ranges[used_ranges] = (ByteRange){0};
 }
+static int range_alias(unsigned owner, const Handle *closing) {
+    for (unsigned i = 0; i < opens[owner]; i++) {
+        const Handle *h = handles[owner] + i;
+        if (h != closing && h->cursor == closing->cursor)
+            return 1;
+    }
+    return 0;
+}
 static void range_close(const Handle *closing) {
     // An inherited file handle must not keep a different process's
     // locks alive after the final local handle disappears.
     for (unsigned i = used_ranges; i;) {
         const ByteRange *r = byte_ranges + --i;
-        if (r->open != closing->cursor)
-            continue;
-        unsigned j = 0;
-        for (; j < opens[r->owner]; j++) {
-            Handle *h = handles[r->owner] + j;
-            if (h != closing && h->cursor == r->open)
-                break;
-        }
-        if (j == opens[r->owner])
+        if (r->open == closing->cursor && !range_alias(r->owner, closing))
             range_remove(i);
     }
 }
@@ -53,8 +53,6 @@ static u32 range_change(unsigned owner, Handle *h, const Message *m) {
         return 5;
     if (m->n != 16 || (m->a > 3 && m->a != RangeRelease))
         return 87;
-    if (h->cursor->port || h->cursor->overlapped)
-        return 50;
     u64 start = decode(m->data, 8), size = decode(m->data + 8, 8);
     if (!size || (start >> 63) || size > (1ul << 63) - start)
         return 87;
@@ -70,7 +68,7 @@ static u32 range_change(unsigned owner, Handle *h, const Message *m) {
             if (own && r->start == start && r->end == end && (match == used_ranges || r->exclusive))
                 match = i;
         } else if (exclusive || (r->exclusive && !own))
-            return (m->a & RangeTry) ? 33 : 50;
+            return 33;
     }
     if (m->a == RangeRelease) {
         if (match == used_ranges)
@@ -85,6 +83,10 @@ static u32 range_change(unsigned owner, Handle *h, const Message *m) {
 }
 static void range_request(unsigned owner, Handle *h, Message *m) {
     u32 status = range_change(owner, h, m);
+    // The one-shot operation has no pending slot. Only the queued
+    // operation can keep a waiter when immediate acquisition fails.
+    if (status == 33 && !(m->a & RangeTry))
+        status = 50;
     m->n = 0;
     m->value = !status;
     if (status)

@@ -71,3 +71,108 @@ static void byte_range_checks(void) {
     object_request(0, &remove);
     CHECK(remove.value && !remove.error && file_count == initial);
 }
+
+static Message lock_request(unsigned p, Message m) {
+    object_request(p, &m);
+    return m;
+}
+static void pending_lock_checks(void) {
+    // Separate clients with fresh thread tables. Real time and instruction
+    // scheduling must not influence the grant, cancellation or close order.
+    terminated[0] = terminated[1] = 0;
+    unsigned initial = file_count;
+    Message create = {.op = OpenDisk, .n = 2, .a = 3 | CanWait, .b = 7, .c = 1, .data = {'R', 0}};
+    u64 owner = lock_request(0, create).value;
+    create.c = OverlappedOpen | 3;
+    u64 other = lock_request(1, create).value;
+    Handle *opened = lookup(1, other);
+    CHECK(lookup(0, owner) && opened && opened->cursor && opened->cursor->overlapped);
+    CHECK(!lock_bytes(0, owner, RangeTry | RangeExclusive, 2, 4));
+    unsigned old = used_ranges;
+    Message copy = {.op = CopyHandle, .value = other};
+    u64 alias = lock_request(1, copy).value;
+    CHECK(lookup(1, alias) && lookup(1, alias)->cursor == opened->cursor);
+    u64 ev = lock_request(1, (Message){.op = OpenEvent, .a = 1, .b = 1}).value;
+    SyncObject *e = lookup(1, ev)->sync;
+    CHECK(e && e->signaled);
+    unsigned refs = e->refs;
+    Message op = {.op = QueueRangeLock,
+                  .value = other,
+                  .completion_event = ev,
+                  .a = 3,
+                  .b = 4,
+                  .c = RangeExclusive,
+                  .n = 16};
+    encode(op.data, 8, 5);
+    encode(op.data + 8, 8, 1);
+    Message bad = op;
+    bad.n = 15;
+    CHECK(lock_request(1, bad).error == 87);
+    bad = op;
+    bad.c |= 0x100;
+    CHECK(lock_request(1, bad).error == 87);
+    bad = op;
+    bad.completion_event = alias;
+    CHECK(lock_request(1, bad).error == 6);
+    bad = op;
+    bad.completion_event =
+        lock_request(1, (Message){.op = OpenEvent, .value = SyncAccess | CanWait}).value;
+    CHECK(lock_request(1, bad).error == 5);
+    CHECK(!pipe_store->active[1] && used_ranges == old && e->refs == refs && e->signaled);
+    Message result = lock_request(1, op);
+    CHECK(result.error == 997 && !result.value && !result.c && !result.n && !e->signaled &&
+          e->refs == refs + 1);
+    CHECK(lock_request(1, op).error == 87);
+    Message collect = {.op = CollectRequest, .a = 3};
+    CHECK(lock_request(1, collect).error == 87);
+    Message cancel = {.op = CancelRequests, .value = owner, .a = 8, .c = 1};
+    CHECK(lock_request(0, cancel).error == 1168);
+    CHECK(lock_request(1, (Message){.op = CloseObject, .value = other}).value);
+    advance_requests();
+    CHECK(!pipe_notice(1) && pipe_store->active[1] == 8 && !e->signaled);
+    CHECK(!lock_bytes(0, owner, RangeRelease, 2, 4));
+    advance_requests();
+    CHECK(!pipe_notice(0) && pipe_notice(1) == 8 && !pipe_store->active[1] && e->signaled &&
+          e->refs == refs);
+    CHECK(lock_request(0, collect).error == 87);
+    result = lock_request(1, collect);
+    CHECK(result.value && !result.n && !result.a && !result.b && !result.c);
+    CHECK(lock_bytes(0, owner, RangeTry, 5, 1) == 33 && !lock_bytes(1, alias, RangeRelease, 5, 1));
+    CHECK(!used_ranges);
+    CHECK(!lock_bytes(0, owner, RangeTry | RangeExclusive, 2, 4));
+    op.value = alias;
+    CHECK(lock_request(1, op).error == 997);
+    retire_thread(1, 4);
+    CHECK(e->refs == refs && e->signaled && pipe_notice(1) == 8);
+    result = lock_request(1, collect);
+    CHECK(result.value && result.b == 0xc0000120u && !result.a && !result.n);
+    CHECK(lock_request(1, op).error == 87);
+    op.b = 2;
+    CHECK(lock_request(1, op).error == 997);
+    // A different process can retain the same open, but cannot inherit
+    // the pending lock or keep it alive after the issuing process closes.
+    unsigned slot = free_slot(0, OpenCount);
+    CHECK(slot < OpenCount);
+    share_handle(handles[0] + slot, lookup(1, alias), 0);
+    u64 inherited = issue_handle(0, slot);
+    CHECK(lock_request(1, (Message){.op = CloseObject, .value = alias}).value);
+    CHECK(pipe_notice(1) == 8 && e->signaled && e->refs == refs);
+    CHECK(!lock_bytes(0, owner, RangeRelease, 2, 4));
+    advance_requests();
+    CHECK(lock_request(1, collect).b == 0xc0000120u && !used_ranges);
+    CHECK(!lock_bytes(0, inherited, RangeTry | RangeExclusive, 5, 1));
+    // A synchronous open requests suspension of just the issuing thread.
+    op.value = owner;
+    op.completion_event = 0;
+    result = lock_request(0, op);
+    CHECK(result.error == 997 && result.c == WatchBlocking && !pipe_notice(0));
+    CHECK(lock_request(0, (Message){.op = CloseObject, .value = inherited}).value);
+    advance_requests();
+    CHECK(pipe_notice(0) == 8 && !lock_request(0, collect).b && used_ranges == 1);
+    release_all(0);
+    release_all(1);
+    CHECK(!used_ranges && !pipe_store->active[0] && !pipe_store->active[1] && !pipe_notice(0) &&
+          !pipe_notice(1));
+    CHECK(lock_request(0, (Message){.op = DeleteDisk, .n = 2, .data = {'R', 0}}).value &&
+          file_count == initial);
+}

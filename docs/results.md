@@ -3529,3 +3529,17 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 | `editwrap`、`editreflow` | 上記 Windows x64 と 31、1 項目に差が残る。単独 CR、LF、タブ、ハイフンの境界と追記時の行数を調査中 |
 
 この段階の日本語版 Windows 11 26H2、物理 ARM64、標準リモートデスクトップクライアントは未検証。
+
+### ロック待機と取消し（2026-12-30）
+
+[9a36f22c の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52705666132/job/163115374853) の同一 PE と照合した。初版は `bytelock` が 64 項目一致、`sharedlock` は 4 項目、`ntbyte` は 10 項目に差。競合と未取得範囲の解除での出力欄を修正後、手元の Linux x86-64 の x64 と ARM64 で各 236 項目一致。既存 PE は再生成していない。
+
+`tools/host && tests/file-ranges` の追加確認。ローカルの x86-64 上での自作試験で、Windows 11 26H2 日本語版と物理 ARM64 での実行は未検証。
+
+| 自作試験 | 実測した範囲 |
+|---|---|
+| `rangeevents`、`rangeasync`、`rangethread` | 76、74、25 項目が両ゲストで一致。競合保留は 997、未完了照会は 996、キャンセル完了は 995。同期ロックで待つスレッドを別スレッドからの解除で再開 |
+| `rangeport` と `rangent` | 65、72 項目が両ゲストで一致。完了キー、取消し、イベント下位ビット、NT の状態欄と警告可能な待機での APC 引数を記録 |
+| `rangezero` | 90 項目が両ゲストで一致。ゼロ長はエラー 87。参照比較前の観測 |
+| `rangewriter` と `rangereader` | 4 セッション同時に待機中の名前変更、取得後の別オープンによる読書き拒否、最終クローズ、再取得、4 バイトの再読込みに成功。待機あり・なしを合わせて入力を変えた 6 回の再試験でも成功 |
+| `tools/unit` 内の `objects` | 別チャネルからの取消しや完了回収の拒否、無効な要求とイベント権限、複製、発行スレッド終了、他プロセスへの継承を検査。対象の単体試験に合格 |
