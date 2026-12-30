@@ -1,4 +1,4 @@
-// Standard Unicode EDIT, single line. All callbacks stay on the UI
+// Standard Unicode EDIT. All callbacks stay on the UI
 // thread. Never retain a guest text pointer across a parent notification.
 enum {
     EmGetSel = 0xb0,
@@ -46,7 +46,10 @@ enum {
 static EditLine *edit_line(GuestWindow *c) {
     return &control_storage->slots[c - children].edit;
 }
+#include "editmulti.h"
 static void edit_changed(GuestWindow *c) {
+    if (c->style & EMulti)
+        edit_follow(c);
     u64 h = c->hwnd, parent = c->parent;
     u32 id = c->control;
     control_event(c, EnUpdate);
@@ -88,6 +91,8 @@ static int edit_replace(GuestWindow *c, unsigned op, int undo, const u16 *text, 
     } else {
         unsigned remain = length - (end - start), room = remain >= e->limit ? 0 : e->limit - remain;
         if (count > room) {
+            if ((c->style & EMulti) && room && text[room - 1] == 13 && text[room] == 10)
+                --room;
             count = room;
             clipped = 1;
         }
@@ -112,9 +117,20 @@ static int edit_replace(GuestWindow *c, unsigned op, int undo, const u16 *text, 
         }
         text = control_storage->work;
     }
+    if (op != ESet && count && (c->style & (EMulti | EAutoV)) == EMulti &&
+        !edit_fits(c, start, end, text, count)) {
+        control_event(c, EnMaxText);
+        return 1;
+    }
     edit_write(e, op, undo, start, end, text, count);
-    if (op == ESet)
-        e->origin = 0;
+    if (op == ESet) {
+        e->origin = e->top = e->hscroll = 0;
+        if (c->style & EMulti) {
+            // A multiline WM_SETTEXT bypasses EN_UPDATE and EN_CHANGE.
+            change_control(c);
+            return 1;
+        }
+    }
     u64 h = c->hwnd;
     unsigned revision = e->revision;
     if (clipped)
@@ -160,7 +176,9 @@ static void edit_delete(GuestWindow *c, int back, int selection_only) {
             // base, but still keeps a UTF-16 surrogate pair intact.
             if (e->first)
                 e->first--;
-            if (e->first && edit_trail(v->value[e->first]) && edit_lead(v->value[e->first - 1]))
+            if (e->first &&
+                ((edit_trail(v->value[e->first]) && edit_lead(v->value[e->first - 1])) ||
+                 ((c->style & EMulti) && v->value[e->first] == 10 && v->value[e->first - 1] == 13)))
                 e->first--;
         } else
             e->last = edit_next(v, e->last);
@@ -173,6 +191,8 @@ static void edit_move(GuestWindow *c, unsigned dest, int shift) {
     edit_selection(e, anchor, dest);
     e->anchor = anchor;
     e->caret = dest;
+    if (c->style & EMulti)
+        edit_follow(c);
     change_control(c);
 }
 #include "editclip.h"
@@ -184,7 +204,16 @@ static void edit_key(GuestWindow *c, u32 key) {
     int ctrl = (queues[running].keys[17] & 128) != 0;
     if (ctrl && key == 'A') {
         edit_selection(e, 0, ~0u);
+        if (c->style & EMulti)
+            edit_follow(c);
         change_control(c);
+        return;
+    }
+    if ((c->style & EMulti) && ((key >= 33 && key <= 36) || key == 38 || key == 40)) {
+        dest = edit_vertical(c, key, ctrl);
+        int continuing = e->goal_valid && key != 35 && key != 36;
+        edit_move(c, dest, (queues[running].keys[16] & 128) != 0);
+        e->goal_valid = continuing;
         return;
     }
     if (ctrl && key >= 37 && key <= 40) {
@@ -236,6 +265,12 @@ static int edit_char(GuestWindow *c, u16 ch) {
     }
     if (ch == 26)
         return undo_request(c);
+    if ((c->style & EMulti) && (ch == 13 || ch == 10 || ch == 9)) {
+        static const u16 newline[] = {13, 10};
+        if (ch != 9)
+            return edit_replace(c, EType, 1, newline, 2);
+        return edit_replace(c, EType, 1, &ch, 1);
+    }
     if (ch < 30) {
         if (ch == 9 || ch == 13 || ch == 27)
             error(50); // system beep unavailable
@@ -251,6 +286,35 @@ static u64 edit_layout(GuestWindow *c, u32 m, u32 w, u32 l);
 static u64 edit_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
     EditLine *e = edit_line(c);
     EditVersion *v = edit_version(e);
+    if (c->style & EMulti) {
+        switch (m) {
+        case EmGetRect:
+        case EmSetRect:
+        case EmSetRectNP:
+        case EmCharFromPos:
+        case EmPosFromChar:
+        case EmGetLine:
+        case EmGetLineCount:
+        case EmLineIndex:
+        case EmLineFromChar:
+        case EmLineScroll:
+        case EmScroll:
+        case EmScrollCaret:
+        case EmLineLength:
+        case EmFirstVisible:
+        case WmWheel:
+            return edit_multi(c, m, w, l);
+        case EmSetHandle:
+        case EmGetHandle:
+        case EmGetThumb:
+        case EmSetPassword:
+            return error(50);
+        case EmFmtLines:
+            return w ? error(50) : 0;
+        case WmCode:
+            return 0x89 | ((c->style & EWantReturn) && w == 13 ? 4 : 0);
+        }
+    }
     switch (m) {
     case 0x201:
     case 0x203:
@@ -335,7 +399,7 @@ static u64 edit_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
     case EmGetLimitText:
         return e->limit;
     case EmLimitText:
-        e->limit = (u32)w ? edit_min(w, EditLimitMax) : EditLimitMax;
+        e->limit = (u32)w ? edit_min(w, EditLimitMax) : (c->style & EMulti) ? 1 : EditLimitMax;
         return 1;
     case EmCanUndo:
         return e->history;

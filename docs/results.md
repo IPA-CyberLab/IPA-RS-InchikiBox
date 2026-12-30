@@ -3418,3 +3418,9 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 [Windows 11 ARM64 の補助参照](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52671458444/job/163003516275) は成功し ownerbox の 57 項目が修正後の実装と一致。対応するコミットの Linux 側は既述の高さ 0 の問題で失敗した。[d021f685](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52679376625) は両 Linux で成功。[Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52679376625/job/163029494151) の 7 試験 538 項目を照合し、wcstok の第 3 引数、全角 0 と 8 進・16 進の判別、空白と数字、旧 CRT の符号なし負数と 32 ビット atoi のあふれを修正した。元の両 PE で手元の結果が全件一致した。前回の整数変換 337 項目も再照合した。
 
 手元の Linux x86-64、`tools/host && tests/universal && tests/runtime-libs`。比較関数のネスト、1〜513 バイトの要素の並べ替えと二分探索、引数エラー、ヒープ縮小・失敗、終了時の通知を両 ISA で実行。追加した 6 試験 397 項目と文字分類の 2 試験 174 項目で両方の記録が一致。[201 個の照会名](../tests/ucrtdll/client.c) については UCRT の 184/184 と旧 CRT の 113/152 を解決した。全 API の網羅性や動作一致を表す割合ではない。
+
+### 同一 PE の再照合と複数行編集（2026-12-30）
+
+[1073179e の 4 ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52673551773) が成功。`tools/ci-log 52673551773 | tools/compare build/report` で 208 組が一致した。[Linux の全 352 実行](console-1073179e-linux.tsv) はホスト 2 種 × PE 2 種とも 88/88、[補助 Windows の全 104 実行](console-1073179e-windows.tsv) は Server 2025 x64 と Windows 11 ARM64 が各 52/52。時間の単位は ns、メモリは Linux の最大 RSS が KiB、Windows の最大ワーキングセットがバイト。実行場所は GitHub ホストランナー。日本語版 26H2 と 2 種の物理ホストの結果は未検証。
+
+手元の Linux x86-64 で `tools/host && tests/multiline-edit` を実行。x64 と ARM64 の PE は multiline 91 項目、editbreak 87 項目、editmove 88 項目、editpage 58 項目、editheight 73 項目の記録が一致した。最後の欄では 1 行の高さを 2 文字の Y 座標から測り、改行や複数行への置換での上限通知、WM_SETTEXT と選択置換の差、Undo を観測。これらは両 PE の整合性を調べる暫定値。実際の Windows の通知順、フォントによる差を含む照合は別に行う。

@@ -1149,3 +1149,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 |ucrtdtor|3|6|0|
 |ucrtdigit|3|1|0|
 |msdigit|3|0|1|
+
+### 複数行編集（2026-12-30）
+
+`src/edit*.h`、`tests/{multiline,editbreak,editmove,editpage,editheight}` の C、宣言用 DEF、照合記録と試験手順は自作 MIT。仕様の参照先は設計書の複数行 EDIT 節。既審査の Ubuntu LLVM 18.1.3 で両 ISA の PE を各一度生成した。10 個ともインポートを点検し KERNEL32 4 名、USER32 7 名と各 DEF が一致。CRT、SDK の起動コード、外部 DLL や素材の取り込みはない。参照用 PE は試験のみ。ランタイムの依存と配布条件は変わらない。

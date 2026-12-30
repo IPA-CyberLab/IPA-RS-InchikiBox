@@ -554,3 +554,5 @@ tools/class-probe windirs winprofile winphysical winlabels tempdir tempnames tem
 [机の付箋](docs/remote.md#机の付箋) は 4 枚を重ねて切り替え、最大化して内容を確認し、付箋ごとに日本語のメモを保存できます。`tools/host && tools/unit && tests/sticky-ui && tests/monitor` で再現できます。後半の [仮想画面の試験](docs/design.md#仮想画面と描画メモリ) は配信を伴わず、最大 1,920×1,080 で描画の境界と窓の復元を検査します。
 
 `tools/profile --inkpad` はインストール済みの文書一覧とメモ帳を 1 組、2 組で測定します。起動して文書を開き、待機、日本語の選択置換と保存を各組 32 回、切断中の待機、再接続の順に進みます。一覧とメモ帳の両方の更新を検査します。画面の測定点は Linux 内の `seat` で、SSH と RDP クライアントの遅延は含みません。
+
+`tools/host && tests/multiline-edit` で x64 と ARM64 の自作 PE が複数行 EDIT を操作します。日本語、空行、行をまたぐ選択と置換、取り消し、スクロール、書式矩形の変更、入力上限を調べます。[処理範囲と残る仕様差](docs/design.md#複数行-edit-の行と文字位置2026-12-30) も参照してください。

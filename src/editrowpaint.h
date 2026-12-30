@@ -1,0 +1,68 @@
+// All rectangles and glyph runs stay in the child DC. Skip hidden glyphs
+// before constructing a broker message, even on a very long logical line.
+static int edit_row_run(GuestWindow *c, const u16 *s, unsigned n, EditArea a, int origin, int x,
+                        int y, u32 color, int selected) {
+    unsigned start = 0;
+    int run = x;
+    for (unsigned i = 0; i < n;) {
+        EditGlyph g = edit_glyph(s + i, n - i, 0);
+        int tab = s[i] == 9;
+        int step = tab ? 64 - ((x - origin) & 63) : (int)g.width;
+        int visible = x >= a.x && x + step <= a.right;
+        if (tab || !visible) {
+            if (start < i)
+                edit_run(c, s + start, i - start, run, y, color, selected);
+            if (x + step > a.right)
+                return a.right + 1;
+            if (tab && selected && visible)
+                control_fill(c, x, y, step, 16, 0x854313);
+            start = i + g.count;
+            run = x + step;
+        }
+        x += step;
+        i += g.count;
+    }
+    if (start < n)
+        edit_run(c, s + start, n - start, run, y, color, selected);
+    return x;
+}
+static void paint_edit_rows(GuestWindow *c, u32 color, int focus) {
+    EditLine *e = edit_line(c);
+    EditVersion *v = edit_version(e);
+    EditArea a = edit_area(c);
+    const EditRows *map = edit_map(c, a);
+    unsigned cursor = edit_row_number(map, e->caret);
+    int show = focus || (c->style & EKeepSelection);
+    int composing = focus && ime.raw && ime_window() == c->hwnd;
+    for (unsigned k = e->top; k < map->count && k < e->top + a.lines; k++) {
+        EditRow row = map->rows[k];
+        unsigned first = edit_clamp(e->first, row.first, row.end);
+        unsigned last = edit_clamp(e->last, row.first, row.end);
+        int origin = a.x + edit_alignment(c, a, row) - (int)e->hscroll;
+        int y = a.y + 16 * (int)(k - e->top);
+        int x = edit_row_run(c, v->value + row.first, first - row.first, a, origin, origin, y,
+                             color, 0);
+        int caret = x;
+        if (composing) {
+            if (k == edit_row_number(map, e->first)) {
+                int start = x;
+                x = edit_row_run(c, ime.composition.text, ime.composition.to[ime.composition.count],
+                                 a, origin, x, y, 0x865415, 0);
+                int left = edit_clamp(start, a.x, a.right);
+                int right = edit_clamp(x, a.x, a.right);
+                if (left < right)
+                    control_fill(c, left, y + 15, right - left, 1, 0x865415);
+                caret = x;
+            }
+        } else {
+            x = edit_row_run(c, v->value + first, last - first, a, origin, x, y,
+                             show ? 0xffffff : color, show);
+        }
+        edit_row_run(c, v->value + last, row.end - last, a, origin, x, y, color, 0);
+        if (focus && e->first == e->last && k == cursor && caret >= a.x && caret < a.right)
+            control_fill(c, caret, y, 1, 16, 0x802400);
+    }
+}
+static unsigned edit_pointer_at(GuestWindow *c, u64 l) {
+    return c->style & EMulti ? edit_hit(c, (short)l, (short)(l >> 16), 0) : edit_at_x(c, (short)l);
+}

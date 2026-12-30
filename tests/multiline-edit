@@ -1,0 +1,22 @@
+#!/bin/bash
+# Each PE drives its own Unicode window and reports a fixed-width record.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C.UTF-8
+tools/preflight build/inchiki
+dir=$(mktemp -d)
+trap 'rm -rf -- "$dir"' EXIT
+(cd fonts && sha256sum -c --quiet SHA256SUMS)
+for suite in multiline editbreak editmove editpage editheight; do
+    (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS)
+    for guest in x86_64 aarch64; do
+        timeout 12 build/inchiki --monitor 1024x768 --work-area 1024x720 --font fonts/IB16.ibf \
+            "tests/$suite/$guest.exe" >"$dir/$guest"
+        [[ $(stat -c%s "$dir/$guest") == 384 ]]
+        od -An -v -tu4 "$dir/$guest" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}END{print ""}' \
+            >"$dir/record"
+        echo "$guest $suite record=[$(cat "$dir/record")]"
+        cmp "$dir/record" "tests/$suite/expected.txt"
+    done
+    cmp "$dir/x86_64" "$dir/aarch64"
+done

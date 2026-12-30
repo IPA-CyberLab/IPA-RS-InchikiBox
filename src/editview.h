@@ -34,6 +34,11 @@ static unsigned edit_width(const u16 *s, unsigned length, unsigned mask, unsigne
     }
     return width;
 }
+static unsigned edit_advance(const u16 *s, unsigned n, unsigned x) {
+    if (*s == 9)
+        return 64 - (x & 63);
+    return edit_width(s, n, 0, ~0u);
+}
 static int edit_start_x(GuestWindow *c, EditLine *e) {
     const EditVersion *v = edit_version(e);
     unsigned w = c->box.w;
@@ -146,6 +151,7 @@ static int edit_run(GuestWindow *c, const u16 *s, unsigned n, int x, int y, unsi
                     int selected) {
     return control_run(c, s, n, x, y, color, selected, edit_line(c)->password);
 }
+#include "editrowpaint.h"
 static void paint_edit(GuestWindow *c) {
     EditLine *e = edit_line(c);
     const EditVersion *v = edit_version(e);
@@ -153,6 +159,12 @@ static void paint_edit(GuestWindow *c) {
     int focus = window.focused == c->hwnd;
     u32 color = c->disabled ? 0x968e85 : 0x36291f;
     control_fill(c, 0, 0, w, h, c->style & EReadOnly || c->disabled ? 0xeeeae6 : 0xffffff);
+    if (c->style & EMulti) {
+        paint_edit_rows(c, color, focus);
+        if (c->style & StyleBorder)
+            control_box(c, 0, 0, w, h, focus ? 0x865415 : 0x646464);
+        return;
+    }
     edit_reveal(c);
     int x = edit_start_x(c, e), y = ((int)h - 16) / 2;
     unsigned first = e->first > e->origin ? e->first : e->origin;
@@ -195,13 +207,13 @@ static u64 edit_pointer(GuestWindow *c, u32 m, u64 w, u64 l) {
         if (c->hwnd != h || capture_window != h)
             return 0;
         e->dragging = 1;
-        edit_move(c, edit_at_x(c, (short)l), w & 4);
+        edit_move(c, edit_pointer_at(c, l), w & 4);
     } else if (m == 0x215 || m == 0x1f) {
         e->dragging = 0;
         if (m == 0x1f && capture_window == h)
             release_pointer();
     } else if (e->dragging && capture_window == h) {
-        edit_move(c, edit_at_x(c, (short)l), 1);
+        edit_move(c, edit_pointer_at(c, l), 1);
         if (m == 0x202) {
             e->dragging = 0;
             release_pointer();

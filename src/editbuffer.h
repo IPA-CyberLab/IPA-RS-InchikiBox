@@ -1,15 +1,18 @@
-// A single-line EDIT stores indices in UTF-16 code units. One history
+// An EDIT stores indices in UTF-16 code units. One history
 // entry toggles between the contents before and after the last operation.
 enum {
     EditCapacity = 32767,
     EditDefaultLimit = 30000,
     EditLimitMax = 0x7ffffffe,
+    EMulti = 4,
     EUpper = 8,
     ELower = 16,
     EPassword = 32,
+    EAutoV = 64,
     EAutoH = 128,
     EKeepSelection = 256,
     EReadOnly = 0x800,
+    EWantReturn = 0x1000,
     ENumber = 0x2000
 };
 enum { ESet, EReplace, EType, EBackspace, EDelete, EClear };
@@ -20,6 +23,8 @@ typedef struct {
 typedef struct {
     unsigned first, last, anchor, caret, limit, password, current, merge;
     unsigned origin, revision, left, right;
+    unsigned top, hscroll, goal;
+    int area[4], custom, goal_valid;
     u64 word_proc;
     int modified, history, dragging;
     EditVersion versions[2];
@@ -47,10 +52,12 @@ static void edit_initialize(EditLine *e, unsigned style) {
     e->first = e->last = e->anchor = e->caret = e->origin = 0;
     e->current = e->merge = e->modified = e->history = e->dragging = 0;
     e->revision = 0;
+    e->top = e->hscroll = e->goal = e->goal_valid = e->custom = 0;
+    memset(e->area, 0, sizeof e->area);
     e->word_proc = 0;
     e->left = e->right = 3;
     e->limit = EditDefaultLimit;
-    e->password = style & EPassword ? '*' : 0;
+    e->password = (style & EPassword) && !(style & EMulti) ? '*' : 0;
     EditVersion *v = edit_version(e);
     v->length = v->at = v->span = v->value[0] = 0;
 }
@@ -63,6 +70,7 @@ static void edit_selection(EditLine *e, unsigned first, unsigned last) {
         first = last = e->last;
     first = edit_min(first, length);
     last = edit_min(last, length);
+    e->goal_valid = 0;
     e->first = edit_min(first, last);
     e->last = first > last ? first : last;
     e->caret = e->last;

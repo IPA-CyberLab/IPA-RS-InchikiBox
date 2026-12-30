@@ -272,6 +272,8 @@ static u64 create_child(const u64 *a, WindowClass *klass) {
             return error(8);
         allowed |= 3 | StyleBorder | EUpper | ELower | EPassword | EAutoH | EKeepSelection |
                    EReadOnly | ENumber;
+        if (a[3] & EMulti)
+            allowed |= EMulti | EAutoV | EWantReturn;
         if ((a[3] & 3) == 3 || (a[3] & (EUpper | ELower)) == (EUpper | ELower))
             return error(50);
     } else if (klass->kind == ComboClass) {

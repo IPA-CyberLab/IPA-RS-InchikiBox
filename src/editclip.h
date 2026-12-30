@@ -41,7 +41,7 @@ static int edit_paste(GuestWindow *c) {
                 fail("clipboard Unicode text length", msg.n);
             while (count + 1 < msg.n / 2) {
                 u16 ch = little16(msg.data + 2 * count);
-                if (!ch || ch == 13)
+                if (!ch || (ch == 13 && !(c->style & EMulti)))
                     break;
                 control_storage->work[count++] = ch;
             }
