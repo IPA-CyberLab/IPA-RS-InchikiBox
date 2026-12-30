@@ -190,7 +190,8 @@ static u32 msi_locator_result(MsiPlan *p, MsiTable *reg, MsiTable *dirs, MsiText
         return status == 2 ? 0 : status;
     return type & 2 ? msi_locator_raw(&v, value) : msi_locator_dir(&v, value);
 }
-static u32 msi_app_search(MsiSession *session) {
+// Only AppSearch needs a staged copy of the session and its own directory plan.
+static __attribute__((noinline)) u32 msi_app_search(MsiSession *session) {
     MsiPlan p = {.session = session, .db = msi_books + session->index};
     MsiTable *apps, *reg, *dirs = 0;
     u32 err = msi_action_table(&p, MSI_LITERAL("AppSearch"), &apps);

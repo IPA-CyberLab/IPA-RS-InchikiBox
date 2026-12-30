@@ -30,25 +30,38 @@ for arch in x86_64 aarch64; do
     scope=(--package-mib 4 --state-scope fixture/product)
     build/inchiki "${scope[@]}" --create-state "$work/$arch.vol"
     digest=$(sha256sum "$work/$arch.vol")
-    rc=0
-    timeout 25 build/inchiki "${scope[@]}" --state "$work/$arch.vol" --msi-media "$work/$arch.msi" \
-        --dynamic --msi-action GuestActions --peer-dll "tests/msidll/$arch/Actions.dll" \
-        --msi-action Quality --peer-dll "tests/msiscmview/$arch/Check.dll" \
-        --install-slices 8 --install-usage --install-catalog --retain-msi-dlls \
-        --install-with-peers "tests/msisetup/$arch.exe" "guest/installer/$arch.exe" \
-        "guest/network/$arch.exe" </dev/null >"$work/out" 2>"$work/err" || rc=$?
-    printf 'MsiInstallProduct=50' >"$work/rejection"
-    unchanged=no
-    if [[ $digest == "$(sha256sum "$work/$arch.vol")" ]]; then unchanged=yes; fi
-    if [[ $rc != 1 || $unchanged != yes ]] || ! cmp -s "$work/rejection" "$work/out" ||
-        ! grep -Fxq 'inchiki: MSI transaction stage=file-sequence' "$work/err"; then
-        # Keep the diagnostics from this self-authored offline fixture even
-        # when the test fails before the first client write. The trap will
-        # remove the temporary files, including the broker's usage record.
-        printf 'MSI file-sequence host=%s guest=%s exit=%s stdout_bytes=%s volume_unchanged=%s\n' \
-            "$(uname -m)" "$arch" "$rc" "$(stat -c%s "$work/out")" "$unchanged" >&2
-        head -c 4096 "$work/err" >&2
-        exit 1
-    fi
-    echo "MSI $arch unidentified file action, no publication"
+    # Keep the original environment as the first case. A smaller
+    # inherited budget changes which optional worker arenas fit. No case
+    # can raise the limits set by the parent or change the service PE.
+    for limit in inherited 32764 32704 32640 32512 32256 31744; do
+        rc=0
+        (
+            if [[ $limit != inherited ]]; then
+                stack=$(ulimit -Ss)
+                space=$(ulimit -Sv)
+                if [[ $stack == unlimited || $stack -gt 1024 ]]; then ulimit -Ss 1024 || exit 2; fi
+                if [[ $space == unlimited || $space -gt $limit ]]; then ulimit -Sv "$limit" || exit 2; fi
+            fi
+            exec timeout 25 build/inchiki "${scope[@]}" --state "$work/$arch.vol" --msi-media "$work/$arch.msi" \
+                --dynamic --msi-action GuestActions --peer-dll "tests/msidll/$arch/Actions.dll" \
+                --msi-action Quality --peer-dll "tests/msiscmview/$arch/Check.dll" \
+                --install-slices 8 --install-usage --install-catalog --retain-msi-dlls \
+                --install-with-peers "tests/msisetup/$arch.exe" "guest/installer/$arch.exe" \
+                "guest/network/$arch.exe"
+        ) </dev/null >"$work/out" 2>"$work/err" || rc=$?
+        printf 'MsiInstallProduct=50' >"$work/rejection"
+        unchanged=no
+        if [[ $digest == "$(sha256sum "$work/$arch.vol")" ]]; then unchanged=yes; fi
+        if [[ $rc != 1 || $unchanged != yes ]] || ! cmp -s "$work/rejection" "$work/out" ||
+            ! grep -Fxq 'inchiki: MSI transaction stage=file-sequence' "$work/err"; then
+            # Keep the diagnostics from this self-authored offline fixture even
+            # when the test fails before the first client write. The trap will
+            # remove the temporary files, including the broker's usage record.
+            printf 'MSI file-sequence host=%s guest=%s limit=%s exit=%s stdout_bytes=%s volume_unchanged=%s\n' \
+                "$(uname -m)" "$arch" "$limit" "$rc" "$(stat -c%s "$work/out")" "$unchanged" >&2
+            head -c 4096 "$work/err" >&2
+            exit 1
+        fi
+    done
+    echo "MSI $arch unidentified file action, no publication across seven process limits"
 done

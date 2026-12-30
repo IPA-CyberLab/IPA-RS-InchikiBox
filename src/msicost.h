@@ -69,7 +69,8 @@ static u32 cost_action(MsiPlan *p, unsigned action) {
     return 0;
 }
 #include "msilevel.h"
-static u32 cost_query(unsigned id, const u64 *a) {
+// Keep this standalone cost plan off the shared Installer API dispatch stack.
+static __attribute__((noinline)) u32 cost_query(unsigned id, const u64 *a) {
     MsiSession *s = msi_session(a[0]);
     if (!s)
         return 6;

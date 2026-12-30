@@ -16,7 +16,8 @@ static int msi_stage_target(MsiPlan *p, unsigned seq) {
     Name name = p->folders[folder].target;
     return msi_leaf(&name, msi_field(p, p->files, row, 2), 0) && msi_stage_member(p, &name, seq);
 }
-static u32 msi_stage_sources(MsiSession *session) {
+// The staging plan is independent of the plan for INSTALL.
+static __attribute__((noinline)) u32 msi_stage_sources(MsiSession *session) {
     if (!archive_capacity || session->index != MsiBooks || !(package_machine & StagePackageFiles))
         return 5;
     MsiData *db = msi_books + MsiBooks;

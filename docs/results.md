@@ -4150,3 +4150,16 @@ Linux x86-64 の手元の環境で `tests/native-entrypoints --icons` 相当を�
 - 手元の Linux x86_64 隔離環境で `tools/host && tools/unit && tests/notification-ui`。2 枚の自作 PE の ISA と起動順を変えて 4 通り。`tests/iconarea/frames.sha256` のうち 32 画面を 4 通り、さらに swap で待機前後を 2 回、計 130 回照合。実時間を使った試験では、通知が消えて送り主が表示を更新するまで 10 秒（シェルの秒単位）。表示時間は試作の設定値であり、Windows の測定値ではない。
 - 受信箱は UTF-16、作業メモは CP932。両方から送っても先に押した方だけが表示され、枠外へドラッグして離しても次に進まない。通知を順に押すと、確認回数は 0 / 0、1 / 0、1 / 1 と変化。明示取消、時間切れでは回数が増えない。自作 PE の SHA-256 は [一覧](../tests/iconarea/SHA256SUMS) に記録した。
 - `tests/groupdesk.c` では不正長、未終端、不正な文字、255 文字の折り返し、即時表示できない要求、先頭の押下中に期限切れ、待機取消、非表示、同じ所有者の一括終了を確認。`tools/rdp-audit && tests/rdp-check` は 12 構成すべてで操作試験が通り、通知領域では再接続と再起動も通った。履歴の保存、物理ホスト、Windows 実機との画素・通知時刻の一致、顧客間隔離はこの結果では未検証。
+
+### 未対応の MSI アクションを拒否するときのスタック（2026-12-30）
+
+診断だけを追加した `cb7f2fbd` の [Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52827879740/job/163529784293)、[Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52827879740/job/163529784742) は、最初の x64 PE でインストーラーのシグナル 11、ランタイム終了 255、出力 0 バイト、保存先のハッシュ不変を記録。手元では同じ異常終了は再現していない。
+
+| Linux 用 ELF | 変更前の 7 関数の合計 B | 変更後 B | 手元の実行 |
+|---|---:|---:|---|
+| x86_64 | 161,624 | 49,320 | 両 PE |
+| aarch64 | 162,832 | 50,208 | クロスビルドのみ |
+
+再測定は `tools/host x86_64` と `tools/host aarch64`。前の値は `55b26df2` の `src/main.c` を同じフラグでコンパイルし、両方の `.su` を `awk -f tools/msi-stack.awk` に渡した。新しい検査で前の値は 2 件とも不合格、修正後は 2 件とも合格。静的な割り当ての合計で、常駐メモリの実測値とは区別する。
+
+`tests/validate-product` は同じ自作 MSI について元の実行条件と、スタック上限 1 MiB、アドレス空間上限 32764、32704、32640、32512、32256、31744 KiB の 6 条件を比較する。既存の制限が小さい場合はそのまま使う。Linux x64 の手元では全 14 件が `MsiInstallProduct=50`、終了 1、`file-sequence`、ハッシュ不変を満たした。Windows 版の第三者製品の結果には含めない。

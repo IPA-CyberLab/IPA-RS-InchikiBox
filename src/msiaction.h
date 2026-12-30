@@ -495,6 +495,19 @@ static u32 msi_request_install(u64 name, u64 command, int wide, int stage) {
         return 206;
     return rpc(&m);
 }
+// A nested INSTALL already owns a full MsiPlan. Do not reserve a
+// second one for the mutually exclusive single-action branch.
+static __attribute__((noinline)) u32 msi_named_action(MsiSession *s, MsiText key) {
+    MsiPlan plan = {.session = s, .db = msi_books + s->index};
+    unsigned mode = 0;
+    if (msi_same(key, MSI_LITERAL("CostInitialize")))
+        return cost_action(&plan, CostStart);
+    if (msi_same(key, MSI_LITERAL("FileCost")))
+        return cost_action(&plan, CostFiles);
+    if (msi_same(key, MSI_LITERAL("CostFinalize")))
+        return cost_action(&plan, CostDone);
+    return msi_session_action(&plan, key, &mode);
+}
 static u32 msi_action_api(unsigned id, const u64 *a) {
     if (id == ApiMsiInstallProductW || id == ApiMsiInstallProductA)
         return msi_request_install(a[0], a[1], id == ApiMsiInstallProductW, 0);
@@ -520,13 +533,5 @@ static u32 msi_action_api(unsigned id, const u64 *a) {
     }
     if (!msi_name(key))
         return 1626;
-    MsiPlan plan = {.session = s, .db = msi_books + s->index};
-    unsigned mode = 0;
-    if (msi_same(key, MSI_LITERAL("CostInitialize")))
-        return cost_action(&plan, CostStart);
-    if (msi_same(key, MSI_LITERAL("FileCost")))
-        return cost_action(&plan, CostFiles);
-    if (msi_same(key, MSI_LITERAL("CostFinalize")))
-        return cost_action(&plan, CostDone);
-    return msi_session_action(&plan, key, &mode);
+    return msi_named_action(s, key);
 }

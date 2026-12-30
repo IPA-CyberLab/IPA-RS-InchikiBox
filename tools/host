@@ -17,7 +17,10 @@ install -m644 LICENSE THIRD_PARTY_NOTICES "$stage/"
 for part in inchiki seat; do
     src=main
     if [[ $part == seat ]]; then src=seat; fi
-    clang --target="$arch-linux-gnu" -std=gnu11 -O2 -Wall -Wextra -Werror -ffreestanding -nostdinc -nostdlib -fno-stack-protector -static -fuse-ld=lld -Wl,-z,noexecstack "src/$src.c" -o "$stage/$part-$arch"
+    clang --target="$arch-linux-gnu" -std=gnu11 -O2 -fstack-usage -Wall -Wextra -Werror -ffreestanding -nostdinc -nostdlib -fno-stack-protector -static -fuse-ld=lld -Wl,-z,noexecstack "src/$src.c" -o "$stage/$part-$arch"
+    if [[ $part == inchiki ]]; then
+        LC_ALL=C awk -f tools/msi-stack.awk "$stage/$part-$arch.su" >&2
+    fi
 done
 for item in LICENSE THIRD_PARTY_NOTICES fonts/IB16.ibf fonts/OFL.txt; do
     mv -fT -- "$stage/$item" "build/$item"
