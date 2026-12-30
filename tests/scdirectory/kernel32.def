@@ -1,0 +1,10 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+SleepEx
+GetCurrentThreadId
+GetStdHandle
+WriteFile
+GetLastError
+LocalFree
+LocalSize

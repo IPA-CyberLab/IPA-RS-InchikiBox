@@ -23,10 +23,29 @@ static void sc_forget(u64 handle) {
             sc_untrack(slot);
     }
 }
+// Only publication and final removal change the service catalog. A
+// failed install, a request to delete, or a status change cannot publish
+// a name. Query the caller's rights once per matching catalog event.
+static Name sc_catalog_notice;
+static void sc_catalog_event(unsigned slot, unsigned change) {
+    ScSubscription *w = &sc_subscriptions[ScCatalogSlot];
+    if (!(w->requested & change) || w->triggered)
+        return;
+    ScEntry entry;
+    if (!sc_handle(0, w->handle) || !sc_entry(slot, &entry) ||
+        (entry.policy && !sc_permits(entry.policy, 0, ScQueryStatus)))
+        return;
+    sc_catalog_notice = *entry.name;
+    w->triggered = change;
+    w->sequence = ++sc_sequence;
+    sc_ready |= 1u << ScCatalogSlot;
+}
 static void sc_capture(void) {
     for (unsigned mask = sc_tracked; mask; mask &= mask - 1) {
         unsigned slot = __builtin_ctz(mask);
         ScSubscription *w = &sc_subscriptions[slot];
+        if (slot == ScCatalogSlot)
+            continue;
         ScEntry entry;
         if (!sc_handle(0, w->handle) || !sc_entry(slot, &entry)) {
             sc_untrack(slot);
@@ -60,15 +79,14 @@ static unsigned sc_subscribe(const ScHandle *h, Message *m, unsigned n) {
         return 5;
     if (n || m->view || m->b || m->c)
         return 87;
-    if (h->kind == 1 || device_mode)
-        return 50; // no SCM-wide name list or driver notifications
-    if (h->kind < 2)
-        return 6;
-    if (!(h->access & ScQueryStatus))
+    if (device_mode)
+        return 50;
+    int catalog = h->kind == 1;
+    if (!(h->access & (catalog ? ScEnumerateAccess : ScQueryStatus)))
         return 5;
-    unsigned slot = sc_entry_slot(h);
-    ScEntry entry;
-    if (slot >= ScWatchLimit || !sc_entry(slot, &entry))
+    unsigned slot = catalog ? ScCatalogSlot : sc_entry_slot(h);
+    ScEntry entry = {0};
+    if (!catalog && (slot >= ScCatalogSlot || !sc_entry(slot, &entry)))
         return 6;
     ScSubscription *w = &sc_subscriptions[slot];
     if (m->op == ScUnwatch) {
@@ -80,7 +98,8 @@ static unsigned sc_subscribe(const ScHandle *h, Message *m, unsigned n) {
     }
     if (entry.deleted)
         return 1072;
-    if (!m->a || (m->a & ~(ScStateMask | ScDeletePending)))
+    unsigned allowed = catalog ? (ScCreated | ScDeleted) : (ScStateMask | ScDeletePending);
+    if (!m->a || (m->a & ~allowed))
         return 87;
     if (w->requested)
         return 1242; // ERROR_ALREADY_REGISTERED
@@ -111,7 +130,11 @@ static unsigned sc_receive(unsigned owner, Message *m, unsigned n) {
     ScSubscription *w = &sc_subscriptions[slot];
     m->value = w->handle;
     m->a = w->triggered;
-    if (w->triggered == ScDeletePending)
+    if (slot == ScCatalogSlot) {
+        m->n = 2 * units(&sc_catalog_notice);
+        memcpy(m->data, sc_catalog_notice.ch, m->n);
+        sc_untrack(slot);
+    } else if (w->triggered == ScDeletePending)
         m->b = 1072;
     else {
         m->n = 36;

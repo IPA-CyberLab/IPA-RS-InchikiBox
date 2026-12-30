@@ -98,8 +98,10 @@ static u64 sc_assign(unsigned owner, unsigned i, unsigned kind, unsigned access)
     return issue_number(i, ScBase, ServiceTags, &scm.count, scm.tags);
 }
 static int persistent_service, boot_service, install_service;
+static void sc_catalog_event(unsigned slot, unsigned change);
 static void sc_retire(void) {
     if (!scm.refs && scm.deleted && scm.status[1] == ServiceStopped) {
+        sc_catalog_event(1, ScDeleted);
         scm.installed = scm.deleted = 0;
         if (persistent_service) {
             memset(&saved_service, 0, sizeof(saved_service));
@@ -386,6 +388,7 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
             memset(scm.status, 0, sizeof scm.status);
             scm.status[0] = service_type();
             scm.status[1] = ServiceStopped;
+            sc_catalog_event(1, ScCreated);
         } else if (!scm.installed || !name_equal_folded(&name, &scm.name))
             return 1060;
         else if (scm.deleted)

@@ -2,7 +2,7 @@
 // goes on the wire. Reserve one APC slot before the broker accepts a watch.
 typedef struct {
     u64 handle, buffer, callback;
-    unsigned thread, mask;
+    unsigned thread, mask, wide;
 } ScLocalWatch;
 static ScLocalWatch sc_pending[ScWatchLimit];
 static unsigned sc_local_slot(u64 handle) {
@@ -39,6 +39,29 @@ static void sc_exit_thread(unsigned thread) {
     }
     last_error = saved;
 }
+// A created key has a leading slash. The caller owns the resulting
+// double-terminated LocalAlloc buffer, in the encoding used to subscribe.
+static u64 sc_notification_names(const Message *m, int wide) {
+    if (!m->n || (m->n & 1) || m->n > ScNoticeBytes)
+        fail("service key length", m->n);
+    unsigned slash = m->a == ScCreated, unit = wide ? 2 : 1;
+    unsigned length = wide ? m->n : ansi_bytes(m->data, m->n, 0);
+    unsigned bytes = length + unit * (slash + 2);
+    Block *b = allocate(bytes, LocalFixed);
+    if (!b)
+        return 0;
+    u8 *p = access_at(b->handle, bytes, W);
+    if (slash) {
+        encode(p, unit, '/');
+        p += unit;
+    }
+    if (wide)
+        memcpy(p, m->data, m->n);
+    else
+        ansi_bytes(m->data, m->n, p);
+    memset(p + length, 0, 2 * unit);
+    return b->handle;
+}
 static void sc_collect_local(void) {
     u32 saved = last_error;
     for (;;) {
@@ -55,7 +78,15 @@ static void sc_collect_local(void) {
         if (i >= ScWatchLimit)
             fail("unknown service subscription", handle);
         ScLocalWatch w = sc_pending[i];
-        if (m.b) {
+        u64 names = 0;
+        int catalog = m.a == ScCreated || m.a == ScDeleted;
+        if (catalog) {
+            if (m.b || !(w.mask & m.a))
+                fail("unexpected service name notification", m.a);
+            names = sc_notification_names(&m, w.wide);
+            if (!names)
+                m.b = 8;
+        } else if (m.b) {
             if (m.a != ScDeletePending || m.b != 1072 || m.n)
                 fail("invalid service notification error", m.b);
         } else {
@@ -67,10 +98,10 @@ static void sc_collect_local(void) {
         // SERVICE_NOTIFY_2A/W have identical LLP64 layouts. Preserve
         // the header, caller context and alignment padding.
         save(w.buffer + 24, 4, m.b);
-        if (!m.b)
+        if (!m.b && !catalog)
             memcpy(access_at(w.buffer + 28, 36, W), m.data, 36);
         save(w.buffer + 64, 4, m.a);
-        save(w.buffer + 72, 8, 0);
+        save(w.buffer + 72, 8, names);
         sc_release_slot(i);
         append_apc(&apcs[w.thread], (UserApc){.target = w.callback, .parameter = w.buffer});
         wake_apc(w.thread);
@@ -79,7 +110,7 @@ static void sc_collect_local(void) {
     }
     last_error = saved;
 }
-static u32 sc_request_notice(u64 handle, u32 mask, u64 buffer) {
+static u32 sc_request_notice(u64 handle, u32 mask, u64 buffer, int wide) {
     if (!buffer || !mask || load(buffer, 4) != 2)
         return 87;
     u64 callback = load(buffer + 8, 8);
@@ -101,7 +132,7 @@ static u32 sc_request_notice(u64 handle, u32 mask, u64 buffer) {
     Message m = {.op = ScWatch, .value = handle, .a = mask};
     if (!rpc(&m))
         return m.error;
-    sc_pending[i] = (ScLocalWatch){handle, buffer, callback, running, mask};
+    sc_pending[i] = (ScLocalWatch){handle, buffer, callback, running, mask, wide};
     sc_waiting |= 1u << i;
     q->reserved++;
     if (m.a)

@@ -1297,6 +1297,41 @@ static void watch_burst(void) {
     memset(&scm, 0, sizeof scm);
     memset(&service_group, 0, sizeof service_group);
 }
+static void watch_catalog(void) {
+    Message m = {.op = ScManager, .a = 5};
+    CHECK(!issue(&m));
+    u64 manager = m.value;
+    m = (Message){.op = ScWatch, .value = manager, .a = ScCreated};
+    CHECK(request_as(1, &m) == 6 && !sc_tracked);
+    CHECK(!issue(&m) && !m.a);
+    saved_service = (ScRecord){.name = {u"Fixture"},
+                               .display = {u"Private"},
+                               .protection = {.dacl = 8, .data = {2, 0, 8, 0}}};
+    sc_catalog_event(0, ScCreated);
+    CHECK(!sc_ready && sc_tracked);
+    saved_service.protection = (ScProtection){0};
+    sc_catalog_event(0, ScDeleted);
+    CHECK(!sc_ready && sc_tracked);
+    for (unsigned i = 0; i < NameUnits - 1; i++)
+        saved_service.name.ch[i] = 'A' + i % 26;
+    Name original = saved_service.name;
+    sc_catalog_event(0, ScCreated);
+    CHECK(sc_ready);
+    saved_service.name = (Name){u"Other"};
+    sc_catalog_event(0, ScCreated);
+    m = (Message){.op = ScReceive};
+    CHECK(!issue(&m) && m.value == manager && m.a == ScCreated && m.n == ScNoticeBytes && !m.c &&
+          !sc_ready && !sc_tracked);
+    for (unsigned i = 0; i < NameUnits - 1; i++)
+        CHECK(decode(m.data + 2 * i, 2) == original.ch[i]);
+    m = (Message){.op = ScWatch, .value = manager, .a = ScDeleted};
+    CHECK(!issue(&m) && !m.a);
+    sc_catalog_event(0, ScDeleted);
+    CHECK(sc_ready);
+    CHECK(!issue(&(Message){.op = ScClose, .value = manager}) && !sc_ready && !sc_tracked);
+    saved_service = (ScRecord){0};
+    memset(&scm, 0, sizeof scm);
+}
 static void watch_deleted(u64 full) {
     Message m = {.op = ScWatch, .value = full, .a = ScDeletePending};
     CHECK(!issue(&m) && !m.a);
@@ -1322,6 +1357,7 @@ void boot(void) {
     pause_controls();
     shared();
     watch_burst();
+    watch_catalog();
     service_mode = 1;
     select_service("/pe/selected.exe");
     Message m = {.op = ScManager, .a = 1};

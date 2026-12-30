@@ -17,6 +17,8 @@ static _Noreturn void fail(const char *s, u64 n) {
 #include "../src/unwind.h"
 #include "../src/pe.h"
 #include "../src/heap.h"
+#include "../src/nls.h"
+#include "../src/textarg.h"
 #include "../src/thread.h"
 #define CHECK(x)                                                                                   \
     do {                                                                                           \

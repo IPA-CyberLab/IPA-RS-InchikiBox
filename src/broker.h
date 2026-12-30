@@ -184,8 +184,15 @@ static int packet(int op, int fd, Message *m, int reply) {
     if (!reply && m->op == ScControl && m->view)
         return m->view == 1 && m->n <= ScCommentBytes && !(m->n & 1) &&
                exact(op, fd, m->data, m->n);
-    if (m->op == ScWatch || m->op == ScUnwatch || m->op == ScReceive)
-        return !m->n || (reply && m->op == ScReceive && m->n == 36 && exact(op, fd, m->data, 36));
+    if (m->op == ScWatch || m->op == ScUnwatch || m->op == ScReceive) {
+        if (!m->n)
+            return 1;
+        if (!reply || m->op != ScReceive)
+            return 0;
+        int name = m->a == ScCreated || m->a == ScDeleted;
+        return (name ? !(m->n & 1) && m->n <= ScNoticeBytes : m->n == 36) &&
+               exact(op, fd, m->data, m->n);
+    }
     if (m->op == ScEnumerate)
         return reply ? m->n <= ScEnumLimit * ScEnumBytes && !(m->n % ScEnumBytes) &&
                            exact(op, fd, m->data, m->n)
@@ -679,7 +686,7 @@ static void handle_request(unsigned i) {
     if (m->op == WaitBatch)
         cost += system_wait_charge(m->inherit);
     if (m->op == ScReceive)
-        cost += 36; // maximum size of SERVICE_STATUS_PROCESS
+        cost += ScNoticeBytes; // maximum of a name and SERVICE_STATUS_PROCESS
     // Approved images have a fixed byte limit and a one-way cursor.
     // Each reply is still bounded by VolumeBytes.
     // Do not spend user I/O credit on loading the executable.

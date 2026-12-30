@@ -5,7 +5,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-for suite in tests/{msisvcfields,msisetup,msistart,services,svcconfig,scdepend,installstate} guest/system guest/network; do
+for suite in tests/{msisvcfields,msisetup,msistart,scsetupnotice,services,svcconfig,scdepend,installstate} guest/system guest/network; do
     (cd "$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 if [[ ! -e build/msirequires/PACKAGES.sha256 ]]; then tools/author-msi --required-services; fi
@@ -48,6 +48,12 @@ for cpu in x86_64 aarch64; do
         host=guest/system/$installer.exe
         check 0 E "${state[@]}" --args empty --system-services "tests/scdepend/$cpu.exe" "$host"
         setup=(--process-image-dir 3 GuestApp --install-start-service)
+        # Keep the controller subscribed across the MSI transaction. A
+        # rejected manifest must not create a transient visible service.
+        check 1 M "${state[@]}" --msi-media "$dir/source" "${setup[@]}" \
+            "tests/scsetupnotice/$other.exe" "$host" "$job"
+        [[ $(sha256sum <"$dir/volume") == "$initial" ]]
+        watch="tests/scsetupnotice/$cpu.exe"
         for case in missing duplicate format; do
             if cmp -s "$dir/source" "$dir/$case"; then exit 1; fi
             err=1603
@@ -55,9 +61,15 @@ for cpu in x86_64 aarch64; do
             check 1 "MsiInstallProduct=$err" "${state[@]}" --msi-media "$dir/$case" \
                 "${setup[@]}" "tests/msisetup/$cpu.exe" "$host" "$job"
             [[ $(sha256sum <"$dir/volume") == "$initial" ]]
+            check 1 F "${state[@]}" --msi-media "$dir/$case" "${setup[@]}" "$watch" "$host" "$job"
+            [[ $(sha256sum <"$dir/volume") == "$initial" ]]
         done
         check 0 'matches=0 installed=0 service-error=1060 file-error=3' \
             "${inspect[@]}" --args "$label" "tests/installstate/$other.exe"
+        check 0 DRCPSX "${state[@]}" --msi-media "$dir/source" "${setup[@]}" "$watch" "$host" "$job"
+        check 0 S "${state[@]}" "tests/svcconfig/$other.exe"
+        unlink "$dir/volume"
+        check 0 '' "${opts[@]}" --create-state "$dir/volume"
         check 0 DRLPSX "${state[@]}" --msi-media "$dir/source" "${setup[@]}" \
             "tests/msistart/$cpu.exe" "$host" "$job"
         after=$(sha256sum <"$dir/volume")
@@ -95,7 +107,7 @@ for cpu in x86_64 aarch64; do
         check 0 S "${state[@]}" "$client"
         [[ $(sha256sum <"$dir/volume") == "$after" ]]
         unlink "$dir/volume"
-        echo "MSI requirements service=$cpu installer=$installer startup and stored description, four dependencies, A/W dependent lists, approved restart, denial and shutdown passed"
+        echo "MSI requirements service=$cpu installer=$installer commit-only notification, startup and stored description, four dependencies, A/W dependent lists, approved restart, denial and shutdown passed"
     done
     for file in source missing duplicate format; do unlink "$dir/$file"; done
 done

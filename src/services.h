@@ -206,7 +206,7 @@ static u64 service_api(unsigned id, const u64 *a) {
     case ApiNotifyServiceStatusChangeA: {
         // A DWORD status is returned directly instead of a BOOL.
         u32 saved = last_error;
-        u32 status = sc_request_notice(a[0], a[1], a[2]);
+        u32 status = sc_request_notice(a[0], a[1], a[2], id == ApiNotifyServiceStatusChangeW);
         last_error = saved;
         return status;
     }

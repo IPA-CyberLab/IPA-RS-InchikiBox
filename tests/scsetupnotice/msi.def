@@ -1,0 +1,3 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiInstallProductW

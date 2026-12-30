@@ -193,6 +193,8 @@ static u32 validate_volume(const Message *m, unsigned *cache_bytes) {
     state_dirty = 1;
     for (unsigned i = old; i < file_count; i++)
         watch_name(files + i, ActionAdded);
+    if (install_service)
+        sc_catalog_event(0, ScCreated);
     return 0;
 }
 static u32 deploy_volume(const Message *m) {

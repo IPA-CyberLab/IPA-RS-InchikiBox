@@ -1331,3 +1331,5 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ファイル終端を観測する `tests/ioeofstate` と文字幅を観測する `tests/txleadwrap`、`tests/txpadwrap`、`tests/txmaxwrap` は自作 MIT の試験 PE。既存の Ubuntu LLVM 18.1.3、CRT なし、自作 DEF のみ。両 ISA の実インポートは順に 17、12、12、12 個。Windows からは自作試験の数値出力だけを記録。依存の追加なし。
 
 サービス購読の仲介、ゲスト側 APC 接続、検査用 `tests/scnotice` は独自の MIT 実装。既存の Ubuntu LLVM 18.1.3 で作成した両 PE の全 20 インポートを自作 DEF と照合した。実行するサービスは既存の自作 `scpause` と `scpauses`。`tests/ioeofstate` は同じツールチェーンで完了関数の整列条件を指定し直した。既存の LLVM ツール `llvm-nm` でビルド時に確認する。新たな配布部品や外部依存はない。
+
+管理ハンドルの通知処理、`tests/scdirectory` と `tests/scsetupnotice`、共通の通知構造体は自作 MIT。既存の Ubuntu LLVM 18.1.3 で CRT なしの PE を生成し、両 CPU でそれぞれ 15 と 13 インポートを自作 DEF に照合した。試験媒体、制御用 PE、サービスはプロジェクト内の閉じた試験専用。新たな第三者のソース、配布物、実行時依存はない。

@@ -22,7 +22,11 @@ enum {
     VolumeBytes = BaseVolume, // upper bound of a single transfer
     NameUnits = 64,
     SharedServices = 5,
-    ScWatchLimit = SharedServices + 2,
+    ScCatalogSlot = SharedServices + 2,
+    ScWatchLimit = ScCatalogSlot + 1,
+    ScNoticeBytes = 2 * (NameUnits - 1),
+    ScCreated = 0x80,
+    ScDeleted = 0x100,
     ScStateMask = 0x7f,
     ScDeletePending = 0x200,
     ScWaitReady = 0x73636e74,

@@ -594,3 +594,5 @@ tools/class-probe windirs winprofile winphysical winlabels tempdir tempnames tem
 `tools/host && tests/install-cache && tests/install-cache --limit` は、導入媒体を取り外してから同じ製品を x64 と ARM64 の両方から開きます。自作のサービス MSI だけを使い、上限は 256 MiB です。`MSI reopen` に PE と媒体のハッシュ、照会実行時の経過時間、CPU 時間、ピークメモリを記録します。`MSI cache` は導入時の計測です。
 
 [作業記録](docs/rdp.md#作業記録) は x64 の入力画面と ARM64 の履歴画面を同じデスクトップで動かします。`tools/rdp-start new worklog` で開き、短い日本語の本文を Enter で送信します。右で Ctrl+S を押すと直近 16 件までを保存できます。開発時の `tests/worklog-ui` は起動順と両 PE の役割も交換して、再起動後に保存した履歴を検査します。
+
+`tools/host && tests/service-notices && tests/service-catalog && tests/install-requirements` で、ゲストのサービス状態、登録と最終削除の通知、自作 MSI の確定と取消を検査します。すべて個別の試験セッションで実行します。
