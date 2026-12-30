@@ -3444,3 +3444,7 @@ Windows Installer 5.0 の [MsiOpenProductW](https://learn.microsoft.com/en-us/wi
 ### 行を折り返す位置とクリックの境界（2026-12-30）
 
 Windows 11 26H2 の標準 EDIT を対象に [EM_CHARFROMPOS](https://learn.microsoft.com/en-us/windows/win32/controls/em-charfrompos)、[EM_LINEINDEX](https://learn.microsoft.com/en-us/windows/win32/controls/em-lineindex)、[EM_FMTLINES](https://learn.microsoft.com/en-us/windows/win32/controls/em-fmtlines) を前節と同じ条件で調べた。奇数幅の文字では真ん中の画素までを左側に含める。異なる開き括弧の連続と `-.` の途中で区切らず、英字と数字で `+`、`%`、逆斜線の直前に折り返せる位置を分けた。この区別は補助機の観測に基づく。日本語の禁則処理、他のフォントや DPI の違いは引き続き個別に確認する。
+
+### ファイルを開いた直後の待機（2026-12-30）
+
+前節の [SetFileCompletionNotificationModes](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setfilecompletionnotificationmodes) と [LockFileEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-lockfileex) の資料に加え、同じ Server 2025 x64 上で `iostate`（新規作成）と `rangeattach`（既存ファイルを開く）の最初の待機を比較した。既存の通常ファイルを開くと待機でき、ファイル通知を抑止するとポート関連付け後でも直ちにその状態が変わった。新規作成直後は両方の結果を観測したことがあるため、当実装は最初の要求まで非シグナルを選んだ。複製したハンドルは同じオープンの状態を使う。ディレクトリと名前付きパイプは従来の規則を維持する。異なる作成方式、ファイルシステムや対象の Windows 11 で同じ初期値になるかは未確定。

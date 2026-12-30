@@ -560,7 +560,7 @@ static void release_all(unsigned owner) {
     for (unsigned i = 0; i < opens[owner]; i++)
         release(&handles[owner][i]);
 }
-static u32 open_disk(Handle *o, Name *name, Message *msg) {
+static u32 open_disk(Handle *o, Name *name, Message *msg, FileCursor *cursor) {
     // Only data read/write and DELETE participate in file sharing.
     u32 rights = (msg->a & 3) | ((msg->a & 0x10000) ? 4 : 0), share = msg->b, mode = msg->c & 7;
     unsigned required = msg->c & RequireDirectory;
@@ -655,6 +655,13 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
     o->rights = rights;
     o->granted = msg->a;
     o->share = share;
+    // Reopening an existing regular file leaves the file signaled.
+    // Keep the observed nonsignaled initial state for a new file.
+    // Both states belong to the open, including all its duplicates.
+    *cursor = (FileCursor){.refs = 1,
+                           .overlapped = !!(msg->c & OverlappedOpen),
+                           .completed = exists && !f->directory};
+    o->cursor = cursor;
     return 0;
 }
 // Win32 events, mutexes, semaphores and sections share a session-local,
@@ -696,11 +703,7 @@ static void object_open(unsigned owner, Message *msg) {
             FileCursor *cursor = free_cursor();
             err = cursor ? relative_file(owner, &name, backing) : 4;
             if (!err)
-                err = open_disk(o, &name, msg);
-            if (!err) {
-                *cursor = (FileCursor){.refs = 1, .overlapped = !!(msg->c & OverlappedOpen)};
-                o->cursor = cursor;
-            }
+                err = open_disk(o, &name, msg, cursor);
         } else if (msg->op == CreateSection || msg->op == FindSection)
             err = open_section(owner, o, &name, msg, backing);
         else if (find_section(&name))

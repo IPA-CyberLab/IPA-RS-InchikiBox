@@ -3607,3 +3607,9 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 [`f2589189` の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52714893308/job/163145933467) と照合した。`editdigit`、`editbracket`、`edithitthreshold` の折り返しと奇数幅のクリックを修正し、`editundoformat` も含む 30 本、2,575 項目が手元の Linux x86-64 の両ゲストで一致した。`tools/host && tests/multiline-edit` は参照比較外の `editrange` を含めて各 31 本。`tests/owned-document --journal` と `tests/owned-document` はそれぞれ x64 から ARM64、ARM64 から x64 の保存・再読込と両プロセスの再起動に合格。自作 RDP クライアントの journal は操作、再起動、接続コードの更新を確認した。
 
 [`e4782763` の補助機](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52715581059/job/163148241696) の `editpaste` は 4 回目の貼り付けで直前と同じ 6 項目を記録し、3 項目が期待と異なった。同じハッシュの前後の実行では一致。原因は未確定。使い捨ての補助機でこの 96 語すべてが一致した場合だけ既存の再試行対象に追加した。値が違うままなら失敗する。
+
+### 初回の待機と完了通知の抑止（2026-12-30）
+
+[`6e0ac8ed` の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52717752696/job/163155551369) と `rangedrain` は 88 項目一致。`rangeattach` は 87 項目中 13 項目に差があった。初回待機とモード変更を修正し、手元の Linux x86-64 の両ゲストで 13 本の計 985 項目が一致。`rangeinitial` は 14 通りの作成・再オープン・複製、各 6 項目を追加。参照比較は未反映。
+
+`tools/host` の後に `tests/file-ranges`、`tests/file-identity`、`tests/file-positions`、`tests/native-dequeue`、`tests/dirwalk`、`tests/stream-io`、`tests/file-hints` が通過。`tests/native-entrypoints` の完了関数、入出力、ポート、名前付きパイプ関連の 109 本は開発ビルドで両 ISA の 218 レコードが一致。4 セッションでのロック解放と改名、同時待機も通過した。別途 [`c241ae3e` の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52707866514) を `tools/ci-log 52707866514 | tools/compare` で照合し、合計の試験で Linux と補助 Windows の全 208 組が一致した。

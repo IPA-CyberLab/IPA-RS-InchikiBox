@@ -271,6 +271,10 @@ static u32 port_request(unsigned owner, Message *m) {
         if (!cursor->overlapped)
             return 87;
         cursor->modes |= m->a;
+        // Suppressing the file signal applies immediately, even when
+        // the handle was already associated with a port.
+        if (h && h->file && !h->file->directory && (cursor->modes & FileSkipSignal))
+            cursor->completed = 0;
     } else
         return 87;
     m->value = 1;

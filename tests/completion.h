@@ -143,13 +143,15 @@ static void port_tests(void) {
     reopened.a = CanWait | 3;
     object_request(0, &reopened);
     disk = lookup(0, reopened.value);
-    CHECK(disk && !disk->cursor->completed);
+    CHECK(disk && disk->cursor->completed);
     m = (Message){.op = CreatePort, .value = copy, .port_file = reopened.value};
     object_request(0, &m);
     CHECK(m.value == copy && p->refs == 2 && disk->cursor->completed);
     // A new pending request must not be signaled by a packet with
     // an older binding, even when the same cursor slot was reused.
-    disk->cursor->completed = 0;
+    m = (Message){.op = SetPortModes, .value = reopened.value, .a = FileSkipSignal};
+    object_request(0, &m);
+    CHECK(m.value && !disk->cursor->completed);
     m = get_from(copy, 0, 0, 1);
     CHECK(m.value && decode(m.data + 16, 8) == 0xc0000011ul && decode(m.data + 28, 4) == 1);
     CHECK(!disk->cursor->completed);

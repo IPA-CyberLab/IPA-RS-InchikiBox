@@ -1237,3 +1237,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### 複数行の境界試験（2026-12-30）
 
 折り返し、クリック、単体試験と比較スクリプトは自作 MIT。各 expected.txt と `tests/editpaste/fourth-repeated.txt` は、既存の自作 PE が返した公開 API の数値を比較用に記録した。フォントの画像や Windows の DLL、参照機のクリップボードの元の内容は取り込まない。配布範囲と依存に変更なし。
+
+### 通常ファイルの初回待機（2026-12-30）
+
+状態の変更、単体試験、`tools/abi-probe rangeinitial` の C と DEF は自作 MIT。既存の Ubuntu LLVM 18.1.3 で各 ISA につき 1 回生成。各 PE の 13 インポートは宣言した KERNEL32 の関数名と一致。新規の実行時依存、第三者配布物、CRT はない。
