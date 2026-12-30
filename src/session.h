@@ -480,6 +480,7 @@ static int parse_name(Name *name, const Message *msg, int disk) {
     return parse_units(name, msg->data, msg->n, disk);
 }
 #include "handles.h"
+#include "porttypes.h"
 #include "byteranges.h"
 #include "diropen.h"
 #include "allocation.h"

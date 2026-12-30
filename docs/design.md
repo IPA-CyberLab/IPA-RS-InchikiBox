@@ -3400,3 +3400,11 @@ Windows 11 26H2 で比較する [EM_LINEINDEX](https://learn.microsoft.com/en-us
 セッションの保存先が持つマシン単位の製品 1 件とその部品、利用製品を列挙する。既存の `QueryProduct` で 1 回の操作ごとに登録情報を取得する。機能の親子やキーとなるファイルの有無で登録済みの部品番号を変えない。個別ユーザーの製品登録と複数製品が共有する部品は未実装。
 
 取得対象がマシンだけなら利用者指定は NULL に限る。マシンを含む複合指定には [Everyone と Local System](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ne-winnt-well_known_sid_type) を既存の SID パーサーで識別する。Everyone を指定しても検索はゲストの同じ保存先に限る。個別ユーザーの SID への対応は保留し 50 を返す。成功したマシン登録の利用者 SID は空文字列で、必要文字数は終端を除いて 0。GUID は 38 文字と終端を A と W の各幅で書く。
+
+### 端点と完了通知の再検証（2026-12-30）
+
+[LockFileEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-lockfileex) と [UnlockFileEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-unlockfileex) の上記実装で、長さ 0 と通知先の扱いを更新した。公開仕様で確定できない点は [Server 2025 x64 での自作 PE の記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52709637923/job/163128413159) に基づく。Windows 11 日本語版での確認は残る。
+
+- 長さ 0 のロックも 1 件として保持する。別のオープンの排他範囲がその位置をまたぐと競合し、始端・終端で接するときは通る。取得の競合判定と解除の完全一致判定を分け、他の所有者、別の位置、二重解除は 158 とする。
+- 即時の取得成功と競合は指定イベントとファイルの両方に通知する。解除はファイルに通知し、OVERLAPPED のイベントを変更しない。無効なイベントや権限不足で受理しない場合は要求を登録しない。
+- 同じ点への重複と、[ファイルの通知方式](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setfilecompletionnotificationmodes)を変えたときの完了パケット、イベント、ハンドル状態は別々の自作 PE で調べる。

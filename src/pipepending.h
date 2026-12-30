@@ -43,7 +43,7 @@ static void publish_pipe(PendingPipe *r, u32 err, int pending) {
         op->n = 0;
     r->status = pipe_status(err);
     r->queued_status = 0;
-    end->completed = !r->event && !(end->modes & FileSkipSignal);
+    end->completed = (!r->event || op->op == QueueRangeLock) && !(end->modes & FileSkipSignal);
     if (r->event) {
         signal_wait_target(r->event);
         r->event->refs--;
@@ -329,6 +329,13 @@ static u32 pending_request(unsigned owner, Message *m) {
         status = range_step(owner, h, op);
         if (status == PipeDeferred)
             m->c = end->overlapped ? 0 : WatchBlocking;
+        else if (status == 33) {
+            // A try-lock conflict completes inline. Signal both wait targets
+            // without allocating a pending request or retaining the event.
+            end->completed = !(end->modes & FileSkipSignal);
+            if (event)
+                signal_wait_target(event);
+        }
     } else if (network)
         status = net_step(owner, op);
     else if (directory) {

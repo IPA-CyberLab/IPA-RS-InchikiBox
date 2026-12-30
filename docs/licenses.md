@@ -1211,3 +1211,5 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### MSI の登録範囲の列挙（2026-12-30）
 
 `src/msienum.h`、公開名と番号の対応、`tools/abi-probe msienumex msipublished` の C、宣言と DEF は自作 MIT。既存の Ubuntu LLVM 18.1.3 で試験 PE を各 ISA につき各 1 回生成した。名前付きインポートはそれぞれ 7 個と 11 個で自己作成の宣言と両 ISA で一致。MSI と KERNEL32 の DLL は取り込まない。公開名と番号は補助機の自作 PE が記録した数値で照合する。新たな第三者部品、推移依存、配布物への試験 PE の追加なし。
+
+- 2026-12-30。`tests/rangepoint` と `tests/rangeflags` の C、宣言、DEF と通知処理は自作 MIT。既存の Ubuntu LLVM 18.1.3 で各 ISA に 1 回ずつ生成。`llvm-readobj --coff-imports` で宣言どおり KERNEL32 の 11 関数と 17 関数だけを確認。CRT、他社の DLL やライブラリを含まない。PE は比較試験と Linux 側の試験専用で顧客向け配布に含めない。

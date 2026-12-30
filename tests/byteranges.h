@@ -37,6 +37,16 @@ static void byte_range_checks(void) {
     share_handle(b, a, 0);
     u64 other = issue_handle(1, slot);
     CHECK(b->cursor == a->cursor && lookup(1, other) == b);
+    CHECK(!lock_bytes(0, id, X, 3, 0));
+    CHECK(!range_permits(1, b, 2, 4, 0) && !range_permits(1, b, 2, 4, 1));
+    CHECK(range_permits(1, b, 2, 1, 1) && range_permits(1, b, 3, 3, 1));
+    CHECK(lock_bytes(1, other, X, 2, 4) == 33);
+    CHECK(!lock_bytes(1, other, X, 2, 1) && !lock_bytes(1, other, X, 3, 3));
+    CHECK(lock_bytes(1, other, U, 3, 0) == 158 && lock_bytes(0, id, U, 2, 0) == 158);
+    CHECK(!lock_bytes(0, id, U, 3, 0) && lock_bytes(0, id, U, 3, 0) == 158);
+    CHECK(!lock_bytes(1, other, U, 2, 1) && !lock_bytes(1, other, U, 3, 3));
+    CHECK(!used_ranges && !lock_bytes(1, other, X, 2, 4));
+    CHECK(lock_bytes(0, id, X, 3, 0) == 33 && !lock_bytes(1, other, U, 2, 4));
     CHECK(!lock_bytes(0, id, X, 1, 2));
     CHECK(!lock_bytes(0, id, S, 1, 2));
     CHECK(lock_bytes(1, other, S, 1, 2) == 33);
@@ -119,7 +129,14 @@ static void pending_lock_checks(void) {
         lock_request(1, (Message){.op = OpenEvent, .value = SyncAccess | CanWait}).value;
     CHECK(lock_request(1, bad).error == 5);
     CHECK(!pipe_store->active[1] && used_ranges == old && e->refs == refs && e->signaled);
+    e->signaled = opened->cursor->completed = 0;
+    Message attempt = op;
+    attempt.c |= RangeTry;
+    CHECK(lock_request(1, attempt).error == 33);
+    CHECK(e->signaled && e->refs == refs && opened->cursor->completed &&
+          !pipe_store->active[1] && !pipe_notice(1));
     Message result = lock_request(1, op);
+    CHECK(!opened->cursor->completed);
     CHECK(result.error == 997 && !result.value && !result.c && !result.n && !e->signaled &&
           e->refs == refs + 1);
     CHECK(lock_request(1, op).error == 87);

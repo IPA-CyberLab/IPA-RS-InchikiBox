@@ -32,6 +32,8 @@ static void range_close(const Handle *closing) {
     }
 }
 static int range_overlaps(const ByteRange *r, u64 file, u64 start, u64 end) {
+    // A point lock intersects the strict interior of an interval.
+    // Endpoint contact alone (including two points) is not an overlap.
     return r->file == file && start < r->end && r->start < end;
 }
 static int range_permits(unsigned owner, const Handle *h, u64 pos, u32 size, int write) {
@@ -54,20 +56,20 @@ static u32 range_change(unsigned owner, Handle *h, const Message *m) {
     if (m->n != 16 || (m->a > 3 && m->a != RangeRelease))
         return 87;
     u64 start = decode(m->data, 8), size = decode(m->data + 8, 8);
-    if (!size || (start >> 63) || size > (1ul << 63) - start)
+    if ((start >> 63) || size > (1ul << 63) - start)
         return 87;
     u64 end = start + size, file = h->file->identity;
     unsigned exclusive = m->a & RangeExclusive;
     unsigned match = used_ranges;
     for (unsigned i = 0; i < used_ranges; i++) {
         const ByteRange *r = byte_ranges + i;
-        if (!range_overlaps(r, file, start, end))
+        if (r->file != file)
             continue;
         int own = r->owner == owner && r->open == h->cursor;
         if (m->a == RangeRelease) {
             if (own && r->start == start && r->end == end && (match == used_ranges || r->exclusive))
                 match = i;
-        } else if (exclusive || (r->exclusive && !own))
+        } else if (range_overlaps(r, file, start, end) && (exclusive || (r->exclusive && !own)))
             return 33;
     }
     if (m->a == RangeRelease) {
@@ -83,6 +85,8 @@ static u32 range_change(unsigned owner, Handle *h, const Message *m) {
 }
 static void range_request(unsigned owner, Handle *h, Message *m) {
     u32 status = range_change(owner, h, m);
+    if (!status || status == 33 || status == 158)
+        h->cursor->completed = !(h->cursor->modes & FileSkipSignal);
     // The one-shot operation has no pending slot. Only the queued
     // operation can keep a waiter when immediate acquisition fails.
     if (status == 33 && !(m->a & RangeTry))

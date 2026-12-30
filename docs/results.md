@@ -3562,3 +3562,9 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 | `tests/installer-linkage` | 既存の名前と番号、実装済みの範囲、壊れた表の拒否を両ゲストで再検査し合格 |
 
 登録済みの全製品を列挙する `msipublished` は自作ボリューム内に限定。Windows 側の既存製品を列挙しない。日本語版 Windows 11 26H2 との直接比較は未検証。前の範囲ロック変更後の `tests/native-entrypoints` は 4,154 件の記録を出して正常終了した。
+
+### 長さ 0 のロックと即時通知（2026-12-30）
+
+- [`63ba53eb` の補助 Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52709637923/job/163128413159) で `rangezero` が 60 項目、`rangeevents` が 14 項目異なった。前記の「ゼロ長はエラー 87」を訂正する。位置 1 から 6 に長さ 0 の排他ロックを置き、別オープンで位置 2 から 4 バイトの範囲を取得すると、3、4、5 のときに競合した。二重解除は 158。即時取得が競合しても指定イベントとファイルハンドルがシグナル状態になった。
+- 手元の Linux x86-64 で `tools/host && tests/file-ranges`。修正後、同一ハッシュの 9 本に対する x64 補助機の 638 項目と x64 ゲストが一致。ARM64 版でも同一内容を記録した。以後、補助機のこの 9 本はレコード全体を CI で検査する。
+- `rangepoint` の 88 項目と `rangeflags` の 84 項目は両ゲストで一致し、参照照合はこれから。自作 PE 11 本と 4 セッション同時の 2 系統の別プロセス試験を、入力を変えて計 4 回通過した。`objects`、`contents`、`systems`、`peinventory` の単体試験も通過。実機と対象 Windows 11 日本語版は未検証。
