@@ -335,6 +335,10 @@ static u32 pending_request(unsigned owner, Message *m) {
             end->completed = !(end->modes & FileSkipSignal);
             if (event)
                 signal_wait_target(event);
+            if (port && !(end->modes & FileSkipPacket))
+                push_packet(port, (PortEntry){.key = end->port_key,
+                                              .context = op->io_context,
+                                              .status = 0xc0000055u});
         }
     } else if (network)
         status = net_step(owner, op);

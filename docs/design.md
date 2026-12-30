@@ -3428,3 +3428,9 @@ Windows 11 26H2 で比較する [EM_LINEINDEX](https://learn.microsoft.com/en-us
 ### ARM64 の strncmp の返却値（2026-12-30）
 
 [Microsoft CRT、MSVC 17 系の strncmp と wcsncmp](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/strncmp-wcsncmp-mbsncmp-mbsncmp-l?view=msvc-170) は比較の符号を規定する。外から観測できる整数そのものも比較する。`ucrtbytes` は先頭の違いと符号、`ucrtlimits` は比較数と先頭アドレスのずれ、`ucrtends` は境界と後続バイトを独立に変える。`msbytes`、`mslimits`、`msends` は同じ C ソースから MSVCRT のインポートを使う。両オペランドに常に終端を置き、配列外の読取りに依存しない。Linux での ISA 間の符号の照合と Windows での同一 ISA の全ビット比較を分ける。
+
+### 完了ポートと排他範囲の即時競合（2026-12-30）
+
+[GetQueuedCompletionStatus](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getqueuedcompletionstatus)、[GetQueuedCompletionStatusEx](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getqueuedcompletionstatusex)、[SetFileCompletionNotificationModes](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setfilecompletionnotificationmodes) と [自作 PE の補助 Server 2025 x64 での記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52713441470/job/163141072508) に基づく。
+
+通常ファイルを完了ポートに関連付けた直後は、ファイルを待てる状態にする。関連付け自体のパケットは積まない。即時の範囲取得で競合した場合、ゲストが通知を選択していれば完了キー、発行時の識別値、状態 `0xc0000055`、バイト数 0 を既存の待ち行列へ積む。発行関数でも回収関数でも Win32 エラーは 33。イベントの下位ビットで通知を抑えた場合、または `FILE_SKIP_COMPLETION_PORT_ON_SUCCESS` を設定した場合の即時競合は別に扱う。予約済みと未回収を合算して受理前に上限を調べる。設定変更後や関連付け前のファイル状態は追加試験で区別する。

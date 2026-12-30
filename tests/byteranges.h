@@ -193,3 +193,55 @@ static void pending_lock_checks(void) {
     CHECK(lock_request(0, (Message){.op = DeleteDisk, .n = 2, .data = {'R', 0}}).value &&
           file_count == initial);
 }
+
+// A failed, nonblocking acquisition still has a status and context. No
+// failed attempt may consume a reserved packet slot or leave a waiter.
+static void lock_port_checks(void) {
+    terminated[0] = terminated[1] = 0;
+    unsigned initial = file_count;
+    Message create = {.op = OpenDisk, .n = 2, .a = 3 | CanWait, .b = 7, .c = 1, .data = {'T', 0}};
+    u64 owner = lock_request(1, create).value;
+    create.c = OverlappedOpen | 3;
+    u64 file = lock_request(0, create).value;
+    CHECK(!lock_bytes(1, owner, RangeTry | RangeExclusive, 4, 1));
+    u64 handle = lock_request(0, (Message){.op = CreatePort, .port_file = file, .a = 42}).value;
+    Handle *opened = lookup(0, file);
+    CHECK(opened && opened->cursor && opened->cursor->port && opened->cursor->completed);
+    IoPort *port = opened->cursor->port;
+    CHECK(handle && !port->count && !port->reserved);
+    u64 ev = lock_request(0, (Message){.op = OpenEvent, .a = 1}).value;
+    SyncObject *e = lookup(0, ev)->sync;
+    CHECK(e && !e->signaled);
+    unsigned old = e->refs;
+    Message op = {.op = QueueRangeLock,
+                  .value = file,
+                  .completion_event = ev,
+                  .io_context = 0x654321ff12345678ul,
+                  .c = DiskWithContext | RangeTry | RangeExclusive,
+                  .n = 16};
+    encode(op.data, 8, 4);
+    encode(op.data + 8, 8, 1);
+    for (unsigned i = 0; i < PortPackets; i++)
+        CHECK(post_to(handle, i).value);
+    CHECK(lock_request(0, op).error == 8 && !e->signaled && port->count == PortPackets);
+    check_packet(get_from(handle, 0, 0, 1), 0);
+    CHECK(lock_request(0, op).error == 33 && e->signaled && port->count == PortPackets);
+    CHECK(!port->reserved && e->refs == old && !pipe_notice(0) && !pipe_store->active[0]);
+    for (unsigned i = 1; i < PortPackets; i++)
+        check_packet(get_from(handle, 0, 0, 1), i);
+    Message m = get_from(handle, 0, 0, 1);
+    CHECK(m.value && m.n == PortEntrySize && decode(m.data, 8) == 42 &&
+          decode(m.data + 8, 8) == op.io_context && decode(m.data + 16, 8) == 0xc0000055u &&
+          !decode(m.data + 24, 8));
+    CHECK(lock_request(
+              0, (Message){.op = SetPortModes, .value = file, .a = FileSkipSignal | FileSkipPacket})
+              .value);
+    e->signaled = 0;
+    CHECK(lock_request(0, op).error == 33 && e->signaled && !opened->cursor->completed &&
+          !port->count && !port->reserved && used_ranges == 1);
+    release_all(0);
+    release_all(1);
+    CHECK(!port->refs && !used_ranges && !port_users[0][0]);
+    CHECK(lock_request(0, (Message){.op = DeleteDisk, .n = 2, .data = {'T', 0}}).value &&
+          file_count == initial);
+}

@@ -3589,3 +3589,9 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 ### strncmp の順序と返却値（2026-12-30）
 
 [`597c01be` の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52703665505/job/163108853215) では `ucrtcnt` と `mscnt` の各 90 項目中 81 項目、`ucrtlex` と `mslex` の各 90 項目中 3 項目に差が残った。例として 57 に対して 228、30 に対して 120 だった。符号は全件一致。手元の Linux x86-64 で `tools/host && tests/universal` を実行。新しい 6 本の各 90 比較について、x64・ARM64 の符号と、それぞれのゲストでの両 CRT の値が一致した。追加分の Windows の返却値は未照合。
+
+### 即時のファイルロック失敗と完了パケット（2026-12-30）
+
+[`4ace306b` の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52713441470/job/163141072508) と `rangepoint` は 88 項目一致。`rangeflags` は 84 項目中 8 項目に差があった。関連付け後の待機結果と、競合を伝えるパケットの有無と内容を修正した。
+
+手元の Linux x86-64 で `tools/host && tests/file-ranges && tests/file-identity && tests/file-positions` を実行した。既存のロック試験 11 本の計 810 項目が両ゲストで比較用 Windows x64 と一致。新しい `rangeattach` の 87 項目と `rangedrain` の 88 項目は両ゲストで一致し、参照比較はこれから。2 系統の各 4 セッション同時実行、ファイル ID の両方向の引継ぎとファイル位置も通過した。`tools/unit` の `objects` では満杯時の拒否、空き 1 件での通知、先行パケットの順序、通知の抑制、古い関連付けの排除を確認した。

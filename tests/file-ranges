@@ -5,7 +5,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-singles=(bytelock sharedlock ntbyte rangeevents rangeasync rangethread rangezero rangeport rangent rangepoint rangeflags)
+singles=(bytelock sharedlock ntbyte rangeevents rangeasync rangethread rangezero rangeport rangent rangepoint rangeflags rangeattach rangedrain)
 for suite in "${singles[@]}" lockowner lockpeer rangewriter rangereader; do
     (cd "tests/$suite"; sha256sum -c --strict --quiet SHA256SUMS)
 done

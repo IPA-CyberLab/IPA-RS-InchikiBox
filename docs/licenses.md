@@ -1225,3 +1225,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### 比較する長さとバイト位置（2026-12-30）
 
 `tools/abi-probe ucrtbytes msbytes ucrtlimits mslimits ucrtends msends` の C、宣言、DEF は自作 MIT。既存の Ubuntu LLVM 18.1.3 で各 ISA に 1 回ずつ生成した。`llvm-readobj --coff-imports` で KERNEL32 の 3 関数と ucrtbase または msvcrt の `strncmp` だけを確認。参照機でのみ正規の OS 付属 DLL を利用する。Linux では独自実装に接続する。各 PE は試験専用。ランタイムや入力合計 PE に CRT を追加していない。
+
+### 完了ポートの関連付けと一括回収（2026-12-30）
+
+通知の変更、単体試験、`tests/rangeattach`、`tests/rangedrain` の C、DEF は自作 MIT。既存の Ubuntu LLVM 18.1.3 で各 ISA に 1 回生成し、各 PE のインポートが KERNEL32 の 16 関数の宣言と一致することを確認。自作試験に限り、CRT や純正 DLL の同梱、配布依存の追加はない。

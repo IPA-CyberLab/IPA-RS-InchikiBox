@@ -85,6 +85,7 @@ static void port_tests(void) {
         .op = CreatePort, .value = copy, .port_file = file.value, .b = 0x77777777, .a = 0xf000};
     object_request(0, &m);
     CHECK(m.value == copy && p->refs == 2 && disk->cursor->port == p);
+    CHECK(disk->cursor->completed && !p->count);
     object_request(0, &m);
     CHECK(m.error == 87 && !m.value && p->refs == 2);
     m = (Message){.op = HandleAttributes, .value = file.value, .a = Inheritable, .b = Inheritable};
@@ -101,7 +102,7 @@ static void port_tests(void) {
                      .io_context = 0x9abc135724680000ul};
     m = write;
     object_request(0, &m);
-    CHECK(!m.value && !m.n && m.error == 8 && !disk->file->length && !disk->cursor->completed);
+    CHECK(!m.value && !m.n && m.error == 8 && !disk->file->length && disk->cursor->completed);
     check_packet(get_from(copy, 0, 0, 1), 0);
     object_request(0, &write);
     CHECK(write.value && write.n == 1 && disk->file->length == 1 && p->count == PortPackets);
@@ -145,7 +146,10 @@ static void port_tests(void) {
     CHECK(disk && !disk->cursor->completed);
     m = (Message){.op = CreatePort, .value = copy, .port_file = reopened.value};
     object_request(0, &m);
-    CHECK(m.value == copy && p->refs == 2);
+    CHECK(m.value == copy && p->refs == 2 && disk->cursor->completed);
+    // A new pending request must not be signaled by a packet with
+    // an older binding, even when the same cursor slot was reused.
+    disk->cursor->completed = 0;
     m = get_from(copy, 0, 0, 1);
     CHECK(m.value && decode(m.data + 16, 8) == 0xc0000011ul && decode(m.data + 28, 4) == 1);
     CHECK(!disk->cursor->completed);

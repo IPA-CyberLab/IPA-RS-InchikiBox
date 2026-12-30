@@ -37,13 +37,16 @@ static void port_retire(unsigned owner, unsigned slot) {
 }
 static u32 create_port(unsigned owner, Message *m, u64 existing) {
     FileCursor *cursor = 0;
+    int regular = 0;
     if (m->port_file) {
         if (net_number(m->port_file))
             cursor = net_cursor(owner, m->port_file);
         else {
             Handle *file = lookup(owner, m->port_file);
-            if (file && (file->file || file->pipe))
+            if (file && (file->file || file->pipe)) {
                 cursor = file->cursor;
+                regular = file->file && !file->file->directory;
+            }
         }
         if (!cursor)
             return 6;
@@ -89,6 +92,10 @@ static u32 create_port(unsigned owner, Message *m, u64 existing) {
         cursor->port = p;
         cursor->port_id = ++binding_serial;
         cursor->port_key = ((u64)m->b << 32) | m->a;
+        // Associating a disk file is itself a completed operation.
+        // There is no packet for setting the completion information.
+        if (regular)
+            cursor->completed = !(cursor->modes & FileSkipSignal);
         p->refs++;
     }
     return 0;
