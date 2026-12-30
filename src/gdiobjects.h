@@ -106,7 +106,8 @@ static u64 select_gdi(ContextDC *dc, u64 id) {
 static u64 remove_gdi(u64 id) {
     if (!id)
         return 0;
-    if (id == MonoPixel || (id >= WhiteBrush && id <= WhiteBrush + 5))
+    if (system_paint(id - PaletteBase) || id == MonoPixel ||
+        (id >= WhiteBrush && id <= WhiteBrush + 5))
         return 1;
     Surface *b = surface_by_id(id);
     if (b) {

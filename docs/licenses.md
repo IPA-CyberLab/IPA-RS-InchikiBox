@@ -1105,3 +1105,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 | [二つの CRT](../tests/crtlegacy) | 14 | 15 | 10 |
 
 MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布物に含めない。両参照機で同じ結果になった [関数の有無の記録](../tests/ucrtdll/observed.txt) にゲストのコードは含まれない。
+
+[所有者付きダイアログ](../tests/ownerbox) は独自の MIT の C/DEF を同じ LLVM 18.1.3 で生成した試験用 x64、ARM64 PE。`tools/abi-probe ownerbox` で再現する。両 PE のインポートは KERNEL32 5 名と USER32 25 名で DEF と照合した。CRT、SDK 起動コード、Windows の画像、色設定、フォントを含めない。アプリの描画試験には既存の IB16 とその OFL 表示を使う。配布する画面検査用の記録は自作シーンのハッシュのみ。

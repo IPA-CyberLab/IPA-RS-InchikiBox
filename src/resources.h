@@ -211,6 +211,7 @@ static u64 enumerate_resources(Module *m, const u64 *a, unsigned level, int wide
     return 1;
 }
 #include "menuassets.h"
+#include "owned.h"
 #include "dlgassets.h"
 #include "msgbox.h"
 #include "comdlg.h"

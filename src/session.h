@@ -175,6 +175,8 @@ enum {
     FlushKey,
     PublishWindow,
     RetireWindow,
+    SuspendOwner,
+    RestoreOwner,
     SearchWindow,
     IdentifyWindow,
     InspectPopup,

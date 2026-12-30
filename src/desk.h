@@ -144,12 +144,17 @@ static void expire_window(unsigned owner, u64 now) {
     if (sent[owner].timed && now >= sent[owner].deadline)
         abandon_window(owner, 1460);
 }
+#include "suspendowner.h"
 static void retire_window(unsigned owner, int exiting) {
     if (sent[owner].sender && (exiting || !sent[owner].issued || sent[owner].timed == 2))
         abandon_window(owner, 1400);
     if (exiting)
         sent[owner].issued = 0;
     int redraw = workspace && popup_shown[owner] && presented[owner];
+    if (exiting && suspended[owner].id) {
+        redraw |= !!modal_shield[owner].w;
+        abandon_owner(owner);
+    }
     popup_shown[owner] = popup_disabled[owner] = presented[owner] = 0;
     if (keyboard_owner == owner + 1) {
         keyboard_owner = 0;
@@ -176,6 +181,8 @@ static void retire_window(unsigned owner, int exiting) {
         shown_menu.owner = 0;
     if (frames) {
         for (unsigned i = 0; i <= ChildLimit; i++) {
+            if (frames->saved_views[owner] & (1ul << i))
+                continue;
             PaintArea *p = &frames->views[owner][i];
             replace_region(&p->update, 0);
             if (!p->painting)
@@ -205,6 +212,10 @@ static int label_equal(const u8 *a, unsigned n, const u8 *b, unsigned size) {
     }
     return 1;
 }
+static DeskWindow *popup_by_rank(unsigned rank) {
+    unsigned slot = popup_order[rank / 2];
+    return (rank & 1 ? suspended : desk) + slot;
+}
 static u32 window_labels(unsigned owner, Message *m, unsigned n, u64 after, FrameStyle frame) {
     if (n % 2 || m->a % 2 || m->a > n || m->a > WindowLabelBytes || n - m->a > WindowLabelBytes)
         return 87;
@@ -217,6 +228,10 @@ static u32 window_labels(unsigned owner, Message *m, unsigned n, u64 after, Fram
             return 8;
         PopupBox box = m->inherit ? popup_box(m->c, m->inherit) : default_box(owner);
         if (!accepts_outer(owner, box, frame))
+            return 87;
+        if (frames && frames->modal[owner] &&
+            (guest_tid(guest_pid(owner), m->b) != suspended[owner].thread ||
+             !surface_fits(owner, client_box(box, frame))))
             return 87;
         popup_boxes[owner] = box;
         popup_styles[owner] = frame;
@@ -236,14 +251,14 @@ static u32 window_labels(unsigned owner, Message *m, unsigned n, u64 after, Fram
     // title differs from the filter. Hidden popups participate in order.
     unsigned rank = 0;
     if (after) {
-        while (rank < Clients && desk[popup_order[rank]].id != after)
+        while (rank < PopupListCapacity && popup_by_rank(rank)->id != after)
             rank++;
-        if (rank == Clients)
+        if (rank == PopupListCapacity)
             return 1400;
         rank++;
     }
-    for (; rank < Clients; rank++) {
-        DeskWindow *w = desk + popup_order[rank];
+    for (; rank < PopupListCapacity; rank++) {
+        DeskWindow *w = popup_by_rank(rank);
         if (!w->id)
             continue;
         if ((m->c & 1) && !label_equal(m->data, m->a, w->class_name, w->class_size))
@@ -280,16 +295,16 @@ static u32 receive_window(unsigned owner, Message *m) {
 // slots have no HWND and must not interrupt traversal in either direction.
 static unsigned snapshot_popups(u32 *windows) {
     unsigned n = 0;
-    for (unsigned i = 0; i < Clients; i++) {
-        u32 id = desk[popup_order[i]].id;
+    for (unsigned i = 0; i < PopupListCapacity; i++) {
+        u32 id = popup_by_rank(i)->id;
         if (id)
             windows[n++] = id;
     }
     return n;
 }
 static u32 related_popup(u64 hwnd, Message *m) {
-    u32 windows[Clients];
-    unsigned n = snapshot_popups(windows), rank = Clients;
+    u32 windows[PopupListCapacity];
+    unsigned n = snapshot_popups(windows), rank = PopupListCapacity;
     for (unsigned i = 0; i < n; i++)
         if (windows[i] == hwnd)
             rank = i;
@@ -298,7 +313,7 @@ static u32 related_popup(u64 hwnd, Message *m) {
             m->value = windows[0];
         return m->a > 6 ? 87 : 0;
     }
-    if (rank == Clients)
+    if (rank == PopupListCapacity)
         return 1400;
     switch (m->a) {
     case 0:
@@ -313,11 +328,21 @@ static u32 related_popup(u64 hwnd, Message *m) {
     case 3:
         m->value = rank ? windows[rank - 1] : 0;
         break;
-    case 4:
+    case 4: { // GW_OWNER
+        unsigned slot = desk_owner(hwnd);
+        if (slot < Clients)
+            m->value = suspended[slot].id;
+        break;
+    }
     case 5:
         break;
-    case 6:
+    case 6: // GW_ENABLEDPOPUP
+    case 7: // GetLastActivePopup
         m->value = hwnd;
+        for (unsigned i = 0; i < Clients; ++i)
+            if (suspended[i].id == hwnd && desk[i].id &&
+                (m->a == 7 ? (desk[i].focus & 1) : !popup_disabled[i]))
+                m->value = desk[i].id;
         break;
     default:
         return 87;
@@ -328,8 +353,11 @@ static int resize_client(unsigned owner, PopupBox prior, PopupBox next) {
     if (prior.w != next.w || prior.h != next.h) {
         if (!frames || frames->views[owner][0].painting || frames->open_views[owner])
             return 0;
-        if (SeparatePlanes)
+        if (SeparatePlanes) {
+            if (!surface_fits(owner, next))
+                return 0;
             repack_surface(owner, prior, next);
+        }
         // Never reveal pixels left over from a former, larger extent.
         for (unsigned y = 0; y < next.h; y++) {
             unsigned start = y < prior.h ? prior.w : 0;
@@ -352,10 +380,19 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
     *defer = 0;
     if (m->op == AnswerWindow || m->op == ReceiveWindow || m->op == RetireWindow)
         expire_window(owner, now);
+    if (m->op == SuspendOwner || m->op == RestoreOwner) {
+        if (!frames || owner >= frames->owners || !SeparatePlanes || n || !hwnd ||
+            m->a >= ThreadLimit || m->inherit || m->c)
+            return 87;
+        u32 status = m->op == SuspendOwner ? suspend_owner(owner, hwnd, m->a, m->b)
+                                           : restore_owner(owner, hwnd, m->a, m->b);
+        m->value = !status;
+        return status;
+    }
     if (m->op == ListWindows) {
         if (n || hwnd || m->a || m->b || m->c || m->inherit)
             return 87;
-        u32 windows[Clients];
+        u32 windows[PopupListCapacity];
         unsigned count = snapshot_popups(windows);
         for (unsigned i = 0; i < count; i++)
             encode(m->data + i * 4, 4, windows[i]);
@@ -425,9 +462,23 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         return 0;
     }
     unsigned target = desk_owner(hwnd);
+    OwnerSurface *saved = 0;
+    if (target == Clients && hwnd) {
+        for (unsigned i = 0; i < Clients; i++) {
+            if (suspended[i].id != hwnd)
+                continue;
+            // Suspended windows remain queryable. Never dispatch a
+            // mutation or a peer's message into the replacement dialog.
+            if (m->op != InspectPopup && m->op != ReadCaption && m->op != IdentifyWindow)
+                return owner == i ? 170 : 5;
+            target = i;
+            saved = backgrounds + target;
+            break;
+        }
+    }
     if (target == Clients)
         return m->op == IdentifyWindow && !m->a ? 0 : 1400;
-    DeskWindow *w = desk + target;
+    DeskWindow *w = (saved ? suspended : desk) + target;
     switch (m->op) {
     case PromotePopup: {
         // Only the foreground launcher can return to its own live child.
@@ -498,24 +549,30 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
             send_workspace();
         return 0;
     }
-    case InspectPopup:
+    case InspectPopup: {
+        FrameStyle style = saved ? saved->style : popup_styles[target];
+        PopupBox outer = saved ? saved->box : popup_boxes[target];
         if (n || m->a > 2)
             return 87;
         if (m->a == 1) {
             pack_placement(m->data, w->saved);
             encode(m->data + SavedBytes, 4, w->class_stamp);
             encode(m->data + SavedBytes + 4, 4, w->focus & 1);
-            encode(m->data + SavedBytes + 8, 4, popup_styles[target].style);
-            encode(m->data + SavedBytes + 12, 4, popup_styles[target].extended);
+            encode(m->data + SavedBytes + 8, 4, style.style);
+            encode(m->data + SavedBytes + 12, 4, style.extended);
             m->n = PopupInfoBytes;
         }
-        PopupBox inspect = m->a == 2 ? popup_client(target) : popup_boxes[target];
+        PopupBox inspect = outer;
+        if (m->a == 2)
+            inspect = saved ? client_box(outer, style) : popup_client(target);
         m->a = pair16(inspect.x, inspect.y);
         m->b = pair16(inspect.w, inspect.h);
-        m->c = popup_state[target] | (popup_disabled[target] << 1) |
-               (popup_styles[target].bar ? PopupBar : 0);
+        m->c = (saved ? saved->state | PopupDisabled
+                      : popup_state[target] | (popup_disabled[target] << 1)) |
+               (style.bar ? PopupBar : 0);
         m->value = 1;
         return 0;
+    }
     case SavePlacement: {
         if (owner != target)
             return 5;

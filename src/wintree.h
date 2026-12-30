@@ -58,12 +58,25 @@ static PopupBox drawable_box(const GuestWindow *w, PopupBox outer) {
 static u8 child_order[ChildLimit];
 static unsigned child_count, child_serial;
 static int active_destruction;
+static u64 modal_owner;
+static u32 reserved_children;
+_Static_assert(ChildLimit <= 32, "broker child view mask");
+
+static GuestWindow *suspended_child(u64 hwnd) {
+    if (hwnd - ChildBase >= ChildSpan)
+        return 0;
+    unsigned i = (hwnd - ChildBase) % ChildLimit;
+    return (reserved_children & (1u << i)) && children[i].hwnd == hwnd ? children + i : 0;
+}
+static int held_message(u64 hwnd) {
+    return modal_owner && (hwnd == modal_owner || suspended_child(hwnd));
+}
 
 static GuestWindow *child_by_id(u64 hwnd) {
     if (hwnd - ChildBase >= ChildSpan)
         return 0;
     GuestWindow *c = children + (hwnd - ChildBase) % ChildLimit;
-    return c->hwnd == hwnd ? c : 0;
+    return c->hwnd == hwnd && !suspended_child(hwnd) ? c : 0;
 }
 static GuestWindow *local_window(u64 hwnd) {
     return hwnd && hwnd == window.hwnd ? &window : child_by_id(hwnd);
@@ -113,8 +126,10 @@ static GuestWindow *new_child(GuestWindow *parent, unsigned client) {
     unsigned slot = 0;
     while (slot < ChildLimit && children[slot].hwnd)
         slot++;
-    if (slot == ChildLimit)
-        fail("child table count", child_count);
+    if (slot == ChildLimit) {
+        error(8);
+        return 0;
+    }
     GuestWindow *c = children + slot;
     memset(c, 0, sizeof *c);
     c->hwnd = ChildBase + (ClientLimit * child_serial++ + client) * ChildLimit + slot;

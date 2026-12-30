@@ -134,10 +134,11 @@ static unsigned draw_order(unsigned *out) {
     unsigned count = 0;
     for (unsigned j = Clients; j; j--) {
         unsigned owner = popup_order[j - 1];
-        if (!popup_shown[owner] || !presented[owner])
+        if ((!popup_shown[owner] || !presented[owner]) && !modal_shield[owner].w)
             continue;
         unsigned at = count++;
-        while (at && independent_before(popup_boxes[owner], popup_boxes[out[at - 1]])) {
+        while (at && !modal_shield[owner].w && !modal_shield[out[at - 1]].w &&
+               independent_before(popup_boxes[owner], popup_boxes[out[at - 1]])) {
             out[at] = out[at - 1];
             at--;
         }
@@ -148,8 +149,20 @@ static unsigned draw_order(unsigned *out) {
 #include "titlebar.h"
 #include "menuview.h"
 #include "barview.h"
-static void overlay(u8 *line, int row, unsigned owner) {
-    PopupBox box = popup_boxes[owner];
+// All backing memory and decorations remain private to the broker.
+// The saved pixels point into this owner's original visible bank.
+typedef struct {
+    PopupBox box;
+    FrameStyle style;
+    unsigned state, stride, dimmed, shown, presented;
+    u8 *pixels;
+    TitleRun title;
+    MenuLabels bar;
+} OwnerSurface;
+static OwnerSurface backgrounds[Clients];
+static void overlay_surface(u8 *line, int row, unsigned owner, OwnerSurface *saved) {
+    PopupBox box = saved ? saved->box : popup_boxes[owner];
+    FrameStyle f = saved ? saved->style : popup_styles[owner];
     int x = box.x, y = box.y, r = x + (int)box.w, b = y + (int)box.h;
     int left = x > 0 ? x : 0, right = r < Tiles * Width ? r : Tiles * Width;
     int top = y > 0 ? y : 0, bottom = b < Height ? b : Height;
@@ -176,11 +189,14 @@ static void overlay(u8 *line, int row, unsigned owner) {
     }
     if (row < top || row >= bottom)
         return;
-    if (framed_style(popup_styles[owner]))
-        decorate(line, row, owner, left, right);
-    PopupBox client = popup_client(owner);
-    if (popup_styles[owner].bar)
-        draw_bar(line, row, owner, client);
+    if (framed_style(f))
+        decorate(line, row, left, right, box, f, !saved && keyboard_owner == owner + 1,
+                 saved ? saved->state : popup_state[owner],
+                 saved ? saved->dimmed : close_dimmed[owner],
+                 saved ? &saved->title : titles + owner);
+    PopupBox client = client_box(box, f);
+    if (f.bar)
+        draw_bar(line, row, owner, client, saved ? &saved->bar : window_bars + owner, !saved);
     if ((unsigned)(row - client.y) >= client.h)
         return;
     int end = client.x + (int)client.w;
@@ -188,9 +204,18 @@ static void overlay(u8 *line, int row, unsigned owner) {
         left = client.x;
     if (right > end)
         right = end;
-    if (left < right)
-        memcpy(line + 3 * left, surface_at(frames->visible, owner, left - client.x, row - client.y),
-               3 * (right - left));
+    if (left < right) {
+        unsigned x = left - client.x, y = row - client.y;
+        const u8 *src = saved ? saved->pixels + saved->stride * y + 3 * x
+                              : surface_at(frames->visible, owner, x, y);
+        memcpy(line + 3 * left, src, 3 * (right - left));
+    }
+}
+static void overlay(u8 *line, int row, unsigned owner) {
+    if (modal_shield[owner].w)
+        overlay_surface(line, row, owner, backgrounds + owner);
+    if (popup_shown[owner] && presented[owner])
+        overlay_surface(line, row, owner, 0);
 }
 // The compositor already owns the exact pixels sent in the next frame.
 // Keep only their ranges until synchronous output. Never sample a worker's
@@ -233,7 +258,7 @@ static unsigned publish_workspace(unsigned owner) {
     PopupBox box = popup_client(owner);
     int initial = !presented[owner];
     unsigned bytes = surface_stride(owner);
-    for (unsigned y = 0; y < Height; y++) {
+    for (unsigned y = 0; y < box.h; y++) {
         if (!initial && !frames->touched[owner][y])
             continue;
         frames->touched[owner][y] = 0;

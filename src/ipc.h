@@ -49,7 +49,7 @@ static u64 rpc(Message *m) {
     if (op == ShareCatalog)
         n = ShareBytes;
     if (op == ListWindows)
-        n = 4 * Clients;
+        n = 4 * PopupListCapacity;
     if (op == ReceiveWindow)
         n = 16 + WindowPayload;
     if (op == ReadValueInfo || op == IndexValue)

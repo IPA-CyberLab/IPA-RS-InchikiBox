@@ -12,6 +12,8 @@ static u32 frame_serial;
 enum { PlaneBytes = MaxHeight * MaxSurfaceWidth * 3 };
 typedef struct {
     unsigned stride[Clients];
+    unsigned modal[Clients];
+    u64 saved_views[Clients];
     RegionPool regions;
     u8 touched[Clients][MaxMonitorHeight];
     u64 open_views[Clients];
@@ -67,9 +69,21 @@ static void setup_planes(unsigned count) {
     frames->painted = reserve(frames->pixel_bytes);
     frames->visible = frames->painted + (headless ? 0 : bank);
 }
+// During an owned dialog the visible bank belongs to the disabled
+// owner. Split its drawing bank into two smaller dialog surfaces.
+// Headless clients have only one bank, shared by both drawing and reads.
+static unsigned plane_capacity(unsigned owner) {
+    return frames->plane_bytes >> !!frames->modal[owner];
+}
+static int surface_fits(unsigned owner, PopupBox box) {
+    return owner < frames->owners && box.h &&
+           3 * ((box.w + 31) & ~31u) <= plane_capacity(owner) / box.h;
+}
 static u8 *plane_at(u8 *base, unsigned owner) {
     if (owner >= frames->owners || !frames->plane_bytes)
         fail("invalid plane owner", owner);
+    if (frames->modal[owner] && !headless && base == frames->visible)
+        return frames->painted + owner * frames->plane_bytes + plane_capacity(owner);
     return base + owner * frames->plane_bytes;
 }
 static u8 *surface_at(u8 *base, unsigned owner, unsigned x, unsigned y) {
@@ -85,7 +99,7 @@ static unsigned packed_stride(unsigned width) {
 static void new_surface(unsigned owner, PopupBox box) {
     frames->stride[owner] = packed_stride(box.w);
     unsigned bytes = frames->stride[owner] * box.h;
-    if (box.h && frames->stride[owner] > frames->plane_bytes / box.h)
+    if (box.h && frames->stride[owner] > plane_capacity(owner) / box.h)
         fail("window exceeds reserved plane", owner);
     memset(plane_at(frames->painted, owner), 0, bytes);
     if (!headless)
@@ -96,8 +110,8 @@ static void new_surface(unsigned owner, PopupBox box) {
 // rows top down. The caller clears every newly exposed pixel afterwards.
 static void repack_surface(unsigned owner, PopupBox old, PopupBox next) {
     unsigned from = surface_stride(owner), to = packed_stride(next.w);
-    if ((next.h && to > frames->plane_bytes / next.h) ||
-        (old.h && from > frames->plane_bytes / old.h))
+    if ((next.h && to > plane_capacity(owner) / next.h) ||
+        (old.h && from > plane_capacity(owner) / old.h))
         fail("resize exceeds reserved plane", owner);
     if (from == to)
         return;
@@ -115,7 +129,7 @@ static void repack_surface(unsigned owner, PopupBox old, PopupBox next) {
 }
 #include "transient.h"
 static PaintArea *display_area(unsigned owner, unsigned view) {
-    if (owner >= Clients || view > ChildLimit)
+    if (owner >= Clients || view > ChildLimit || (frames->saved_views[owner] & (1ul << view)))
         fail("invalid display view", view);
     return &frames->views[owner][view];
 }

@@ -143,9 +143,18 @@ static void erase_now(GuestWindow *w) {
     if (w->update && w->erase && !w->dc.id && start_paint(w, 1) >= 0)
         close_dc(w, 0);
 }
+static ContextDC *dc_by_id(u64 id);
+static int brush_area(ContextDC *dc, long x, long y, long w, long h, const ColorBrush *brush);
+static int erase_class(GuestWindow *w, u64 handle) {
+    const ColorBrush *bg = system_paint(w->klass->background - 1);
+    ContextDC *dc = dc_by_id(handle);
+    if (!bg || !dc)
+        return 0;
+    return brush_area(dc, 0, 0, w->box.w, w->box.h, bg);
+}
 static u64 default_paint(GuestWindow *w) {
     if (w->update && start_paint(w, 0) >= 0)
-        close_dc(w, 0);
+        close_dc(w, !!w->klass->background);
     return 0;
 }
 static int deliver_paints(GuestWindow *w) {

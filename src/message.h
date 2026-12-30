@@ -94,6 +94,8 @@ static u64 change_timer(int cancel, const u64 *a) {
     return id;
 }
 static int matches_message(u64 hwnd, u32 msg, const u64 *a) {
+    if (held_message(hwnd))
+        return 0;
     if (a[1] == ~0ul ? hwnd != 0 : a[1] && a[1] != hwnd && !child_of(a[1], hwnd))
         return 0;
     u32 min = a[2], max = a[3];

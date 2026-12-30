@@ -284,6 +284,9 @@ static u64 picker_dialog(unsigned id, u64 arg) {
         return 0;
     DialogTemplate t = {0};
     picker_controls(&t);
+    u64 owner = load(arg + 8, 8);
+    if (!begin_owned(owner))
+        return picker_error(DlgInitError, last_error);
     queues[running].active = 1;
     u64 *sp = reg + (arm ? 31 : 4), top = *sp;
     if (top < STACK_AT(running) + 1024 || top > stack_top(running))
@@ -302,5 +305,8 @@ static u64 picker_dialog(unsigned id, u64 arg) {
         picker_error(DlgInitError, status ? status : 50);
     }
     *sp = top;
+    u32 extended = threads[running].dialog_error;
+    finish_owned(owner);
+    threads[running].dialog_error = extended;
     return result;
 }

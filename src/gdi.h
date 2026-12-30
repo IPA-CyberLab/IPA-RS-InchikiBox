@@ -48,6 +48,11 @@ static u64 graphics_api(unsigned id, const u64 *a) {
     case ApiGetObjectA:
     case ApiGetObjectW:
         return describe_gdi(a[0], (int)a[1], a[2]);
+    case ApiGetSysColor:
+    case ApiGetSysColorBrush: {
+        const ColorBrush *bg = system_paint((u32)a[0]);
+        return !bg ? 0 : id == ApiGetSysColor ? bg->value : bg->id;
+    }
     case ApiGetStockObject:
         return (u32)a[0] <= 5 ? WhiteBrush + (u32)a[0] : error(50);
     case ApiCreateSolidBrush:
@@ -127,8 +132,9 @@ static u64 graphics_api(unsigned id, const u64 *a) {
     case ApiFillRect: {
         const u8 *p = access_at(a[1], 16, R);
         long x = (int)decode(p, 4), y = (int)decode(p + 4, 4);
+        const ColorBrush *brush = system_paint(a[2] - 1);
         return brush_area(dc, x, y, (int)decode(p + 8, 4) - x, (int)decode(p + 12, 4) - y,
-                          brush_by_id(a[2]));
+                          brush ? brush : brush_by_id(a[2]));
     }
     case ApiGetStretchBltMode:
         return dc->stretch;

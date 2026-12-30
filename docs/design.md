@@ -3217,3 +3217,13 @@ UCRT の通常終了、quick_exit、MSVCRT の通常終了は別々の登録先�
 [_beginthread と _beginthreadex](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/beginthread-beginthreadex?view=msvc-170) は Win64 でもスタック指定を 32 ビットで読み、既存の CreateThread と同じスケジューラーで動かす。[_endthread と _endthreadex](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/endthread-endthreadex?view=msvc-170) に合わせ、前者が管理する元のハンドルだけを解放する。スレッド ID と終了状態は複製から引き続き読める。
 
 同じ終了表への再帰、終了とロック競合の並行処理、C++ のスレッド局所デストラクター、DLL のアンロードを伴う実行順、実際の純粋仮想関数の呼出しは未対応。ホストのスレッドをゲストへ直接渡す経路は設けない。
+
+### 所有者を持つモーダルダイアログ（2026-12-30）
+
+対象は Windows 11 日本語版の Win64。Microsoft Learn の Win32 オンライン版を同日に確認した。[モーダルループ](https://learn.microsoft.com/en-us/windows/win32/dlgbox/about-dialog-boxes)、[MessageBoxW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-messageboxw)、[DialogBoxParamW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-dialogboxparamw)、[EndDialog](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enddialog) を基に、同じ UI スレッドの WndProc からゲストのメッセージ処理へ再入する。所有者を [EnableWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enablewindow) で無効化し、閉じた後で元の有効状態と入力先を復元する。コールバックが窓を破棄し得るので、退避前に再検査する。[GetParent](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getparent)、[GetWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindow)、[GetLastActivePopup](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getlastactivepopup) の所有者と子の区別を記録する。
+
+メモリの上限を維持するため、仲介側で公開済みの所有者の画面を保持し、作業用の画面領域を二分してダイアログを合成する。非表示の試験では一つの領域を二分する。退避時に子の描画領域と更新範囲を予約する。表示、復帰、寸法変更の要求は送信元のパイプに所属するスロット内で検証する。所有者の手前でクリックを遮り、背後の別プロセスにも届かないようにする。
+
+[WNDCLASSW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-wndclassw) と [FillRect](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-fillrect) で使える色番号＋1 を解釈し、[WM_ERASEBKGND](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-erasebkgnd) でクリップ内に描く。[GetSysColor](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getsyscolor) と [GetSysColorBrush](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getsyscolorbrush) は同じ独自の明色パレットを参照する。EDIT は WS_BORDER の枠を内側に描く。テーマの切替、色の完全一致、非クライアント寸法、任意のクラスブラシは未検証または未対応。
+
+範囲はワークスペースと非表示の単一 UI スレッドで、所有者一つとダイアログ一つ。固定タイル、二重のモーダル、別スレッド、使用中の描画コンテキスト、退避領域を超える寸法は拒否する。所有者への既存の投稿とタイマーは復帰まで保留する。所有者への任意の同期通知や複数の独立したトップレベル窓、他プロセスからの所有者操作、非同期の再入順序は残る。

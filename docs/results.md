@@ -3349,3 +3349,11 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 [2 セッションの操作試験](../tests/fileselect-ui) を手元の Linux x86-64 で実行。2 組を並行起動し、HTTP 表示の切断と再接続を保存後と選択中に実施した。再起動して順番を逆にし、東京は ARM64、京都は x64 で読み直した。別のスコープを指定した起動は両方とも終了値 255、出力なし。拒否前後でディスクの SHA-256 は同じ。独立した顧客の権限や Kubernetes の分離全体は未検証。
 
 [830bfc4f の Windows 11 ARM64 25H2 英語版](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52656202527/job/162953138382) でも ucrtio の 91 項目と標準出力 57 バイトが一致した。
+
+### 所有者付きダイアログと CRT の比較（2026-12-30）
+
+[95e0881b の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52666837995/job/162988351546) で、同じ PE の `ucrtexit` 38 項目、`ucrtworker` 40 項目、`crtlegacy` 14 項目が一致。このコミットの Linux x86-64 と ARM64 のジョブも成功。日本語版 Windows 11 と物理機の判定は保留。
+
+手元の Linux x86-64 コンテナで `tools/host && tests/common-dialog` を実行。新しい [ownerbox の PE 2 本](../tests/ownerbox/SHA256SUMS) の 57 項目が一致。WM_CANCELMODE、無効化、有効化の順、入力欄の同一性と日本語、64 ビットの EndDialog 結果を記録。両方の PE で表示した [確認画面](../tests/ownerbox/frames.sha256) と Enter による「はい」6、無効な入力欄をクリックした後の「いいえ」7 を照合。旧ファイル選択の 7 画面と逆 ISA での再読込も両方向で成功した。所有者付きの文書保存操作、Windows 参照機とのイベント順序、実機 4 セルは別に検証する。
+
+`tests/groupdesk.c` に別のパイプからの要求、描画中の退避、領域上限、前後の画素と再描画領域、所有者の解放を追加して成功。`tests/fileselect-ui`、`tests/negative`、`tests/runtime-libs` も通過。これだけで顧客間の隔離全体や商用運用の可否は判定できない。

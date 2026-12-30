@@ -18,6 +18,9 @@ static PopupBox default_box(unsigned owner) {
     return (PopupBox){desktop ? (int)(owner % Tiles) * Width : 0, 0, Width, Height};
 }
 static PopupBox popup_boxes[Clients];
+// A disabled, visible owner covers the apps behind its modal dialog.
+static PopupBox modal_shield[Clients];
+enum { PopupListCapacity = 2 * Clients };
 static unsigned popup_shown[Clients];
 static int allowed_box(unsigned owner, PopupBox box) {
     if (!valid_box(box))
@@ -118,6 +121,9 @@ static unsigned hit_popup(int x, int y) {
         if (popup_shown[i] && !popup_disabled[i] && (u32)(x - box.x) < box.w &&
             (u32)(y - box.y) < box.h)
             return i;
+        box = modal_shield[i];
+        if ((u32)(x - box.x) < box.w && (u32)(y - box.y) < box.h)
+            return Clients;
     }
     return Clients;
 }

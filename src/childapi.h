@@ -270,7 +270,8 @@ static u64 create_child(const u64 *a, WindowClass *klass) {
     } else if (klass->kind == EditClass) {
         if (!control_storage)
             return error(8);
-        allowed |= 3 | EUpper | ELower | EPassword | EAutoH | EKeepSelection | EReadOnly | ENumber;
+        allowed |= 3 | StyleBorder | EUpper | ELower | EPassword | EAutoH | EKeepSelection |
+                   EReadOnly | ENumber;
         if ((a[3] & 3) == 3 || (a[3] & (EUpper | ELower)) == (EUpper | ELower))
             return error(50);
     } else if (klass->kind == ComboClass) {
@@ -363,7 +364,7 @@ static u64 child_default(GuestWindow *c, const u64 *a) {
     case WmPaint:
         return default_paint(c);
     case WmErase:
-        return 0;
+        return erase_class(c, a[2]);
     case WmGetText:
         return copy_label(c->title, a[3], a[2]);
     case WmTextLength: {

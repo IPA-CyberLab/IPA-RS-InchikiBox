@@ -21,10 +21,7 @@ typedef struct {
 } ContextDC;
 // Only live display DCs are present. A memory DC has screen == 0.
 static ContextDC *display_context[ChildLimit + 1];
-typedef struct {
-    u64 id;
-    u32 value, hollow;
-} ColorBrush;
+#include "syscolors.h"
 static ColorBrush colors[BrushSlots];
 static const ColorBrush system_colors[] = {
     {WhiteBrush, 0xffffff, 0},     {WhiteBrush + 1, 0xc0c0c0, 0}, {WhiteBrush + 2, 0x808080, 0},
@@ -55,6 +52,9 @@ static void init_dc(ContextDC *dc, unsigned w, unsigned h) {
                       .brush = WhiteBrush};
 }
 static const ColorBrush *brush_by_id(u64 id) {
+    const ColorBrush *paint = system_paint(id - PaletteBase);
+    if (paint)
+        return paint;
     if (id >= WhiteBrush && id < WhiteBrush + sizeof system_colors / sizeof *system_colors)
         return system_colors + (id - WhiteBrush);
     for (unsigned i = 0; id && i < BrushSlots; i++)

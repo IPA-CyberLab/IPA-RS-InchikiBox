@@ -175,7 +175,7 @@ static void paint_edit(GuestWindow *c) {
     edit_run(c, v->value + last, v->length - last, x, y, color, 0);
     if (focus && e->first == e->last)
         control_fill(c, caret, y - 1, 1, 18, 0x802400);
-    control_box(c, 0, 0, w, h, focus ? 0x865415 : 0xd2c7bd);
+    control_box(c, 0, 0, w, h, focus ? 0x865415 : (c->style & StyleBorder) ? 0x646464 : 0xd2c7bd);
 }
 static u64 edit_pointer(GuestWindow *c, u32 m, u64 w, u64 l) {
     EditLine *e = edit_line(c);

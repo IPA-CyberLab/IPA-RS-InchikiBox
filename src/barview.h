@@ -11,7 +11,8 @@ static int bar_visible(unsigned owner) {
            (dropped.index == ContextPanel ||
             (dropped.index && dropped.index <= window_bars[owner].count));
 }
-static void draw_bar(u8 *line, int row, unsigned owner, PopupBox client) {
+static void draw_bar(u8 *line, int row, unsigned owner, PopupBox client, MenuLabels *list,
+                     int interactive_bar) {
     int h = menu_height(LogicalDpi), dy = row - client.y + h;
     if (dy < 0 || dy >= h || !font_data)
         return;
@@ -20,11 +21,10 @@ static void draw_bar(u8 *line, int row, unsigned owner, PopupBox client) {
         end = Tiles * Width;
     for (int at = x > 0 ? x : 0; at < end; at++)
         title_pixel(line, at, dy == h - 1 ? 0xc1cfd1 : 0xf8fbfb);
-    MenuLabels *list = window_bars + owner;
     for (unsigned i = 0; i < list->count && x < end; i++) {
         MenuLabel *label = list->items + i;
         int right = x + (int)label->width;
-        int active = bar_visible(owner) && dropped.index == i + 1;
+        int active = interactive_bar && bar_visible(owner) && dropped.index == i + 1;
         int clip = right < end ? right : end;
         if (active)
             for (int at = x > 0 ? x : 0; at < clip; at++)

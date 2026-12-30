@@ -3,7 +3,7 @@
 // does not submit input or select a button on the application's behalf.
 enum { NoticeUnits = 512 };
 typedef struct {
-    u64 instance, text, caption;
+    u64 owner, instance, text, caption;
     u32 style, language, symbol, choices, cancel;
     int wide, indirect;
 } Notice;
@@ -32,7 +32,8 @@ static int notice_args(unsigned id, const u64 *a, Notice *box) {
         if (id == ApiMessageBoxExW || id == ApiMessageBoxExA)
             box->language = (u16)a[4];
     }
-    if (owner || window.hwnd || active_destruction)
+    box->owner = owner;
+    if (!can_own(owner))
         return error(50);
     if (box->language && box->language != profile.language && box->language != 0x409)
         return error(NoResourceLanguage);
@@ -182,7 +183,7 @@ static int notice_template(Notice *box, DialogTemplate *t) {
 static u64 message_box(unsigned id, const u64 *a) {
     Notice box = {0};
     DialogTemplate t = {0};
-    if (!notice_args(id, a, &box) || !notice_template(&box, &t))
+    if (!notice_args(id, a, &box) || !notice_template(&box, &t) || !begin_owned(box.owner))
         return 0;
     queues[running].active = 1;
     u64 *sp = reg + (arm ? 31 : 4), top = *sp;
@@ -213,5 +214,6 @@ static u64 message_box(unsigned id, const u64 *a) {
         }
     }
     *sp = top;
+    finish_owned(box.owner);
     return result;
 }

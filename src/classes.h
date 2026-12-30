@@ -1,11 +1,12 @@
 // All class and callback values here live in a single interpreter process.
 // A registered procedure changes the initial procedure of future windows.
 // Individual windows keep their own procedure and their own extra bytes.
+#include "syscolors.h"
 enum { ClassLimit = 32, ClassExtraLimit = 256, WindowExtraLimit = 256 };
 enum { AppClass, ButtonClass, StaticClass, EditClass, ListClass, ComboClass, DialogClass };
 enum { DialogAtom = 0x8002, DialogWindowBytes = 30 };
 typedef struct {
-    u64 instance, proc, menu;
+    u64 instance, proc, menu, background;
     u32 style, atom, windows, kind, ansi;
     unsigned class_bytes, window_bytes;
     u16 name[64];
@@ -134,6 +135,7 @@ static u64 register_class(u64 addr, int extended, unsigned ansi) {
     if (extended && decode(raw, 4) != 80)
         return error(87);
     WindowClass candidate = {0};
+    candidate.background = decode(raw + 48, 8);
     candidate.style = decode(raw + (extended ? 4 : 0), 4);
     candidate.proc = decode(raw + 8, 8);
     candidate.class_bytes = decode(raw + 16, 4);
@@ -146,7 +148,8 @@ static u64 register_class(u64 addr, int extended, unsigned ansi) {
     if (candidate.class_bytes > ClassExtraLimit || candidate.window_bytes > WindowExtraLimit)
         return error(8);
     if (candidate.style & ~3u || decode(raw + 32, 8) || decode(raw + 40, 8) ||
-        decode(raw + 48, 8) || (extended && decode(raw + 72, 8)))
+        (candidate.background && !system_paint(candidate.background - 1)) ||
+        (extended && decode(raw + 72, 8)))
         return error(50);
     if (!class_name(candidate.name, decode(raw + 64, 8)))
         return error(87);
@@ -215,6 +218,7 @@ static u64 class_info(const u64 *args, int extended, unsigned ansi) {
     encode(dst + 24, 8, c->kind ? (args[0] == c->instance ? 0 : args[0]) : c->instance);
     if (c->kind)
         encode(dst + 40, 8, SYSTEM_CURSOR);
+    encode(dst + 48, 8, c->background);
     encode(dst + 56, 8, c->menu);
     encode(dst + 64, 8, args[1]);
     return c->atom;
@@ -297,6 +301,7 @@ static u64 class_property(WindowClass *c, unsigned id, const u64 *a, unsigned an
             return error(50);
         value = key == -16                     ? c->instance
                 : key == -8 && c->menu > 65535 ? c->menu
+                : key == -10                   ? c->background
                 : key == -12 && c->kind        ? SYSTEM_CURSOR
                                                : 0;
         break;

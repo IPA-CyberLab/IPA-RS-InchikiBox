@@ -121,6 +121,14 @@ static u64 map_points(u64 source, u64 dest, u64 addr, u32 count, int boolean) {
     }
     return boolean ? 1 : pair16(dx, dy);
 }
+static u64 popup_owner(u64 hwnd) {
+    if (hwnd == window.hwnd)
+        return modal_owner;
+    if (hwnd == DesktopHandle || hwnd == modal_owner)
+        return 0;
+    Message req = {.op = RelatedPopup, .value = hwnd, .a = 4};
+    return rpc(&req);
+}
 static u64 popup_query(unsigned id, const u64 *a) {
     PopupBox box;
     unsigned shown;
@@ -139,12 +147,15 @@ static u64 popup_query(unsigned id, const u64 *a) {
         return 1;
     case ApiGetParent: {
         GuestWindow *child = child_by_id(a[0]);
-        return child ? child->parent : 0;
+        return child ? child->parent : popup_owner(a[0]);
     }
     case ApiGetAncestor: {
         GuestWindow *child = child_by_id(a[0]);
-        if ((u32)a[1] == 2 || (u32)a[1] == 3)
-            return child ? window.hwnd : a[0];
+        if ((u32)a[1] == 2 || (u32)a[1] == 3) {
+            u64 root = child ? window.hwnd : a[0];
+            u64 owner = (u32)a[1] == 3 ? popup_owner(root) : 0;
+            return owner ? owner : root;
+        }
         if ((u32)a[1] == 1)
             return child ? child->parent : a[0] == DesktopHandle ? 0 : DesktopHandle;
         return error(87);
@@ -206,7 +217,7 @@ static u64 window_property(GuestWindow *w, unsigned id, const u64 *a, unsigned a
         value = w->instance;
         break;
     case -8:
-        value = w->parent;
+        value = w->parent ? w->parent : modal_owner;
         break;
     case -12:
         value = w->control;

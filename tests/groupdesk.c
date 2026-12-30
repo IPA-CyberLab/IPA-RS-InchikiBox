@@ -594,6 +594,55 @@ static void framed(void) {
     retire_window(0, 1);
     CHECK(!keyboard_owner && !presented[0] && !titles[0].count && !popup_styles[0].style);
 }
+static void owned_dialog(void) {
+    create(1);
+    place(1, 0, 0, PopupVisible);
+    create(0);
+    place(0, 30, 20, PopupVisible | RaisePopup);
+    solid_rect(0, &frames->views[0][0], 0, 0, 236, 344, color(3));
+    publish_workspace(0);
+    u64 root = ids[0];
+    Message park = {.op = SuspendOwner, .value = root, .b = 1u | (1u << 31)};
+    Message restore = park;
+    restore.op = RestoreOwner;
+    CHECK(!request(0, park, 170));
+    place(0, 30, 20, PopupVisible | PopupDisabled);
+    CHECK(!request(1, park, 5));
+    frames->open_views[0] = 2;
+    CHECK(!request(0, park, 170));
+    frames->open_views[0] = 0;
+    change_region(&frames->views[0][0].update, 2, 4, 20, 14, 1);
+    change_region(&frames->views[0][32].update, 1, 3, 5, 6, 1);
+    CHECK(request(0, park, 0) && frames->saved_views[0] == (2ul | (1ul << 32)));
+    CHECK(!in_region(&frames->views[0][0].update, 3, 6));
+    CHECK(hit(70, 80) == DesktopHandle && pixel(70, 80) == color(3));
+    CHECK(!request(1, restore, 5));
+    CHECK(!request(0, placement(0, 0, 0, PopupVisible), 170));
+    create(0);
+    CHECK(root != ids[0] && related(ids[0], 4) == root && related(root, 6) == ids[0]);
+    CHECK(related(ids[0], 2) == root && related(root, 3) == ids[0] && !related(root, 4));
+    CHECK(request(1, (Message){.op = IdentifyWindow, .value = root}, 0) ==
+          guest_tid(guest_pid(0), 0));
+    place(0, 120, 20, PopupVisible | RaisePopup);
+    solid_rect(0, &frames->views[0][0], 0, 0, 236, 344, color(1));
+    publish_workspace(0);
+    CHECK(pixel(70, 80) == color(3) && pixel(136, 80) == color(1));
+    CHECK(hit(70, 80) == DesktopHandle && hit(136, 80) == ids[0]);
+    Message huge = placement(0, 0, 0, PopupVisible);
+    huge.b = pair16(1024, 384);
+    CHECK(!request(0, huge, 170) && !request(0, restore, 170));
+    retire_window(0, 0);
+    CHECK(!request(0, (Message){.op = RestoreOwner, .value = root}, 5));
+    CHECK(request(0, restore, 0) && popup_disabled[0] && !frames->saved_views[0]);
+    CHECK(pixel(136, 80) == color(3) && pixel(70, 80) == color(3));
+    CHECK(in_region(&frames->views[0][0].update, 3, 6));
+    CHECK(in_region(&frames->views[0][32].update, 2, 4));
+    CHECK(request(0, park, 0));
+    retire_window(0, 1);
+    CHECK(!suspended[0].id && !frames->modal[0] && !modal_shield[0].w);
+    CHECK(hit(70, 80) == ids[1]);
+    retire_window(1, 1);
+}
 void boot(void) {
     frames = &storage;
     desktop = wide_screen = workspace = 1;
@@ -611,5 +660,6 @@ void boot(void) {
     CHECK(!keyboard_owner && !capture_owner && foreground() == Clients);
     CHECK(hit(0, 0) == DesktopHandle && hit(1023, 383) == DesktopHandle);
     framed();
+    owned_dialog();
     quit(0);
 }

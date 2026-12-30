@@ -127,7 +127,7 @@ static int picker_args(unsigned id, u64 arg) {
     unsigned size = load(arg, 4);
     if (size != 152 && size != 136)
         return picker_error(DlgSizeError, 87);
-    if (window.hwnd || active_destruction || load(arg + 8, 8))
+    if (!can_own(load(arg + 8, 8)))
         return picker_error(DlgInitError, 50);
     io_buffer(arg, size, R | W);
     picker = (FilePicker){.arg = arg,

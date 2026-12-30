@@ -112,7 +112,7 @@ static u64 load_dialog(unsigned id, const u64 *a) {
     int modal = id == ApiDialogBoxParamW || id == ApiDialogBoxIndirectParamW;
     int indirect = id == ApiCreateDialogIndirectParamW || id == ApiDialogBoxIndirectParamW;
     u64 failure = modal ? ~0ul : 0;
-    if (window.hwnd || a[2] || active_destruction) {
+    if ((!modal && a[2]) || !can_own(a[2])) {
         last_error = 50;
         return failure;
     }
@@ -129,7 +129,7 @@ static u64 load_dialog(unsigned id, const u64 *a) {
         return failure;
     }
     DialogTemplate box;
-    if (!parse_dialog(reader, &box))
+    if (!parse_dialog(reader, &box) || !begin_owned(a[2]))
         return failure;
     queues[running].active = 1;
     u64 *sp = reg + (arm ? 31 : 4), top = *sp;
@@ -156,5 +156,6 @@ static u64 load_dialog(unsigned id, const u64 *a) {
             result = hwnd;
     }
     *sp = top;
+    finish_owned(a[2]);
     return result;
 }

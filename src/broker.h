@@ -667,6 +667,10 @@ static void handle_request(unsigned i) {
          m->op == SetWindowMenu || m->op == SetWindowBar || m->op == SetMenuPanel ||
          ((m->op == RenameWindow || m->op == PublishFocus) && has_caption(popup_styles[i].style))))
         cost += 256;
+    // Charge the owner snapshot and restoration against drawing credit.
+    // Use only dimensions previously accepted by the broker.
+    if (frames && (m->op == SuspendOwner || m->op == RestoreOwner))
+        cost += 256 + frames->plane_bytes / (3 * 256);
     // The receive buffer size is not a payload. Debit the offsets and
     // actual data separately at dispatch, before sending them to the SYS.
     if (device_mode && i == 1 && m->op == NextIrp && m->n == IrpHeader + Chunk)
@@ -1006,6 +1010,8 @@ static void handle_request(unsigned i) {
     if (m->op >= Rectangle) {
         if (!frames)
             fail("drawing request in console service session", m->op);
+        if (frames->modal[i] && !desk[i].id)
+            fail("no dialog surface", i);
         if (m->op == RenderList)
             replay(i, m);
         else

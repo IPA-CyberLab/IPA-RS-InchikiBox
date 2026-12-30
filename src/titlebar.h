@@ -45,17 +45,15 @@ static int title_symbol(int button, int x, int y, int zoom) {
     return (x >= -2 && y <= 2 && (x == 5 || y == -5)) ||
            (x <= 2 && y >= -2 && (x == -5 || x == 2 || y == -2 || y == 5));
 }
-static void decorate(u8 *line, int row, unsigned owner, int left, int right) {
-    PopupBox box = popup_boxes[owner];
-    FrameStyle f = popup_styles[owner];
-    int active = keyboard_owner == owner + 1;
+static void decorate(u8 *line, int row, int left, int right, PopupBox box, FrameStyle f, int active,
+                     unsigned state, int dimmed, const TitleRun *run) {
     Insets pad = frame_insets(f);
     int edge = pad.edge, y = row - box.y;
     int first = box.x + edge, last = box.x + (int)box.w - edge;
     int title_y = y - edge;
     int on_title = (unsigned)title_y < pad.caption;
     int count = title_count(f), span = title_span(f);
-    int zoom = !!(popup_state[owner] & PopupZoomed);
+    int zoom = !!(state & PopupZoomed);
     u32 bar = active ? 0x1e5261 : 0xd9e5eb, text = active ? 0xf9feff : 0x364c59;
     for (int x = left; x < right; x++) {
         int inside = x >= first && x < last;
@@ -72,8 +70,7 @@ static void decorate(u8 *line, int row, unsigned owner, int left, int right) {
                 int dx = x - (last - which * span - span / 2);
                 int dy = title_y - (int)pad.caption / 2;
                 int button = button_code(which);
-                int enabled =
-                    button_enabled(f, button) && !(button == HitClose && close_dimmed[owner]);
+                int enabled = button_enabled(f, button) && !(button == HitClose && dimmed);
                 if (button == HitClose && active && enabled)
                     color = 0xa94233;
                 if (title_symbol(button, dx, dy, zoom))
@@ -90,7 +87,6 @@ static void decorate(u8 *line, int row, unsigned owner, int left, int right) {
     if (!on_title || (unsigned)glyph_y >= 16)
         return;
     int x = first + ((f.style & SystemMenu) && !(f.extended & ToolWindow) ? 24 : 7);
-    TitleRun *run = titles + owner;
     for (unsigned i = 0; i < run->count; i++) {
         const u8 *g = run->letters[i];
         int advance = little16(g + 4);

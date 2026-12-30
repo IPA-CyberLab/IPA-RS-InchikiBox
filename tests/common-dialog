@@ -11,10 +11,10 @@ cleanup() {
 }
 trap cleanup EXIT
 tools/preflight build/inchiki
-for folder in fonts tests/{dlgname,fileselect,ucrtheap}; do
+for folder in fonts tests/{dlgname,fileselect,ucrtheap,ownerbox}; do
     (cd "$folder"; sha256sum -c --quiet SHA256SUMS)
 done
-for suite in dlgname fileselect; do
+for suite in dlgname fileselect ownerbox; do
     for guest in x86_64 aarch64; do
         timeout 12 build/inchiki --monitor 1024x768 --work-area 1024x720 --font fonts/IB16.ibf \
             "tests/$suite/$guest.exe" >"$dir/record"
@@ -25,7 +25,7 @@ for suite in dlgname fileselect; do
     done
 done
 declare -A expected
-while read -r hash file; do expected[$file]=$hash; done <tests/fileselect/frames.sha256
+while read -r hash file; do expected[$file]=$hash; done < <(cat tests/{fileselect,ownerbox}/frames.sha256)
 mkdir -p build/fileselect-check
 frame() {
     local path=$1.ppm got i
@@ -47,7 +47,7 @@ launch() {
     coproc DESKTOP {
         exec timeout 25 build/inchiki --state-scope studio/journal --state "$volume" \
             --font fonts/IB16.ibf --interactive --process-args 1 "$2" --process-args 2 + \
-            --workspace "tests/fileselect/$1.exe" "tests/ucrtheap/$3.exe"
+            --workspace "tests/${4:-fileselect}/$1.exe" "tests/ucrtheap/$3.exe"
     }
     desk=$DESKTOP_PID
     exec 7>&"${DESKTOP[1]}" 8<&"${DESKTOP[0]}"
@@ -55,7 +55,9 @@ launch() {
 close_dialog() {
     printf '%b' "$1" >&7
     cat <&8 >/dev/null
-    wait "$desk"
+    local rc=0
+    wait "$desk" || rc=$?
+    [[ $rc == "${2:-0}" ]]
     desk=
     exec 7>&- 8<&-
 }
@@ -64,6 +66,16 @@ for writer in x86_64 aarch64; do
     if [[ $writer == aarch64 ]]; then reader=x86_64; fi
     volume=$dir/$writer
     build/inchiki --state-scope studio/journal --create-state "$volume"
+    launch "$writer" '!' "$reader" ownerbox
+    frame owned
+    close_dialog '\0\r' 6
+    launch "$writer" '!' "$reader" ownerbox
+    frame owned
+    # The inactive edit must not take focus. Click No on the second
+    # half of the screen. The PE checks focus and text after return.
+    printf '\200\002\240\156\200\003\240\156' >&7
+    close_dialog '\201\002\173\353\201\003\173\353' 7
+    echo "Modal dialog $writer passed (owner, disabled edit, Yes and No)"
     launch "$writer" 'S 東京の予定' "$reader"
     frame write
     printf '\0\r' >&7

@@ -1,5 +1,5 @@
-// One top-level window per process, one UI thread. The predefined controls are
-// dispatched here, every application callback executes guest code.
+// One active top-level window and an optional disabled owner per UI process. The predefined
+// controls are dispatched here, every application callback executes guest code.
 enum {
     WmCreate = 1,
     WmDestroy = 2,
@@ -225,14 +225,16 @@ static u64 get_message(const u64 *a, int peek, u64 modal, int ansi) {
         if (modal && !modal_alive(modal))
             return 0;
         q->quit_hint = 0;
+        unsigned held = 0;
         for (unsigned i = 0; i < q->count; i++) {
             Posted *item = q->items + i;
+            held += held_message(item->hwnd);
             if (matches_message(item->hwnd, item->message, a))
                 return remove_message(i, a[0], peek, !peek || (a[4] & 1), ansi);
         }
         // PostQuitMessage marks the queue. Regular posted messages
         // precede this synthesized WM_QUIT, even across a range filter.
-        if (q->quit_pending && !q->count) {
+        if (q->quit_pending && q->count == held) {
             Posted quit = {.message = WmQuit,
                            .wp = q->quit_code,
                            .time = uptime_ns() / 1000000,
@@ -254,10 +256,11 @@ static u64 get_message(const u64 *a, int peek, u64 modal, int ansi) {
             u64 paint = pending_paint();
             if (paint && !matches_message(paint, WmPaint, a))
                 paint = 0;
-            int direct = (!peek || (modal && workspace)) && !paint && !nesting && !in_callback &&
+            int direct = (!peek || (modal && workspace)) && !paint &&
+                         (!nesting || (modal && modal_owner)) && !in_callback &&
                          thread_memory == (1u << running);
             for (unsigned i = 0; direct && i < TimerLimit; i++)
-                if (timers[i].id && timers[i].owner == running)
+                if (timers[i].id && timers[i].owner == running && !held_message(timers[i].hwnd))
                     direct = 0;
             Message request = {.op = Key, .b = direct ? 0 : peek || paint ? 2 : 1};
             u64 key;
@@ -678,10 +681,15 @@ static u64 window_api(unsigned id, const u64 *a) {
             return error(1400);
         return child_point(w, a[1], id == ApiChildWindowFromPoint ? 0 : a[2]);
     }
+    case ApiGetLastActivePopup:
     case ApiGetWindow:
     case ApiGetTopWindow: {
         GuestWindow *w = local_window(a[0]);
-        unsigned which = id == ApiGetTopWindow ? 5 : (u32)a[1];
+        unsigned which = id == ApiGetTopWindow ? 5 : id == ApiGetLastActivePopup ? 7 : (u32)a[1];
+        if (id == ApiGetWindow && which > 6)
+            return error(87);
+        if (which == 7 && w && w->parent)
+            return a[0];
         if (w && (w->parent || which == 5))
             return child_relation(w, which);
         Message req = {.op = RelatedPopup,
@@ -781,6 +789,8 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiIsWindowUnicode:
     case ApiGetWindowThreadProcessId: {
         GuestWindow *w = local_window(a[0]);
+        if (!w)
+            w = suspended_child(a[0]);
         if (w) {
             if (id == ApiIsWindowUnicode)
                 return !w->ansi;
@@ -1041,8 +1051,8 @@ static u64 window_api(unsigned id, const u64 *a) {
         case WmPaint:
             return default_paint(&window);
         case WmErase:
-            return 0; // only classes without a background brush are accepted
-        case 0x1f:    // WM_CANCELMODE
+            return erase_class(&window, a[2]);
+        case 0x1f: // WM_CANCELMODE
             if (bar_session.hwnd)
                 return end_bar(0);
             if (menu_input.hwnd)
