@@ -10,7 +10,7 @@ typedef struct {
     int z, c, n, v, p, af, df, started, open;
     u32 handle_flags, native_port_pending, crt_owned_handle;
     u32 state, status, join, error_mode, native_wait, alertable, report_yield;
-    u64 crt_errno, ucrt_errors;
+    u64 crt_errno, ucrt_errors, invalid_handler;
     u32 com_depth, com_apartment, dialog_error;
     int priority;
     u32 disable_boost, io_ready, suspensions;

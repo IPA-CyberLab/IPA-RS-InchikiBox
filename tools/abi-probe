@@ -6,7 +6,7 @@ tools/toolchain
 (($# > 0)) || exit 2
 for suite in "$@"; do
     case "$suite" in
-        ucrtdll|ucrtheap|ucrttext|ucrtargs|ucrtenv|ucrtio|ucrtfile|ucrtseek|dlgname|fileselect|ucrtexit|ucrtworker|crtlegacy|ownerbox|ownerfile|ownfocus) ;;
+        ucrtdll|ucrtheap|ucrttext|ucrtargs|ucrtenv|ucrtio|ucrtfile|ucrtseek|dlgname|fileselect|ucrtexit|ucrtworker|crtlegacy|ownerbox|ownerfile|ownfocus|ucrtnum|msnum|ucrtfmt|msfmt|ucrtbad|classcolor) ;;
         *) exit 2 ;;
     esac
     mkdir -p "build/$suite"

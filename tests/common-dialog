@@ -11,10 +11,10 @@ cleanup() {
 }
 trap cleanup EXIT
 tools/preflight build/inchiki
-for folder in fonts tests/{dlgname,fileselect,ucrtheap,ownerbox,ownfocus}; do
+for folder in fonts tests/{dlgname,fileselect,ucrtheap,ownerbox,ownfocus,classcolor}; do
     (cd "$folder"; sha256sum -c --quiet SHA256SUMS)
 done
-for suite in dlgname fileselect ownerbox ownfocus; do
+for suite in dlgname fileselect ownerbox ownfocus classcolor; do
     for guest in x86_64 aarch64; do
         timeout 12 build/inchiki --monitor 1024x768 --work-area 1024x720 --font fonts/IB16.ibf \
             "tests/$suite/$guest.exe" >"$dir/record"

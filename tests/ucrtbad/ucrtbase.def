@@ -1,0 +1,11 @@
+LIBRARY ucrtbase.dll
+EXPORTS
+_set_invalid_parameter_handler
+_set_thread_local_invalid_parameter_handler
+_get_invalid_parameter_handler
+_get_thread_local_invalid_parameter_handler
+_errno
+_itoa_s
+_i64tow_s
+strtol
+atoi

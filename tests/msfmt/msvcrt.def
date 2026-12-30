@@ -1,0 +1,12 @@
+LIBRARY msvcrt.dll
+EXPORTS
+_itoa
+_ltoa
+_ultoa
+_i64toa
+_ui64toa
+_itow
+_ltow
+_ultow
+_i64tow
+_ui64tow

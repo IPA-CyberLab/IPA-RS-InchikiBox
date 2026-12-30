@@ -1151,6 +1151,21 @@ SERVICE(rename, Ucrt, 2, CrtIoCall)
 SERVICE(_wrename, Ucrt, 2, CrtIoCall)
 SERVICE(_set_fmode, Ucrt, 1, CrtIoCall)
 SERVICE(_get_fmode, Ucrt, 1, CrtIoCall)
+SERVICE(_set_invalid_parameter_handler, Ucrt, 1, CrtNumbersCall)
+SERVICE(_get_invalid_parameter_handler, Ucrt, 0, CrtNumbersCall)
+SERVICE(_set_thread_local_invalid_parameter_handler, Ucrt, 1, CrtNumbersCall)
+SERVICE(_get_thread_local_invalid_parameter_handler, Ucrt, 0, CrtNumbersCall)
+#define NUM_Modern(name, count) SERVICE(name, Ucrt, count, CrtNumbersCall)
+#define NUM_Both(name, count) \
+    NUM_Modern(name, count) \
+    SERVICE_AS(Old##name, name, Msvcrt, count, CrtNumbersCall)
+#define CRT_NUM(which, narrow, wide, count, bits, sign, mode) \
+    NUM_##which(narrow, count) \
+    NUM_##which(wide, count)
+#include "crtnumbers.def"
+#undef CRT_NUM
+#undef NUM_Both
+#undef NUM_Modern
 SERVICE(memcmp, Msvcrt, 3, ByteStringCall)
 SERVICE(memchr, Msvcrt, 3, ByteStringCall)
 #define CRT_PAIR(narrow, wide, count, op) \

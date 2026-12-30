@@ -1111,3 +1111,14 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 [共有メモ](../tests/ownerfile) は同じ独自 MIT の C と DEF、既存の自作宣言 [editor/windows.h](../tests/editor/windows.h)、LLVM 18.1.3。再現は `tools/abi-probe ownerfile`。x64 と ARM64 の試験用 PE の各インポートは KERNEL32 11 名、USER32 19 名、COMDLG32 3 名で、両 ISA とも宣言の全件と一致した。CRT、SDK、他のライブラリ本体、追加の素材を取り込まない。コンソールの実測 TSV は自作の試験結果のみ。
 
 [所有者のフォーカス](../tests/ownfocus) は同じ LLVM 18.1.3 で独自 MIT の C/DEF から生成した x64 と ARM64 の試験用 PE。`tools/abi-probe ownfocus` で再現する。両 ISA の取り込み名は KERNEL32 6 名と USER32 13 名。参照記録は数値とハンドルの一致関係だけを保存する。
+
+整数変換とブラシの試験用 x64、ARM64 PE も同一の LLVM 18.1.3 で生成。`tools/abi-probe` に表の試験名を渡す。自作 MIT の C/DEF と共通の [記録用宣言](../tests/ucrtdll/api.h) のみで、両 ISA のインポート一覧を DEF と照合した。参照用 DLL 名と関数名が PE に入る。CRT のコード、SDK、Windows の色設定やテーマは含めない。計測 TSV と観測値は自作試験の数値記録。新たな依存はない。
+
+|試験|KERNEL32|その他のインポート|
+|---|---:|---|
+|ucrtnum|3|ucrtbase 21|
+|msnum|3|msvcrt 15|
+|ucrtfmt|3|ucrtbase 20|
+|msfmt|3|msvcrt 10|
+|ucrtbad|6|ucrtbase 9|
+|classcolor|4|USER32 10、GDI32 9|

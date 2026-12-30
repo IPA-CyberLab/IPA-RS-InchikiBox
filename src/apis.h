@@ -58,6 +58,7 @@ enum {
     SecurityCall,
     CrtCall,
     UniversalCall,
+    CrtNumbersCall,
     CrtStartupCall,
     CrtIoCall,
     CrtLifeCall,

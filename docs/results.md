@@ -3383,3 +3383,15 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 [同コミットの Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52671458444/job/163003516257) で [ownerbox の観測](../tests/ownerbox/observed.txt) は手元と 53/57 一致。相違は 0 起算 24・26・50・52。閉じた後の GetFocus が入力欄と等しいか、GetWindow(GW_ENABLEDPOPUP) が所有者と等しいかの 2 点が 2 回とも異なった。戻り先を識別する [ownfocus](../tests/ownfocus/client.c) を追加し、アプリが明示的に子へ戻す場合と既定処理に任せる場合を分けた。
 
 手元の Linux x86-64 コンテナで `tools/host && tests/owned-document`。同じデスクトップに [両 PE](../tests/ownerfile/SHA256SUMS) が同時起動し、左で「東京の予定」を保存して右で同じファイルを開いた。左右を入れ替え、それぞれ入力、保存、ファイル選択、読込、終了を含む [9 画面](../tests/ownerfile/frames.sha256) が一致した。各回とも全プロセス終了後に x64 と ARM64 から同じディスクを再読込し内容が一致した。両方の画面を開いたままの自動同期、同じ文書を同時に更新した場合の競合解決、別顧客からの隔離の全項目は未検証。
+
+### 操作と資源、整数変換の追加試験（2026-12-30）
+
+`1073179e` の Linux x86-64 コンテナで `tools/host && tools/unit` 後に `tools/profile --inkpad` と `tools/profile --folio` を実施。[編集](profile-inkpad-1073.tsv) と [閲覧](profile-folio-1073.tsv) で起動、接続待機、操作、切断待機、再接続を分けた。編集 1 / 2 セッションの起動は 178.69 / 196.01 ms、標本の合計 RSS は 39,292 / 89,120 KiB。PSS は取得できなかった。操作 32 / 64 回の中央値は 82.58 / 90.87 ms、95 パーセンタイルは 101.93 / 134.19 ms。1 回は全選択、8 符号単位の入力、Ctrl+S、保存と一覧への IPC を含む。操作中は 2.691 / 3.124 秒で CPU 243 / 429 tick（100 Hz）。接続・切断の各約 500 ms には CPU tick の増加を観測しなかった。
+
+[7972c52a の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52661593629) について `tools/ci-log 52661593629 | tools/profile-log --inkpad` と `--folio` で [編集](inkpad-7972.tsv) と [閲覧](folio-7972.tsv) の両 Linux ホストの値を保存。物理ホスト上での遅延と外部ネットワーク往復は未測定。
+
+同じ `1073179e` の `tools/oci` で両 ISA 用の OCI index.json の SHA-256 は本体 `525a79305643522e20ad10ad0c29319babf3e154d324bef5069b49200c2f07d2`、検査用 `a56047f70974db413f1199338a399262576be3a9737bbcce83bfadd0c8705acb`。アーカイブのライセンスとゲスト PE 非同梱を検査した。手元で ARM64 はクロスビルドのみ。実クラスタへは配備していない。
+
+[1073179e の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52673551773/job/163010321962) で [ownfocus の記録](../tests/ownfocus/observed.txt) を採取。WM_INITDIALOG 内で即座に閉じる場合、所有者に届く対象通知は WM_CANCELMODE、WM_ENABLE(FALSE)、WM_ENABLE(TRUE) の順で、初期化中も GetFocus は入力欄、GetActiveWindow は所有者だった。子へ明示的に戻す場合も同じ。標準の起動後と終了後に GetWindow(GW_ENABLEDPOPUP) は NULL で LastError の印は変化しなかった。
+
+手元の最適化ビルドで `tests/universal`、`tests/runtime-libs`、`tests/negative` を実施。整数変換の 5 試験 337 項目と `tests/common-dialog` に加えた [システム色とブラシ](../tests/classcolor/client.c) 79 項目で両 PE の記録が一致した。DLL の 201 名のうち参照機の UCRT が公開した 184 名中 157 名、旧 CRT の 152 名中 84 名を解決。個々の関数の動作確認は別に行う。

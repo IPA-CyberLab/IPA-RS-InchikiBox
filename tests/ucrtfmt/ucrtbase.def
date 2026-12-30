@@ -1,0 +1,22 @@
+LIBRARY ucrtbase.dll
+EXPORTS
+_itoa
+_ltoa
+_ultoa
+_i64toa
+_ui64toa
+_itow
+_ltow
+_ultow
+_i64tow
+_ui64tow
+_itoa_s
+_ltoa_s
+_ultoa_s
+_i64toa_s
+_ui64toa_s
+_itow_s
+_ltow_s
+_ultow_s
+_i64tow_s
+_ui64tow_s
