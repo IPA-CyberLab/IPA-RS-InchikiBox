@@ -79,6 +79,9 @@ static const u16 *edit_hold(ControlStorage *store, const u16 *text, unsigned cou
 static EditVersion *edit_version(EditLine *e) {
     return &e->versions[e->current];
 }
+static unsigned edit_default_margin(const EditLine *e) {
+    return e->multiline ? 0 : 3;
+}
 static void edit_initialize(EditLine *e, unsigned style) {
     // Do not touch unused text or history pages. No earlier length is retained.
     e->first = e->last = e->anchor = e->caret = e->origin = 0;
@@ -88,7 +91,7 @@ static void edit_initialize(EditLine *e, unsigned style) {
     memset(e->area, 0, sizeof e->area);
     e->multiline = !!(style & EMulti);
     e->word_proc = 0;
-    e->left = e->right = e->multiline ? 0 : 3;
+    e->left = e->right = edit_default_margin(e);
     e->rect_left = e->rect_right = e->margin_wrap = 0;
     e->limit = EditDefaultLimit;
     e->password = (style & EPassword) && !(style & EMulti) ? '*' : 0;

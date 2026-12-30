@@ -202,6 +202,25 @@ static void rows(void) {
     CHECK(map.count == 3 && map.rows[0].end == 3 && map.rows[1].first == 5);
     CHECK(map.rows[1].end == 7 && map.rows[2].first == 7);
     CHECK(edit_unselected(&map, 0, 4) == ~0u);
+    // The repeated LF goes in the returned slice, with no synthesized
+    // CR CR LF. A TAB may consume the rest of a visual row instead.
+    static u16 work[EditCapacity + 1];
+    static const u16 controls[] = {'a', 13, 10, 10, 'b', 'c', 9, 'd', 'e'};
+    edit_write(line, ESet, 0, 0, v->length, controls, 9);
+    edit_rows(&map, v, 3, cluster_width, &line->tabs);
+    CHECK(map.count == 3 && map.rows[0].end == 4 && map.rows[1].first == 4);
+    CHECK(map.rows[1].end == 7 && map.rows[2].first == 7);
+    CHECK(edit_format_lines(line, &map, work));
+    CHECK(v->length == 12 && v->value[4] == 'b' && v->value[6] == 9);
+    CHECK(v->value[7] == 13 && v->value[8] == 13 && v->value[9] == 10);
+    edit_rows(&map, v, 3, cluster_width, &line->tabs);
+    CHECK(map.count == 3 && map.rows[1].end == 7 && map.rows[2].first == 10);
+    CHECK(edit_format_lines(line, 0, work));
+    expect(controls, 9);
+    static const u16 hyphens[] = {'a', 'b', 'c', '-', '-', 'a', 'b', 'c', 'd'};
+    edit_write(line, ESet, 0, 0, v->length, hyphens, 9);
+    edit_rows(&map, v, 4, cluster_width, &line->tabs);
+    CHECK(map.count == 3 && map.rows[1].first == 3 && map.rows[1].end == 5);
     // Maximal height with single-unit wrapping and a terminal LF.
     v->length = EditCapacity;
     for (unsigned i = 0; i < EditCapacity; ++i)

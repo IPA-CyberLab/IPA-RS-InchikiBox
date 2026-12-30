@@ -3543,3 +3543,9 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 | `rangezero` | 90 項目が両ゲストで一致。ゼロ長はエラー 87。参照比較前の観測 |
 | `rangewriter` と `rangereader` | 4 セッション同時に待機中の名前変更、取得後の別オープンによる読書き拒否、最終クローズ、再取得、4 バイトの再読込みに成功。待機あり・なしを合わせて入力を変えた 6 回の再試験でも成功 |
 | `tools/unit` 内の `objects` | 別チャネルからの取消しや完了回収の拒否、無効な要求とイベント権限、複製、発行スレッド終了、他プロセスへの継承を検査。対象の単体試験に合格 |
+
+### 折り返す境界の再検査（2026-12-30）
+
+[c241ae3e の補助 Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52707866514/job/163122573000) の記録と修正後の手元の x86-64 Linux の両ゲストを比較。`editmetrics`、`editsplits`、`editinset` の 282 項目が一致。`editwrap` は単独 CR の周囲で 14 項目、`editdelim` はスラッシュ、ピリオド、コンマ、コロンの周囲で 20 項目、`editreflow` は追記直後の行数で 1 項目に差が残った。
+
+`tests/multiline-edit` の 27 本 × 2 ISA は手元の最適化ビルドで各基準値に一致。新規の 4 本で CR と LF の前後、記号が連続するときの境界、ASCII の文字送り、英数字の段落の行開始と長さを記録する。`tests/owned-document --journal` の保存と再読込み、再起動も両方向で合格。編集欄の単体試験は 32,767 個の LF、明示改行とタブ、連続ハイフンを含めて合格。

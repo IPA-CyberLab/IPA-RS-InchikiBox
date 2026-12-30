@@ -1203,3 +1203,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### 待機する範囲ロック（2026-12-30）
 
 `src/rangelock.h`、仲介処理、試験と宣言は自作 MIT。`tools/abi-probe rangeevents rangeasync rangethread rangezero rangeport rangent rangewriter rangereader` が Ubuntu LLVM 18.1.3 で各 PE を生成する。試験修正後の同一ソース・同一設定から各 ISA で 1 回ずつ生成し、各組で 11〜16 個の名前付きインポートを DEF と照合した。参照 DLL 名は KERNEL32、ntdll。Windows 由来の DLL やヘッダー、CRT、外部の非同期 I/O 実装は含まない。試験 PE は検証用で、サーバーと接続用配布物の依存に追加なし。
+
+### 折り返し位置と文字送り（2026-12-30）
+
+`tools/abi-probe editcontrol editpunct editchars editwords` の C、宣言、文字列、DEF は自作 MIT。Ubuntu LLVM 18.1.3 で各 ISA につき 1 回ずつ生成。全 8 PE で同じ 11 個の KERNEL32 と USER32 のインポートを照合した。出力はゲスト API による位置、長さ等の数値だけで字形や SDK の断片を含まない。ランタイムの配布物と依存一覧には変更なし。

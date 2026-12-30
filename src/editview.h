@@ -94,8 +94,8 @@ static u64 edit_layout(GuestWindow *c, u32 m, u32 w, u32 l) {
     if (m == EmGetMargins)
         return pair16(e->left, e->right);
     if (m == EmSetMargins) {
-        // Each requested side is independent. The built-in 8x16 and
-        // 16x16 font uses the same inset when EC_USEFONTINFO is requested.
+        // Each requested side is independent. EC_USEFONTINFO restores
+        // the control's initial margin without changing the other side.
         if (e->multiline && (!e->margin_wrap || e->margin_revision != e->revision ||
                              e->margin_client != c->box.w)) {
             e->margin_wrap = edit_area(c).width + 1;
@@ -104,9 +104,9 @@ static u64 edit_layout(GuestWindow *c, u32 m, u32 w, u32 l) {
         }
         unsigned left = (u16)l, right = l >> 16;
         if (left == 0xffff)
-            left = 3;
+            left = edit_default_margin(e);
         if (right == 0xffff)
-            right = 3;
+            right = edit_default_margin(e);
         if ((w & 1) && left <= c->box.w)
             e->left = left;
         if ((w & 2) && right <= c->box.w)

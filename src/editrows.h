@@ -27,24 +27,38 @@ static unsigned edit_build_rows(EditRows *out, const EditVersion *v, unsigned wr
     for (;;) {
         unsigned i = first, word = first, x = 0, hard = 0;
         while (i < v->length && !(hard = edit_break(v, i))) {
+            // A CR LF followed by an extra LF stays in the returned
+            // line, including the second LF. It also ends that line.
+            if (v->value[i] == 13 && v->value[i + 1] == 10 && v->value[i + 2] == 10) {
+                i += 3;
+                break;
+            }
             if (!advance) {
                 i++;
                 continue;
             }
             unsigned next = edit_next(v, i);
             unsigned step = advance(tabs, v->value + i, next - i, x);
-            // A trailing delimiter stays with its line even at the
-            // right edge. CR LF and CR CR LF were handled above.
-            int trail = v->value[i] == ' ' || v->value[i] == 13;
+            u16 ch = v->value[i];
+            // Keep adjacent hyphens together when moving a word across
+            // the edge, with a break opportunity at either end of the run.
+            if (ch == '-' && i > first && v->value[i - 1] != '-')
+                word = i;
+            // A trailing blank or TAB belongs to the preceding row.
+            // A TAB that expands past the right edge ends that row.
+            int trail = ch == ' ' || ch == 13 || ch == 10 || ch == 9;
             if (i > first && x + step > wrap && !(wrap && trail)) {
                 if (word > first)
                     i = word;
                 break;
             }
-            if (trail || v->value[i] == 9)
+            if (trail || (ch == '-' && v->value[next] != '-'))
                 word = next;
             x += step;
             i = next;
+            if (((ch == 9 && x > wrap) || (ch == 10 && x >= wrap)) && i < v->length &&
+                !edit_break(v, i))
+                break;
         }
         if (out)
             out->rows[count] = (EditRow){first, i};
@@ -92,7 +106,7 @@ static int edit_format_lines(EditLine *e, const EditRows *map, u16 *work) {
                 return 0;
             memcpy(work + n, v->value + r.first, 2 * span);
             n += span;
-            if (r.end == next && next < v->length) {
+            if (r.end == next && next < v->length && next && v->value[next - 1] != 10) {
                 if (EditCapacity - n < 3)
                     return 0;
                 work[n++] = 13;

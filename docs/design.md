@@ -3386,3 +3386,9 @@ Windows 11 26H2 日本語版を対象とし、Win32 の [LockFile](https://learn
 - ゲストの `OVERLAPPED` と NT の `IO_STATUS_BLOCK` は別の幅で状態を書き込む。取得競合と読取り競合はともに Win32 エラー 33 だが、NT 側では `0xc0000055` と `0xc0000054` を区別する。同期書込みが競合で拒否されたときの NT の出力欄は補助機の観測に従って保持した。
 
 キー 0、セッション内の通常ファイルが対象。長さ 0 の意味、複数待機者の公平性、割込み可能な同期 I/O、同じ同期オープンへの全 I/O の直列化は引き続き比較が必要。コールバック内での同期ロック待機は診断停止する。
+
+### EDIT の改行と折り返し（2026-12-30）
+
+Windows 11 26H2 で比較する [EM_LINEINDEX](https://learn.microsoft.com/en-us/windows/win32/controls/em-lineindex)、[EM_LINELENGTH](https://learn.microsoft.com/en-us/windows/win32/controls/em-linelength)、[EM_FMTLINES](https://learn.microsoft.com/en-us/windows/win32/controls/em-fmtlines)、[EM_POSFROMCHAR](https://learn.microsoft.com/en-us/windows/win32/controls/em-posfromchar)。Win32 の文書だけで決まらない点は補助機で観測した。
+
+余白のフォント既定値を指定した辺だけ初期値に戻す。CR LF LF は返却する行の末尾に残る。折り返し位置の直前に既に LF があれば CR CR LF を追加しない。連続ハイフンの前後を折り返し候補にし、タブで右端を越えたときもそのタブを前行に含める。直後に明示改行があるときは重ねて空行を作らない。手元では IB16 の実際の文字幅で描画と座標計算を行っている。Windows の文字幅や改行位置を画像やフォントとして取り込まない。
