@@ -1,0 +1,60 @@
+#!/bin/bash
+# Launch a DLL client via the persisted machine Path. The guest parent
+# never receives a command-line hint containing the installation directory.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msisetup,msimathpath,dll} guest/system; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msimathpath/PACKAGES.sha256 ]]; then tools/author-msi --application-path; fi
+cmp tests/msimathpath/PACKAGES.sha256 build/msimathpath/PACKAGES.sha256
+(cd build/msimathpath && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+trap 'find "$work" -depth -delete' EXIT
+expect() {
+    local wanted=$1 text=$2 rc=0
+    shift 2
+    timeout 14 build/inchiki "$@" </dev/null >"$work/out" 2>"$work/err" || rc=$?
+    if [[ $rc != "$wanted" || -s $work/err ]] || ! printf %s "$text" | cmp -s - "$work/out"; then
+        echo "Unexpected status $rc for $cpu, expected $wanted $text" >&2
+        cat "$work/out" "$work/err" >&2
+        exit 1
+    fi
+}
+prefix='length=30 type=6 missing=2'
+for cpu in x86_64 aarch64; do
+    guid='{38D10D96-5190-4294-B4A2-241AC1F1991D}'
+    other=aarch64
+    if [[ $cpu == aarch64 ]]; then
+        guid='{B099E989-6CD0-4234-8CDD-1026640772F7}'
+        other=x86_64
+    fi
+    disk=$work/$cpu.vol
+    media=$work/$cpu.msi
+    app=tests/dll/$cpu/client.exe
+    dll=tests/dll/$cpu/math.dll
+    install -m400 "build/msimathpath/$cpu/Files.msi" "$media"
+    opts=(--state-scope fixture/path --package-mib 4)
+    run=("${opts[@]}" --state "$disk")
+    neighbor=(--state-scope fixture/neighbor --package-mib 4)
+    build/inchiki "${opts[@]}" --create-state "$disk"
+    build/inchiki "${neighbor[@]}" --create-state "$disk.b"
+    expect 0 missing=2 "${run[@]}" --args private "tests/msimathpath/$other.exe"
+    expect 0 MsiInstallProduct=0 "${run[@]}" --assign-msi "$guid" --msi-media "$media" \
+        --install-application "tests/msisetup/$cpu.exe" "guest/system/$cpu.exe"
+    unlink "$media"
+    sha256sum "$disk" "$disk.b" >"$work/before"
+    for parent in "$other" "$cpu"; do
+        probe=tests/msimathpath/$parent.exe
+        expect 0 missing=2 "${neighbor[@]}" --state "$disk.b" --args private "$probe"
+        # Finding the file never authorizes starting a new worker.
+        expect 1 "$prefix create-error=5" "${run[@]}" "$probe"
+        pair=(--peer-image-dir GuestApp --peer-dll "$dll" --application-child "$probe" "$app")
+        expect 98 "$prefix exit=98" "${run[@]}" "${pair[@]}"
+        expect 98 "$prefix exit=98" "${run[@]}" --dynamic "${pair[@]}"
+        sha256sum --quiet -c "$work/before"
+        echo "SearchPath parent=$parent located installed $cpu EXE and DLL, $prefix exit=98"
+    done
+done

@@ -141,6 +141,10 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #elif defined(FINAL_SCRIPT)
 #define PACKAGE_X64 "{49D4CFA9-6627-4607-AF01-216E1800038A}"
 #define PACKAGE_A64 "{1A756F29-6C97-4581-80C8-CA5A47052FAA}"
+#elif defined(PATH_APPLICATION)
+#define PACKAGE_X64 "{38D10D96-5190-4294-B4A2-241AC1F1991D}"
+#define PACKAGE_A64 "{B099E989-6CD0-4234-8CDD-1026640772F7}"
+#define APP_LONG_NAME "client.exe"
 #elif defined(INSTALL_PATH)
 #define PACKAGE_X64 "{6D5AF327-941A-4507-977A-E11E7B0C543B}"
 #define PACKAGE_A64 "{6AB75A57-8D8B-46F8-8C4F-29857F4DD128}"
@@ -555,14 +559,17 @@ static void rows(int arm) {
     TABLE(Directory, folders);
 #ifdef REGISTRY_WRITE
 #include "../msiregwrite/tables.h"
+#endif
 #ifdef INSTALL_PATH
     static const Col Environment[] = {
         {"Environment", 0x2d48}, {"Name", 0x0dff}, {"Value", 0x1f00}, {"Component_", 0x0d48}};
     static const char *const changes[] = {
         "SystemPath", "=-*Path", "[~];[APPDIR]", "Documents",
-        "NotApplied", "!*Path", "[~];old", "Dormant"};
-    TABLE(Environment, changes);
+#ifdef REGISTRY_WRITE
+        "NotApplied", "!*Path", "[~];old", "Dormant",
 #endif
+    };
+    TABLE(Environment, changes);
 #endif
 #ifdef SHORTCUT_FILES
 #include "../msishortcut/tables.h"
@@ -945,9 +952,9 @@ static void rows(int arm) {
 #endif
 #ifdef REGISTRY_WRITE
         "WriteRegistryValues", 0, "5000",
+#endif
 #ifdef INSTALL_PATH
         "WriteEnvironmentStrings", 0, "5200",
-#endif
 #endif
 #ifdef FINAL_SCRIPT
         "SetIdentifier", "HASKEY", "5901",

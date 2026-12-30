@@ -1,0 +1,14 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+CloseHandle
+CreateProcessW
+ExitProcess
+GetBinaryTypeW
+GetCommandLineW
+GetExitCodeProcess
+GetLastError
+GetStdHandle
+SearchPathW
+SetEnvironmentVariableW
+WaitForSingleObject
+WriteFile

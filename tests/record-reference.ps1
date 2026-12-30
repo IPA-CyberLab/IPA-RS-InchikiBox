@@ -647,6 +647,10 @@ function Invoke-RecordProbe {
                          # the fourth paste. Retry only that complete trace.
                          ($serverSystem -and $Guest -eq 'x86_64' -and $Opt -eq 'editpaste' -and
                           $report -ceq (Get-Content "$Folder/fourth-repeated.txt")) -or
+                         # Job 163647445362 reported zero length, text hash
+                         # and selection for the ninth paste only.
+                         ($serverSystem -and $Guest -eq 'x86_64' -and $Opt -eq 'editpaste' -and
+                          $report -ceq (Get-Content "$Folder/ninth-deleted.txt")) -or
                          # On one disposable Server host, only the final paste
                          # removed text without inserting the clipboard contents.
                          ($serverSystem -and $Guest -eq 'x86_64' -and

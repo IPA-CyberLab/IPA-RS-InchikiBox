@@ -4008,3 +4008,9 @@ Windows 11 日本語向けに [MS-SHLLINK 10.0（2025-11-21）の LinkInfo](http
 - [検索処理](../src/searchpath.h) はファイル名と候補をワーカーで UTF-16 にそろえ、最後の要素に拡張子がなければ指定の拡張子を加える。完全パスと明示した相対パスは直接解決する。検索リストを受け取った場合は左から試す。仲介側で候補の存在を確認し、[GetFullPathName と共通の処理](../src/location.h) で結果の長さと末尾要素のアドレスを返す。A 版では CP932 に変換した後のバイト位置を使う。
 - リスト省略時はアプリのディレクトリ、作業ディレクトリ、ゲストの `Path` の順。安全検索モードでは作業ディレクトリを最後に回す。設定はプロセス単位で、永続化した場合は変更を拒否する。`NeedCurrentDirectoryForExePath` はプロセス環境で変数の有無を照会する。この判定を明示的な `SearchPath` のリストに適用しない。Linux の環境やディレクトリに探索を広げず、子 PE と DLL の実行許可も変更しない。
 - `GetLongPathName` は 8.3 別名を作らない既存ボリューム上で、参照先を確認したときだけ入力の表記を返せる。入力と出力の同一バッファに対応。名前 260 UTF-16 単位、検索リスト 1,024 単位、仮想ルート以下 63 単位が上限。Windows のシステムフォルダー全体、レジストリからの既定モード読込、長いパスの有効化、別名からの復元は対象外。
+
+### MSI が追加した場所からアプリを起動する
+
+2026-12-30 に Windows Installer 5.0 の [Environment 表](https://learn.microsoft.com/en-us/windows/win32/msi/environment-table) と [WriteEnvironmentStrings](https://learn.microsoft.com/en-us/windows/win32/msi/writeenvironmentstrings-action) を確認。`tools/author-msi --application-path` は [加算 EXE と DLL](../tests/dll) を別コンポーネントとして格納し、アプリのディレクトリを `[~];[APPDIR]` でセッション内の機械環境に追記する。元のインストーラーの環境は書き換えない。
+
+[新しい起動元](../tests/msimathpath/client.c) は `SearchPathW` で未指定の拡張子を補った完全パスを得て、[GetBinaryTypeW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getbinarytypew) で 64 ビット PE であることを照会する。自分の `Path` からは名前を引けなくした上で、取得済みの絶対パスを [CreateProcessW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw) の第 1 引数に渡す。[終了待ち](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobject) の後に [終了コード](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getexitcodeprocess) を取得する。検索結果、PE の分類、仲介側の実行許可は別々に試す。ショートカット、サービス、起動時の MSI 媒体は不要。`lpApplicationName` を省略した一般のコマンドライン解釈や任意のパスからの DLL 探索は検証していない。

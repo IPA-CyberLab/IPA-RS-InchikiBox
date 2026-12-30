@@ -1427,3 +1427,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-30。加算アプリの [EXE と DLL](../tests/dll)、[親 PE とインポート定義](../tests/msimath)、媒体作成の変更、登録と転送の検査は自作 MIT。親のコンパイルは既確認の Ubuntu LLVM 18.1.3。ARM64 の構造体コピーには既存の [copy.c](../tests/msipaper/copy.c) をリンクした。通常のインポート表は親が 2 DLL、8 関数。CRT や追加の第三者コードは含まない。PE は自己試験用、MSI はテスト時に生成。通常用 OCI の内容にゲスト部品は加えない。
 
 2026-12-30。ファイル検索と [longfile](../tests/longfile)、[findpaths](../tests/findpaths)、[findjp](../tests/findjp) の C、宣言、DEF、テスト PE は自作 MIT。既審査の LLVM 18.1.3 による CRT なしの試験生成のみ。仕様から引数と挙動を確認し、SDK や第三者コードは取り込んでいない。新規依存なし。配布用ランタイムには検索処理のみを含める。
+
+2026-12-30。新たな [Path 経由の試験](../tests/msimathpath) は自作 MIT。既審査の自作 MSI 作成器で既存の加算 EXE と DLL を同梱する。試験用起動元は自作宣言と既存の出力処理を使い、ビルド専用 LLVM 18.1.3 で生成。新規ライブラリ、サービス、顧客向け同梱物なし。`editpaste` の再試行判定は自作 PE が出力した数値のみ。

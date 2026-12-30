@@ -625,3 +625,5 @@ RDP の [導入済みのメモ帳](docs/rdp.md#導入済みのメモ帳) は Lin
 [MSI から導入したメモ帳を 2 セッションで開く](docs/deploy.md#msi-から導入したメモ帳を-2-セッションで開く) には `tests/pod-paper` と `tests/pod-paper --rdp` を使用します。Pod の定義から生成された起動引数と、セッションごとのファイルと画面をローカルで検査します。
 
 自作 DLL を使う MSI の試験は `tools/host && tests/install-application-dll` です。別々の Windows PE としてビルド済みの起動元と子を使い、[同梱 DLL で計算した結果](docs/design.md#インストールした-exe-と-dll-の同時検査)を 4 通りのプロセス構成で確認します。
+
+`tools/host && tests/install-application-path` では新規プロセスが `SearchPathW` で [MSI が追加した場所](docs/design.md#msi-が追加した場所からアプリを起動する) を探し、`CreateProcessW` で自作 DLL 付きのアプリを起動します。起動元、アプリとも x64 と ARM64 の同じ PE を使い回します。
