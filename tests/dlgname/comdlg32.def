@@ -1,0 +1,7 @@
+LIBRARY COMDLG32.dll
+EXPORTS
+GetFileTitleA
+GetFileTitleW
+CommDlgExtendedError
+GetOpenFileNameW
+GetSaveFileNameA

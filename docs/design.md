@@ -3197,3 +3197,13 @@ MS-CAB 1.3 と [MS-MCI](https://learn.microsoft.com/en-us/openspecs/exchange_ser
 [32 ビットと 64 ビットの _filelength](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/filelength-filelengthi64?view=msvc-170)、[_tell](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/tell-telli64?view=msvc-170)、[_lseek](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/lseek-lseeki64?view=msvc-170) は Win64 でも返却幅が異なる。位置を変更する前にブローカーで 32 ビット符号付き結果の上限を確認する。Win32 SetFilePointer、SetFilePointerEx の規則とは分けた。補助参照環境との比較で個別のエラー値を確定する。
 
 [参照側の計測](../tests/reference-memory.ps1) は Windows 上だけで実施する。Microsoft Learn Win32 オンライン版の [GetProcessMemoryInfo](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getprocessmemoryinfo) と [PROCESS_MEMORY_COUNTERS](https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-process_memory_counters) を参照し、子のハンドルを解放する前に PeakWorkingSetSize をバイト単位で取得する。取得不能時は警告と空欄を残す。
+
+### 共通ファイルダイアログ（2026-12-30）
+
+Microsoft Learn の Win32 デスクトップ API オンライン版を参照した。[OPENFILENAMEW](https://learn.microsoft.com/en-us/windows/win32/api/commdlg/ns-commdlg-openfilenamew) と [OPENFILENAMEA](https://learn.microsoft.com/en-us/windows/win32/api/commdlg/ns-commdlg-openfilenamea) はどちらの ISA でも Win64 のオフセットで復号する。従来の 136 バイトと 152 バイトを受け付ける。ファイル名、拡張子の位置、必要容量の単位は W が UTF-16、A が既存の CP932 変換後のバイト。`full_path` の戻り値は終端を含まない UTF-16 の単位数。ファイル名の先頭を引く前に範囲を検査する。
+
+[開く・名前を付けて保存](https://learn.microsoft.com/en-us/windows/win32/dlgbox/open-and-save-as-dialog-boxes) のうち単一選択を実装した。既存の USER32 の編集欄、リスト、コンボボックス、ボタンを使い、同じスレッドでメッセージを処理する。セッションの仲介プロセスがディレクトリを列挙する。選択された名前のディスクへの書き込みはアプリが行う。フィルターは最大 8 組。拡張子の補完、上書き再確認、OFN_NOCHANGEDIR、ファイルの存在と読み取り専用属性を扱う。キャンセル、構造体サイズの不一致、結果領域の不足を [CommDlgExtendedError](https://learn.microsoft.com/en-us/windows/win32/api/commdlg/nf-commdlg-commdlgextendederror) で区別する。[GetFileTitleW](https://learn.microsoft.com/en-us/windows/win32/api/commdlg/nf-commdlg-getfiletitlew) の表示名は現状では拡張子を残す。シェル設定による表示差は参照機で比較する。
+
+独立したプロセスが同時に前面化を求めた場合、入力権を得られない窓を入力先の背後に置く。変更前には奥の保存ダイアログに Enter が届いていた。`tests/mailbox.c` は前面化の拒否、物理入力による切り替えと子プロセスへの許可を分けて検査する。
+
+現在は所有者のないダイアログ 1 個、仮想ルート相対で最大 63 UTF-16 単位、独自の日本語 UI に限定。既存の親ウィンドウ、フック、テンプレート、多重選択にはエラーを返す。候補の自動更新、シェルの履歴、リンク解決、保存先への試し書き、IFileDialog と Windows 11 実機での表示・操作順の比較は残る。権限と共有違反は最終的にアプリのファイルオープンでも検査する。

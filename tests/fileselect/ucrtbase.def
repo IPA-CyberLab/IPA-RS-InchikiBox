@@ -1,0 +1,7 @@
+LIBRARY ucrtbase.dll
+EXPORTS
+_wfopen
+fread
+fwrite
+fclose
+_wremove

@@ -85,6 +85,10 @@ build/seat --wide terminal "$dir"
 
 保存後は上の例と同じ手順で両方を終了します。再度使うときは `build/seat` から再開します。終了後に `build/inchiki --state "$dir/session.ibs" --args --remove tests/package/aarch64.exe` を実行すると、両ファイルの内容が一致したときだけアプリを削除し、文書を残します。
 
+### ファイルの選択、保存、再起動を試す
+
+`tools/host && tests/common-dialog` で、同じ [文書アプリ](tests/fileselect/client.c) の x64 版と ARM64 版を順に起動します。日本語の「日記.txt」を保存し、上書き確認をキャンセルしてから、もう一方の ISA でファイル一覧から開きます。逆方向も実行します。`build/fileselect-check` に保存前、上書き確認、再読込などの画面が PPM で残ります。[実装範囲](docs/design.md#共通ファイルダイアログ2026-12-30) は所有者なしの単一選択です。
+
 ### タイトルバーのある予定表を操作する
 
 [冬の予定表](docs/remote.md#冬の予定表) は 2 本の Win64 PE で 2 か月分の日付を選び、画面下に選択日数の合計を表示します。窓の移動、8 方向のサイズ変更、最大化、最小化、復元、ドラッグ中の切断を `tools/host && tools/unit && tests/almanac-ui` で検査できます。[タイトルのメニュー](docs/remote.md#タイトルから窓を操作する) を使う場合は `tests/almanac-ui menu` も実行します。

@@ -568,7 +568,13 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         int requested = (m->c & ActivatePopup) && (m->c & PopupVisible) && !popup_disabled[target];
         if (requested && (!workspace || can_activate(target)))
             select_foreground(target);
-        else if (!popup_shown[target] || popup_disabled[target]) {
+        else if (requested && (m->c & RaisePopup) && keyboard_owner &&
+                 popup_shown[keyboard_owner - 1]) {
+            // A rejected show-and-activate request may place the new
+            // window just behind the foreground, never over its input.
+            // Explicit SWP_NOACTIVATE requests keep their own Z order.
+            order_popup(keyboard_owner - 1, 1);
+        } else if (!popup_shown[target] || popup_disabled[target]) {
             if (keyboard_owner == target + 1) {
                 keyboard_owner = 0;
                 child_foreground = 0;

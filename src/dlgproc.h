@@ -8,6 +8,7 @@ static struct {
     u32 default_id;
     int modal, ending;
     u32 choices, cancel, symbol;
+    void (*command)(u64 hwnd, u64 wp, u64 lp);
 } dialog_state;
 static int own_dialog(u64 hwnd) {
     return hwnd && hwnd == window.hwnd && window.owner == running &&
@@ -82,6 +83,16 @@ static u64 dialog_proc(u64 hwnd, u32 msg, u64 wp, u64 lp) {
         if (handled)
             return decode(extra, 8);
     }
+    if (dialog_state.hwnd == hwnd && dialog_state.command && msg == WmCommand) {
+        if (!dialog_state.ending && !window.destroying)
+            dialog_state.command(hwnd, wp, lp);
+        return 0;
+    }
+    if (dialog_state.hwnd == hwnd && msg == WmPaint &&
+        (dialog_state.command || dialog_state.choices)) {
+        notice_paint(dialog_state.symbol, dialog_state.command ? 48 : 62);
+        return 0;
+    }
     if (dialog_state.hwnd == hwnd && dialog_state.choices) {
         if (msg == WmCommand) {
             u32 choice = (u16)wp;
@@ -98,10 +109,6 @@ static u64 dialog_proc(u64 hwnd, u32 msg, u64 wp, u64 lp) {
         if (msg == WmClose) {
             if (dialog_state.cancel)
                 post(hwnd, WmCommand, dialog_state.cancel, 0);
-            return 0;
-        }
-        if (msg == WmPaint) {
-            notice_paint(dialog_state.symbol);
             return 0;
         }
     }

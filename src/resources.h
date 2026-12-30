@@ -213,8 +213,19 @@ static u64 enumerate_resources(Module *m, const u64 *a, unsigned level, int wide
 #include "menuassets.h"
 #include "dlgassets.h"
 #include "msgbox.h"
+#include "comdlg.h"
 static u64 resource_api(unsigned id, const u64 *a) {
     switch (id) {
+    case ApiCommDlgExtendedError:
+        return threads[running].dialog_error;
+    case ApiGetFileTitleA:
+    case ApiGetFileTitleW:
+        return file_title(id == ApiGetFileTitleW, a);
+    case ApiGetOpenFileNameA:
+    case ApiGetOpenFileNameW:
+    case ApiGetSaveFileNameA:
+    case ApiGetSaveFileNameW:
+        return picker_dialog(id, a[0]);
     case ApiMessageBoxA:
     case ApiMessageBoxW:
     case ApiMessageBoxExA:

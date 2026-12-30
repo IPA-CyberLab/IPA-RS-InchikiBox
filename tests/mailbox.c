@@ -167,6 +167,9 @@ static void test_focus_state(u64 first, u64 second) {
                   .b = pair16(100, 42),
                   .c = PopupVisible | RaisePopup | ActivatePopup};
     CHECK(!deliver(1, &m) && keyboard_owner == 1);
+    // A simultaneous independent show cannot cover the dialog that
+    // still receives Enter. A later trusted activation can reorder it.
+    CHECK(popup_order[0] == 0 && foreground() == 0);
     child_mode = launched[1].started = child_foreground = 1;
     CHECK(can_activate(1));
     // Trusted keyboard input invalidates an unused child activation.

@@ -1,0 +1,88 @@
+#!/bin/bash
+# The interactive PEs use only the ordinary workspace input protocol.
+# Save in one ISA, cancel an overwrite, then reboot and open in the other.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C.UTF-8
+dir=$(mktemp -d)
+cleanup() {
+    if [[ -n ${desk:-} ]]; then kill "$desk" 2>/dev/null || true; fi
+    rm -rf -- "$dir"
+}
+trap cleanup EXIT
+tools/preflight build/inchiki
+for folder in fonts tests/{dlgname,fileselect,ucrtheap}; do
+    (cd "$folder"; sha256sum -c --quiet SHA256SUMS)
+done
+for suite in dlgname fileselect; do
+    for guest in x86_64 aarch64; do
+        timeout 12 build/inchiki --monitor 1024x768 --work-area 1024x720 --font fonts/IB16.ibf \
+            "tests/$suite/$guest.exe" >"$dir/record"
+        [[ $(stat -c%s "$dir/record") == 384 ]]
+        record=$(od -An -v -tu4 "$dir/record" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
+        echo "$guest $suite record=[$record]"
+        cmp "tests/$suite/expected.txt" <(echo "$record")
+    done
+done
+declare -A expected
+while read -r hash file; do expected[$file]=$hash; done <tests/fileselect/frames.sha256
+mkdir -p build/fileselect-check
+frame() {
+    local path=$1.ppm got i
+    for i in {1..24}; do
+        timeout 6 dd iflag=fullblock bs=1179664 count=1 status=none <&8 >"$dir/frame"
+        [[ $(stat -c%s "$dir/frame") == 1179664 ]]
+        got=$(sha256sum "$dir/frame")
+        if [[ ${got%% *} == "${expected[$path]}" ]]; then
+            cp "$dir/frame" "build/fileselect-check/$path"
+            return
+        fi
+    done
+    echo "Missing frame $path (last $got)" >&2
+    exit 1
+}
+launch() {
+    # The second window slot runs an existing non-UI self-test that has
+    # no file writes. Only the specified guest can satisfy the frame test.
+    coproc DESKTOP {
+        exec timeout 25 build/inchiki --state-scope studio/journal --state "$volume" \
+            --font fonts/IB16.ibf --interactive --process-args 1 "$2" --process-args 2 + \
+            --workspace "tests/fileselect/$1.exe" "tests/ucrtheap/$3.exe"
+    }
+    desk=$DESKTOP_PID
+    exec 7>&"${DESKTOP[1]}" 8<&"${DESKTOP[0]}"
+}
+close_dialog() {
+    printf '%b' "$1" >&7
+    cat <&8 >/dev/null
+    wait "$desk"
+    desk=
+    exec 7>&- 8<&-
+}
+for writer in x86_64 aarch64; do
+    reader=aarch64
+    if [[ $writer == aarch64 ]]; then reader=x86_64; fi
+    volume=$dir/$writer
+    build/inchiki --state-scope studio/journal --create-state "$volume"
+    launch "$writer" 'S 東京の予定' "$reader"
+    frame write
+    printf '\0\r' >&7
+    frame wrote
+    close_dialog '\0\r'
+    launch "$writer" 'S 変更' "$reader"
+    frame rewrite
+    printf '\0\r' >&7
+    frame overwrite
+    close_dialog '\0\033'
+    launch "$reader" O "$writer"
+    frame pick
+    # Mouse down and up on the first row, at client screen point (325, 92).
+    printf '\200\022\105\134\200\023\105\134' >&7
+    frame select
+    printf '\0\r' >&7
+    frame read
+    close_dialog '\0\r'
+    timeout 8 build/inchiki --state-scope studio/journal --state "$volume" \
+        --args 'R 東京の予定' "tests/fileselect/$reader.exe"
+    echo "File dialogs $writer -> $reader passed (7 frames, restart, UTF-16 readback)"
+done

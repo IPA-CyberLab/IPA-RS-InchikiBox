@@ -6,6 +6,7 @@
 static const u16 volume_root[] = GUEST_PROFILE;
 enum { RootLength = sizeof volume_root / 2 - 1, PathUnits = RootLength + NameUnits + 2 };
 static Name process_directory;
+// Writes UTF-16LE, returns code units excluding the NUL. The caller adds the NUL.
 static unsigned full_path(const Name *relative, int trailing, u8 *dest) {
     memcpy(dest, volume_root, RootLength * 2);
     unsigned n = RootLength;

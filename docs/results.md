@@ -3310,3 +3310,20 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 経過時間の p50 は昇順に並べた中央 2 値の小さい方。各回の CPU 時間は Linux の TSV に記載した。参照 Windows では終了後の .NET のプロパティからピーク常駐量を取得できず、過去の値は空欄のまま。以後は保持中の同じプロセスハンドルで測定を試みる。これらは短いコンソール実行の結果。デスクトップの操作中、待機中、切断中、同時利用時の負荷と区別する。
 
 [3dba5c76 の Server x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52659540570/job/162964113550) で ucrtfile の 42 番目だけ不一致。4 GiB + 19 の位置で `_filelength` は観測が −1、旧実装が 10。32 ビットの位置の表現範囲を検査して、同じ PE で両 ISA とも参照の全 79 項目に一致した。別途 [ucrtseek](../tests/ucrtseek) で 5 バイトのファイルの位置を 2³¹−1、2³¹、2³²+19 に移し、長さ、位置、EOF、errno、_doserrno、失敗後の位置を含む 89 項目を記録。`tools/host && tests/universal` で手元の両 ISA が一致。追加項目の参照比較は別途行う。
+
+### ファイル位置とダイアログ（2026-12-30）
+
+[7972c52a の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52661593629/job/162971003031) で、同じ x64 PE の ucrtfile 79 項目と ucrtseek 89 項目が補助参照の Windows Server 2025 に一致した。2 GiB 以上の位置で呼び出し前後のオフセット、32 ビット戻り値、errno、_doserrno を比較した。コンソールの比較 52 件すべてにピークワーキングセットのバイト数も記録できた。Linux の両 CI でも同じ期待値で合格。日本語版 Windows 11 での照合は未検証。
+
+手元の Linux x86-64、独自の解釈実行で `tests/common-dialog` を実施。入力、描画、ファイル操作の成否を次のように分けた。
+
+| 検査 | x64 | ARM64 |
+|---|---|---|
+| 起動と名前取得 | dlgname の 94 項目一致 | 同左 |
+| 操作 | fileselect の 10 操作と 72 項目一致 | 同左 |
+| 保存と取り消し | 「日記.txt」を保存し上書きを中止 | 同左 |
+| 再起動 | ARM64 で書いた「東京の予定」を表示、本文を照合 | x64 で書いた同じ本文を表示、照合 |
+| 同時利用 | 同じ机に両 ISA のダイアログを重ねて手元で確認。入力権と前後関係の単体試験を追加 | 同一の試行 |
+| 顧客間の隔離 | 新しいダイアログ経由の別顧客との分離は未検証 | 同左 |
+
+各方向で 7 枚を目視した P6 のハッシュと照合する。表示は独自 UI の回帰検査。実機 Windows の画像との一致は未検証。物理 ARM64 と x86-64 の Kubernetes での確認も残る。
