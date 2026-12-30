@@ -1233,3 +1233,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### 製品ハンドルと読み取り試験（2026-12-30）
 
 製品照会の実装と `tools/abi-probe msiabsent msiopenid` の C、共有宣言、DEF は自作 MIT。既存の Ubuntu LLVM 18.1.3 で各 ISA ごとに 1 回生成。両 ISA で KERNEL32、OLE32、MSI の関数名が宣言と一致した（各 11、20 件）。CRT や DLL 本体は含めない。既存の自作 MSI を使い、第三者依存、生成コードの取り込み、顧客配布の範囲に変更なし。
+
+### 複数行の境界試験（2026-12-30）
+
+折り返し、クリック、単体試験と比較スクリプトは自作 MIT。各 expected.txt と `tests/editpaste/fourth-repeated.txt` は、既存の自作 PE が返した公開 API の数値を比較用に記録した。フォントの画像や Windows の DLL、参照機のクリップボードの元の内容は取り込まない。配布範囲と依存に変更なし。

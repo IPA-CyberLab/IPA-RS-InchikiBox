@@ -95,7 +95,7 @@ static unsigned edit_column(EditLine *e, EditRow row, int target) {
     for (unsigned i = row.first; i < row.end;) {
         unsigned next = edit_next(v, i);
         unsigned width = edit_advance(&e->tabs, v->value + i, next - i, x);
-        if (target < (int)(x + width / 2))
+        if (target < (int)(x + (width + 1) / 2))
             return i;
         x += width;
         i = next;

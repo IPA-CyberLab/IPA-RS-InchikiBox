@@ -3601,3 +3601,9 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 [`dbbd51f1` の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52716089416/job/163149958753) と `msiexargs`、`msiindexes` は各 8 項目に差があった。利用元の出力を一つだけ渡した場合と、マシンを含まない条件で製品コードとゼロ以外の索引を指定した場合を修正。手元の Linux x86-64 の両ゲストで `msienumex` と合わせて 268 項目が一致した。`msiidentity` が記録した関数番号 71、72、95、96 も照合した。
 
 `tools/host` の後に `tests/installer-inspect`、`tests/installer-package`、`tests/installer-database`、`tests/installer-records`、`tests/installer-linkage` を実行。未登録製品と無効ハンドルに対する `msiabsent` の 84 項目を両 ISA で記録した。参照機との比較は未反映。`tests/install-product`、`tests/install-clients`、`tests/install-selected-client`、`tests/install-tenants` も実行。自作のマシン登録と機能選択の試験で導入媒体を外し、`msiopenid` が再起動後に製品名、言語、製造元、バージョン、読取専用 SQL ビュー、ハンドルの寿命を確認した。導入取り消し後と別の空の領域で製品は見つからなかった。第三者製品の導入結果には含めない。
+
+### 複数行の編集と貼り付けの比較（2026-12-30）
+
+[`f2589189` の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52714893308/job/163145933467) と照合した。`editdigit`、`editbracket`、`edithitthreshold` の折り返しと奇数幅のクリックを修正し、`editundoformat` も含む 30 本、2,575 項目が手元の Linux x86-64 の両ゲストで一致した。`tools/host && tests/multiline-edit` は参照比較外の `editrange` を含めて各 31 本。`tests/owned-document --journal` と `tests/owned-document` はそれぞれ x64 から ARM64、ARM64 から x64 の保存・再読込と両プロセスの再起動に合格。自作 RDP クライアントの journal は操作、再起動、接続コードの更新を確認した。
+
+[`e4782763` の補助機](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52715581059/job/163148241696) の `editpaste` は 4 回目の貼り付けで直前と同じ 6 項目を記録し、3 項目が期待と異なった。同じハッシュの前後の実行では一致。原因は未確定。使い捨ての補助機でこの 96 語すべてが一致した場合だけ既存の再試行対象に追加した。値が違うままなら失敗する。

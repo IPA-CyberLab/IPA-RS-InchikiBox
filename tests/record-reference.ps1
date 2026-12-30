@@ -280,7 +280,7 @@ function Invoke-RecordProbe {
                     $words = [int]$report.Split(' ')[95]
                     $sizes = @{ editlf=92; editpoint=87; editmutate=90; ucrtpivot=95; mspivot=95; ucrtfold=88; msfold=88; edittabs=60; editformat=65; editquota=89; editreflow=88; msiidentity=92; msiverlang=92; msiverify=72; msivolume=88; msireuse=46; msireplace=22; msiclear=87; msirules=95; msilookup=90; msifileparts=90; msicolumns=95; msiposition=80; vervolume=80; ucrtlex=90; mslex=90; ucrtcnt=90; mscnt=90; ucrtbytes=90; msbytes=90; ucrtlimits=90; mslimits=90; ucrtends=90; msends=90; editcascade=56; editscope=76; editmarks=92; editoffset=82; editwrap=94; editmetrics=94; msichunks=30; bytelock=64; sharedlock=92; ntbyte=80; editsplits=94; editdelim=94; editinset=94; rangeevents=76; rangeasync=74; rangethread=25; rangezero=90; rangeport=65; rangent=72; rangepoint=88; rangeflags=84; rangeattach=87; rangedrain=88; editcontrol=94; editpunct=92; editchars=95; editwords=95; editdigit=94; editbracket=94; editundoformat=94; edithitthreshold=94; msienumex=92; msiexargs=88; msiindexes=88; msiabsent=84 }
                     if ($serverSystem -and $Guest -eq 'x86_64' -and
-                        $Opt -in 'msiverlang','msiverify','msivolume','msireuse','msireplace','msiclear','msirules','msifileparts','msilookup','msiposition','msicolumns','msichunks','msienumex','msiexargs','msiindexes','ucrtcnt','mscnt','ucrtlex','mslex','editscope','editmarks','editoffset','editquota','editcascade','editmetrics','editinset','editsplits','editwords','editchars','editpunct','editcontrol','editreflow','editwrap','editdelim','bytelock','sharedlock','ntbyte','rangeevents','rangeasync','rangethread','rangezero','rangeport','rangent','rangepoint','rangeflags','vervolume' -and
+                        $Opt -in 'msiverlang','msiverify','msivolume','msireuse','msireplace','msiclear','msirules','msifileparts','msilookup','msiposition','msicolumns','msichunks','msienumex','msiexargs','msiindexes','ucrtcnt','mscnt','ucrtlex','mslex','editscope','editmarks','editoffset','editquota','editcascade','editmetrics','editinset','editsplits','editwords','editchars','editdigit','editbracket','editundoformat','edithitthreshold','editpunct','editcontrol','editreflow','editwrap','editdelim','bytelock','sharedlock','ntbyte','rangeevents','rangeasync','rangethread','rangezero','rangeport','rangent','rangepoint','rangeflags','vervolume' -and
                         $report -cne (Get-Content "$Folder/expected.txt")) {
                         $recordFailures.Add($Opt)
                     }
@@ -552,6 +552,10 @@ function Invoke-RecordProbe {
                           $report -ceq (Get-Content "$Folder/deleted-only.txt")) -or
                          ($serverSystem -and $Guest -eq 'x86_64' -and $Opt -eq 'editpaste' -and
                           $report -ceq (Get-Content "$Folder/first-deleted.txt")) -or
+                         # One Server run repeated the third six words at
+                         # the fourth paste. Retry only that complete trace.
+                         ($serverSystem -and $Guest -eq 'x86_64' -and $Opt -eq 'editpaste' -and
+                          $report -ceq (Get-Content "$Folder/fourth-repeated.txt")) -or
                          # On one disposable Server host, only the final paste
                          # removed text without inserting the clipboard contents.
                          ($serverSystem -and $Guest -eq 'x86_64' -and

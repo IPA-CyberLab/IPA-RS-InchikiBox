@@ -221,6 +221,21 @@ static void rows(void) {
     edit_write(line, ESet, 0, 0, v->length, hyphens, 9);
     edit_rows(&map, v, 4, cluster_width, &line->tabs);
     CHECK(map.count == 3 && map.rows[1].first == 3 && map.rows[1].end == 5);
+    // Compare the same marks just inside the margin. The continuation
+    // of an overlong run must still make progress on the next row.
+    static const u16 marked[][8] = {
+        {'a', 'a', '[', '(', 'b', 'b', 'b', 'b'},  {'7', '7', '-', '.', '7', '7', '7', '7'},
+        {'a', 'a', '+', 'b', 'b', 'b', 'b', 'b'},  {'1', '1', '+', '2', '2', '2', '2', '2'},
+        {'1', '1', '+', '+', '2', '2', '2', '2'},  {'a', 'a', '%', 'x', 'y', 'z', 'z', 'z'},
+        {'a', 'a', '\\', 'z', 'x', 'z', 'x', 'z'},
+    };
+    static const unsigned cuts[] = {2, 2, 2, 5, 3, 2, 2};
+    for (unsigned i = 0; i < sizeof marked / sizeof *marked; i++) {
+        edit_write(line, ESet, 0, 0, v->length, marked[i], 8);
+        edit_rows(&map, v, 5, cluster_width, &line->tabs);
+        CHECK(map.rows[0].end == cuts[i] && map.rows[1].first == cuts[i]);
+        CHECK(map.rows[map.count - 1].end == 8);
+    }
     static const u16 point[] = {'a', 'b', 13, 0xd83d, 0xdca1, 'c', 'd'};
     edit_write(line, ESet, 0, 0, v->length, point, 7);
     edit_rows(&map, v, 3, cluster_width, &line->tabs);

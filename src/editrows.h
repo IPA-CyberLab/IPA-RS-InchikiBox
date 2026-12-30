@@ -40,13 +40,16 @@ static unsigned edit_build_rows(EditRows *out, const EditVersion *v, unsigned wr
             unsigned next = edit_next(v, i);
             unsigned step = advance(tabs, v->value + i, next - i, x);
             u16 ch = v->value[i];
-            // An opening bracket travels with the following word. A
-            // repeated sign can separate two runs of digits. Keep a
-            // sequence of hyphens together if it reaches the margin.
-            int repeated = ch == '\\' || ch == '+' || ch == '%';
-            if (i > first && (((ch == '(' || ch == '[' || ch == '-') && v->value[i - 1] != ch) ||
-                              (repeated && v->value[i - 1] == ch)))
-                word = i;
+            // Keep adjacent opening brackets together. A sign after
+            // digits only separates the runs when repeated.
+            if (i > first) {
+                u16 previous = v->value[i - 1];
+                int opener = ch == '(' || ch == '[';
+                int sign = ch == '\\' || ch == '+' || ch == '%';
+                if ((opener && previous != '(' && previous != '[') ||
+                    (sign && (previous < '0' || previous > '9')) || (ch == '-' && previous != '-'))
+                    word = i;
+            }
             // A trailing blank or TAB belongs to the preceding row.
             // A TAB that expands past the right edge ends that row.
             int trail = ch == ' ' || ch == 13 || ch == 10 || ch == 9;
@@ -65,7 +68,7 @@ static unsigned edit_build_rows(EditRows *out, const EditVersion *v, unsigned wr
             }
             if (trail || ch == '!' || ch == '?' || ch == '|')
                 word = next;
-            if (ch == '-' && v->value[next] != '-' && next < v->length) {
+            if (ch == '-' && next < v->length && v->value[next] != '-' && v->value[next] != '.') {
                 unsigned after = edit_next(v, next);
                 unsigned following = advance(tabs, v->value + next, after - next, x + step);
                 if (x + step + following <= wrap)

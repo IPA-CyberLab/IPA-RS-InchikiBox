@@ -3440,3 +3440,7 @@ Windows 11 26H2 で比較する [EM_LINEINDEX](https://learn.microsoft.com/en-us
 Windows Installer 5.0 の [MsiOpenProductW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiopenproductw)・[A](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiopenproducta)、[MsiGetProductPropertyW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetproductpropertyw)・[A](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetproductpropertya) を参照。製品の登録と照会に同じ列定義を使う。COM 初期化後、同一セッションの製品コードと登録済みのキャッシュだけを使い、要約のパッケージコードと Property 表を含む 7 項目を照合する。元の媒体がなくても読み出せる。
 
 製品ハンドルは読み取り専用とし、導入操作やプロパティ書き換えには使えない。名前の大文字小文字を区別し、短いバッファには終端を付け、必要文字数を別に返す。取り出したデータベースやビューは製品を閉じても参照を保持する。現段階の対象はマシン登録 1 件、同時に保持するデータベース 2 件、セッション内に読み込める 32 KiB 以下のキャッシュ。大容量の製品の再読込、更新パッチ、利用者単位の登録、正規の日本語版 Windows 11 に同じ自作製品を導入した比較は残る。
+
+### 行を折り返す位置とクリックの境界（2026-12-30）
+
+Windows 11 26H2 の標準 EDIT を対象に [EM_CHARFROMPOS](https://learn.microsoft.com/en-us/windows/win32/controls/em-charfrompos)、[EM_LINEINDEX](https://learn.microsoft.com/en-us/windows/win32/controls/em-lineindex)、[EM_FMTLINES](https://learn.microsoft.com/en-us/windows/win32/controls/em-fmtlines) を前節と同じ条件で調べた。奇数幅の文字では真ん中の画素までを左側に含める。異なる開き括弧の連続と `-.` の途中で区切らず、英字と数字で `+`、`%`、逆斜線の直前に折り返せる位置を分けた。この区別は補助機の観測に基づく。日本語の禁則処理、他のフォントや DPI の違いは引き続き個別に確認する。
