@@ -12,12 +12,13 @@ static const PackedSse packed_sse[256] = {
     [0xe8] = {LaneSubSat, 1, 0},      [0xe9] = {LaneSubSat, 2, 0},
     [0xea] = {LaneMin, 2, 0},         [0xee] = {LaneMax, 2, 0},
     [0xec] = {LaneAddSat, 1, 0},      [0xed] = {LaneAddSat, 2, 0}};
-// PACKSSWB, PACKUSWB and PACKSSDW. In every case the source is signed.
+// PACKSSWB, PACKUSWB, PACKSSDW and PACKUSDW. In every case the source is signed.
 // Clamping is done at the source width, before encoding at half width.
 static void sse_pack(u8 *dst, const u8 *src, unsigned op) {
-    unsigned width = op == 0x6b ? 2 : 1;
-    long bound = 1l << (8 * width - (op != 0x67));
-    long lower = op == 0x67 ? 0 : -bound;
+    unsigned width = op == 0x6b || op == 0x2b ? 2 : 1;
+    int unsign = op == 0x67 || op == 0x2b;
+    long bound = 1l << (8 * width - !unsign);
+    long lower = unsign ? 0 : -bound;
     u8 out[16];
     for (unsigned i = 0; i < 16; i += width) {
         const u8 *from = i < 8 ? dst : src;

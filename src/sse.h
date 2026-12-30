@@ -2,6 +2,7 @@
 #include "ssefloat.h"
 #include "sseint.h"
 #include "ssse3.h"
+#include "sse41.h"
 // Mandatory prefixes have already been consumed. Unsupported encodings
 // must be rejected before reading any guest operands.
 static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex) {
@@ -16,8 +17,8 @@ static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex
     unsigned kind = 0, width = 1;
     int load_v = 0, store_v = 0, aligned = 1, scalar = 0, shuffle = 0;
     int high = 0, unpack = 0, mask = 0;
-    unsigned third = 0;
-    enum { Basic, Narrow, Product, Shift, Supplemental } special = Basic;
+    unsigned third = 0, operand_bytes = 16;
+    enum { Basic, Narrow, Product, Shift, Supplemental, Integer41 } special = Basic;
     if ((!prefix || prefix == 0x66) && (op == 0xc6 || op == 0x50 || op == 0x14 || op == 0x15)) {
         width = prefix ? 8 : 4;
         shuffle = op == 0xc6;
@@ -37,6 +38,12 @@ static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex
         case 0x38:
         case 0x3a:
             third = FETCH(1);
+            if (op == 0x38 && sse41_bytes(third)) {
+                special = Integer41;
+                operand_bytes = sse41_bytes(third);
+                aligned = operand_bytes == 16;
+                break;
+            }
             if (!ssse3_opcode(op, third))
                 fail("unsupported x64 SIMD opcode", (op << 8) | third);
             special = Supplemental;
@@ -197,11 +204,14 @@ static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex
     }
     if (other.memory && aligned && (other.addr & 15))
         fail("unaligned x64 SIMD", other.addr);
-    u8 *v = other.memory ? cpu_access(other.addr, 16, store_v ? W : R) : vectors[other.id];
+    u8 *v =
+        other.memory ? cpu_access(other.addr, operand_bytes, store_v ? W : R) : vectors[other.id];
     if (!v)
         return;
     if (special == Supplemental)
         ssse3(xmm, v, third, order);
+    else if (special == Integer41)
+        sse41_integer(xmm, v, third);
     else if (special == Shift)
         sse_shift(xmm, 1u << (op & 3), ((op >> 4) - 12) * 2, decode(v, 8));
     else if (special == Product)

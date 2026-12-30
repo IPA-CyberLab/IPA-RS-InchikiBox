@@ -38,6 +38,7 @@ static void amd(u64 value, unsigned len) {
     instruction(value, len);
 }
 #include "lanes/unit.h"
+#include "lanewidth/unit.h"
 static void bit_selection(void) {
     // 14000114c in nchitmain/aarch64.exe: BSL v1.8b,v2.8b,v3.8b.
     encode(vectors[1], 8, 0x00000000fffffffful);
@@ -413,6 +414,14 @@ static void single_structures(void) {
 }
 static void denied(char test) {
     switch (test) {
+    case 'n':
+        rejected = 0x0ee14820; // SQXTN with reserved size
+        a64(rejected);
+        break;
+    case 'c':
+        rejected = 0x7ee12820; // scalar SQXTUN with reserved size
+        a64(rejected);
+        break;
     case 'i':
         rejected = 0x0ee2bc20; // ADDP.1D
         a64(rejected);
@@ -520,5 +529,8 @@ void boot(long *args) {
     supplemental_vectors();
     arm_pairwise();
     arm_signs();
+    width_prefix();
+    width_xmm();
+    width_neon();
     quit(0);
 }

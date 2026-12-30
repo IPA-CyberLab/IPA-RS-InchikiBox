@@ -1385,3 +1385,5 @@ MSI 読み出し時の長さ、DDB の形式判定、`tests/msilabels` と `test
 通知の表示、寿命管理、`tests/iconarea` の変更、画面試験は自作 MIT。種別の印は自作の図形と既存の IB16 で描く。自作 PE 2 本を従来の Ubuntu LLVM 18.1.3、CRT なしで各 1 回更新し、既存の 33 インポートを両方で照合した。新しいフォント、Windows の画像、音源、バイナリ依存はない。RDP の Linux サーバー用アーカイブに両 PE を含む。
 
 MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験は自作 MIT。Ubuntu LLVM 18.1.3 のビルド用の既存機能と既存のホスト awk を使用。`.su` は一時ディレクトリで検査後に破棄し、配布しない。スタックの報告を付けた x64 実行ファイルと付けない同一ソース版を比較し、バイト一致を確認した。生成コードへのツールのリンクはない。
+
+2026-12-30。[lanewidth](../tests/lanewidth) の演算、検査、入力データ、インタープリターは自作 MIT。試験専用の両 PE は既存の [自作入出力](../tests/lanes/client.c) と [DEF](../tests/kernel32.def)、自作アセンブリから、確認済み Ubuntu LLVM 18.1.3 の [生成手順](../tools/lanes-probe) で各 1 回作成。両方のインポートは KERNEL32 の GetStdHandle、ReadFile、WriteFile、ExitProcess。CRT、組み込み関数ライブラリ、第三者由来の命令実装やベクトルは含まない。試験用 awk はホスト限定。ランタイムの依存追加なし。

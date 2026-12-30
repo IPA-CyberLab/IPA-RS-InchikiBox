@@ -3,18 +3,20 @@
 set -euo pipefail
 source tools/workspace-env
 tools/toolchain
-out=build/lanes-probe
+suite=${1:-lanes}
+case $suite in lanes|lanewidth) ;; *) exit 2;; esac
+out=build/$suite-probe
 mkdir "$out"
 for arch in x86_64 aarch64; do
     m=arm64
     if [[ $arch == x86_64 ]]; then m=i386:x86-64; fi
     clang --target="$arch-windows-msvc" -O2 -Wall -Wextra -Werror -ffreestanding -nostdinc \
         -fno-stack-protector -fno-unroll-loops -c tests/lanes/client.c -o "$out/$arch.obj"
-    clang --target="$arch-windows-msvc" -c "tests/lanes/$arch.s" -o "$out/$arch-operations.obj"
+    clang --target="$arch-windows-msvc" -c "tests/$suite/$arch.s" -o "$out/$arch-operations.obj"
     llvm-dlltool -m "$m" -d tests/kernel32.def -l "$out/$arch.lib"
     lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 \
         /out:"$out/$arch.exe" "$out/$arch.obj" "$out/$arch-operations.obj" "$out/$arch.lib"
     chmod 644 "$out/$arch.exe"
 done
 (cd "$out" && sha256sum *.exe >SHA256SUMS)
-cmp tests/lanes/SHA256SUMS "$out/SHA256SUMS"
+cmp "tests/$suite/SHA256SUMS" "$out/SHA256SUMS"

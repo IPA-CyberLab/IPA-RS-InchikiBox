@@ -4163,3 +4163,9 @@ Linux x86-64 の手元の環境で `tests/native-entrypoints --icons` 相当を�
 再測定は `tools/host x86_64` と `tools/host aarch64`。前の値は `55b26df2` の `src/main.c` を同じフラグでコンパイルし、両方の `.su` を `awk -f tools/msi-stack.awk` に渡した。新しい検査で前の値は 2 件とも不合格、修正後は 2 件とも合格。静的な割り当ての合計で、常駐メモリの実測値とは区別する。
 
 `tests/validate-product` は同じ自作 MSI について元の実行条件と、スタック上限 1 MiB、アドレス空間上限 32764、32704、32640、32512、32256、31744 KiB の 6 条件を比較する。既存の制限が小さい場合はそのまま使う。Linux x64 の手元では全 14 件が `MsiInstallProduct=50`、終了 1、`file-sequence`、ハッシュ不変を満たした。Windows 版の第三者製品の結果には含めない。
+
+### 2026-12-30　符号拡張、飽和変換、整数積の両方向試験
+
+修正前の x64 は RVA 1145 の PMOVSXBW、ARM64 は RVA 1188 の SQXTUN で停止した。どちらも標準入力は 256 バイトのゼロ、終了 255。修正後に同じ [PE](../tests/lanewidth/SHA256SUMS) で両方とも終了 0、2,944 バイトの出力が一致した。
+
+手元の Linux x86-64 で `tools/host && tests/pixels`。自作インタープリターで動かし、`lanewidth` の固定境界値 1 件とビルド後に作った乱数 16 件の全 50,048 バイトが各 PE でスカラー計算と一致。既存の `pixelmix` と `lanes` も合格。`tools/unit` の `packed` ではページ末尾、1 バイト不足時の出力不変、同一レジスター、PTEST、同値の最小位置、QC の保持、予約形式を確認した。固定入力は `tests/reference.ps1` でも検査する。ここには物理機と Windows の結果を含めていない。

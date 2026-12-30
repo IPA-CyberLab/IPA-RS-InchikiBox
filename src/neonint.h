@@ -1,3 +1,44 @@
+// SQXTN, UQXTN and SQXTUN (scalar, vector, high half). Clamp at
+// the original width, including values that have bit 63 set. FPSR.QC
+// accumulates across lanes and instructions until the guest writes FPSR.
+static int neon_saturating_narrow(u32 op, unsigned d, unsigned n) {
+    int scalar = !!(op & (1u << 28));
+    u32 kind = op & (scalar ? 0xff3ffc00u : 0xbf3ffc00u);
+    if (scalar) {
+        if (kind != 0x5e214800 && kind != 0x7e214800 && kind != 0x7e212800)
+            return 0;
+    } else if (kind != 0x0e214800 && kind != 0x2e214800 && kind != 0x2e212800)
+        return 0;
+    unsigned width = 1u << ((op >> 22) & 3);
+    if (width > 4)
+        fail("reserved ARM64 saturating narrow width", op);
+    unsigned bottom = (!scalar && (op & (1u << 30))) ? 8 : 0;
+    int out_unsigned = !!(op & (1u << 29));
+    int in_unsigned = out_unsigned && (op & 0x4000);
+    long bound = 1l << (width * 8 - !out_unsigned);
+    long low = out_unsigned ? 0 : -bound, high = bound - 1;
+    u8 out[16] = {0};
+    if (bottom)
+        move_vector(out, vectors[d], 8);
+    for (unsigned i = 0; i < (scalar ? width : 8); i += width) {
+        u64 raw = decode(vectors[n] + 2 * i, 2 * width);
+        // UQXTN must compare the raw source before any host signed cast.
+        long value;
+        if (in_unsigned && raw > (u64)high) {
+            value = high;
+            fpu.fpsr |= 1u << 27;
+        } else {
+            value = in_unsigned ? (long)raw : (long)sext(raw, 16 * width);
+            if (value < low || value > high) {
+                value = value < low ? low : high;
+                fpu.fpsr |= 1u << 27;
+            }
+        }
+        encode(out + bottom + i, width, value);
+    }
+    move_vector(vectors[d], out, 16);
+    return 1;
+}
 // Integer three-same vector encodings. Decode only allocated operations;
 // the size field also selects unrelated instructions in other groups.
 static int neon_packed(u32 op, unsigned d, unsigned n, unsigned m, unsigned bytes) {

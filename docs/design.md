@@ -3871,3 +3871,11 @@ Windows 11 26H2 の x64 と ARM64 を対象に 2026-12-30 に [NtDeviceIoControl
 
 - `INSTALL` とアクション単体の実行は同時に選ばれない。個別アクション、原価照会、元ファイルの準備、`AppSearch` を [Clang の noinline](https://releases.llvm.org/18.1.8/tools/clang/docs/AttributeReference.html#noinline) で独立させる。局所変数の寿命を保ち、再入時に計画や編集途中のセッションを共有しない。ワーカーのアドレス空間と CPU 時間の上限は変えていない。
 - ビルドは既存の Ubuntu LLVM 18.1.3。2026-12-30 確認の [Clang 18.1 系コマンドラインリファレンス](https://releases.llvm.org/18.1.8/tools/clang/docs/ClangCommandLineReference.html#cmdoption-clang-fstack-usage) に従って `-fstack-usage` の一時ファイルを検査する。`tools/msi-stack.awk` の 7 関数に合計 64 KiB の回帰判定を設定した。初期スタックの消費を抑え、各アクション固有の領域を別に使えるようにするための本実装の値。全呼び出し経路、再帰、ゲストのスタック、動的な最大使用量を示すものではない。記録の欠落、重複、動的サイズ、非数値も失敗にする。
+
+### SIMD の整数変換とメモリ幅
+
+Windows 11 26H2 の x64 と ARM64 を対象に、2026-12-30 に [Intel SDM Vol. 2A, 253666-093 の例外分類](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf)、[Vol. 2B, 253667-093 の各命令](https://cdrdv2-public.intel.com/929354/253667-093-sdm-vol-2b.pdf)、[Arm Neon Intrinsics Reference ad4d77f の Narrow](https://arm-software.github.io/acle/neon_intrinsics/advsimd.html) を参照した。
+
+- x64 は 66 0F 38 の PMOVSX/ZX 12 形式で、要素数と入力幅から 2、4、8 バイトのいずれかを読んで XMM を作る。メモリ境界での読み過ぎを防ぎ、同じレジスターの場合は上位要素から広げる。PACKUSDW、PMULDQ、PMULLD、PCMPEQQ、整数の最小・最大、PHMINPOSUW、PTEST も追加した。PTEST のみ算術フラグを更新する。この部分実装で CPUID の SSE4.1 ビットを有効にはしない。
+- ARM64 は SQXTN、UQXTN、SQXTUN について 16→8、32→16、64→32 ビットのベクトル、上位半分、スカラーを扱う。符号なしの 64 ビット値は符号変換前に判定し、実際に使った要素で飽和した場合に FPSR.QC を立てる。上位半分への書き込みでは元の下位半分を残す。
+- [自作の両 ISA のルーチン](../tests/lanewidth) が同じ 32 バイト入力から 23 組の 16 バイトを出力する。[外部検査](../tests/lanewidth/expected.awk) は整数積を 256 進の筆算で求める。ホスト awk の倍精度数で 64 ビットの積を丸めないためである。結果列に現れないフラグ、別名、ページ境界、予約された符号化は [命令単位の試験](../tests/lanewidth/unit.h) で扱う。

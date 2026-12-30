@@ -196,7 +196,8 @@ static int neon(u32 op, unsigned d, unsigned n, unsigned m) {
     if (neon_high(op, d, n, m) || neon_shift(op, d, n, bytes) || neon_packed(op, d, n, m, bytes) ||
         neon_product(op, d, n, m) || neon_permute(op, d, n, m, bytes) ||
         neon_lane(op, d, n, m, bytes) || neon_pairwise(op, d, n, m, bytes) ||
-        neon_signed_unary(op, d, n, bytes) || neon_double_high(op, d, n, m, bytes))
+        neon_signed_unary(op, d, n, bytes) || neon_double_high(op, d, n, m, bytes) ||
+        neon_saturating_narrow(op, d, n))
         return 1;
     if ((op & 0xbffffc00u) == 0x0e205800u) { // CNT
         for (unsigned i = 0; i < 16; i++)
