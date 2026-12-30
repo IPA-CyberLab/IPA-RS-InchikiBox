@@ -128,7 +128,7 @@ $shellProbes = @('taskmem','shellpath','shellbad','shelltree','shellset')
 $topologyProbes = @('topocpu','topolegacy','toponuma')
 $whoProbes = @('windirs','winprofile','winphysical')
 # volnames selects the filesystem expectation for all later probes.
-$wordProbes = @('volnames','cqjp','ucrtdll','ucrtheap','ucrttext','ucrtargs','ucrtenv') + $executeProbes + $showProbes + $binaryProbes + $imageProbes + $startupProbes + $layoutProbes + $argumentProbes + $shellProbes + $whoProbes + $tempProbes + $topologyProbes + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes + $tzProbes + $asProbes + $zxProbes
+$wordProbes = @('volnames','cqjp','ucrtdll','ucrtheap','ucrttext','ucrtargs','ucrtenv','ucrtio') + $executeProbes + $showProbes + $binaryProbes + $imageProbes + $startupProbes + $layoutProbes + $argumentProbes + $shellProbes + $whoProbes + $tempProbes + $topologyProbes + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes + $tzProbes + $asProbes + $zxProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -162,12 +162,18 @@ function Invoke-RecordProbe {
                 $p.StartInfo.WorkingDirectory = $dir.FullName
                 $p.StartInfo.UseShellExecute = $false
                 $p.StartInfo.RedirectStandardOutput = $true
+                if ($Opt -eq 'ucrtio') { $p.StartInfo.RedirectStandardInput = $true }
                 if ($Opt -eq 'ucrtargs') {
                     $p.StartInfo.Arguments = Get-Content -LiteralPath "$Folder/args.txt" -Encoding utf8
                 }
                 if ($Opt -in $showProbes) { $p.StartInfo.Arguments = [string]($visit - 1) }
                 Confirm-RecordBlock -Path $Path -RuleNames $rules.Name
                 if (!$p.Start()) { throw "$Opt start" }
+                if ($Opt -eq 'ucrtio') {
+                    $payload = [byte[]](74,0,26,13,10,65,67,120,13,10,113,13,89,10,90,49,50,26,75)
+                    $p.StandardInput.BaseStream.Write($payload, 0, $payload.Length)
+                    $p.StandardInput.Close()
+                }
                 if (!$p.WaitForExit(5000)) {
                     $p.Kill($true)
                     $p.WaitForExit()
@@ -222,8 +228,15 @@ function Invoke-RecordProbe {
                     Write-Warning "$Guest $Opt $Hash step $($p.ExitCode)"
                     continue
                 }
-                if ($p.ExitCode -ne 0 -or $memory.Length -ne 4*$count) { throw "$Opt step $($p.ExitCode)" }
+                $prefix = if ($Opt -eq 'ucrtio') { 57 } else { 0 }
+                if ($p.ExitCode -ne 0 -or $memory.Length -ne $prefix + 4*$count) { throw "$Opt step $($p.ExitCode) bytes=$($memory.Length)" }
                 $raw = $memory.ToArray()
+                if ($prefix) {
+                    $hex = [Convert]::ToHexString($raw,0,$prefix).ToLowerInvariant()
+                    Write-Host "$Guest $Opt $Hash stdout=$hex"
+                    if ($hex -cne (Get-Content "$Folder/output.hex")) { $recordFailures.Add("$Opt stdout") }
+                    $raw = [byte[]]$raw[$prefix..($raw.Length - 1)]
+                }
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
@@ -235,7 +248,7 @@ function Invoke-RecordProbe {
                     }
                     continue
                 }
-                if ($Opt -in 'ucrtheap','ucrttext','ucrtargs','ucrtenv') {
+                if ($Opt -in 'ucrtheap','ucrttext','ucrtargs','ucrtenv','ucrtio') {
                     if ($report -cne (Get-Content "$Folder/expected.txt")) {
                         Write-Warning "$Opt CRT mismatch"
                         $recordFailures.Add($Opt)

@@ -10,7 +10,7 @@ tools/preflight build/inchiki
 grep -Fq "\$wordProbes = @('volnames'," tests/record-reference.ps1
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
-for suite in ucrtdll ucrtheap ucrttext ucrtargs ucrtenv; do
+for suite in ucrtdll ucrtheap ucrttext ucrtargs ucrtenv ucrtio; do
     (cd "tests/$suite" && sha256sum -c SHA256SUMS)
     for guest in x86_64 aarch64; do
         pe=tests/$suite/$guest.exe
@@ -19,7 +19,38 @@ for suite in ucrtdll ucrtheap ucrttext ucrtargs ucrtenv; do
         if [[ $suite == ucrtargs ]]; then
             args=(--args "$(cat tests/ucrtargs/args.txt)")
         fi
-        timeout 8 build/inchiki "${args[@]}" "$pe" >"$raw"
+        if [[ $suite == ucrtio ]]; then
+            printf 'J\000\032\r\nACx\r\nq\rY\nZ12\032K' |
+                timeout 8 build/inchiki "$pe" >"$dir/io"
+            [[ $(stat -c%s "$dir/io") == 441 ]]
+            dump=$(head -c -384 "$dir/io" | od -An -v -tx1 | tr -d ' \n')
+            cmp tests/ucrtio/output.hex <(echo "$dump")
+            tail -c 384 "$dir/io" >"$raw"
+            # A fresh binary stream crosses multiple 19-byte guest reads.
+            # Compose two inverse guest operations and compare every byte.
+            head -c 1025 /dev/urandom >"$dir/input"
+            timeout 8 build/inchiki --args + "$pe" <"$dir/input" >"$dir/mid"
+            if cmp -s "$dir/input" "$dir/mid"; then exit 1; fi
+            # Check the intermediate bytes too. Two identical no-ops must fail.
+            od -An -v -tu1 "$dir/input" | awk '{
+                for (i = 1; i <= NF; i++) {
+                    n = $i
+                    for (bit = 1; bit <= 64; bit *= 4)
+                        n += int(n / bit) % 2 ? -bit : bit
+                    print n
+                }
+            }' >"$dir/transformed"
+            od -An -v -tu1 "$dir/mid" | awk '{for (i=1;i<=NF;i++)print $i}' |
+                cmp "$dir/transformed" -
+            timeout 8 build/inchiki --args + "$pe" <"$dir/mid" >"$dir/result"
+            cmp "$dir/input" "$dir/result"
+            rc=0
+            timeout 8 build/inchiki --args '!' "$pe" >"$dir/out" 2>"$dir/err" || rc=$?
+            [[ $rc == 255 && ! -s $dir/out ]]
+            grep -q '^inchiki: unsupported CRT format conversion ' "$dir/err"
+        else
+            timeout 8 build/inchiki "${args[@]}" "$pe" >"$raw"
+        fi
         [[ $(stat -c%s "$raw") == 384 ]]
         record=$(od -An -v -tu4 "$raw" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
         echo "$guest $suite record=[$record]"

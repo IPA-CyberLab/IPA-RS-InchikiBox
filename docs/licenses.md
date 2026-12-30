@@ -1086,3 +1086,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 各組 x64 と ARM64 の 2 本を試験用に配布する。本体は Linux 上で各関数を独自に仲介する。純正 DLL は分離した正規 Windows 上での比較に限り利用し、リポジトリ・サーバーイメージ・顧客向け成果物には含めない。追加の第三者依存なし。
 
 [起動引数](../tests/ucrtargs) と [環境](../tests/ucrtenv) を同じ MIT の C/DEF と LLVM 18.1.3 で生成。前者の各 PE は KERNEL32、UCRTBASE の 12 名、後者は KERNEL32、UCRTBASE、environment API セットの 27 名。自作テスト引数と PE 4 本だけが追加の試験データ。ホスト側・顧客向けの新規依存なし。
+
+[UCRT 標準入出力](../tests/ucrtio) も独自の MIT の C/DEF と同じ LLVM 18.1.3。両 PE のインポートは KERNEL32 の 4 名と stdio API セットの 26 名。可変長引数の読み出しは Clang の組み込み機能。外部 CRT、サポートライブラリ、SDK のコードをリンクしていない。試験用 PE とそのソースを配布し、本体には自作の処理だけを組み込む。

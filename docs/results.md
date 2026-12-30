@@ -3263,3 +3263,9 @@ Linux x86-64、手元の `dc08a72b98899ccbfb15ace069ca900a961da454f66eb1ef440aee
 2026-12-30。Linux x86-64 で [検査](../tests/universal) を拡張。引数の 30 項目、環境の 44 項目を同一の x64・ARM64 PE の各組で比較した。日英混在の引数、空の文字列、引用符、UTF-16 のサロゲートペア、最初の環境の保持、短い出力バッファ、独立した複製、削除を含む。両方の起動順で名前付きイベントを介して待ち合わせた後、それぞれの Win32 と CRT から同名の変数の異なる値を読み戻し、終了値 0。これは 1 セッション内の 2 プロセスの試験であり、他の顧客からの隔離は別に判定する。
 
 [最初の参照試行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52653533621) の Windows Server 2025 はファイルシステム判定を先頭で実施する前提の検査で停止した。`volnames` を最初に戻し、順序を Linux の検査にも追加。ここでの Windows 比較は未確定。
+
+### UCRT の標準パイプと可変長引数
+
+2026-12-30。[前回の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52653533621) の Linux x86-64 と Linux AArch64 は同じ ucrtdll、ucrtheap、ucrttext の各組で合格。両 Windows ジョブは参照試験の順序検査で停止した。
+
+Linux x86-64 で `tools/host && tests/universal`。新しい [ucrtio](../tests/ucrtio) はパイプへ 19 バイトを送って閉じ、x64 と ARM64 で [出力 57 バイト](../tests/ucrtio/output.hex) と [91 項目](../tests/ucrtio/expected.txt) が一致、終了値は 0。最初の試験案は記録領域を超えて両方とも終了値 97 となり、記述子とハンドルの固定条件を PE 内で直接照合するよう改訂した。さらに毎回生成する 1,025 バイトのバイナリを読み書きし、各バイトの中間値と復元結果を検査。未対応の %n は出力前に両方とも終了値 255。実機、Windows 11 日本語版、顧客隔離の判定は別に行う。

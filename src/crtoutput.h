@@ -4,11 +4,10 @@ enum { CrtText = 0x4000, CrtBinary = 0x8000, CrtError = 0x20 };
 static u32 crt_modes[CrtStreams] = {CrtText, CrtText, CrtText};
 static u32 crt_errors[CrtStreams];
 static LocalGuard *crt_reenter[ThreadLimit];
-static int crt_begin(unsigned index) {
-    LocalGuard *g = crt_stream_locks + index;
+static int crt_enter(LocalGuard *g) {
     if (crt_reenter[running]) {
         if (crt_reenter[running] != g || g->writer != running + 1)
-            fail("invalid CRT retry", index);
+            fail("invalid CRT retry", g->address);
         crt_reenter[running] = 0;
         return 1;
     }
@@ -19,6 +18,9 @@ static int crt_begin(unsigned index) {
     local_waits[running].retry = 1;
     crt_reenter[running] = g;
     return 0;
+}
+static int crt_begin(unsigned index) {
+    return crt_enter(crt_stream_locks + index);
 }
 static u32 crt_mode(u32 fd, u32 mode) {
     if (fd >= CrtStreams || (mode != CrtText && mode != CrtBinary)) {
@@ -51,13 +53,9 @@ static int crt_output_port(unsigned index, u64 handle) {
     // A named pipe requires a separate resumable completion path.
     return kind.a == 1 ? 0 : 40;
 }
-static u32 crt_output(unsigned index, u64 guest, const u8 *local, u32 length) {
-    u64 handle = crt_handles[index];
-    int problem = crt_output_port(index, handle);
-    if (problem) {
-        crt_stream_error(index, problem);
-        return 0;
-    }
+// The two runtimes own their modes, locks, errno slots and FILE flags.
+// Only transport and counting of translated bytes are shared.
+static u32 crt_send(u64 handle, int text, u64 guest, const u8 *local, u32 length, u32 *problem) {
     u8 buffer[FileBytes / 2];
     u32 done = 0;
     while (done < length) {
@@ -75,14 +73,14 @@ static u32 crt_output(unsigned index, u64 guest, const u8 *local, u32 length) {
         if (disk)
             m.value = handle;
         for (u32 i = 0; i < take; i++) {
-            if (crt_modes[index] == CrtText && source[i] == '\n')
+            if (text && source[i] == '\n')
                 m.data[m.n++] = '\r';
             m.data[m.n++] = source[i];
         }
         u32 expected = m.n;
         int success = rpc(&m);
         if (disk && !success) {
-            crt_stream_error(index, last_error == 112 ? 28 : last_error == 5 ? 13 : 9);
+            *problem = last_error == 112 ? 28 : last_error == 5 ? 13 : 9;
             break;
         }
         if (m.n != expected) {
@@ -90,16 +88,25 @@ static u32 crt_output(unsigned index, u64 guest, const u8 *local, u32 length) {
             // for each translated LF.
             u32 sent = 0;
             for (u32 i = 0; i < take; i++) {
-                sent += 1 + (crt_modes[index] == CrtText && source[i] == '\n');
+                sent += 1 + (text && source[i] == '\n');
                 if (sent > m.n)
                     break;
                 done++;
             }
-            crt_stream_error(index, 5);
+            *problem = 5;
             break;
         }
         done += take;
     }
+    return done;
+}
+static u32 crt_output(unsigned index, u64 guest, const u8 *local, u32 length) {
+    u64 handle = crt_handles[index];
+    u32 problem = crt_output_port(index, handle);
+    u32 done =
+        problem ? 0 : crt_send(handle, crt_modes[index] == CrtText, guest, local, length, &problem);
+    if (problem)
+        crt_stream_error(index, problem);
     return done;
 }
 static u64 crt_write(const u64 *a) {

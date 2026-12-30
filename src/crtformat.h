@@ -1,4 +1,4 @@
-// A legacy Win64 printf subset. Never use a guest format string as a host
+// Win64 narrow printf subset shared by the two CRTs. Never use a guest format string as a host
 // format. Formatting has no blocking calls or guest callbacks and completes
 // before any bytes are written. Work buffers belong to this process.
 enum { CrtFormatLimit = 4096, CrtPrintLimit = 16384, CrtArguments = 128 };
@@ -207,11 +207,8 @@ static void crt_string(CrtFormat *f, CrtSpec s, u8 c) {
     if (s.left)
         crt_pad(f, ' ', pad);
 }
-static u64 crt_print(unsigned id, const u64 *a) {
-    unsigned index = crt_descriptor(a[0]);
-    if (!crt_begin(index))
-        return 0;
-    CrtFormat f = {.text = a[1], .list = a[2], .indirect = id == Apivfprintf};
+static u32 crt_render(u64 text, u64 list, int indirect) {
+    CrtFormat f = {.text = text, .list = list, .indirect = indirect};
     while (crt_peek(&f)) {
         u8 c = crt_peek(&f);
         f.cursor++;
@@ -246,7 +243,14 @@ static u64 crt_print(unsigned id, const u64 *a) {
             fail("unsupported CRT format conversion", c);
         }
     }
-    u32 done = crt_output(index, 0, crt_printed, f.used);
+    return f.used;
+}
+static u64 crt_print(unsigned id, const u64 *a) {
+    unsigned index = crt_descriptor(a[0]);
+    if (!crt_begin(index))
+        return 0;
+    u32 used = crt_render(a[1], a[2], id == Apivfprintf);
+    u32 done = crt_output(index, 0, crt_printed, used);
     drop_guard(crt_stream_locks + index, 0);
-    return done == f.used ? done : 0xffffffffu;
+    return done == used ? done : 0xffffffffu;
 }

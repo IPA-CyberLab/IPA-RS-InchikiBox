@@ -7,6 +7,7 @@ static const struct {
 } contracts[] = {
     {"api-ms-win-crt-environment-l1-1-0", Ucrt},
     {"api-ms-win-crt-heap-l1-1-0", Ucrt},
+    {"api-ms-win-crt-stdio-l1-1-0", Ucrt},
     {"api-ms-win-crt-string-l1-1-0", Ucrt},
     {"api-ms-win-crt-runtime-l1-1-0", Ucrt},
     {"api-ms-win-core-processenvironment-l1-1-0", KernelBase},
