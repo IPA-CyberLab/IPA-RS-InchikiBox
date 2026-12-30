@@ -95,6 +95,24 @@ static void screen_transfer(void) {
     a[6] = 0;
     a[10] = 0x457912;
     CHECK(graphics_api(ApiTransparentBlt, a) && packets == 6);
+    // Standard size must be applied before clipping. With origin -8
+    // the second half of this two-pixel image starts at logical x=8.
+    PrivateIcon *icon = allocate_icon(2, 1, 24);
+    CHECK(icon);
+    icon_store(icon, 0, 0, 0x1f6aa2);
+    icon_store(icon, 1, 0, 0xa4521c);
+    u64 draw[4] = {view.id, (u32)-8, 0, icon->id};
+    CHECK(graphics_api(ApiDrawIcon, draw) && packets == 8);
+    for (unsigned y = 0; y < 9; y++)
+        for (unsigned x = 0; x < 13; x++) {
+            const u8 *p = pixel_at(frames->painted, x, y);
+            unsigned color = (p[0] << 16) | (p[1] << 8) | p[2];
+            CHECK(color ==
+                  (in_region(&area->clip, x + 2, y + 1) ? (x < 6 ? 0x1f6aa2u : 0xa4521cu) : 0));
+            CHECK(!decode(pixel_at(frames->painted, Width + x, y), 3));
+        }
+    CHECK(graphics_api(ApiDestroyIcon, draw + 3));
+    CHECK(!graphics_api(ApiDrawIcon, draw) && packets == 8 && last_error == 1414);
 }
 static void guards(void) {
     unsigned cursor = 0;

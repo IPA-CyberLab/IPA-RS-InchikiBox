@@ -188,9 +188,9 @@ static u64 draw_icon(ContextDC *dc, const u64 *a, int extended) {
     if (!(flags & 3) || (flags & ~31u))
         return error(87);
     if (!w)
-        w = (flags & 8) ? system_metric(11, 96) : icon->width;
+        w = (flags & 8) ? IconPixels96 : icon->width;
     if (!h)
-        h = (flags & 8) ? system_metric(12, 96) : icon->height;
+        h = (flags & 8) ? IconPixels96 : icon->height;
     if (w > 2048 || h > 2048 || (!dc->screen && !dc->bitmap))
         return error(50);
     const ColorBrush *brush = 0;

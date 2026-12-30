@@ -57,7 +57,7 @@ static u64 system_metric(int index, unsigned dpi) {
         return 3;
     case 11:
     case 12:
-        return metric_px(32, dpi);
+        return metric_px(IconPixels96, dpi);
     case 13:
     case 14:
         // Choose the largest supported cursor at or below the requested
@@ -94,7 +94,7 @@ static u64 system_metric(int index, unsigned dpi) {
         return IconHeight;
     case 49:
     case 50:
-        return metric_px(32, dpi) / 2;
+        return metric_px(IconPixels96, dpi) / 2;
     case 54:
         return metric_px(19, dpi);
     case 55:

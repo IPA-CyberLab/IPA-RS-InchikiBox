@@ -7,6 +7,7 @@
 enum {
     Tiles = 2, // physical frame width is independent of the window count
     ChildLimit = 32,
+    IconPixels96 = 32, // SM_CXICON / SM_CYICON at this process's logical DPI
     DialogBaseX = 8,
     DialogBaseY = 16,
     SmallWidth = 160,

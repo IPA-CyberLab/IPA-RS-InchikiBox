@@ -4052,3 +4052,5 @@ Linux x86-64 の手元の環境で `tests/native-entrypoints --icons` 相当を�
 最初の 2 本はどちらの PE も終了 0。同じ図柄を使い、画面の読み取りは行わず自前のメモリー DC だけを比較した。3 本目の上限と拒否時の値は実装固有の Linux 試験。
 
 4aa9b0f3 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52796220284/job/163421894992) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52796220284/job/163421895702) の CI は両方通過した。後者では起動順の処理を変える前に `legacy` が一致した回もあり、先の不一致の原因は未確定。
+
+81825e4a の [AMD64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52799170436/job/163431911563) と [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52799170436/job/163431912049) の CI は `tests/scaled.c` のコンパイルで停止した。画面寸法の問い合わせ処理を含まない単体試験でも同じ標準寸法を使えるよう、96 DPI での一辺 32 画素を `src/geometry.h` に集約した。`scaled` に負の原点、穴のある描画領域、隣の画面、破棄後の拒否を追加。手元では `scaled`、`restore`、`surfaces` と両 PE の `--icons` が通過。試験 PE の再生成はない。
