@@ -3467,3 +3467,9 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 ### 仮想ボリュームの版情報（2026-12-30）
 
 手元の Linux x86-64 で `tests/installer-inspect` の `vervolume` 80 項目が両ゲストで一致。自作の資源だけを含む 1 KiB のデータファイルを作り、排他オープン中はエラー 32、閉じた後は W/A でサイズ 324 と版・言語を取得、削除後はエラー 2。ファイルの機械種別に I386 も使ったが 32 ビット命令は実行していない。新規試験の補助 Windows 結果は未取得。既存の `fileversion`、`versionbounds`、`versionedge`、`versionbytes` は両ゲストとも各 96 項目が保存済み記録と一致。`peinventory` 単体試験で中立・日本語の優先、バッファ長、ファイル末尾、表の範囲、形式不正を確認した。
+
+### MSI 照会と大きなサービスの再試験（2026-12-30）
+
+[補助 Server 2025 x64 26100.34034](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52693372275/job/163075220147) で `vervolume` の排他オープン中は 1812 だった。前項のローカル値 32 を修正し、80 項目を再照合した。`msiverlang` 92 項目、`msiverify` 72 項目もこの x64 機の記録と一致。`msiidentity` は実装した名前だけ番号を比較する。手元の Linux x86-64 で `tests/installer-inspect` を実行し、上記の期待値と `msivolume` 88、`msireuse` 46、`msireplace` 22 項目を両ゲストで確認した。後者 3 件はローカルの期待値で、Windows 実測はまだない。
+
+[先行版 c5b9f22e](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52693372275) では Linux の両ジョブで `tests/install-long --large` がメモリ確保に失敗した。作業領域の分離後、手元の x86-64 で 26,742,784 バイトの x64 サービスと 26,743,296 バイトの ARM64 サービスのそれぞれに対し、両 ISA の自作インストーラーで、末尾変更時の拒否、未登録と巻き戻し、導入、保存、再起動、照会、停止を確認した。CPU とアドレス空間の上限に変更はない。結果の範囲は自作のパッケージとサービスに限る。

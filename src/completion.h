@@ -5,7 +5,11 @@ typedef struct {
     PortEntry entries[PortPackets];
 } PortWait;
 static IoPort *port_users[Clients][ThreadLimit];
+#ifdef IB_SESSION_IN_BROKER
+static PortWait (*port_waits)[ThreadLimit];
+#else
 static PortWait port_waits[Clients][ThreadLimit];
+#endif
 static u64 port_order;
 static u32 binding_serial;
 static void drop_packet(unsigned owner, const PortEntry *entry) {

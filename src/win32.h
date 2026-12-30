@@ -125,6 +125,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "resources.h"
 #include "messageformat.h"
 #include "version.h"
+#include "msiversion.h"
 static void detect_compatibility(void) {
     if (!exe.size[2])
         return;

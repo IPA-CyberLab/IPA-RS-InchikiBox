@@ -315,7 +315,7 @@ static void composite_keys(void) {
     // and (alpha, NULL) differ. Two copies of (alpha, NULL) conflict.
     word(data + 256 + 42, 0xb502);
     word(data + 384 + 2, 12);
-    CHECK(msi_parse(&db, n));
+    CHECK(!msi_parse_status(&db, n));
     MsiTable *t = msi_table(&db, MSI_LITERAL("Metric"));
     CHECK(t && t->keys == 2 && !msi_raw(t, 1, 1));
     word((u8 *)t->data + 4, 0);

@@ -558,3 +558,5 @@ tools/class-probe windirs winprofile winphysical winlabels tempdir tempnames tem
 `tools/host && tests/multiline-edit` で x64 と ARM64 の自作 PE が複数行 EDIT を操作します。日本語、空行、行をまたぐ選択と置換、取り消し、スクロール、書式矩形の変更、入力上限を調べます。[処理範囲と残る仕様差](docs/design.md#複数行-edit-の行と文字位置2026-12-30) も参照してください。
 
 [RDP の共有日記](docs/rdp.md#共有日記) は `tools/rdp-start new journal` で起動します。手元では `tools/host && tests/owned-document --journal` が同じ 2 個の PE で改行、空行、保存、もう一方からの読込と再起動を調べます。
+
+`tools/host && tests/installer-inspect` で、自作 PE から版・言語と MSI ファイルを照会します。同じ長さのファイルへの上書き、共有制限と繰返し照会も検査します。`tests/install-long --large` は別に、約 26 MB の自作サービスを導入し、保存した状態から起動して停止します。両試験の[対象と制限](docs/design.md#msi-の版とパッケージの検査2026-12-30)を参照してください。

@@ -1,13 +1,3 @@
-// Offsets refer to the unchanged UTF-16 text, including any CRLFs.
-// A trailing hard break has an empty final line. Even the narrowest
-// wrap width advances over at least one complete cluster.
-typedef struct {
-    u16 first, end;
-} EditRow;
-typedef struct {
-    unsigned count;
-    EditRow rows[EditCapacity + 1];
-} EditRows;
 // One stop specifies a repeating interval. Several stops are absolute,
 // relative to the start of the current visual row.
 static unsigned edit_tab(const EditTabs *tabs, unsigned x) {

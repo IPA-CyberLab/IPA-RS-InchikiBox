@@ -405,7 +405,11 @@ static u64 volume_serial, last_file_index;
 enum { ReadMetadata = 128, WriteMetadata = 256, DetailsName = 72 };
 static int state_dirty;
 static unsigned file_count, opens[Clients];
+#ifdef IB_SESSION_IN_BROKER
+static Handle (*handles)[OpenCount];
+#else
 static Handle handles[Clients][OpenCount];
+#endif
 static SyncObject objects[SyncCount];
 static unsigned guest_pid(unsigned index) {
     return (index + 1) * 4;
@@ -628,8 +632,10 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
         f->reservation = f->growth = 0;
         resize_contents(f, 0);
         f->written = f->changed = disk_now;
-        if (truncated)
+        if (truncated) {
+            f->revision++;
             watch_modified(f, WatchSize | WatchWrite);
+        }
         state_dirty = 1;
     }
     msg->error = 0;

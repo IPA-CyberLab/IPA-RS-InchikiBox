@@ -1,0 +1,12 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiVerifyPackageW
+MsiVerifyPackageA
+MsiOpenDatabaseW
+MsiDatabaseOpenViewW
+MsiViewExecute
+MsiViewFetch
+MsiViewClose
+MsiCloseHandle
+MsiRecordGetFieldCount
+MsiRecordGetStringW

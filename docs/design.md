@@ -3306,7 +3306,7 @@ Windows 11 26H2 日本語版を対象とする。Microsoft Learn Win32 の [EN_U
 
 [EM_SETRECT](https://learn.microsoft.com/en-us/windows/win32/controls/em-setrect) を送ると表示は新しい幅で折り返す。補助機での [EM_FMTLINES](https://learn.microsoft.com/en-us/windows/win32/controls/em-fmtlines) と WM_GETTEXT の観測から、出力用に書式を指定した時点の幅を残し、行索引の作業領域を描画と共用する。テキスト取得用の計算で表示位置を動かさない。フォントに依存する行数の固定値を避け、挿入した区切りの数、前後の本文と選択、通知を比較する。
 
-Win32 公開仕様の [MsiGetFileVersionW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetfileversionw)・[A](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetfileversiona) と [MsiVerifyPackageW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiverifypackagew)・[A](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiverifypackagea) を参照。`msiverlang` は固定値、表示用文字列、製品版を区別できる自作 VERSIONINFO と複数の翻訳を持つ。`msiverify` は作成前、排他的に書き込み中、閉じた後、削除後を照会し、一般ファイルと 2 表だけの自作データベースを比較する。インストール、構成、修復は実行しない。
+Win32 公開仕様の [MsiGetFileVersionW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetfileversionw)・[A](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetfileversiona) と [MsiVerifyPackageW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiverifypackagew)・[A の宣言](https://learn.microsoft.com/en-us/windows/win32/api/msi/) を参照。`msiverlang` は固定値、表示用文字列、製品版を区別できる自作 VERSIONINFO と複数の翻訳を持つ。`msiverify` は作成前、排他的に書き込み中、閉じた後、削除後を照会し、一般ファイルと 2 表だけの自作データベースを比較する。インストール、構成、修復は実行しない。
 
 ### 比較するバイトの符号と個数（2026-12-30）
 
@@ -3319,3 +3319,15 @@ Win32 公開仕様の [MsiGetFileVersionW](https://learn.microsoft.com/en-us/win
 承認済みイメージは従来どおり検証済みの読み取り専用資源から取得する。それ以外のファイルはワーカーが現在の仮想ボリュームで共有規則を適用して開き、位置指定で読む。リンク宣言検査とヘッダー・セクションの確認を共用する。セクションの範囲と重なりを検査し、RT_VERSION、ID 1、言語の 3 段をたどる。言語指定がなければ中立、日本語、日本語の主言語、米国英語、最初の ID の順。選択した表と値の位置を個別に検査し、メタデータに続く同じ資源領域内のデータだけを扱う。コードのマップ、DLL 初期化、インポート解決、ホストパスへのアクセスは行わない。
 
 1 件につき既存の 4 KiB 読取り最大 12 回と 2 ページのキャッシュを使う。最大 64 KiB の出力用配列はワーカー内で逐次再利用する。名前による資源、複数ファイルの MUI 合成、別セクションに分かれた値、通常とは異なる表の配置や読取り上限を超えるものは未対応。データを読めた場合でもロード可能・実行可能とは判断しない。
+
+### MSI の版とパッケージの検査（2026-12-30）
+
+Windows 11 26H2 日本語版を対象とする。上記の照会 API と Microsoft Learn の [File 表](https://learn.microsoft.com/en-us/windows/win32/msi/file-table)、[Language](https://learn.microsoft.com/en-us/windows/win32/msi/language) を参照した。`MsiGetFileVersionA/W` は VS_FIXEDFILEINFO のファイル版を 4 個の十進数に変換する。翻訳表から言語 ID を集め、同じ言語の別コードページをまとめる。現在は昇順、最大 32 言語。両出力の長さを個別に扱い、版の出力が短いときにも言語を返す。共有違反でファイルを読めないときの版情報 API のエラー 1812 と MSI の 1006 は補助 x64 機に基づく。
+
+`MsiVerifyPackageA/W` は既存の複合ファイルと表の読取り器を使う。通常のファイルはその都度読み取り用に開き、書込みと削除の共有を許さない。使用中のビューを維持したまま、空きスロットで解析して解放する。正常に読めた最後のファイルの ID・内容の改訂番号・長さだけをプロセス内で覚え、開き直したハンドルで 3 つが一致するときに限り再読取りを省く。通常の書込みとサイズ変更のほか、切詰めや同じ長さのコピーでも改訂番号を進める。読取り専用検査モードではこの省略を行わない。承認済み媒体は既存の媒体検査を使う。成功が示す範囲は対応する表の読取りまで。署名、全表の制約、インストールの成功や実行許可は判定しない。
+
+### 大きなサービスと作業領域の寿命（2026-12-30）
+
+1 プロセス 32 MiB の上限で、仲介側はクローンの後に照合用ファイルの最終バイトを含む 64 KiB 境界までを保持し、展開用の余白を解放する。実行側の展開領域は維持する。ハンドル、ファイル位置、ディレクトリ監視と完了ポートの待ち行列は仲介側だけに割り当てる。ゲスト DLL がない場合はそのエクスポート表を省く。
+
+文字変換、部分文字列検索、挿入直後の高さの仮計算と版情報読取りは、コールバックやスレッド切替を挟まない区間に限って同じ 256 KiB を再利用する。行索引は画面用の領域に移した。本文、取り消し履歴と行索引の参照が残る場合も作業領域との重なりはない。

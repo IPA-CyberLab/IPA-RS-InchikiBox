@@ -46,7 +46,7 @@ static unsigned fresh(unsigned sector) {
 static void corrupt(unsigned pos, unsigned n, u32 value) {
     unsigned length = fresh(512);
     encode(db.file + pos, n, value);
-    CHECK(!msi_parse(&db, length));
+    CHECK(msi_parse_status(&db, length) != 0);
 }
 static void binary_markers(void) {
     // An object column holds a presence marker, not a string ID. In
@@ -215,7 +215,7 @@ static void catalog(void) {
     binary_markers();
     for (unsigned sector = 512; sector <= 4096; sector *= 8) {
         unsigned length = fresh(sector);
-        CHECK(msi_parse(&db, length) && db.count == 2);
+        CHECK(!msi_parse_status(&db, length) && db.count == 2);
         MsiTable *metric = msi_table(&db, MSI_LITERAL("Metric"));
         schema_views();
         view_checks();

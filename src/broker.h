@@ -1223,9 +1223,21 @@ static _Noreturn void broker(void) {
         PipeStore streams;
         NetStore network;
         SectionStore pages;
+#ifdef IB_SESSION_IN_BROKER
+        FileCursor positions[Clients * OpenCount];
+        DirectoryWatch watches[WatchSlots];
+        PortWait port_waits[Clients][ThreadLimit];
+        Handle handles[Clients][OpenCount];
+#endif
     };
     struct Storage *store = (struct Storage *)reserve(sizeof *store);
     registry = &store->keys;
+#ifdef IB_SESSION_IN_BROKER
+    positions = store->positions;
+    watches = store->watches;
+    port_waits = store->port_waits;
+    handles = store->handles;
+#endif
     pipe_store = &store->streams;
     loopback = &store->network;
     section_store = &store->pages;

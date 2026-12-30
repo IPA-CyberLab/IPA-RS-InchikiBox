@@ -98,8 +98,13 @@ static void quota_suite(void) {
     object_request(0, &cut);
     CHECK(cut.value && volume_used == VolumeBytes / 2 + 1);
     files[0].bytes[0] = 0x78;
+    u32 previous_revision = files[1].revision;
+    u64 destination = files[1].identity;
     CHECK(!disk_path_operation(&cp) && file_count == 2 && volume_used == 2);
     CHECK(files[1].bytes != files[0].bytes && files[1].bytes[0] == 0x78);
+    CHECK(files[1].identity == destination && files[1].revision == previous_revision + 1);
+    previous_revision = files[1].revision;
+    CHECK(!disk_path_operation(&cp) && files[1].revision == previous_revision + 1);
     memset(transfer_bytes, 0xa5, VolumeBytes);
     Message read = {.op = ReadLarge, .n = VolumeBytes, .value = h, .c = 1};
     object_request(0, &read);

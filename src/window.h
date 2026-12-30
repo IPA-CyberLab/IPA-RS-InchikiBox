@@ -35,6 +35,7 @@ enum {
 #include "classes.h"
 #include "wintree.h"
 #include "editbuffer.h"
+#include "textwork.h"
 static void instruction(void);
 static void thread_boundary(void);
 static u64 call_guest5(u64 target, u64 first, u64 second, u64 third, u64 fourth, u64 fifth) {

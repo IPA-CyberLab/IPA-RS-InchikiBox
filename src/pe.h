@@ -17,6 +17,14 @@ static u64 input_room(u64 bytes) {
     unsigned room = image_room(bytes);
     return bytes > Capacity && bytes < room ? room : bytes + 1;
 }
+// Only a worker may need the padding used to expand a raw image in
+// place. After cloning, the broker retains all reference bytes and
+// rounds up to a multiple of every supported Linux page size.
+static inline u64 reference_room(u64 bytes) {
+    u64 mapped = input_room(bytes);
+    u64 keep = (bytes + 65535) & ~65535ul;
+    return keep < mapped ? keep : mapped;
+}
 static u8 *file;
 static u64 length;
 static u64 field(u64 pos, unsigned bytes) {

@@ -342,9 +342,7 @@ static int msi_check_table(MsiData *db, MsiTable *t) {
     return msi_stream(&db->book, t->name, &t->data, &size) && msi_row_layout(t, size) &&
            msi_valid_rows(db, t);
 }
-static int msi_parse(MsiData *db, unsigned size) {
-    if (!cfb_read(&db->book, db->file, size))
-        return 0;
+static int msi_parse_tables(MsiData *db) {
     const u8 *root = cfb_directory(&db->book, 0);
     if (decode(root + 80, 8) != 0xc1084 || decode(root + 88, 8) != 0x46000000000000c0ull ||
         !msi_strings(db) || !msi_schema(db))
@@ -353,4 +351,9 @@ static int msi_parse(MsiData *db, unsigned size) {
         if (!msi_check_table(db, db->tables + i))
             return 0;
     return 1;
+}
+static u32 msi_parse_status(MsiData *db, unsigned size) {
+    if (!cfb_read(&db->book, db->file, size))
+        return 1619;
+    return msi_parse_tables(db) ? 0 : MsiInvalid;
 }

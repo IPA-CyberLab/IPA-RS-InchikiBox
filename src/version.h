@@ -1,8 +1,5 @@
 #include "versioninfo.h"
 #include "versionfile.h"
-// A synchronous query owns this buffer through the copy into guest memory.
-// Keep it out of the broker, guest address space and the per-thread stack.
-static u8 version_buffer[65536];
 static u32 version_read(u64 handle, unsigned *length) {
     Message m = {.op = SizeDisk, .value = handle};
     if (!rpc(&m))
@@ -11,8 +8,8 @@ static u32 version_read(u64 handle, unsigned *length) {
         return 50;
     FileLink view = {.handle = handle, .length = m.a};
     LinkInput input = {.source = &view, .read = file_link_read};
-    u32 status =
-        version_file_data(&input, view.length, version_buffer, sizeof version_buffer, length);
+    u32 status = version_file_data(&input, view.length, text_work->version,
+                                   sizeof text_work->version, length);
     return view.status ? view.status : status;
 }
 static u32 version_disk(u64 name, int wide, unsigned *length) {
@@ -25,7 +22,7 @@ static u32 version_disk(u64 name, int wide, unsigned *length) {
     put_path(&m, &path.relative);
     u64 handle = rpc(&m);
     if (handle == ~0ul)
-        return last_error;
+        return last_error == 32 ? NoResourceData : last_error;
     u32 result = version_read(handle, length);
     m = (Message){.op = CloseObject, .value = handle};
     if (!rpc(&m))
@@ -34,7 +31,7 @@ static u32 version_disk(u64 name, int wide, unsigned *length) {
 }
 // Prefer loader identities for approved images. All other reads go through
 // the caller's virtual volume, with the usual sharing and access checks.
-static const u8 *version_resource(u64 name, int wide, unsigned *length) {
+static const u8 *version_resource(u64 name, int wide, VersionNode *root) {
     if (!name) {
         last_error = 87;
         return 0;
@@ -50,7 +47,7 @@ static const u8 *version_resource(u64 name, int wide, unsigned *length) {
             last_error = status;
             return 0;
         }
-        bytes = version_buffer;
+        bytes = text_work->version;
     } else {
         Module *m = module_image(index);
         if (!m->size[2]) {
@@ -64,12 +61,10 @@ static const u8 *version_resource(u64 name, int wide, unsigned *length) {
         size = decode(entry + 4, 4);
         bytes = image_table(m, decode(entry, 4), size);
     }
-    VersionNode root;
-    if (!version_root(bytes, size, &root)) {
+    if (!version_root(bytes, size, root)) {
         last_error = 13;
         return 0;
     }
-    *length = root.end;
     return bytes;
 }
 // The observed Unicode buffer keeps a second area after the four-byte
@@ -79,10 +74,11 @@ enum { VersionMarker = 0x58324546 };
 static u64 version_copy(const u64 *a, int size_only, int wide) {
     if (size_only && a[1])
         save(a[1], 4, 0);
-    unsigned size;
-    const u8 *source = version_resource(a[0], wide, &size);
+    VersionNode root;
+    const u8 *source = version_resource(a[0], wide, &root);
     if (!source)
         return 0;
+    unsigned size = root.end;
     if (size_only)
         return 2 * size + 4;
     if (!a[3])

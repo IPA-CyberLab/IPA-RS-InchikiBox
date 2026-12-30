@@ -81,7 +81,11 @@ static void check_table(unsigned index) {
     CHECK(count && count == expected && (sparse_exports(index) ? span > count : span == count));
     if (index == Msi) {
         CHECK(load(dir + 16, 4) == 1);
-        CHECK(count == 80 && span == 232);
+        CHECK(count == 84 && span == 232);
+        CHECK(numbered_service(Msi, 156) == ApiMsiVerifyPackageA);
+        CHECK(numbered_service(Msi, 157) == ApiMsiVerifyPackageW);
+        CHECK(numbered_service(Msi, 194) == ApiMsiGetFileVersionA);
+        CHECK(numbered_service(Msi, 195) == ApiMsiGetFileVersionW);
         CHECK(numbered_service(Msi, 63) == ApiMsiGetLanguage);
         CHECK(service_number(ApiMsiGetLanguage) == 63);
         CHECK(numbered_service(Msi, 110) == ApiMsiQueryFeatureStateA);
@@ -606,6 +610,13 @@ static void section_moves(void) {
     CHECK(input_room(Capacity) == Capacity + 1);
     CHECK(input_room(Capacity + 1) == 2 * Capacity);
     CHECK(input_room(ImageLimit) == ImageLimit + 1);
+    CHECK(reference_room(Capacity + 1) == Capacity + 65536);
+    CHECK(reference_room(LargeExeLimit) == LargeExeLimit);
+    for (unsigned n = 1; n <= LargeExeLimit; n += 4093) {
+        u64 keep = reference_room(n);
+        CHECK(keep >= n && keep <= input_room(n));
+        CHECK(keep == input_room(n) || !(keep & 65535));
+    }
     // Compare the overlapping implementation with a separate input and
     // output oracle. Vary both sets of gaps, including a zero-fill section.
     for (unsigned pattern = 0; pattern < 65536; pattern++) {

@@ -45,9 +45,20 @@ typedef union {
     ComboData combo;
 } ControlBuffer;
 _Static_assert(sizeof(ControlBuffer) == sizeof(EditLine), "control reservation");
+// Offsets refer to the unchanged UTF-16 text, including any CRLFs.
+// A trailing hard break has an empty final line. Even the narrowest
+// wrap width advances over at least one complete cluster.
+typedef struct {
+    u16 first, end;
+} EditRow;
+typedef struct {
+    unsigned count;
+    EditRow rows[EditCapacity + 1];
+} EditRows;
 typedef struct {
     ControlBuffer slots[ChildLimit];
     u16 work[EditCapacity + 1];
+    EditRows map;
 } ControlStorage;
 static ControlStorage *control_storage;
 static EditVersion *edit_version(EditLine *e) {

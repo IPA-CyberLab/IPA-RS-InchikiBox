@@ -5,6 +5,7 @@
 #include "msiaction.h"
 #include "msiui.h"
 #include "msilink.h"
+static u32 msi_file_version(const u64 *a, int wide);
 static u64 installer_api(unsigned id, const u64 *a) {
     if ((action_caller && action_caller != running + 1) ||
         (resident_first_helper && running >= resident_first_helper))
@@ -37,6 +38,12 @@ static u64 installer_api(unsigned id, const u64 *a) {
         }
     }
     switch (id) {
+    case ApiMsiVerifyPackageA:
+    case ApiMsiVerifyPackageW:
+        return msi_verify_package(a[0], id == ApiMsiVerifyPackageW);
+    case ApiMsiGetFileVersionA:
+    case ApiMsiGetFileVersionW:
+        return msi_file_version(a, id == ApiMsiGetFileVersionW);
     case ApiMsiGetLanguage: {
         MsiSession *s = msi_session(a[0]);
         u32 language;

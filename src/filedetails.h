@@ -62,6 +62,9 @@ static u32 details_operation(unsigned owner, Message *m, unsigned n) {
         m->b = h->granted;
         m->c = h->cursor->overlapped ? 0 : 32;
         file_snapshot(m, f, m->a);
+        // Internal content stamp for a read-authorized worker. The
+        // Win32/NT encoders never expose this word to the application.
+        m->a = h->rights & 1 ? f->revision : 0;
         return 0;
     }
     if (f->archive)

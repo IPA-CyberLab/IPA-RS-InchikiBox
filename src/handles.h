@@ -33,7 +33,11 @@ static u32 issue_handle(unsigned owner, unsigned index) {
 }
 // One cursor belongs to an open file description, including its directory
 // enumeration. Copies can outlive the original slot or its whole process.
+#ifdef IB_SESSION_IN_BROKER
+static FileCursor *positions;
+#else
 static FileCursor positions[Clients * OpenCount];
+#endif
 static FileCursor *free_cursor(void) {
     for (unsigned i = 0; i < Clients * OpenCount; i++)
         if (!positions[i].refs)

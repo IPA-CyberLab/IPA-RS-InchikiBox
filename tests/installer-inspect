@@ -7,17 +7,16 @@ export LC_ALL=C
 tools/preflight build/inchiki
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
-for suite in msiidentity vervolume msiverlang msiverify; do
+# Every implemented name must retain the observed ordinal. Unimplemented
+# names are zero. The local full record pins which ones are available.
+awk 'NR==1 {for(i=1;i<=NF;i++) id[i]=$i}
+     NR==2 {if(NF!=96 || $96!=92)exit 1; for(i=1;i<=NF;i++)if($i&&$i!=id[i])exit 1}
+     END {if(NR!=2)exit 1}' tests/msiidentity/{observed,expected}.txt
+for suite in msiidentity vervolume msiverlang msiverify msivolume msireuse msireplace; do
     (cd "tests/$suite" && sha256sum -c --strict --quiet SHA256SUMS)
     for guest in x86_64 aarch64; do
         status=0
         timeout 12 build/inchiki "tests/$suite/$guest.exe" </dev/null >"$dir/raw" 2>"$dir/err" || status=$?
-        if [[ $suite == msiverlang || $suite == msiverify ]]; then
-            [[ $status == 255 && ! -s $dir/raw ]]
-            grep -q '^unsupported import MsiGetFileVersionA ' "$dir/err"
-            echo "$guest $suite MsiGetFileVersionA unavailable"
-            continue
-        fi
         [[ $status == 0 && ! -s $dir/err && $(stat -c%s "$dir/raw") == 384 ]]
         od -An -v -tu4 "$dir/raw" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}END{print ""}' >"$dir/record"
         echo "$guest $suite record=[$(cat "$dir/record")]"

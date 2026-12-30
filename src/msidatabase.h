@@ -23,52 +23,116 @@ static void msi_close_handle(MsiObject *o) {
     }
     msi_release(o);
 }
-static u32 msi_read_file(const Name *path, u8 *dest, unsigned capacity, unsigned *length) {
+static u64 msi_open_read(const Name *path) {
     Message m = {.op = OpenDisk, .a = disk_access(0x80000000), .b = 1, .c = 3};
     put_path(&m, path);
-    u64 handle = rpc(&m);
-    if (handle == ~0ul)
-        return 1619;
-    m = (Message){.op = SizeDisk, .value = handle};
-    u32 err = 0;
+    return rpc(&m);
+}
+static u32 msi_read_contents(u64 handle, u8 *dest, unsigned capacity, unsigned *length) {
+    Message m = {.op = SizeDisk, .value = handle};
     if (!rpc(&m))
-        err = 1619;
-    else if (m.b || m.a > capacity)
-        err = 50;
+        return 1619;
+    if (m.b || m.a > capacity)
+        return 50;
     unsigned size = m.a;
-    for (unsigned pos = 0; !err && pos < size;) {
+    for (unsigned pos = 0; pos < size;) {
         unsigned bytes = size - pos > FileBytes ? FileBytes : size - pos;
-        if (binary_read(&m, handle, pos, bytes)) {
-            err = 1619;
-            break;
-        }
+        if (binary_read(&m, handle, pos, bytes))
+            return 1619;
         memcpy(dest + pos, m.data, bytes);
         pos += bytes;
     }
-    m = (Message){.op = CloseObject, .value = handle};
-    if (!rpc(&m))
+    *length = size;
+    return 0;
+}
+static u32 msi_finish_read(u64 handle, u32 status) {
+    Message m = {.op = CloseObject, .value = handle};
+    return rpc(&m) ? status : 1619;
+}
+static u32 msi_read_file(const Name *path, u8 *dest, unsigned capacity, unsigned *length) {
+    u64 handle = msi_open_read(path);
+    if (handle == ~0ul)
         return 1619;
-    if (!err)
-        *length = size;
-    return err;
+    return msi_finish_read(handle, msi_read_contents(handle, dest, capacity, length));
+}
+// Verification never publishes a database or borrows another caller's
+// view. Remember only the identity of the last successfully parsed file.
+// The open above still checks the current ACL, share and delete state.
+// Share-read excludes writers and writable sections for the whole query.
+typedef struct {
+    u64 identity, length;
+    u32 revision;
+} MsiVerified;
+static u32 msi_check_book(u64 handle) {
+    static MsiVerified checked;
+    MsiVerified now = {0};
+    if (!inspect_state) {
+        Message m = {.op = FileDetails, .value = handle};
+        if (!rpc(&m) || m.n < DetailsName + 2 || !(m.b & 1))
+            return 1619;
+        now = (MsiVerified){decode(m.data + 40, 8), decode(m.data + 56, 8), m.a};
+        if (now.identity && now.identity == checked.identity && now.revision == checked.revision &&
+            now.length == checked.length)
+            return 0;
+    }
+    for (unsigned i = 0; i < MsiBooks; i++) {
+        MsiData *db = msi_books + i;
+        if (db->refs)
+            continue;
+        db->refs = 1;
+        unsigned n;
+        u32 status = msi_read_contents(handle, db->file, sizeof db->file, &n);
+        if (!status)
+            status = msi_parse_status(db, n);
+        msi_drop(db);
+        if (!status)
+            checked = now;
+        return status;
+    }
+    return 8;
+}
+static u32 msi_book_path(u64 name, int wide, ResolvedPath *path) {
+    if (!msi_books)
+        return 8;
+    if (!resolve_path(name, wide, 0, path) || !path->relative.ch[0] || path->trailing)
+        return 1619;
+    return 0;
+}
+static u32 msi_verify_package(u64 name, int wide) {
+    if (!name)
+        return 87;
+    if (msi_media_name(name, wide)) {
+        unsigned index;
+        u32 status = msi_media_acquire(&index, 1);
+        if (!status)
+            msi_drop(msi_books + index);
+        return status;
+    }
+    ResolvedPath path;
+    u32 status = msi_book_path(name, wide, &path);
+    if (status)
+        return status;
+    u64 h = msi_open_read(&path.relative);
+    if (h == ~0ul)
+        return 1619;
+    return msi_finish_read(h, msi_check_book(h));
 }
 static u32 msi_read_book(MsiData *db, const Name *path) {
     unsigned size;
     u32 err = msi_read_file(path, db->file, sizeof(db->file), &size);
     if (err)
         return err;
-    return msi_parse(db, size) ? 0 : MsiInvalid;
+    return msi_parse_status(db, size) ? MsiInvalid : 0;
 }
 static u32 msi_acquire_book(u64 name, int wide, unsigned *index) {
     if (!name)
         return 87;
     if (msi_media_name(name, wide))
         return msi_media_acquire(index, 1);
-    if (!msi_books)
-        return 8;
     ResolvedPath path;
-    if (!resolve_path(name, wide, 0, &path) || !path.relative.ch[0] || path.trailing)
-        return 1619;
+    u32 status = msi_book_path(name, wide, &path);
+    if (status)
+        return status;
     for (unsigned i = 0; i < MsiBooks; i++) {
         MsiData *db = msi_books + i;
         if (db->refs)

@@ -1,5 +1,6 @@
 #include "linux.h"
 #include "bytes.h"
+#define IB_SESSION_IN_BROKER
 #include "broker.h"
 #include "memory.h"
 #include "nt.h"
@@ -125,13 +126,24 @@ static int same_option(const char *a, const char *b) {
 // before seccomp. Map only the private arenas this worker can address.
 // No PE header is interpreted before installing the syscall filter.
 typedef struct {
-    NlsWork nls;
+    // Both use a single synchronous scratch area. Conversion, substring
+    // search, draft measurement and VERSIONINFO reads do not call one
+    // another. Never retain a pointer across a callback or scheduling.
+    union {
+        NlsWork nls;
+        TextWork text;
+    };
     AppMenu menus[AppMenus];
     SearchCursor searches[SearchLimit];
-    ExportTable tables[LibraryLimit];
-    Export exports[ExportLimit];
     _Alignas(Page) u8 backing[];
 } WorkerMemory;
+// Prefix the same mapping with page-aligned export tables only for
+// processes with DLLs. This preserves the alignment of the heap and the
+// continuous backing used for optional pages after WorkerMemory.
+typedef struct {
+    _Alignas(Page) ExportTable tables[LibraryLimit];
+    Export exports[ExportLimit];
+} WorkerLibraries;
 static u8 *spare_image;
 // No new mappings are possible after seccomp. Reserve optional arenas
 // after all required image slots, never in the broker or before cloning.
@@ -258,7 +270,8 @@ static long allocate_worker(unsigned slot) {
     u64 arenas = heap_capacity + private_pages * Page + (worker_threads - 1) * STRIDE +
                  system_room + LoaderSpan;
     int pack = headless && slot == 1 && action_count && media_path && !driver_worker;
-    u64 needed = sizeof(WorkerMemory) + arenas + (pack ? 0 : bytes);
+    u64 prefix = library_count ? sizeof(WorkerLibraries) : 0;
+    u64 needed = prefix + sizeof(WorkerMemory) + arenas + (pack ? 0 : bytes);
     long core = 0;
     if (program_slices && !deferred.slot && !slot && exe.room <= FullExeLimit) {
         // Bounded private backing before seccomp, within the same AS limit.
@@ -276,8 +289,9 @@ static long allocate_worker(unsigned slot) {
         core = sys(Map, 0, needed, 3, 0x22, -1);
     if (core <= 0)
         return core ? -core : 12;
-    WorkerMemory *m = (WorkerMemory *)core;
+    WorkerMemory *m = (WorkerMemory *)(core + prefix);
     worker_nls = &m->nls;
+    text_work = &m->text;
     app_menus = m->menus;
     pool = m->backing;
     private_bytes = pool + heap_capacity;
@@ -289,8 +303,9 @@ static long allocate_worker(unsigned slot) {
     if (driver_worker)
         spare_image = next;
     if (library_count) {
-        tables = m->tables;
-        export_storage = m->exports;
+        WorkerLibraries *libs = (WorkerLibraries *)core;
+        tables = libs->tables;
+        export_storage = libs->exports;
         if (!pack)
             for (unsigned i = 0; i < library_count; i++)
                 assign_image(libraries + i, &next);

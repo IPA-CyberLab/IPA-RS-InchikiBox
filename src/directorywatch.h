@@ -34,7 +34,11 @@ typedef struct {
     u8 data[FileBytes];
 } DirectoryWatch;
 // Storage is demand paged. Idle sessions use no report buffers.
+#ifdef IB_SESSION_IN_BROKER
+static DirectoryWatch *watches;
+#else
 static DirectoryWatch watches[WatchSlots];
+#endif
 static u32 watched;
 static DirectoryWatch *watch_for(FileCursor *endpoint) {
     for (u32 mask = watched; mask; mask &= mask - 1) {

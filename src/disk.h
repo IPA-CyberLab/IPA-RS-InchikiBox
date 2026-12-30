@@ -326,6 +326,9 @@ static u32 disk_path_operation(Message *m) {
         int creating = !target;
         unsigned previous_size = target ? target->length : 0;
         u64 identity = target ? target->identity : 0;
+        // Overwriting preserves the destination ID. Its content stamp
+        // must advance even for a same-size copy from an older file.
+        u32 revision = target ? target->revision + 1 : 0;
         if (!target) {
             if (file_count >= entry_limit() || last_file_index >= ~1ul)
                 return 112;
@@ -342,6 +345,7 @@ static u32 disk_path_operation(Message *m) {
         target->reservation = target->growth = 0;
         target->image_owners = 0;
         target->identity = identity;
+        target->revision = revision;
         target->created = target->accessed = target->changed = disk_now;
         target->name = to;
         target->nonresident = target->length > resident_limit(&to);

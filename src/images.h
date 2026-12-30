@@ -141,13 +141,26 @@ static long release_program(unsigned slot) {
     }
     return error;
 }
+static void trim_reference(const Blob *file) {
+    u64 keep = reference_room(file->used);
+    u64 mapped = input_room(file->used);
+    if (keep < mapped) {
+        long status = call(UnmapHost, (long)(file->data + keep), mapped - keep, 0);
+        if (status)
+            fail("broker reference padding", -status);
+    }
+}
 static void prepare_broker_images(void) {
     if (paged_exe)
         return;
     // Retain only the reference bytes needed to pin an installed image.
     for (unsigned i = 0; i < clients; i++) {
-        if (approved[i].reference)
+        if (approved[i].reference) {
+            trim_reference(&programs[i].image);
+            for (unsigned j = 0; j < programs[i].count; ++j)
+                trim_reference(&programs[i].dlls[j]);
             continue;
+        }
         long error = release_program(i);
         if (error)
             fail("broker input unmap", error);

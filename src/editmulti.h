@@ -28,29 +28,29 @@ static EditArea edit_area(GuestWindow *c) {
 // may be formed or removed on either side of the inserted text.
 static int edit_fits(GuestWindow *c, unsigned start, unsigned end, const u16 *text,
                      unsigned count) {
-    static EditVersion scratch;
+    EditVersion *scratch = &text_work->draft;
     EditArea a = edit_area(c);
     const EditVersion *v = edit_version(edit_line(c));
-    scratch.length = start + count + v->length - end;
-    memcpy(scratch.value, v->value, start * 2);
-    memcpy(scratch.value + start, text, count * 2);
-    memcpy(scratch.value + start + count, v->value + end, (v->length - end + 1) * 2);
-    return edit_build_rows(0, &scratch, a.width, edit_horizontal(c) ? 0 : edit_advance,
+    scratch->length = start + count + v->length - end;
+    memcpy(scratch->value, v->value, start * 2);
+    memcpy(scratch->value + start, text, count * 2);
+    memcpy(scratch->value + start + count, v->value + end, (v->length - end + 1) * 2);
+    return edit_build_rows(0, scratch, a.width, edit_horizontal(c) ? 0 : edit_advance,
                            &edit_line(c)->tabs, a.lines) <= a.lines;
 }
 static const EditRows *edit_wrapped_rows(GuestWindow *c, unsigned wrap) {
-    static EditRows map;
+    EditRows *map = &control_storage->map;
     static u64 hwnd;
     static unsigned revision, width;
     EditLine *e = edit_line(c);
     unsigned target = edit_horizontal(c) ? ~0u : wrap;
-    if (hwnd != c->hwnd || revision != e->revision || width != target || !map.count) {
-        edit_rows(&map, edit_version(e), wrap, edit_horizontal(c) ? 0 : edit_advance, &e->tabs);
+    if (hwnd != c->hwnd || revision != e->revision || width != target || !map->count) {
+        edit_rows(map, edit_version(e), wrap, edit_horizontal(c) ? 0 : edit_advance, &e->tabs);
         hwnd = c->hwnd;
         revision = e->revision;
         width = target;
     }
-    return &map;
+    return map;
 }
 static const EditRows *edit_map(GuestWindow *c, EditArea area) {
     EditLine *e = edit_line(c);

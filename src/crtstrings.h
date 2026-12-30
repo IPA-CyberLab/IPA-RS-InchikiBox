@@ -1,6 +1,6 @@
 // Scan guest code units, not host chars or wchar_t. Never inspect the
 // next page after a terminator, nor hold two view grants at once.
-enum { CrtScanBytes = 16 * 1024 * 1024, CrtPatternLimit = 65535 };
+enum { CrtScanBytes = 16 * 1024 * 1024 };
 enum {
     CrtCount,
     CrtLimitedCount,
@@ -78,7 +78,7 @@ static u64 crt_members(u64 text, u64 set, unsigned width, unsigned op) {
 // Linear prefix search bounds repeated-prefix inputs as well as output.
 // Save a stable pattern before indexing it, including on mapped views.
 static u64 crt_substring(u64 text, u64 pattern, unsigned width) {
-    static u16 units[CrtPatternLimit], prefix[CrtPatternLimit];
+    u16 *units = text_work->pattern.units, *prefix = text_work->pattern.prefix;
     unsigned n = 0, matched = 0;
     for (;;) {
         u32 c = crt_unit(pattern, width, n);
