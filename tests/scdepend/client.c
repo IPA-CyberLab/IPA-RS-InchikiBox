@@ -16,7 +16,12 @@ static union {
     B bytes[256];
 } out;
 static const W *const roots[] = {L"dnscache", L"iphlpsvc", L"NetProfM", L"WinHttpAutoProxySvc"};
+#ifdef JAPANESE_DEPENDENT
+static const W label[] = L"日本 Offline";
+static const char cp932[] = "\x93\xfa\x96\x7b Offline";
+#else
 static const W label[] = L"InchikiBox Boot Job";
+#endif
 static H manager;
 enum { Sentinel = 0x45321234 };
 static int equal(const W *left, const W *right) {
@@ -41,7 +46,11 @@ static int read_list(H root, int wide, D mask, D size, D *need, D *n) {
 static void check_result(H root, int wide, D filter, D state) {
     D n = Sentinel, need = Sentinel;
     D key = sizeof NAME / (wide ? 1 : 2);
+#ifdef JAPANESE_DEPENDENT
+    D size = sizeof(Row) + key + (wide ? sizeof label : sizeof cp932);
+#else
     D size = sizeof(Row) + key + sizeof label / (wide ? 1 : 2);
+#endif
     int ok = read_list(root, wide, filter, 0, &need, &n);
     if (!state) {
         CHECK(ok && !n && need == Sentinel, 3);
@@ -66,7 +75,13 @@ static void check_result(H root, int wide, D filter, D state) {
               out.row.status.accepted == (state == 4) && !out.row.pad,
           9);
     string_at(sizeof(Row), NAME, wide);
+#ifdef JAPANESE_DEPENDENT
+    const B *expected = wide ? (const B *)label : (const B *)cp932;
+    for (D i = 0; i < size - sizeof(Row) - key; i++)
+        CHECK(out.bytes[sizeof(Row) + key + i] == expected[i], 23);
+#else
     string_at(sizeof(Row) + key, label, wide);
+#endif
 }
 static void query(const W *key, D state) {
     H root = OpenServiceW(manager, key, 8);

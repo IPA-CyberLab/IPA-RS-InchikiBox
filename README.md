@@ -264,6 +264,8 @@ Windows の比較は、破棄できるプロファイルに限り `./tests/refer
 
 `tools/host && tests/install-requirements` は、4 つの仮想サービスを前提にする自作 MSI を使います。それぞれのサービスから依存しているジョブを逆引きし、導入前、停止中、再起動後の一覧と状態を確認します。
 
+`tools/host && tests/install-requirements --localized` では、MSI のプロパティからサービス名、表示名、説明、依存先を展開します。保存した「日本 Offline」を別の Windows PE から UTF-16 と CP932 で読み、再起動後にも 4 サービスから依存関係をたどります。
+
 `tools/host && tests/service-settings` は自作サービスの表示名と起動方法を変更します。停止中に起動を無効にした場合、再度有効にするまで開始要求は 1058 で失敗します。実行中に変更したサービスは動き続けます。別の ISA の制御プログラムで保存内容を確認し、自動起動を試してから削除します。
 
 `tools/host && tests/service-names` は ANSI 版の API から自作サービスを登録し、日本語の表示名と説明を保存します。別の CPU 形式の PE がサービス名と表示名を相互に引き、起動・照会・停止します。試験専用のサービスとセッションを使います。Windows の実サービス管理には使わないでください。

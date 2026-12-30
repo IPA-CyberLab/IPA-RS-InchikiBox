@@ -3896,3 +3896,11 @@ Windows 11 26H2 の Windows Installer 5.0 を対象に 2026-12-30 に Microsoft 
 - 個数、UTF-16 のバイト数、終端を仲介側で再検査する。上限は既存のサービス API と同じく登録名を除いて 16 個、終端込みで合計 2,048 バイト。登録名が最初の要素になる。引数の渡し方は [単独起動](#startservice-の起動引数2026-12-30) と共通で、引数を供給する領域を分けた。
 - 仲介側が承認済みの起動を開始するときだけ、照合した非公開のインストール要求の中を参照する。通常のサービス名照会、別のサービス、引数を受け取る領域が小さい場合には消費しない。対象のディスパッチャーへの受け渡し、要求の破棄、公開時に参照を消す。登録データには引数を保存しない。
 - 空要素や未対応の書式がある MSI はこの試作では拒否する。通常の `StartService` に渡す空文字列の処理は維持する。起動時の引数だけを変えて別の実行ファイルを選ぶ機能、既存サービスの上書き、待機しない制御、削除処理には広げていない。
+
+### MSI のサービス設定を展開する範囲
+
+Windows 11 26H2 の Windows Installer 5.0 を対象に 2026-12-30 に [ServiceInstall](https://learn.microsoft.com/en-us/windows/win32/msi/serviceinstall-table)、[InstallServices](https://learn.microsoft.com/en-us/windows/win32/msi/installservices-action)、[ServiceControl](https://learn.microsoft.com/en-us/windows/win32/msi/servicecontrol-table)、[CreateServiceW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-createservicew) を確認した。読み戻しは [GetServiceDisplayNameA](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-getservicedisplaynamea)、[GetServiceKeyNameW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-getservicekeynamew)、[QueryServiceConfigA](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryserviceconfiga)、[QueryServiceConfig2A](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryserviceconfig2a) を参照した。
+
+- `ServiceInstall` の Name、DisplayName、Description と `ServiceControl` の Name をインストールセッションで展開する。登録名は元のつづりを保存し、起動先の照合には既存のサービス管理と同じく ASCII の英字に限って大文字と小文字を同一視する。表示名の列が空なら登録名を使う。
+- Dependencies は元の書式だけを `[~]` で分けてから展開する。末尾には 2 個の終端を必要とする。途中の空要素、長さ超過、未対応の書式を拒否する。仲介側は重複、循環する自己参照、実際の起動条件を別に検査する。
+- 元の制限を維持し、各名前と説明は UTF-16 コード単位で 63 文字分まで、依存先は 4 件、全体で終端込み 64 単位まで。角かっこ・波かっこを結果に含む名前、グループを指定する依存関係、サービスの置換、永続コマンドライン、既存の説明の削除、別アカウントは未対応。Windows の文字数上限全体や全言語の大文字・小文字比較には達していない。

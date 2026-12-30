@@ -420,6 +420,11 @@ static void rows(int arm) {
 #endif
 #endif
                            "ALLUSERS","1",
+#ifdef FORMATTED_SERVICE
+                           "BOX","IBoxTest","CALL","iboxtest",
+                           "DNS","Dnscache","HELPER","iphlpsvc",
+                           "PROF","profm","WINHTTP","WinHttpAutoProxySvc",
+#endif
 #ifdef SELECTED_CLIENT
                            "EXTRAS", "off",
 #endif
@@ -802,12 +807,17 @@ static void rows(int arm) {
         {"ServiceType",0x0104},{"StartType",0x0104},{"ErrorControl",0x0104},
         {"LoadOrderGroup",0x1dff},{"Dependencies",0x1dff},{"StartName",0x1dff},
         {"Password",0x1dff},{"Arguments",0x1dff},{"Component_",0x0d48},{"Description",0x1fff}};
-    static const char *const service[]={"Agent","IBoxTest-F64A19D5","InchikiBox Boot Job",
-#ifdef REQUIRED_SERVICES
+    static const char *const service[]={"Agent",
+#ifdef FORMATTED_SERVICE
+        "[BOX]-F64A19D5", "[Caption] [Mode]", "16", "2", "1", 0,
+        "[DNS][~][HELPER][~]net[PROF][~][WINHTTP][~][~]", 0, 0, 0, "Documents",
+        "[Caption] v[ProductVersion] ([Mode])"};
+#elif defined(REQUIRED_SERVICES)
+        "IBoxTest-F64A19D5","InchikiBox Boot Job",
         "16","2","1",0,"Dnscache[~]iphlpsvc[~]netprofm[~]WinHttpAutoProxySvc[~][~]",
         0,0,0,"Documents","Local test service with four per-session network services."};
 #else
-        "16","2","1",0,0,0,0,0,"Documents",0};
+        "IBoxTest-F64A19D5","InchikiBox Boot Job","16","2","1",0,0,0,0,0,"Documents",0};
 #endif
     TABLE(ServiceInstall, service);
 #ifdef START_SERVICE
@@ -815,7 +825,13 @@ static void rows(int arm) {
         {"ServiceControl", 0x2d48}, {"Name", 0x0dff}, {"Event", 0x0502},
         {"Arguments", 0x1dff}, {"Wait", 0x1502}, {"Component_", 0x0d48}};
     static const char *const control[] = {
-        "Manage", "IBoxTest-F64A19D5", "163",
+        "Manage",
+#ifdef FORMATTED_SERVICE
+        "[CALL]-f64a19d5",
+#else
+        "IBoxTest-F64A19D5",
+#endif
+        "163",
 #ifdef CONTROL_ARGUMENTS
         "[Caption] [Mode][~]two words[~]v[ProductVersion]",
 #else

@@ -30,6 +30,26 @@ static u32 msi_cache_product(MsiPlan *p, ProductRecord *record) {
     p->cache_bytes = n;
     return 0;
 }
+// Parse separators before field expansion. An expanded value cannot
+// introduce a second property reference or splice in another service.
+static unsigned msi_service_segment(MsiText field, unsigned first) {
+    for (unsigned i = first; i + 2 < field.n; i++)
+        if (field.s[i] == '[' && field.s[i + 1] == '~' && field.s[i + 2] == ']')
+            return i;
+    return field.n;
+}
+static int msi_service_text(MsiSession *session, MsiText field, Name *out) {
+    unsigned used;
+    if (!session || msi_expand_property(session, field, out->ch, NameUnits - 1, &used) || !used)
+        return 0;
+    for (unsigned i = 0; i < used; i++) {
+        u16 c = out->ch[i];
+        if (c < 32 || c == 127 || c == '[' || c == ']' || c == '{' || c == '}')
+            return 0;
+    }
+    out->ch[used] = 0;
+    return 1;
+}
 // ServiceControl.Arguments is a list of formatted strings, separate from
 // ServiceInstall.Arguments (the persisted command line). Only separators
 // in the original field split items. Expanded values remain literal.
@@ -42,13 +62,7 @@ static u32 msi_start_args(MsiSession *session, MsiText field, MsiStartArgs *args
         return 0;
     unsigned first = 0;
     while (first <= field.n) {
-        unsigned last = first;
-        while (last < field.n) {
-            if (last + 2 < field.n && field.s[last] == '[' && field.s[last + 1] == '~' &&
-                field.s[last + 2] == ']')
-                break;
-            last++;
-        }
+        unsigned last = msi_service_segment(field, first);
         // Empty list elements have no verified ServiceControl semantics.
         if (first == last || args->count == ScArgCount || args->used >= ScArgBytes / 2)
             return 50;
@@ -77,13 +91,15 @@ static u32 msi_start_args(MsiSession *session, MsiText field, MsiStartArgs *args
 // Create-only: the broker checks the service is absent before accepting
 // any file data. StopServices has no existing process to stop. Delete
 // during install and non-waiting startup are unsupported.
-static u32 msi_start_row(MsiPlan *p, MsiText key, unsigned component, MsiStartArgs *args) {
+static u32 msi_start_row(MsiPlan *p, const Name *key, unsigned component, MsiStartArgs *args) {
     MsiTable *t = msi_table(p->db, MSI_LITERAL("ServiceControl"));
     if (!start_installed)
         return t ? 50 : 0;
+    Name control = {0};
     if (!msi_columns(t, "ServiceControl Name Event Arguments Wait Component_", 20, 1) ||
         t->rows != 1 || t->columns[2].width != 2 || t->columns[4].width != 2 || !msi_raw(t, 0, 0) ||
-        !msi_same(msi_field(p, t, 0, 1), key) || msi_raw(t, 0, 5) != component ||
+        !msi_service_text(p->session, msi_field(p, t, 0, 1), &control) ||
+        !name_equal_folded(&control, key) || msi_raw(t, 0, 5) != component ||
         (msi_raw(t, 0, 4) && msi_int(t, 0, 4) != 1))
         return 50;
     unsigned events = msi_int(t, 0, 2);
@@ -93,37 +109,37 @@ static u32 msi_start_row(MsiPlan *p, MsiText key, unsigned component, MsiStartAr
         return 50;
     if (!msi_raw(t, 0, 3))
         return 0;
-    if (!p->session)
-        return 50;
     p->action_stop = "services-start-arguments";
     return msi_start_args(p->session, msi_field(p, t, 0, 3), args);
 }
-static int msi_literal_service_name(MsiText s) {
-    if (!s.n || s.n >= NameUnits)
-        return 0;
-    for (unsigned i = 0; i < s.n; i++)
-        if (s.s[i] == '[' || s.s[i] == ']' || s.s[i] < 32)
+// Dependencies, unlike start arguments, include an explicit double
+// terminator. Require each expanded element to fit the counted MULTI_SZ.
+// The broker checks all names, duplicates and active prerequisites.
+static int msi_service_dependencies(MsiSession *session, MsiText list, u16 *multi,
+                                    unsigned *words) {
+    unsigned used = 0;
+    for (unsigned first = 0; first < list.n;) {
+        unsigned last = msi_service_segment(list, first);
+        if (last == list.n || used == NameUnits)
             return 0;
-    return 1;
-}
-// The service table uses the MSI [~] escape for each MULTI_SZ
-// terminator. Other Formatted expansions need separate handling.
-static int msi_service_dependencies(MsiText list, u16 *multi, unsigned *words) {
-    unsigned n = 0;
-    for (unsigned i = 0; i < list.n; ++i) {
-        u16 c = list.s[i];
-        if (n == NameUnits)
-            return 0;
-        if (c == '[' && i + 2 < list.n && list.s[i + 1] == '~' && list.s[i + 2] == ']') {
-            multi[n++] = 0;
-            i += 2;
-        } else if (c < 32 || c == 127 || c == '[' || c == ']' || c == '{' || c == '}')
-            return 0;
-        else
-            multi[n++] = c;
+        if (last == first) {
+            if (!used || last + 3 != list.n)
+                return 0;
+        } else {
+            Name item = {0};
+            if (!msi_service_text(session, (MsiText){list.s + first, last - first}, &item))
+                return 0;
+            unsigned n = units(&item);
+            if (n >= NameUnits - used)
+                return 0;
+            memcpy(multi + used, item.ch, n * 2);
+            used += n;
+        }
+        multi[used++] = 0;
+        first = last + 3;
     }
-    *words = n;
-    return 1;
+    *words = used;
+    return !used || (used > 1 && !multi[used - 2]);
 }
 // Construct the product's component-client list only after the file
 // selections are final. It is committed with the local database and
@@ -213,26 +229,25 @@ static u32 msi_install_services(MsiPlan *p) {
     p->action_stop = "services-dependencies";
     u16 multi[NameUnits];
     unsigned words;
-    if (!msi_service_dependencies(msi_field(p, t, 0, 7), multi, &words))
+    if (!msi_service_dependencies(p->session, msi_field(p, t, 0, 7), multi, &words))
         return 50;
     p->action_stop = "services-description";
-    MsiText description = msi_field(p, t, 0, 12);
-    if (description.n && !msi_literal_service_name(description))
+    Name description = {0}, key = {0}, display = {0};
+    MsiText desc = msi_field(p, t, 0, 12);
+    if (desc.n && !msi_service_text(p->session, desc, &description))
         return 50;
-    for (unsigned i = 0; i < description.n; ++i)
-        if (description.s[i] == '{' || description.s[i] == '}')
-            return 50;
+    unsigned description_units = units(&description);
     p->action_stop = "services-name";
-    MsiText key = msi_field(p, t, 0, 1);
-    MsiText display = msi_field(p, t, 0, 2);
-    if (!display.n)
-        display = key;
-    if (!msi_literal_service_name(key) || !msi_literal_service_name(display))
+    MsiText label = msi_field(p, t, 0, 2);
+    if (!msi_service_text(p->session, msi_field(p, t, 0, 1), &key) ||
+        (label.n && !msi_service_text(p->session, label, &display)))
         return 50;
+    if (!label.n)
+        display = key;
     unsigned owner = msi_raw(t, 0, 11);
     p->action_stop = "services-control";
     MsiStartArgs args = {0};
-    u32 arg_status = msi_start_row(p, key, owner, &args);
+    u32 arg_status = msi_start_row(p, &key, owner, &args);
     if (arg_status)
         return arg_status;
     p->action_stop = "services-owner";
@@ -265,8 +280,8 @@ static u32 msi_install_services(MsiPlan *p) {
     unsigned extra = p->registration ? ProductBytes + panel + writes + product_link_size(&product.links) : 0;
     // Revalidate all three names and the referenced file in the broker.
     Message *m = &p->batch;
-    unsigned a = 2 * key.n, b = 2 * display.n, c = 2 * units(&image);
-    unsigned metadata = words || description.n ? 4 + 2 * (words + description.n) : 0;
+    unsigned a = 2 * units(&key), b = 2 * units(&display), c = 2 * units(&image);
+    unsigned metadata = words || description_units ? 4 + 2 * (words + description_units) : 0;
     p->action_stop = "services-record-size";
     unsigned startup = args.count ? 4 + args.used * 2 : 0;
     if (m->n > FileBytes || extra + metadata + startup + 8 + a + b + c > ServiceManifestBytes)
@@ -276,18 +291,18 @@ static u32 msi_install_services(MsiPlan *p) {
     encode(h + 2, 2, b);
     encode(h + 4, 2, c);
     encode(h + 6, 2, msi_int(t, 0, 4) | (metadata ? ScExtra : 0) | (startup ? ScStartArgs : 0));
-    memcpy(h + 8, key.s, a);
-    memcpy(h + 8 + a, display.s, b);
+    memcpy(h + 8, key.ch, a);
+    memcpy(h + 8 + a, display.ch, b);
     memcpy(h + 8 + a + b, image.ch, c);
     m->service_bytes = 8 + a + b + c;
     if (metadata) {
         u8 *info = h + m->service_bytes;
-        encode(info, 2, description.n * 2);
+        encode(info, 2, description_units * 2);
         encode(info + 2, 2, words * 2);
-        if (description.n)
-            memcpy(info + 4, description.s, description.n * 2);
+        if (description_units)
+            memcpy(info + 4, description.ch, description_units * 2);
         if (words)
-            memcpy(info + 4 + description.n * 2, multi, words * 2);
+            memcpy(info + 4 + description_units * 2, multi, words * 2);
         m->service_bytes += metadata;
     }
     if (startup) {

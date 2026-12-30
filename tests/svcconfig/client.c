@@ -17,7 +17,9 @@ static union {
     unsigned char bytes[520];
 } data;
 static const W list[] = L"Dnscache\0iphlpsvc\0netprofm\0WinHttpAutoProxySvc\0";
+#ifndef FORMATTED_SERVICE
 static const W desc[] = L"Local test service with four per-session network services.";
+#endif
 static int equal(const W *a, const W *b) {
     if (!a)
         return 0;
@@ -27,6 +29,12 @@ static int equal(const W *a, const W *b) {
     }
     return *a == *b;
 }
+#ifdef FORMATTED_SERVICE
+#include "../msilocalized/labels.h"
+#define SERVICE_DISPLAY display
+#else
+#define SERVICE_DISPLAY L"InchikiBox Boot Job"
+#endif
 static int running(void) {
     for (const W *p = GetCommandLineW(); *p; p++)
         if (*p == ' ' && equal(p + 1, L"running"))
@@ -44,7 +52,7 @@ static void check_config(H job) {
     CHECK(QueryServiceConfigW(job, &data.config, n, &actual) && data.bytes[n] == 0x75, 23);
     Config *c = &data.config;
     CHECK(c->type == 16 && c->start == 2 && c->error == 1 && !c->group && !c->tag, 24);
-    CHECK(equal(c->display, L"InchikiBox Boot Job") && equal(c->user, L"LocalSystem") &&
+    CHECK(equal(c->display, SERVICE_DISPLAY) && equal(c->user, L"LocalSystem") &&
           equal(c->path, L"C:\\Inchiki\\GuestApp\\job.exe"), 25);
     unsigned long long offset = (unsigned long long)c->dependencies -
                                 (unsigned long long)data.bytes;
@@ -67,6 +75,9 @@ void start(void) {
     CHECK(job && QueryServiceStatus(job, &status) && status.type == 16 &&
           status.state == (live ? 4u : 1u), 12);
     check_config(job);
+#ifdef FORMATTED_SERVICE
+    check_labels(manager, job);
+#endif
     if (live) {
         for (const W *p = list; *p; ++p) {
             H dep = OpenServiceW(manager, p, 4);
