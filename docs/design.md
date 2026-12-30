@@ -3466,3 +3466,9 @@ Windows 11 向けに WDK の [ZwReadFile](https://learn.microsoft.com/en-us/wind
 日本語版 Windows 11 26H2 向けに、[MSVC 17 系の __ud2](https://learn.microsoft.com/en-us/cpp/intrinsics/ud2?view=msvc-170)、[Arm DDI0602 2021-12 の UDF](https://support.arm.com/documentation/ddi0602/2021-12/Base-Instructions/UDF--Permanently-Undefined-)、[Windows の例外一覧](https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/specific-exceptions)、[EXCEPTION_RECORD](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-exception_record)、[x64 CONTEXT](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-context)、[ARM64_NT_CONTEXT](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-arm64_nt_context)、[ベクター例外処理の順序](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-addvectoredexceptionhandler) を確認した。
 
 x64 の `0F 0B` と AArch64 の上位 16 ビットがゼロの UDF を定義どおりに扱う。命令のフェッチを終えてから例外を予約し、既存のディスパッチャーへ `STATUS_ILLEGAL_INSTRUCTION` と元の命令位置を渡す。フラグやレジスターを演算で変更しない。再開はゲストの例外ハンドラーが CONTEXT に書いた PC とスタックの検証後に限る。未対応の命令全般や Linux からのシグナルをここに変換しない。x64 の任意のプレフィックス列、他の未定義命令、特権命令は対象外。
+
+### UTF-16 の正規化と長さの単位（2026-12-30）
+
+Windows 11 の Win32 [NORM_FORM](https://learn.microsoft.com/en-us/windows/win32/api/winnls/ne-winnls-norm_form)、[NormalizeString](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-normalizestring)、[IsNormalizedString](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-isnormalizedstring) を確認。長さは UTF-16 の符号単位数。-1 は末尾の NUL も含め、明示長では途中の NUL も処理する。容量 0 の見積もりと変換時の実長を分け、負の戻り値も DWORD のビット列で比較する。
+
+`tools/abi-probe normforms normlimits normerrors normexports` は他の自作 PE と同じ LLVM 18.1.3 と手書きの宣言だけで再生成できる。初回は参照機の `tests/record-reference.ps1` でレコード長と SHA-256 を確認する。`normforms` は 8 例ごとに元の正規化判定、変換、出力の先頭 5 単位、再判定を採取する。`normlimits` は 11 長さと 4 形式の見積もり、`normerrors` は変換前後の最終エラー、短い領域と不正なサロゲートでの先頭 4 単位を記録する。`normexports` は 3 モジュールの名前解決と、内容を変えた見積もりを確認する。UCD などの外部データはこの 4 本に含めない。
