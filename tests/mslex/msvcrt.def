@@ -1,0 +1,8 @@
+LIBRARY msvcrt.dll
+EXPORTS
+strcmp
+strncmp
+wcscmp
+wcsncmp
+_stricmp
+_strnicmp

@@ -28,12 +28,12 @@ static u64 crt_length(u64 start, unsigned width, u64 limit) {
         n++;
     return n;
 }
-static int crt_compare(u64 left, u64 right, unsigned width, u64 limit, int binary) {
+static int crt_compare(u64 left, u64 right, unsigned width, u64 limit, int binary, int difference) {
     for (u64 i = 0; i < limit; i++) {
         u32 a = crt_unit(left, width, i);
         u32 b = crt_unit(right, width, i);
         if (a != b)
-            return a < b ? -1 : 1;
+            return difference ? (int)a - (int)b : a < b ? -1 : 1;
         if (!binary && !a)
             break;
     }
@@ -128,7 +128,7 @@ static u64 crt_string_api(unsigned id, const u64 *a) {
     unsigned width, op;
     switch (id) {
     case Apimemcmp:
-        return (u32)crt_compare(a[0], a[1], 1, a[2], 1);
+        return (u32)crt_compare(a[0], a[1], 1, a[2], 1, 0);
     case Apimemchr:
         return crt_char(a[0], a[1], 1, a[2], 1, 0);
 #define CRT_PAIR(narrow, wide, count, kind)                                                        \
@@ -149,7 +149,10 @@ static u64 crt_string_api(unsigned id, const u64 *a) {
         return crt_length(left, width, op == CrtCount ? ~0ul : right);
     case CrtCompare:
     case CrtLimitedCompare:
-        return (u32)crt_compare(left, right, width, op == CrtCompare ? ~0ul : a[2], 0);
+        // On both observed ARM64 CRTs strncmp returns the difference of
+        // unsigned bytes. strcmp and memcmp return only the ordering.
+        return (u32)crt_compare(left, right, width, op == CrtCompare ? ~0ul : a[2], 0,
+                                arm && width == 1 && op == CrtLimitedCompare);
     case CrtFirst:
     case CrtLast:
         return crt_char(left, right, width, ~0ul, 0, op == CrtLast);

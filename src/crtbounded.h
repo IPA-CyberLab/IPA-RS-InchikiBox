@@ -82,8 +82,15 @@ static u64 crt_fold(const u64 *a, unsigned op, unsigned width, int legacy) {
     for (u64 i = 0; i < n; i++) {
         u32 x = crt_ascii_lower(crt_unit(a[0], width, i));
         u32 y = crt_ascii_lower(crt_unit(a[1], width, i));
-        if (x != y || (!x && op != FoldBytes))
+        if (x != y) {
+            // Only the ARM64 UCRT byte-string entry points compared high
+            // bytes as signed char. The process locale here is C.
+            if (arm && !legacy && width == 1 && op != FoldBytes)
+                return (u32)((int)(signed char)x - (int)(signed char)y);
             return x - y;
+        }
+        if (!x && op != FoldBytes)
+            break;
     }
     return 0;
 }

@@ -3307,3 +3307,7 @@ Windows 11 26H2 日本語版を対象とする。Microsoft Learn Win32 の [EN_U
 [EM_SETRECT](https://learn.microsoft.com/en-us/windows/win32/controls/em-setrect) を送ると表示は新しい幅で折り返す。補助機での [EM_FMTLINES](https://learn.microsoft.com/en-us/windows/win32/controls/em-fmtlines) と WM_GETTEXT の観測から、出力用に書式を指定した時点の幅を残し、行索引の作業領域を描画と共用する。テキスト取得用の計算で表示位置を動かさない。フォントに依存する行数の固定値を避け、挿入した区切りの数、前後の本文と選択、通知を比較する。
 
 Win32 公開仕様の [MsiGetFileVersionW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetfileversionw)・[A](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetfileversiona) と [MsiVerifyPackageW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiverifypackagew)・[A](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiverifypackagea) を参照。`msiverlang` は固定値、表示用文字列、製品版を区別できる自作 VERSIONINFO と複数の翻訳を持つ。`msiverify` は作成前、排他的に書き込み中、閉じた後、削除後を照会し、一般ファイルと 2 表だけの自作データベースを比較する。インストール、構成、修復は実行しない。
+
+### 比較するバイトの符号と個数（2026-12-30）
+
+[自作入力](../tests/ucrtfold/trace.h) の C ロケールでは、ARM64 の ucrtbase の `_stricmp` と `_strnicmp` は ASCII 小文字変換後の差が符号付き 8 ビットの順序と一致した。`_memicmp`、msvcrt の小文字化比較、x64 版は符号なしだった。ARM64 の `strncmp` は両 DLL とも最初に違う符号なしバイトの差を返した。x64 の `strncmp` と両 CPU の `strcmp`、`memcmp` は比較した範囲で -1、0、1 を返した。この観測を PE の Machine で切り替える。ホストの char 型の既定符号や処理系のライブラリに依存しない。長さや位置で差の大きさが変わるかを別の試験で記録する。

@@ -3459,3 +3459,7 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 両補助機の `edittabs` は 60 項目一致。`editformat` の 65 項目中、幅を縮めた直後の行数と挿入済みの改行数の関係だけに差があった。書式設定時の幅を保持する変更後、手元の x86-64 上で両 PE と補助 2 記録が一致した。再設定、本文の変更と取り消しは `editreflow` で別に調べる。
 
 `tests/installer-inspect` の初回は `msiidentity` で 92 個の名前と公開番号の対応を記録した。`msiverlang`、`msiverify` はいずれも MsiGetFileVersionA のインポートで停止、終了値 255、標準出力なし。参照機でも実行するのは自作試験だけで、第三者製品の導入状況についての証拠にはならない。
+
+### C ロケールのバイト比較（2026-12-30）
+
+[a098d221 の補助 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52688588207/job/163059621986) と [補助 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52688588207/job/163059621883) のうち記録が完了した `ucrtcase` 68、`ucrtfold` と `msfold` 各 88 項目について、同じ PE の参照値と手元の x86-64 上で修正した実装の出力が 244 項目ずつ一致した。両列の値が異なるので `tests/universal` は PE ごとの記録を使う。Windows のジョブ全体は別試験 `editrange` で失敗している。共通接頭辞を 0～94 文字に変えた `ucrtlex` と `mslex` は各 90 項目、補助機での確認待ち。

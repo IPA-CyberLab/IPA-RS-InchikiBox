@@ -1167,3 +1167,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### MSI 照会と複数行の追加観測（2026-12-30）
 
 `tools/abi-probe editquota editreflow msiidentity msiverlang msiverify`。自己作成の C、宣言、DEF、RC、既存の自作 2 表から生成する PE は MIT。翻訳に含める数字・文字列も自作。既に確認済みの Ubuntu LLVM 18.1.3 の llvm-rc を前処理なし・インクルード探索なしで使い、両 CPU で同じ res をリンクした。各 PE のインポートは DEF と照合し SDK、CRT 起動コード、第三者のリソースは入れない。MSI.dll の検査は参照機の中で公開関数名と番号の対応を照合し数値のみを記録する。既存の監査対象ツール、配布先と許諾表示に変更なし。
+
+### 文字列比較の追加試験（2026-12-30）
+
+`tools/abi-probe ucrtlex mslex` は自作の文字列、C とライブラリの宣言のみ。比較の結果は補助 Windows の自作 PE の出力。既存の LLVM 18.1.3 と /nodefaultlib のみで、両 CPU のインポート一覧を照合した。自作 MIT の対象。追加の依存・同梱物なし。
