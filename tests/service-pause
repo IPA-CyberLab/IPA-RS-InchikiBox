@@ -18,10 +18,10 @@ verify() {
 for cpu in x86_64 aarch64; do
     for worker in x86_64 aarch64; do
         client=tests/scpausectl/$cpu.exe
-        verify TRPIpICIcIPIpIsX --args S --service S0 "$client" "tests/scpause/$worker.exe"
+        verify TR.LtZPIpItLoZCIcIPIpIsX --args S --service S0 "$client" "tests/scpause/$worker.exe"
         for order in S1,S0 S0,S1; do
-            verify TRAPIpIBCIcIPIpIbsX --args G --service-group "$order" "$client" "tests/scpauses/$worker.exe"
+            verify TRA.LtZPIpItLoZBCIcIPIpIbsX --args G --service-group "$order" "$client" "tests/scpauses/$worker.exe"
         done
-        echo "Service pause $cpu + $worker rights, pending states, shared PID, resume and stop"
+        echo "Service pause $cpu + $worker rights, registry reload, private commands, pending states, shared PID and stop"
     done
 done

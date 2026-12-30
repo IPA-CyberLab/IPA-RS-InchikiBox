@@ -108,7 +108,7 @@ static void shared_command(void) {
         else
             result = shared_start(slot, &name);
     } else {
-        if (!s->handler || opcode < 1 || opcode > 4)
+        if (!s->handler || !sc_control_right(opcode))
             fail("shared service command", service_command);
         result = service_invoke(s->handler, s->basic, opcode, s->context);
     }

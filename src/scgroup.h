@@ -70,7 +70,7 @@ static unsigned group_open(unsigned owner, unsigned slot, const Name *name, Mess
     unsigned index = group_index(name);
     if (index == SharedServices)
         return 1060;
-    if (m->a & (network_services ? ~5u : ~(0xb5u | ScPauseAccess)))
+    if (m->a & (network_services ? ~5u : ~(0xb5u | ScPauseAccess | ScUserAccess)))
         return 5;
     m->value = sc_assign(owner, slot, GroupHandle + index, m->a);
     return 0;

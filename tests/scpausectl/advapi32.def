@@ -8,3 +8,7 @@ OpenServiceW
 QueryServiceStatus
 CloseServiceHandle
 ControlService
+RegCreateKeyExW
+RegSetValueExW
+RegCloseKey
+RegDeleteKeyW

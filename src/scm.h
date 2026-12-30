@@ -12,8 +12,10 @@ enum {
     ServicePausing = 6,
     ServicePaused = 7,
     ScPauseAccess = 0x40,
+    ScUserAccess = 0x100,
     ScAcceptStop = 1,
     ScAcceptPause = 2,
+    ScAcceptParam = 8,
     ScStatusHandle = 0x80000
 };
 #define CONTROL_WAIT 0xfffffffffffff001ul
@@ -121,14 +123,14 @@ static void sc_write_status(Message *m, unsigned bytes, const u32 status[7]) {
 }
 // Keep control delivery separate from state changes. Only a registered
 // ServiceMain or handler can publish the next state via SetServiceStatus.
-static unsigned sc_report_status(u32 status[7], Message *m, unsigned type, int pause) {
+static unsigned sc_report_status(u32 status[7], Message *m, unsigned type, int interactive) {
     u32 next[7];
     for (unsigned i = 0; i < 7; i++)
         next[i] = decode(m->data + 4 * i, 4);
     unsigned before = status[1], after = next[1];
-    unsigned supported = ScAcceptStop | (pause ? ScAcceptPause : 0);
+    unsigned supported = ScAcceptStop | (interactive ? ScAcceptPause | ScAcceptParam : 0);
     if (next[0] != type || after < ServiceStopped ||
-        after > (pause ? ServicePaused : ServiceRunning) || (next[2] & ~supported) ||
+        after > (interactive ? ServicePaused : ServiceRunning) || (next[2] & ~supported) ||
         (after == ServiceStarting && before != ServiceStarting) ||
         (after > ServiceRunning && !sc_has_process(before)) ||
         (sc_has_process(after) && before == ServiceStopping) || (!sc_has_process(after) && next[2]))
@@ -140,20 +142,42 @@ static unsigned sc_report_status(u32 status[7], Message *m, unsigned type, int p
 static int sc_control_status(unsigned result) {
     return !result || result == 1052 || result == 1061 || result == 1062;
 }
+// Keep StartEntry and the upper bits used for shared-service routing
+// strictly internal. ControlService passes an entire DWORD.
+static unsigned sc_control_right(u32 code) {
+    switch (code) {
+    case 1:
+        return 0x20;
+    case 2:
+    case 3:
+    case 6:
+        return ScPauseAccess;
+    case 4:
+        return 0x80;
+    default:
+        return code >= 128 && code <= 255 ? ScUserAccess : 0;
+    }
+}
 static unsigned sc_check_control(const ScHandle *h, Message *m, unsigned n, const u32 status[7],
                                  int registered) {
     if (n != 28)
         return 1052;
     u32 code = m->a;
-    if (code < 1 || code > 4) {
+    unsigned right = sc_control_right(code);
+    if (!right) {
         if (h->access & 4)
             sc_write_status(m, 28, status);
         return 1052;
     }
-    unsigned right = code == 1 ? 32 : code == 4 ? 128 : ScPauseAccess;
     if (!(h->access & right))
         return 5;
-    unsigned accepted = code == 1 ? ScAcceptStop : code == 4 ? 0 : ScAcceptPause;
+    unsigned accepted = 0;
+    if (code == 1)
+        accepted = ScAcceptStop;
+    else if (code == 2 || code == 3)
+        accepted = ScAcceptPause;
+    else if (code == 6)
+        accepted = ScAcceptParam;
     unsigned result = 0;
     if (status[1] == ServiceStopped)
         result = 1062;
@@ -296,7 +320,7 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
             return 5;
         unsigned allowed = boot_service ? 5u : 0x100b5u;
         if (!owner && service_mode && !boot_service && !device_mode && !network_services)
-            allowed |= ScPauseAccess;
+            allowed |= ScPauseAccess | ScUserAccess;
         if (!owner && service_mode && !service_group.count && !boot_service && !device_mode)
             allowed |= ScChangeAccess;
         if (m->a & ~allowed)

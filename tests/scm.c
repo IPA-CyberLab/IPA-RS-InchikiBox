@@ -246,6 +246,26 @@ static void pause_controls(void) {
     CHECK(sc_check_control(&toggle, &query, 28, status, 1) == 5 && !query.n);
     query.a = 4;
     CHECK(sc_check_control(&toggle, &query, 28, status, 1) == 5 && !query.n);
+    for (unsigned code = 0; code < 512; code++) {
+        unsigned required = code == 1                             ? 32
+                            : code == 4                           ? 128
+                            : code == 2 || code == 3 || code == 6 ? 64
+                            : code >= 128 && code < 256           ? 256
+                                                                  : 0;
+        CHECK(sc_control_right(code) == required);
+    }
+    CHECK(!sc_control_right(StartEntry) && !sc_control_right(~0u) && !sc_control_right(0x10080));
+    ScHandle custom = {.kind = 2, .access = ScUserAccess};
+    query.a = 255;
+    CHECK(!sc_check_control(&custom, &query, 28, status, 1) && !query.n);
+    CHECK(sc_check_control(&toggle, &query, 28, status, 1) == 5 && !query.n);
+    query.a = 6;
+    CHECK(sc_check_control(&custom, &query, 28, status, 1) == 5 && !query.n);
+    CHECK(sc_check_control(&toggle, &query, 28, status, 1) == 1052 && query.n == 28);
+    query.n = 0;
+    encode(report.data + 8, 4, ScAcceptParam);
+    CHECK(!sc_report_status(status, &report, ServiceOwn, 1));
+    CHECK(!sc_check_control(&toggle, &query, 28, status, 1) && !query.n);
     query.a = 3;
     CHECK(sc_check_control(&toggle, &query, 28, status, 0) == 1061 && query.n == 28);
     const u32 states[] = {ServicePausing, ServicePaused, ServiceContinuing, ServiceRunning};

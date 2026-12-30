@@ -3,3 +3,4 @@ EXPORTS
 StartServiceCtrlDispatcherW
 RegisterServiceCtrlHandlerExW
 SetServiceStatus
+RegGetValueW

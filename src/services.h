@@ -102,7 +102,7 @@ static void dispatch_command(void) {
         service_command = dispatcher.active = 0;
         return;
     }
-    if (!service_command || !dispatcher.handler)
+    if (!sc_control_right(service_command) || !dispatcher.handler)
         fail("unexpected service control", service_command);
     u32 result =
         service_invoke(dispatcher.handler, dispatcher.basic, service_command, dispatcher.context);

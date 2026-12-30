@@ -3598,3 +3598,10 @@ Windows 11 の [制御要求](https://learn.microsoft.com/en-us/windows/win32/ap
 - 自作の単独・共用サービスで、制御側ハンドルの `SERVICE_PAUSE_CONTINUE` とサービスが報告した `SERVICE_ACCEPT_PAUSE_CONTINUE` を別々に検査する。権限を持たない呼び出しで状態を返さない。制御要求を送った時点では、対象サービスの状態を変えない。ハンドラーや `ServiceMain` が `SetServiceStatus` で報告した状態が照会と列挙に反映される。
 - 実行中、一時停止への移行中、一時停止中、再開への移行中にはゲストの PID を返す。停止への移行後に実行中に戻る報告や、起動途中から一時停止への直接の報告はこの実装では拒否する。通知のタイムアウト、全状態遷移の許否、起動中の停止要求については実 Windows との比較が残る。
 - `ControlService` の結果が 1052、1061、1062 のときも、許可された操作で状態が提供された場合は 28 バイトを返す。制御側ハンドルの権限不足では出力を保つ。読み取り専用のシステムサービス、ドライバー、起動専用経路の権限は変更しない。
+
+### 設定変更の通知と独自制御コード（2026-12-30）
+
+Windows 11 の [ControlService](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-controlservice)、[SERVICE_STATUS](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_status)、[HandlerEx](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nc-winsvc-lphandler_function_ex) を参照した。
+
+- `SERVICE_CONTROL_PARAMCHANGE`（6）は制御側の `SERVICE_PAUSE_CONTINUE` とサービス側の `SERVICE_ACCEPT_PARAMCHANGE` の両方を必要とする。セッション内のレジストリを読み直すかどうかはハンドラーが決める。設定値やサービスごとの動作を仲介側に埋め込まない。
+- 独自コードは 128～255 を `SERVICE_USER_DEFINED_CONTROL` で許可した場合に限る。上位ビットを捨ててから判断すると共用先や起動操作を取り違えるため、制御側の DWORD 全体を検査した後に配送先の情報を付ける。専用のネットワーク・ドライバー経路の許可操作は変えていない。

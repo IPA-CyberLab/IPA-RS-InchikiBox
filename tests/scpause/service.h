@@ -1,9 +1,12 @@
 // Virtual test services only. Hold a reported pending state until the
 // controller has observed it. No polling or timing assumption in the handler.
 #include "../services/winsvc.h"
+#include "settings.h"
+API D RegGetValueW(H, const W *, const W *, D, D *, void *, D *);
 typedef struct {
     H status, signal;
     D slot;
+    char label;
     Status current;
 } Job;
 static Job jobs[2];
@@ -11,7 +14,7 @@ static D dispatcher;
 static void report(Job *j, D state) {
     D pending = state == 3 || state == 5 || state == 6;
     j->current.state = state;
-    j->current.accepted = state < 4 ? 0 : state == 4 || state == 7 ? (j->slot ? 1 : 3) : 1;
+    j->current.accepted = state < 4 ? 0 : state == 4 || state == 7 ? (j->slot ? 1 : 11) : 1;
     j->current.checkpoint = pending ? 7 : 0;
     j->current.hint = pending ? 3000 : 0;
     CHECK(SetServiceStatus(j->status, &j->current), 51);
@@ -20,6 +23,29 @@ static D control(D code, D kind, H data, H ctx) {
     Job *j = ctx;
     CHECK(GetCurrentThreadId() == dispatcher && !kind && !data && j == jobs + j->slot, 52);
     D state = j->current.state;
+    if (code == 6) {
+        W value[3];
+        D size = sizeof value, type = 0;
+        CHECK(!j->slot && (state == 4 || state == 7), 66);
+        CHECK(!RegGetValueW(UserRoot, Settings, L"都市", 2, &type, value, &size) && type == 1 &&
+                  size == sizeof value && !value[2],
+              67);
+        if (value[0] == L'東' && value[1] == L'京')
+            j->label = 't';
+        else if (value[0] == L'大' && value[1] == L'阪')
+            j->label = 'o';
+        else
+            ExitProcess(68);
+        mark('L');
+        return 0;
+    }
+    if (code >= 128) {
+        CHECK(!j->slot && code <= 255, 69);
+        if (code != 128 && code != 255)
+            return 120;
+        mark(code == 255 ? 'Z' : j->label ? j->label : '.');
+        return 0;
+    }
     if (code == 4) {
         mark(j->slot ? 'B' : 'I');
         return 0;
@@ -55,7 +81,7 @@ static void run(D n, W **v) {
     j->current.state = 7;
     CHECK(!SetServiceStatus(j->status, &j->current) && GetLastError() == 87, 59);
     j->current.state = 4;
-    j->current.accepted = 8;
+    j->current.accepted = 0x80000000u;
     CHECK(!SetServiceStatus(j->status, &j->current) && GetLastError() == 87, 60);
     mark(which ? 'A' : 'R');
     report(j, 4);
