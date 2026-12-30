@@ -37,6 +37,7 @@ tests/denied-access
 tests/lookup-faults
 tests/current-peb
 tests/resume-faults
+tests/illegal-opcodes
 tests/guest-stacks
 timeout 160 tests/startup-slices
 timeout 160 tests/startup-memory

@@ -3460,3 +3460,9 @@ Windows Installer 5.0 の [MsiOpenProductW](https://learn.microsoft.com/en-us/wi
 [Server 2025 x64 の `rangeinitial`](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52722016092/job/163169880016) で同期の新規作成と非同期の新規作成を分けて確認した。新しい通常ファイルでも同期ならシグナル状態で開始する。同期ファイルに `FILE_SKIP_SET_EVENT_ON_HANDLE` を設定すると設定は拒否されるが、直後の待機はタイムアウトした。モード自体の更新と現在の待機状態を分離した。イベント、ポートを指定しない即時取得と即時解除で余分な通知を行わず、実際に待ち行列に入った要求の起床と区別する。
 
 Windows 11 向けに WDK の [ZwReadFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwreadfile)、[ZwWriteFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwwritefile)、[IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_io_status_block) を確認した。処理保留以外の NTSTATUS が直接返る場合、判定に使うのは呼び出しの戻り値。元の出力欄が変更されるかは別に記録する。異なる比較機で結果が異なるため、CPU のみで書込失敗時の状態更新を切り替える根拠にはしていない。
+
+### UD2 と UDF の例外（2026-12-30）
+
+日本語版 Windows 11 26H2 向けに、[MSVC 17 系の __ud2](https://learn.microsoft.com/en-us/cpp/intrinsics/ud2?view=msvc-170)、[Arm DDI0602 2021-12 の UDF](https://support.arm.com/documentation/ddi0602/2021-12/Base-Instructions/UDF--Permanently-Undefined-)、[Windows の例外一覧](https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/specific-exceptions)、[EXCEPTION_RECORD](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-exception_record)、[x64 CONTEXT](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-context)、[ARM64_NT_CONTEXT](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-arm64_nt_context)、[ベクター例外処理の順序](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-addvectoredexceptionhandler) を確認した。
+
+x64 の `0F 0B` と AArch64 の上位 16 ビットがゼロの UDF を定義どおりに扱う。命令のフェッチを終えてから例外を予約し、既存のディスパッチャーへ `STATUS_ILLEGAL_INSTRUCTION` と元の命令位置を渡す。フラグやレジスターを演算で変更しない。再開はゲストの例外ハンドラーが CONTEXT に書いた PC とスタックの検証後に限る。未対応の命令全般や Linux からのシグナルをここに変換しない。x64 の任意のプレフィックス列、他の未定義命令、特権命令は対象外。

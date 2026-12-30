@@ -640,6 +640,10 @@ static void step_x64(void) {
     }
     if (op == 0x0f)
         op = 256 + FETCH(1);
+    if (op == 0x10b) { // UD2 has no ModR/M or immediate operand.
+        pending_trap = GuestIllegal;
+        return;
+    }
     if (locked && op >= 256 && op != 0x1c7 && !x64_exchange(op) && !bit_string(op))
         fail("unsupported x64 LOCK extension", op);
     if (op == 0x1a2) {

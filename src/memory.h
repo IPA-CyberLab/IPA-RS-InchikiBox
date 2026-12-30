@@ -100,6 +100,7 @@ enum {
     GuestBreakpoint = 0x80000003u,
     GuestFailFast = 0xc0000409u,
     GuestAccess = 0xc0000005u,
+    GuestIllegal = 0xc000001du,
     GuestDivide = 0xc0000094u
 };
 enum { X64UserCs = 0x33 };

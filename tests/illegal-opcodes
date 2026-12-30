@@ -1,0 +1,27 @@
+#!/bin/bash
+# Only architecturally defined invalid instructions. Unknown opcodes
+# must still report the decoder's diagnostic.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+(cd tests/udfault && sha256sum -c --quiet --strict SHA256SUMS)
+dir=$(mktemp -d)
+trap 'rm -rf -- "$dir"' EXIT
+for guest in x86_64 aarch64; do
+    image=tests/udfault/$guest.exe
+    timeout 10 build/inchiki "$image" </dev/null >"$dir/$guest" 2>"$dir/err"
+    [[ ! -s $dir/err && $(stat -c%s "$dir/$guest") == 384 ]]
+    od -An -v -tu4 "$dir/$guest" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}END{print ""}' >"$dir/record"
+    cmp tests/udfault/expected.txt "$dir/record"
+    # site1 starts immediately after site0's trap and RET. The fault
+    # itself follows one NOP in site1. Check the saved PC, not PC+length.
+    where='AMD64 pc=0x0000000140001004'
+    if [[ $guest == aarch64 ]]; then where='ARM64 pc=0x000000014000100c'; fi
+    rc=0
+    timeout 10 build/inchiki --args --unhandled "$image" </dev/null >"$dir/out" 2>"$dir/err" || rc=$?
+    [[ $rc == 255 && ! -s $dir/out ]]
+    printf 'inchiki: unhandled guest exception 0x00000000c000001d %s\n' "$where" | cmp - "$dir/err"
+    echo "$guest illegal instruction, 5 resumptions, handler order and original PC passed"
+done
+cmp "$dir/x86_64" "$dir/aarch64"

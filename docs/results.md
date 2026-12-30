@@ -3640,3 +3640,9 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 [`4e6b869e` の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52722016092/job/163169880016) の `rangeinitial` は初回待機、即時取得、通知モード変更と解除の 27 項目に差があった。修正後は手元の Linux x86-64 の両ゲストで 14 本、1,069 項目が一致。`tools/host` に続けて `tests/file-ranges`、`tests/file-identity`、`tests/file-positions`、`tests/native-dequeue`、`tests/dirwalk`、`tests/stream-io`、`tests/file-hints` を実行した。`tests/native-entrypoints` の入出力関連 109 本の 218 レコードも最適化ビルドで一致。
 
 両補助機とも NTFS。`ntbyte` の書き込み競合は比較した [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52714893308/job/163145933002) の 7 記録で状態欄が `0xc0000054` と転送数 0 に変わり、[Server x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52717752696/job/163155551369) の 12 記録では初期値を保持した。戻り値は同じ。追加の `ntconflict` と `rangefast` は計 184 項目を両ゲストで比較し、副作用を含めて記録。Windows 照合は未反映。
+
+### 未定義命令の通知と再開（2026-12-30）
+
+変更前の `ed294d8f` は自作 `udfault` の最初の UD2 と UDF #0 で各 255、出力なし。手元の Linux x86-64 で `tools/host && tests/illegal-opcodes` を実行し、変更後は両 ISA で各 56 項目が一致。各 5 回の発生位置、ベクターハンドラーの優先順位、登録解除、PC と戻り値を書き換えた後の再開を検査した。ハンドラー未登録の場合は両方で 255 と出力なしを維持し、例外コード 0xc000001d と PC（AMD64 は 0x140001004、ARM64 は 0x14000100c）を確認した。`tests/bits.c` はフラグとレジスターが保たれることと、UDF の即値 0、中間値、65535 を検査する。
+
+`tests/handlers`、`tests/fail-fast`、`tests/lookup-faults`、`tests/resume-faults`、`tests/denied-access`、`tests/guard-reload`、`tests/page-permissions` に合格。補助 Windows ではハンドラーを登録する経路だけを比較し、結果は現時点では未反映。

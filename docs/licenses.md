@@ -1249,3 +1249,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### ファイルの即時完了と NT の転送結果（2026-12-30）
 
 状態遷移の変更、単体試験、`tools/abi-probe ntconflict rangefast` の C と DEF は自作 MIT。既存 Ubuntu LLVM 18.1.3 で各 ISA につき 1 回生成。前者の KERNEL32 と ntdll の計 17 件、後者の KERNEL32 の 14 件がインポート宣言と一致。CRT、第三者の DLL、追加の配布物はない。
+
+### 定義された不正命令の試験（2026-12-30）
+
+命令デコーダー、単体試験、`tests/udfault` の C、インラインアセンブリ、DEF は自作 MIT。既存の Ubuntu LLVM 18.1.3 と `tools/abi-probe udfault` で ISA ごとに 1 回生成。両 PE は KERNEL32 の宣言 8 件だけをインポートし、CRT、SDK ライブラリ、第三者の例外処理コードを含まない。試験用で顧客配布には追加しない。

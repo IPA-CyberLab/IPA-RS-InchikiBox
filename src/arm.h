@@ -35,6 +35,12 @@ static void step_arm(void) {
     u32 op = decode(insn, 4);
     u64 here = pc;
     pc += 4;
+    // A64 UDF reserves all 16-bit immediates for the same exception.
+    // Unknown opcodes outside this range still stop the interpreter.
+    if (!(op >> 16)) {
+        pending_trap = GuestIllegal;
+        return;
+    }
     if (op == 0xd43e0060) { // Windows __fastfail, BRK #0xf003
         pending_trap = GuestFailFast;
         return;

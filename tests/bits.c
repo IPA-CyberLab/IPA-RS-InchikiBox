@@ -175,6 +175,21 @@ static void literal_loads(void) {
     one(0x5800005f, 4); // ldr xzr, #8
     CHECK(reg[31] == sp);
 }
+static void illegal_instructions(void) {
+    int saved = arm;
+    reg[0] = 0x123456789abcdef0ul;
+    carry = zero = 1;
+    negative = overflow = 0;
+    for (unsigned i = 0; i < 4; i++) {
+        static const unsigned code[] = {0x0b0f, 0, 0x3456, 0xffff};
+        arm = i != 0;
+        one(code[i], arm ? 4 : 2);
+        CHECK(pending_trap == 0xc000001du && reg[0] == 0x123456789abcdef0ul);
+        CHECK(carry && zero && !negative && !overflow);
+        pending_trap = 0;
+    }
+    arm = saved;
+}
 static void integer_divide(void) {
     // Signed label centering in the ARM64 folio. The minimum signed
     // numerator has no representable positive counterpart on the host.
@@ -542,6 +557,7 @@ void boot(void) {
     multiply_add();
     multiply_long();
     integer_divide();
+    illegal_instructions();
     // The five low bit-index bits occupy 23:19, never the branch offset.
     for (unsigned bit = 0; bit < 64; bit++)
         for (unsigned nonzero = 0; nonzero < 2; nonzero++)
