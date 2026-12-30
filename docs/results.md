@@ -3788,3 +3788,11 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 `tools/abi-probe normstack normshift cliplate` で追加観測用の PE を再生成できる。各 90、90、88 項目は両形式で一致した。Windows 比較件数には含めていない。
 
 同じ最適化ビルドで `tests/shared`、`tests/service-names`、`tests/file-ranges` と書き手・読み手の 4 組を両方の起動順で確認した。`tests/unicode-conformance` は UCD 17.0.0 の 20,034 行、400,680 変換と残りの 4,379,912 項目が通った。
+
+### 制御ハンドルと一時停止（2026-12-30）
+
+`tools/host && tests/service-pause`。手元の Linux x86-64 で制御側・サービス側の x64 と ARM64 を全 4 組で実行した。単独ホストと、登録順を入れ替えた共用ホスト 2 通りの計 12 セッションが通った。
+
+- 自作サービスが一時停止への移行中（6）、再開への移行中（5）を報告した後、制御側が名前付きイベントで次の報告を許可するまで待機させた。PID、チェックポイント、待ち時間の目安、受け付ける操作と列挙結果を確認した。最後は一時停止中（7）に停止し、共用ホストでは同じ PID の相手も独立して照会・停止した。
+- 権限不足（5）では出力の番兵が残り、受け付けない制御（1052）と停止済み（1062）では最新の状態を取得した。仲介側 `tests/scm.c` で不正な状態報告、未登録時の 1061、ドライバーの権限拒否も検査した。
+- 最適化ビルドで `tests/service-{arguments,dispatch,enumeration,names,description,persistence,group,query}`、`tests/control`、`tests/{network-services,system-services,driver-service,clipboard-formats,installer-inspect}` が通った。新規 PE は互換環境専用。実 Windows でのサービス登録と物理 ARM64 は未検証。

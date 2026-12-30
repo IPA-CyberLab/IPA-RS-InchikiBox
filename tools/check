@@ -158,6 +158,7 @@ timeout 120 tests/service-enumeration
 timeout 60 tests/service-group
 timeout 120 tests/service-dispatch
 timeout 120 tests/service-arguments
+timeout 120 tests/service-pause
 timeout 90 tests/network-services
 timeout 60 tests/installer-records
 timeout 60 tests/installer-database

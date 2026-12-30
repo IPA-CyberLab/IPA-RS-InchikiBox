@@ -65,7 +65,7 @@ static unsigned service_enumerate(const ScHandle *h, Message *m, unsigned n) {
         encode(p, 4, i + 1);
         for (unsigned j = 0; j < 7; ++j)
             encode(p + 4 + j * 4, 4, e.status[j]);
-        if (e.status[1] == ServiceRunning)
+        if (sc_has_process(e.status[1]))
             encode(p + 32, 4, e.process);
         memcpy(p + 40, e.name->ch, 2 * key);
         memcpy(p + 40 + 2 * NameUnits, e.display->ch, 2 * display);

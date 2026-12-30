@@ -284,8 +284,13 @@ static u64 service_api(unsigned id, const u64 *a) {
         m.a = id == ApiControlService ? a[1] : 0;
         m.n = extended ? 36 : 28;
         u8 *p = access_at(out, m.n, W);
-        if (!rpc(&m))
+        if (!rpc(&m)) {
+            if (id == ApiControlService && m.n == 28 && sc_control_status(m.error))
+                memcpy(p, m.data, 28);
             return 0;
+        }
+        if (m.n != (extended ? 36u : 28u))
+            fail("invalid service status length", m.n);
         memcpy(p, m.data, m.n);
         return 1;
     }

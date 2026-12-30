@@ -8,6 +8,12 @@ enum {
     ServiceStarting = 2,
     ServiceStopping = 3,
     ServiceRunning = 4,
+    ServiceContinuing = 5,
+    ServicePausing = 6,
+    ServicePaused = 7,
+    ScPauseAccess = 0x40,
+    ScAcceptStop = 1,
+    ScAcceptPause = 2,
     ScStatusHandle = 0x80000
 };
 #define CONTROL_WAIT 0xfffffffffffff001ul
@@ -100,14 +106,65 @@ static void sc_retire(void) {
         }
     }
 }
+// The process ID stays valid during both pause transitions.
+static int sc_has_process(u32 state) {
+    return state >= ServiceRunning && state <= ServicePaused;
+}
 static void sc_write_status(Message *m, unsigned bytes, const u32 status[7]) {
     for (unsigned i = 0; i < 7; i++)
         encode(m->data + 4 * i, 4, status[i]);
     if (bytes == 36) {
-        encode(m->data + 28, 4, !device_mode && status[1] == ServiceRunning ? 8 : 0);
+        encode(m->data + 28, 4, !device_mode && sc_has_process(status[1]) ? guest_pid(1) : 0);
         encode(m->data + 32, 4, 0);
     }
     m->n = bytes;
+}
+// Keep control delivery separate from state changes. Only a registered
+// ServiceMain or handler can publish the next state via SetServiceStatus.
+static unsigned sc_report_status(u32 status[7], Message *m, unsigned type, int pause) {
+    u32 next[7];
+    for (unsigned i = 0; i < 7; i++)
+        next[i] = decode(m->data + 4 * i, 4);
+    unsigned before = status[1], after = next[1];
+    unsigned supported = ScAcceptStop | (pause ? ScAcceptPause : 0);
+    if (next[0] != type || after < ServiceStopped ||
+        after > (pause ? ServicePaused : ServiceRunning) || (next[2] & ~supported) ||
+        (after == ServiceStarting && before != ServiceStarting) ||
+        (after > ServiceRunning && !sc_has_process(before)) ||
+        (sc_has_process(after) && before == ServiceStopping) || (!sc_has_process(after) && next[2]))
+        return 87;
+    memcpy(status, next, sizeof next);
+    m->value = 1;
+    return 0;
+}
+static int sc_control_status(unsigned result) {
+    return !result || result == 1052 || result == 1061 || result == 1062;
+}
+static unsigned sc_check_control(const ScHandle *h, Message *m, unsigned n, const u32 status[7],
+                                 int registered) {
+    if (n != 28)
+        return 1052;
+    u32 code = m->a;
+    if (code < 1 || code > 4) {
+        if (h->access & 4)
+            sc_write_status(m, 28, status);
+        return 1052;
+    }
+    unsigned right = code == 1 ? 32 : code == 4 ? 128 : ScPauseAccess;
+    if (!(h->access & right))
+        return 5;
+    unsigned accepted = code == 1 ? ScAcceptStop : code == 4 ? 0 : ScAcceptPause;
+    unsigned result = 0;
+    if (status[1] == ServiceStopped)
+        result = 1062;
+    else if (!sc_has_process(status[1]) || !registered)
+        result = 1061;
+    else if (accepted && !(status[2] & accepted))
+        result = 1052;
+    // On these failures the caller still observes the service's status.
+    if (result)
+        sc_write_status(m, 28, status);
+    return result;
 }
 static void sc_complete(unsigned failure);
 #include "scargs.h"
@@ -139,7 +196,7 @@ static void sc_complete(unsigned failure) {
     Message *reply = &c->pending;
     if (failure)
         reply->error = failure;
-    else if (reply->op == ScControl)
+    if (reply->op == ScControl && sc_control_status(failure))
         sc_status(reply, 28);
     reply->value = !failure;
     respond(c);
@@ -191,20 +248,10 @@ static unsigned own_worker(ScManagerState *server, Message *m, unsigned n) {
     }
     if (m->op != ScReport || n != 28 || m->value != ScStatusHandle)
         return 6;
-    u32 next[7];
-    for (unsigned i = 0; i < 7; i++)
-        next[i] = decode(m->data + 4 * i, 4);
-    unsigned before = server->status[1], after = next[1];
-    if (next[0] != ServiceOwn || after < 1 || after > 4 || (next[2] & ~1u) ||
-        (after == ServiceStarting && before != ServiceStarting) ||
-        (after == ServiceRunning && before == ServiceStopping) ||
-        (after != ServiceRunning && next[2]))
-        return 87;
-    memcpy(server->status, next, 28);
-    if (server == &scm)
+    unsigned err = sc_report_status(server->status, m, ServiceOwn, server == &scm && !boot_service);
+    if (!err && server == &scm)
         sc_retire();
-    m->value = 1;
-    return 0;
+    return err;
 }
 static unsigned service_worker(unsigned owner, Message *m, unsigned n) {
     return service_group.count ? group_worker(owner, m, n) : own_worker(&scm, m, n);
@@ -248,6 +295,8 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
         if (m->op == ScCreate && (!service_mode || !(h->access & 2)))
             return 5;
         unsigned allowed = boot_service ? 5u : 0x100b5u;
+        if (!owner && service_mode && !boot_service && !device_mode && !network_services)
+            allowed |= ScPauseAccess;
         if (!owner && service_mode && !service_group.count && !boot_service && !device_mode)
             allowed |= ScChangeAccess;
         if (m->a & ~allowed)
@@ -343,16 +392,9 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
         if (!exact(Write, channels[1].reply[1], "!", 1))
             fail("service handshake", 0);
     } else if (m->op == ScControl) {
-        if (n != 28 || (m->a != 1 && m->a != 4))
-            return 1052;
-        if (!(h->access & (m->a == 1 ? 32 : 128)))
-            return 5;
-        if (scm.status[1] == ServiceStopped)
-            return 1062;
-        if (scm.status[1] != ServiceRunning || !scm.registered)
-            return 1061;
-        if (m->a == 1 && !(scm.status[2] & 1))
-            return 1052;
+        unsigned failure = sc_check_control(h, m, n, scm.status, scm.registered);
+        if (failure)
+            return failure;
         if (device_mode)
             return driver_control(m, defer);
         scm.control = m->a;

@@ -70,7 +70,7 @@ static unsigned group_open(unsigned owner, unsigned slot, const Name *name, Mess
     unsigned index = group_index(name);
     if (index == SharedServices)
         return 1060;
-    if (m->a & (network_services ? ~5u : ~0xb5u))
+    if (m->a & (network_services ? ~5u : ~(0xb5u | ScPauseAccess)))
         return 5;
     m->value = sc_assign(owner, slot, GroupHandle + index, m->a);
     return 0;
@@ -86,7 +86,7 @@ static unsigned group_action(const ScHandle *h, Message *m, unsigned n, int *def
         if (n != 28 && n != 36)
             return 87;
         sc_write_status(m, n, s->status);
-        if (n == 36 && s->status[1] == ServiceRunning)
+        if (n == 36 && sc_has_process(s->status[1]))
             encode(m->data + 28, 4, guest_pid(group_owner(index)));
         m->value = 1;
         return 0;
@@ -114,16 +114,9 @@ static unsigned group_action(const ScHandle *h, Message *m, unsigned n, int *def
         } else
             scm.control = (index << 8) | StartEntry;
     } else if (m->op == ScControl) {
-        if (n != 28 || (m->a != 1 && m->a != 4))
-            return 1052;
-        if (!(h->access & (m->a == 1 ? 32 : 128)))
-            return 5;
-        if (s->status[1] == ServiceStopped)
-            return 1062;
-        if (s->status[1] != ServiceRunning || !s->registered)
-            return 1061;
-        if (m->a == 1 && !(s->status[2] & 1))
-            return 1052;
+        unsigned failure = sc_check_control(h, m, n, s->status, s->registered);
+        if (failure)
+            return failure;
         scm.control = (index << 8) | m->a;
     } else
         return 5;
@@ -201,17 +194,7 @@ static unsigned group_worker(unsigned owner, Message *m, unsigned n) {
     SharedService *s = &service_group.entries[m->value - GroupStatus];
     if (!s->registered || s->status[1] == ServiceStopped)
         return 6;
-    u32 next[7];
-    for (unsigned j = 0; j < 7; j++)
-        next[j] = decode(m->data + 4 * j, 4);
-    if (next[0] != SharedProcess || next[1] < 1 || next[1] > 4 || (next[2] & ~1u) ||
-        (next[1] == ServiceStarting && s->status[1] != ServiceStarting) ||
-        (next[1] == ServiceRunning && s->status[1] == ServiceStopping) ||
-        (next[1] != ServiceRunning && next[2]))
-        return 87;
-    memcpy(s->status, next, 28);
-    m->value = 1;
-    return 0;
+    return sc_report_status(s->status, m, SharedProcess, !network_services);
 }
 static void group_exit(void) {
     for (unsigned i = 0; i < service_group.count; i++) {

@@ -224,6 +224,51 @@ static void ordinary(void) {
     CHECK(!sc_handle(0, mine));
     memset(&scm, 0, sizeof scm);
 }
+// Both worker paths use the same validation. Check rejected reports
+// before and after stop without changing the last published status.
+static void pause_controls(void) {
+    u32 status[7] = {ServiceOwn, ServiceStarting};
+    ScHandle toggle = {.kind = 2, .access = ScPauseAccess};
+    Message report = {.op = ScReport}, query = {.op = ScControl, .a = 2};
+    encode(report.data, 4, ServiceOwn);
+    encode(report.data + 4, 4, ServicePaused);
+    CHECK(sc_report_status(status, &report, ServiceOwn, 1) == 87 && status[1] == ServiceStarting);
+    CHECK(sc_check_control(&toggle, &query, 28, status, 1) == 1061 && query.n == 28 &&
+          decode(query.data + 4, 4) == ServiceStarting);
+    encode(report.data + 4, 4, ServiceRunning);
+    encode(report.data + 8, 4, ScAcceptPause);
+    CHECK(sc_report_status(status, &report, ServiceOwn, 0) == 87 && status[1] == ServiceStarting);
+    CHECK(!sc_report_status(status, &report, ServiceOwn, 1));
+    query.n = 0;
+    CHECK(sc_check_control(&toggle, &query, 27, status, 1) == 1052 && !query.n);
+    CHECK(!sc_check_control(&toggle, &query, 28, status, 1) && !query.n);
+    query.a = 1;
+    CHECK(sc_check_control(&toggle, &query, 28, status, 1) == 5 && !query.n);
+    query.a = 4;
+    CHECK(sc_check_control(&toggle, &query, 28, status, 1) == 5 && !query.n);
+    query.a = 3;
+    CHECK(sc_check_control(&toggle, &query, 28, status, 0) == 1061 && query.n == 28);
+    const u32 states[] = {ServicePausing, ServicePaused, ServiceContinuing, ServiceRunning};
+    for (unsigned i = 0; i < 4; i++) {
+        encode(report.data + 4, 4, states[i]);
+        CHECK(!sc_report_status(status, &report, ServiceOwn, 1));
+        CHECK(sc_has_process(status[1]) && status[1] == states[i]);
+        CHECK(sc_report_status(status, &report, SharedProcess, 1) == 87);
+    }
+    encode(report.data + 4, 4, ServiceStopping);
+    CHECK(sc_report_status(status, &report, ServiceOwn, 1) == 87 && status[1] == ServiceRunning);
+    encode(report.data + 8, 4, 0);
+    CHECK(!sc_report_status(status, &report, ServiceOwn, 1) && !sc_has_process(status[1]));
+    for (unsigned i = 0; i < 4; i++) {
+        encode(report.data + 4, 4, states[i]);
+        CHECK(sc_report_status(status, &report, ServiceOwn, 1) == 87 &&
+              status[1] == ServiceStopping);
+    }
+    encode(report.data + 4, 4, ServiceStopped);
+    CHECK(!sc_report_status(status, &report, ServiceOwn, 1));
+    CHECK(sc_check_control(&toggle, &query, 28, status, 1) == 1062 && query.n == 28 &&
+          decode(query.data + 4, 4) == ServiceStopped);
+}
 static void shared(void) {
     service_mode = 1;
     configure_group("One,Two");
@@ -1064,6 +1109,7 @@ void boot(void) {
     labels();
     enumeration();
     arguments();
+    pause_controls();
     shared();
     service_mode = 1;
     select_service("/pe/selected.exe");
@@ -1118,6 +1164,9 @@ void boot(void) {
     m = make(admin, u"other.sys", 0x10034);
     m.c = ServiceKernel;
     CHECK(issue(&m) == 2 && !scm.installed);
+    m = make(admin, u"PAGE.SYS", ScPauseAccess);
+    m.c = ServiceKernel;
+    CHECK(issue(&m) == 5 && !scm.installed);
     m = make(admin, u"PAGE.SYS", 0x10034);
     m.c = ServiceKernel;
     CHECK(!issue(&m) && scm.installed && scm.status[0] == ServiceKernel);

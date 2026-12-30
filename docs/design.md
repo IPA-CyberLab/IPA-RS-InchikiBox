@@ -3590,3 +3590,11 @@ Windows 11 の [NormalizeString](https://learn.microsoft.com/en-us/windows/win32
 
 - 容量を超えた入力が補助面の場合、再試行時の長さの見積もりは下位サロゲート位置を使う。先行する文字で出力先が埋まっている場合も同じ。C と KC の結合順が変わる場合は、収まらなかった最初の結合記号が既出のアクセントより前に入ると、基底文字を再合成できることがある。既存の末尾を保ち、その 1 文字だけを同じ幅で置き換える。通常の変換と UCD の表は変更していない。
 - 公開仕様では更新通知の両引数を 0 としている。参照機で観測した `wParam` は形式の自動追加を終えた時点の個数で、`lParam` は 0 だった。この差を再現するが、アプリが引数を使えるという保証はない。自作セッションのウィンドウだけを対象とする。キューが満杯の場合は、最後の通知の形式数を保持する。次に開いた書き手の確定前の値は使わない。満杯時の扱いは独自上限のための処理で、Windows での再現性は未確認。
+
+### 一時停止と再開（2026-12-30）
+
+Windows 11 の [制御要求](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-controlservice)、[サービスのアクセス権](https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights)、[状態報告](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-setservicestatus)、[状態遷移](https://learn.microsoft.com/en-us/windows/win32/services/service-status-transitions)、[プロセス ID の有効期間](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryservicestatusex) に基づく。
+
+- 自作の単独・共用サービスで、制御側ハンドルの `SERVICE_PAUSE_CONTINUE` とサービスが報告した `SERVICE_ACCEPT_PAUSE_CONTINUE` を別々に検査する。権限を持たない呼び出しで状態を返さない。制御要求を送った時点では、対象サービスの状態を変えない。ハンドラーや `ServiceMain` が `SetServiceStatus` で報告した状態が照会と列挙に反映される。
+- 実行中、一時停止への移行中、一時停止中、再開への移行中にはゲストの PID を返す。停止への移行後に実行中に戻る報告や、起動途中から一時停止への直接の報告はこの実装では拒否する。通知のタイムアウト、全状態遷移の許否、起動中の停止要求については実 Windows との比較が残る。
+- `ControlService` の結果が 1052、1061、1062 のときも、許可された操作で状態が提供された場合は 28 バイトを返す。制御側ハンドルの権限不足では出力を保つ。読み取り専用のシステムサービス、ドライバー、起動専用経路の権限は変更しない。
