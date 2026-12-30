@@ -1277,3 +1277,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### サービス名の変換（2026-12-30）
 
 `src/scnames.h`、`src/scstrings.h`、`tests/scansi` は本体と同じ MIT の自作コード。CP932 は審査済みの既存の対応表を使用。`tools/abi-probe scansi` は LLVM 18.1.3 で自作宣言・DEF から生成し、Kernel32・Advapi32 のインポート計 21 関数と照合した。SDK、ランタイムライブラリ、サービス製品のバイナリの取り込みはない。リポジトリで配布する試験用 PE であり、Windows 参照機での自動実行や通常用 OCI・接続クライアントへの同梱は行わない。
+
+### 正規化・通知の追加試験（2026-12-30）
+
+`normastral`、`normreorder`、`clipnotice` の自作 C・DEF と PE は MIT。`tools/abi-probe` で審査済み LLVM 18.1.3 を使用。各 7、7、21 関数のインポートを宣言と照合した。SDK・CRT・外部素材なし。通常の OCI と接続端末向け配布物には含めない。参照機と Linux の測定 TSV は本プロジェクトの自作試験の出力である。

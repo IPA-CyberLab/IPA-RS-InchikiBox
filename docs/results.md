@@ -3704,3 +3704,22 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 単体試験 `scm` は別プロセスのハンドル・異なる種類のハンドル・閉じたハンドルの拒否、長さ・要求種別の検査、アクセス拒否も確認した。実 Windows の SCM に登録する試験は実施していない。実アプリの導入状況や顧客間の隔離の合否はこの結果から判断しない。
 
 サービス名照会の実装中に、後から追加したクリップボード要求が描画分岐に入り停止する事象を `tests/clipboard-formats` で再現した。描画用の番号を Rectangle から Present に限定し、追加のクリップボード要求をセッションの処理に渡すよう修正した。経路のない番号は診断で停止する。手元の再試験で `tests/clipboard-formats` と `tests/service-names` が通過した。
+
+### コンソール 4 組の再試験（2026-12-30）
+
+[0bdc7275 の実行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52730660983) の [Linux 生データ](console-0bdc7275-linux.tsv) と [Windows 生データ](console-0bdc7275-windows.tsv)。`tools/ci-log 52730660983 | tools/compare` で照合する。各列は 4 設定で作った同一ハッシュの PE。全 4 組で自作インタープリターを使い、`ABC` は出力 198、終了 198、`zzzz` は出力 488、終了 237。時間と CPU は各 88 件の中央値、RSS は最大値。単発コンソールの値である。
+
+| ホステッド Linux で見える CPU | PE | 合格 | 経過 ns | CPU µs | RSS KiB |
+|---|---|---:|---:|---:|---:|
+| AMD EPYC 9V74 | x64 | 88/88 | 860872 | 952 | 1660 |
+| AMD EPYC 9V74 | ARM64 | 88/88 | 865770 | 955.5 | 1660 |
+| Arm 0x41 / 0xd49 | x64 | 88/88 | 1284604 | 1365 | 1208 |
+| Arm 0x41 / 0xd49 | ARM64 | 88/88 | 1250471 | 1330.5 | 1208 |
+
+参照機は Server 2025 x64 26100.34034 en-US と Windows 11 ARM64 25H2 26200.10251 en-US。各 52 件と Linux 2 ホストの対応する 208 組で出力・終了コードが一致。物理ホスト、対象の日本語版 Windows 11、Kubernetes、常駐デスクトップの性能はこの測定に含まない。
+
+### 正規化とクリップボードの追試（2026-12-30）
+
+[Server 2025 x64 での記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52737260615/job/163221367466) と [別実行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52736421583/job/163218574385) の 13 試験 1,180 項目に、修正後の手元の x86-64 Linux 上の両 PE の記録が一致した。`tests/normalization` のうち先行 9 試験 818 項目は [Windows 11 ARM64 25H2](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52730660983/job/163199085196) とも一致した。
+
+`tests/clipboard-formats` に再オープンと複数形式を追加。64 + 91 項目で Server 2025 x64 と一致した。`cliplisten` は同じ形式を 2 度書いた後の通知の検査に相違があり、追加の `clipnotice` でメッセージの各欄を分離して観測する。`normastral`、`normreorder` も観測用。これら 3 本の結果は一致件数に含めていない。

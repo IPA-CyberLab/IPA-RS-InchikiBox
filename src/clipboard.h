@@ -16,7 +16,7 @@ typedef struct {
 static AtomRecord clip_names[AtomSlots];
 static ClipEntry clip_data[ClipSlots];
 static struct {
-    unsigned open, window, owner, owner_window, sequence, count, stored, changed;
+    unsigned open, thread, window, owner, owner_window, sequence, count, stored, changed;
     u32 formats[ClipFormatLimit];
 } clip = {.sequence = 1};
 static int clip_text(u32 format) {
@@ -48,7 +48,7 @@ static void clip_close(void) {
         clip.sequence += clip_add(ClipOem);
         clip.sequence += clip_add(UnicodeText);
     }
-    clip.open = clip.window = 0;
+    clip.open = clip.thread = clip.window = 0;
 }
 static void clip_release(unsigned slot) {
     if (clip.open == slot + 1)
@@ -130,10 +130,16 @@ static u32 clip_request(unsigned slot, Message *m) {
     if (m->op == ClipOpen) {
         if (m->a > 1 || (m->a && !m->b))
             return 1400;
-        if (clip.open)
+        if (m->c >= ThreadLimit)
+            return 87;
+        unsigned window = m->a ? m->b : 0;
+        // A repeat by the same thread and window succeeds without a
+        // second acquisition. One CloseClipboard ends the open epoch.
+        if (clip.open && (clip.open != who || clip.window != window || clip.thread != m->c))
             return 5;
         clip.open = who;
-        clip.window = m->a ? m->b : 0;
+        clip.thread = m->c;
+        clip.window = window;
     } else if (m->op == ClipSequence) {
         m->value = clip.sequence;
         return 0;
@@ -158,6 +164,7 @@ static u32 clip_request(unsigned slot, Message *m) {
         return ClipboardNotOpen;
     else if (m->op == ClipNext) {
         unsigned next = m->b ? clip_index(m->b) + 1 : 0;
+        m->error = 0;
         m->value = next < clip.count ? clip.formats[next] : 0;
         return 0;
     } else if (m->op == ClipClose)

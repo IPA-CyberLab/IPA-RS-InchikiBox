@@ -5,6 +5,15 @@ static void clipboard_storage(void) {
     CHECK(clip_request(1, &m) == 1400);
     m.b = 0x10003;
     CHECK(!clip_request(1, &m) && clip.window == m.b);
+    CHECK(!clip_request(1, &m));
+    m.c = 1;
+    CHECK(clip_request(1, &m) == 5);
+    m.c = ThreadLimit;
+    CHECK(clip_request(1, &m) == 87);
+    m.c = 0;
+    m.b++;
+    CHECK(clip_request(1, &m) == 5);
+    m.b--;
     m.op = ClipEmpty;
     CHECK(!clip_request(1, &m) && clip.owner_window == m.b);
     unsigned serial = clip.sequence;

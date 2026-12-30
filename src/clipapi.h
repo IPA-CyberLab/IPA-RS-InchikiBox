@@ -132,6 +132,7 @@ static u64 clipboard_api(unsigned id, const u64 *a, u64 hwnd) {
             return error(1400);
         m.op = ClipOpen;
         m.a = !!a[0];
+        m.c = running;
         if (!rpc(&m))
             return 0;
         if (m.a)

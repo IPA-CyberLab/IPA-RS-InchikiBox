@@ -3533,3 +3533,11 @@ Windows 11 向けに [OpenSCManagerA](https://learn.microsoft.com/en-us/windows/
 - 構成のサイズはポインターを含むヘッダーと終端を含む文字列の合計バイト数。仲介側はオフセットだけを返す。ゲスト側は 64 ビットの配置を使い、依存名の複数の終端を保ったまま CP932 に変換し、各オフセットから出力先アドレスを計算する。サービスの実行ファイルは起動側が指定した 1 本との照合を維持する。
 - クリップボードに追加した要求番号を末尾へ移し、追加前の診断に出る既存の通信番号を維持した。今回追加したサービス名照会も末尾に置く。
 - 汎用の Windows サービス登録・実行は未対応。別マシンへの接続、任意の実行パス、アカウント・引数の指定、任意の照合規則、63 単位を超える長い名前や表示名の重複は未実装または未検証。
+
+### 文字変換の部分出力とクリップボードの再オープン（2026-12-30）
+
+Windows 11 向けの [NormalizeString](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-normalizestring)、[IsNormalizedString](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-isnormalizedstring)、[OpenClipboard](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-openclipboard)、[EnumClipboardFormats](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enumclipboardformats) の Win32 仕様と、自作の参照試験に基づく。
+
+- Unicode 17 の変換表は維持する。Win32 入口では U+FDD0～U+FDEF と各面末尾 2 個の非文字を拒否し、補助面でのエラー位置には下位サロゲートの位置を用いる。
+- 容量が不足した場合、後続の結合文字が書き込み済みの内容を変えないようにする。D と KD では分解列の書き込める部分を並べ替える。C と KC では並べ替えを含む容量超過時に限り、検査済みの UTF-16 の文字境界を二分して合成し直す。既存の固定長作業領域を再利用する。途中のサロゲートや展開が収まらない場合の全パターンは未検証。
+- 同じセッションの同じ実行スロット・スレッド・ウィンドウに限って再オープンを認める。1 回閉じれば解放する。形式列挙では終端の正常な 0 と失敗を最終エラーで区別する。ホストのクリップボードは開かない。

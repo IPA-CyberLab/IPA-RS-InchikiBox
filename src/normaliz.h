@@ -17,6 +17,60 @@ static unsigned norm_retry(unsigned length, unsigned prefix, unsigned written, u
     return written + estimate + estimate / 8;
 }
 _Static_assert(ConversionLimit <= 65536 && NormScalars <= 65536, "normalization index width");
+// A short buffer exposes the prefix that was converted before the first
+// overflow. A later combining mark cannot reorder that prefix retroactively.
+static unsigned norm_width(u32 cp) {
+    return (cp & ScalarMask) > 0xffff ? 2 : 1;
+}
+static unsigned norm_measure(const Normalization *work, unsigned n) {
+    unsigned size = 0;
+    for (unsigned i = 0; i < n; i++)
+        size += norm_width(work->points[i]);
+    return size;
+}
+// Replay only an already validated prefix. The full expansion fit in
+// the fixed workspace, so no prefix can exceed it.
+static unsigned norm_composed_prefix(Normalization *work, const u8 *src, unsigned end, u32 form) {
+    unsigned n = 0;
+    for (unsigned i = 0; i < end;) {
+        unsigned used = 0;
+        u32 cp = decode_utf16(src + 2 * i, end - i, &used);
+        if (cp == ~0u || !norm_expand(work->points, &n, cp, form >= 5))
+            fail("invalid normalization prefix", i);
+        i += used;
+    }
+    return norm_finish(work, n, 1);
+}
+static unsigned norm_short_composed(Normalization *work, const u8 *src, unsigned length, u32 form,
+                                    unsigned capacity, unsigned *prefix) {
+    // Only used when combining classes were reordered across the input and
+    // the result is too long. Stay on UTF-16 scalar boundaries for each
+    // trial. Each step approximately halves the remaining interval.
+    unsigned lo = 0, hi = length;
+    while (hi - lo > 1) {
+        unsigned mid = lo + (hi - lo) / 2;
+        if (decode(src + 2 * mid, 2) - 0xdc00 < 0x400)
+            mid--;
+        if (mid == lo) {
+            if (hi - lo == 2)
+                break;
+            mid = lo + 2;
+        }
+        unsigned count = norm_composed_prefix(work, src, mid, form);
+        if (norm_measure(work, count) > capacity)
+            hi = mid;
+        else
+            lo = mid;
+    }
+    unsigned count = norm_composed_prefix(work, src, lo, form);
+    *prefix = lo;
+    if (norm_measure(work, count) < capacity) {
+        // There is room for part of the expansion of the next scalar.
+        count = norm_composed_prefix(work, src, hi, form);
+        *prefix += hi - lo == 2;
+    }
+    return count;
+}
 static u32 normalization_api(int check, const u64 *args) {
     u32 form = args[0];
     u64 input = args[1], output = check ? 0 : args[3];
@@ -37,40 +91,61 @@ static u32 normalization_api(int check, const u64 *args) {
         return check ? 1 : error(0);
     const u8 *src = access_at(input, 2 * length, R);
     Normalization *work = &nls_work.normalization;
-    unsigned n = 0, invalid = length, valid = length;
+    unsigned n = 0, invalid = length, valid = length, prefix = length;
+    unsigned previous = 0, used = 0;
+    int clipped = 0, reordered = 0;
     for (unsigned i = 0; i < length;) {
         unsigned consumed;
         u32 cp = decode_utf16(src + 2 * i, length - i, &consumed);
-        if (cp == ~0u || cp == 0xfffe || cp == 0xffff) {
+        if (cp == ~0u || (cp >= 0xfdd0 && cp <= 0xfdef) || (cp & 0xfffe) == 0xfffe) {
             // A high surrogate followed by the wrong trail reports the
             // position of that trail. A final isolated lead reports itself.
             valid = invalid = i;
-            if (cp == ~0u && i + 1 < length && decode(src + 2 * i, 2) < 0xdc00)
+            if ((cp != ~0u && cp > 0xffff) ||
+                (cp == ~0u && i + 1 < length && decode(src + 2 * i, 2) < 0xdc00))
                 invalid++;
             break;
         }
         unsigned begin = n;
         if (!norm_expand(work->points, &n, cp, form >= 5))
             fail("normalization decomposition quota", i);
-        for (unsigned j = begin; j < n; j++)
+        for (unsigned j = begin; j < n; j++) {
             work->source[j] = i;
+            if (check)
+                continue;
+            if (form & 1) {
+                unsigned current = work->points[j] >> 24;
+                reordered |= current && current < previous;
+                previous = current;
+            } else {
+                unsigned width = norm_width(work->points[j]);
+                if (used + width > (unsigned)capacity) {
+                    clipped = 1;
+                    prefix = i + (consumed == 2 && (used < (unsigned)capacity || j > begin));
+                    n = j + (used < (unsigned)capacity);
+                    break;
+                }
+                used += width;
+            }
+        }
+        if (clipped)
+            break;
         i += consumed;
     }
     n = norm_finish(work, n, form & 1);
-    unsigned prefix = length;
-    if (!check) {
-        // Source positions and the UTF-16 output reuse the same workspace.
-        // Windows may expose just the high half of a surrogate pair.
-        unsigned size = 0;
+    if (!check && (form & 1)) {
         for (unsigned i = 0; i < n; i++) {
-            unsigned width = work->points[i] > 0xffff ? 2 : 1;
-            if (size + width > (unsigned)capacity) {
+            unsigned width = norm_width(work->points[i]);
+            if (used + width > (unsigned)capacity) {
+                clipped = 1;
                 prefix = work->source[i];
-                if (size < (unsigned)capacity && decode(src + 2 * prefix, 2) - 0xd800 < 0x400)
+                if (reordered)
+                    n = norm_short_composed(work, src, valid, form, capacity, &prefix);
+                else if (used < (unsigned)capacity && decode(src + 2 * prefix, 2) - 0xd800 < 0x400)
                     prefix++;
                 break;
             }
-            size += width;
+            used += width;
         }
     }
     // Ordering is finished. Each scalar needs at most two UTF-16 units.
@@ -95,7 +170,7 @@ static u32 normalization_api(int check, const u64 *args) {
             return error(87);
         memcpy(access_at(output, 2 * written, W), buffer, 2 * written);
     }
-    if (written < units) {
+    if (clipped) {
         error(122);
         return -norm_retry(length, prefix, written, expansion);
     }
