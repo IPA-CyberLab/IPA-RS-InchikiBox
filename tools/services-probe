@@ -1,21 +1,32 @@
 #!/bin/bash
 set -euo pipefail
+source tools/workspace-env
 tools/toolchain
+suite=services
+roles=(controller job)
+flags=()
+if [[ $# == 1 && $1 == --control-arguments ]]; then
+    suite=msiargs
+    roles=(job)
+    flags=(-DCONTROL_ARGUMENTS)
+elif [[ $# != 0 ]]; then
+    exit 2
+fi
 for arch in x86_64 aarch64; do
     m=i386:x86-64
     if [[ $arch == aarch64 ]]; then m=arm64; fi
-    out=build/services/$arch
+    out=build/$suite/$arch
     mkdir -p "$out"
     for dll in kernel32 advapi32; do
         llvm-dlltool -m "$m" -d "tests/services/$dll.def" -l "$out/$dll.lib"
     done
-    for role in controller job; do
+    for role in "${roles[@]}"; do
         [[ ! -e $out/$role.exe ]]
         clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector -c \
-            "tests/services/$role.c" -o "$out/$role.obj"
+            "${flags[@]}" "tests/services/$role.c" -o "$out/$role.obj"
         lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out/$role.exe" \
             "$out/$role.obj" "$out"/*.lib
     done
 done
-(cd build/services && sha256sum */*.exe >SHA256SUMS)
-cmp tests/services/SHA256SUMS build/services/SHA256SUMS
+(cd "build/$suite" && sha256sum */*.exe >SHA256SUMS)
+cmp "tests/$suite/SHA256SUMS" "build/$suite/SHA256SUMS"

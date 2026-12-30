@@ -815,7 +815,13 @@ static void rows(int arm) {
         {"ServiceControl", 0x2d48}, {"Name", 0x0dff}, {"Event", 0x0502},
         {"Arguments", 0x1dff}, {"Wait", 0x1502}, {"Component_", 0x0d48}};
     static const char *const control[] = {
-        "Manage", "IBoxTest-F64A19D5", "163", 0, 0, "Documents"};
+        "Manage", "IBoxTest-F64A19D5", "163",
+#ifdef CONTROL_ARGUMENTS
+        "[Caption] [Mode][~]two words[~]v[ProductVersion]",
+#else
+        0,
+#endif
+        0, "Documents"};
     TABLE(ServiceControl, control);
 #endif
 #else

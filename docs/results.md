@@ -4182,3 +4182,18 @@ Linux x86-64 の手元の環境で `tests/native-entrypoints --icons` 相当を�
 
 - [Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52832762461/job/163546374161) で `lanewidth` の SHA-256 が同じ PE の固定 2,944 バイト、終了 0 を確認した。
 - [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52824926709/job/163519753126) では `iconmono`、`iconcolor`、`iconplanes`、`iconcoverage`、`icontransfer` の計 449 項目と `msipooltext` の 91 項目が一致した。いずれも CI のゲスト環境であり、日本語版 26H2 実機の結果には含めない。
+
+### 2026-12-30　インストール中だけ渡すサービス引数
+
+`tools/host && tests/install-start --arguments`。手元の Linux x86-64 で [同じハッシュのサービス](../tests/msiargs/SHA256SUMS) と [対応する自作 MSI](../tests/msiargs/PACKAGES.sha256) を使い、制御 PE とサービスは同じ形式、インストーラーのサービスホストは両形式で試した。修正前の `ebc68ec2` ではいずれも `MsiInstallProduct=50`、試験ディスク全体の SHA-256 不変。
+
+| サービス PE | インストーラー PE | 引数の照合、起動、停止 | 保存後の再起動 |
+|---|---|---|---|
+| x64 | x64 | DARLPSX | 登録名のみ、状態 4 |
+| x64 | ARM64 | DARLPSX | 登録名のみ、状態 4 |
+| ARM64 | x64 | DARLPSX | 登録名のみ、状態 4 |
+| ARM64 | ARM64 | DARLPSX | 登録名のみ、状態 4 |
+
+`A` は `日本 Offline`、`two words`、`v1.2.3` をサービス自身が順に検査した印。`L` はクライアントが実行中のサービスとインストーラーの別々の PID を確認した印。4 通りで書式不備、先頭・連続・末尾の区切り、空の展開結果を拒否し、各回ともディスク全体が不変。第 2 引数を一文字変えた場合は自作サービスが起動完了前に終了し、公開ヘッダー不変、登録なし。その後の正しい入力で導入できた。仲介側の [単体試験](../tests/msiargs/unit.h) は個数、バイト数、終端、受領前後の寿命を検査する。
+
+対象はリポジトリの自作 MSI と自作 PE だけ。第三者のサービス、Windows 参照機への実インストール、物理 ARM64 での実行は含めない。

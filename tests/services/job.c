@@ -1,4 +1,7 @@
 #include "winsvc.h"
+#ifdef CONTROL_ARGUMENTS
+#include "../msiargs/arguments.h"
+#endif
 #ifdef LOCAL_JOB
 #include "../svclocal/pipe.h"
 #endif
@@ -28,7 +31,12 @@ static D handler(D control, D kind, H data, H context) {
 }
 static void service_main(D argc, W **argv) {
     main_thread = GetCurrentThreadId();
+#ifdef CONTROL_ARGUMENTS
+    CHECK(dispatcher != main_thread && argv && argv[0], 21);
+    control_arguments(argc, argv);
+#else
     CHECK(dispatcher != main_thread && argc == 1 && argv && argv[0], 21);
+#endif
     for (D i = 0; i < sizeof NAME / 2; i++)
         CHECK(argv[0][i] == NAME[i], 22);
     status = RegisterServiceCtrlHandlerExW(NAME, handler, &report);

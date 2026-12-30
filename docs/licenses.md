@@ -1391,3 +1391,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-30。要素の転送と [lanemove](../tests/lanemove) は自作 MIT。前節と同じ確認済み自作 C、DEF、Ubuntu LLVM 18.1.3 を使い `tools/lanes-probe lanemove` の手順で各 1 回生成した。両 PE のインポートは KERNEL32 の既存の 4 関数に限定。試験以外には PE や検査用スクリプトを配布せず、命令の説明、擬似コード、外部データを取り込まない。
 
 2026-12-30。`tests/negative` の SIMD 拒否例は自作 MIT。既存の試験用 PE の複製にその場で書く短い命令列であり、新規の配布バイナリや依存はない。
+
+2026-12-30。MSI の起動引数の処理、検査、[自作サービス](../tests/msiargs) は MIT。`tools/services-probe --control-arguments` は既存の [自作 C と DEF](../tests/services) と追加の引数照合を、既確認の Ubuntu LLVM 18.1.3 で CRT なしの x64 と ARM64 の PE に各 1 回変換した。両方とも参照する DLL 名と関数が既存の自作サービスと一致した。`tools/author-msi --start-arguments` は既存の自作ホスト用生成器でこの PE を格納し、生成物ごとに SHA-256 を固定した。試験専用で、ランタイムの第三者依存、配布するフォント、Windows 由来のバイナリに追加はない。

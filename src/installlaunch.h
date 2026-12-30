@@ -117,7 +117,8 @@ static u32 install_begin(void) {
         return 5;
     // Recheck the complete create-only manifest before allowing any
     // service instructions to execute. No record has been committed yet.
-    u32 status = deploy_volume(&prepared);
+    ScArgView args = {0};
+    u32 status = validate_start_volume(&prepared, 0, &args);
     if (!status && approved[2].bytes > FullExeLimit) {
         if ((service_cache.data && (!service_cache.sealed || verifier.step != ReviewFinal)) ||
             !valid_candidate() || !compared_service(&staged_service, &install_candidate))
@@ -127,6 +128,7 @@ static u32 install_begin(void) {
     }
     if (status)
         return status;
+    installed_args = args;
     release_job();
     return 0;
 }

@@ -32,6 +32,8 @@ static int sc_display_name(Name *out, const u8 *p, unsigned bytes) {
 // State and IPC carry exactly one bounded MULTI_SZ. Accept ordinary
 // service names only, no load-order groups or empty interior members.
 enum { ScDependencies = 4, ScPanel = 0x2000, ScRights = 0x4000, ScExtra = 0x8000 };
+// Only in a PrepareArchive message. Never valid as a saved start type.
+enum { ScStartArgs = 0x1000 };
 static unsigned decode_dependencies(ScRecord *r, const u8 *p, unsigned bytes) {
     if (bytes < 6 || bytes > sizeof r->dependencies || (bytes & 1) ||
         decode(p + bytes - 2, 2))

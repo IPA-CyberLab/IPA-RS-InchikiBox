@@ -30,24 +30,73 @@ static u32 msi_cache_product(MsiPlan *p, ProductRecord *record) {
     p->cache_bytes = n;
     return 0;
 }
+// ServiceControl.Arguments is a list of formatted strings, separate from
+// ServiceInstall.Arguments (the persisted command line). Only separators
+// in the original field split items. Expanded values remain literal.
+typedef struct {
+    unsigned count, used;
+    u16 text[ScArgBytes / 2];
+} MsiStartArgs;
+static u32 msi_start_args(MsiSession *session, MsiText field, MsiStartArgs *args) {
+    if (!field.n)
+        return 0;
+    unsigned first = 0;
+    while (first <= field.n) {
+        unsigned last = first;
+        while (last < field.n) {
+            if (last + 2 < field.n && field.s[last] == '[' && field.s[last + 1] == '~' &&
+                field.s[last + 2] == ']')
+                break;
+            last++;
+        }
+        // Empty list elements have no verified ServiceControl semantics.
+        if (first == last || args->count == ScArgCount || args->used >= ScArgBytes / 2)
+            return 50;
+        unsigned n;
+        MsiText part = {field.s + first, last - first};
+        u32 err = msi_expand_property(session, part, args->text + args->used,
+                                      ScArgBytes / 2 - args->used - 1, &n);
+        if (err)
+            return err;
+        if (!n)
+            return 50;
+        for (unsigned j = 0; j < n; j++)
+            if (!args->text[args->used + j])
+                return 50;
+        args->used += n;
+        args->text[args->used++] = 0;
+        args->count++;
+        if (last == field.n)
+            break;
+        first = last + 3;
+    }
+    return 0;
+}
 // One declarative InstallServices row, using a component's installed
 // KeyPath. Only the explicit startup profile permits a ServiceControl row.
 // Create-only: the broker checks the service is absent before accepting
 // any file data. StopServices has no existing process to stop. Delete
-// during install, non-waiting startup and argument lists are unsupported.
-static int msi_start_row(MsiPlan *p, MsiText key, unsigned component) {
+// during install and non-waiting startup are unsupported.
+static u32 msi_start_row(MsiPlan *p, MsiText key, unsigned component, MsiStartArgs *args) {
     MsiTable *t = msi_table(p->db, MSI_LITERAL("ServiceControl"));
     if (!start_installed)
-        return !t;
+        return t ? 50 : 0;
     if (!msi_columns(t, "ServiceControl Name Event Arguments Wait Component_", 20, 1) ||
         t->rows != 1 || t->columns[2].width != 2 || t->columns[4].width != 2 || !msi_raw(t, 0, 0) ||
-        !msi_same(msi_field(p, t, 0, 1), key) || msi_raw(t, 0, 3) ||
-        msi_raw(t, 0, 5) != component || (msi_raw(t, 0, 4) && msi_int(t, 0, 4) != 1))
-        return 0;
+        !msi_same(msi_field(p, t, 0, 1), key) || msi_raw(t, 0, 5) != component ||
+        (msi_raw(t, 0, 4) && msi_int(t, 0, 4) != 1))
+        return 50;
     unsigned events = msi_int(t, 0, 2);
     // Low nibble applies at installation. Bits 4, 5 and 7 apply only
     // at removal. This profile has no uninstall transaction.
-    return (events & 1) && !(events & ~0xb3u);
+    if (!(events & 1) || (events & ~0xb3u))
+        return 50;
+    if (!msi_raw(t, 0, 3))
+        return 0;
+    if (!p->session)
+        return 50;
+    p->action_stop = "services-start-arguments";
+    return msi_start_args(p->session, msi_field(p, t, 0, 3), args);
 }
 static int msi_literal_service_name(MsiText s) {
     if (!s.n || s.n >= NameUnits)
@@ -182,8 +231,10 @@ static u32 msi_install_services(MsiPlan *p) {
         return 50;
     unsigned owner = msi_raw(t, 0, 11);
     p->action_stop = "services-control";
-    if (!msi_start_row(p, key, owner))
-        return 50;
+    MsiStartArgs args = {0};
+    u32 arg_status = msi_start_row(p, key, owner, &args);
+    if (arg_status)
+        return arg_status;
     p->action_stop = "services-owner";
     unsigned component = msi_row_key(p->components, owner);
     if (component == p->components->rows || !(p->enabled & (1ull << component)))
@@ -217,13 +268,14 @@ static u32 msi_install_services(MsiPlan *p) {
     unsigned a = 2 * key.n, b = 2 * display.n, c = 2 * units(&image);
     unsigned metadata = words || description.n ? 4 + 2 * (words + description.n) : 0;
     p->action_stop = "services-record-size";
-    if (m->n > FileBytes || extra + metadata + 8 + a + b + c > ServiceManifestBytes)
+    unsigned startup = args.count ? 4 + args.used * 2 : 0;
+    if (m->n > FileBytes || extra + metadata + startup + 8 + a + b + c > ServiceManifestBytes)
         return 1603;
     u8 *h = service_manifest;
     encode(h, 2, a);
     encode(h + 2, 2, b);
     encode(h + 4, 2, c);
-    encode(h + 6, 2, msi_int(t, 0, 4) | (metadata ? ScExtra : 0));
+    encode(h + 6, 2, msi_int(t, 0, 4) | (metadata ? ScExtra : 0) | (startup ? ScStartArgs : 0));
     memcpy(h + 8, key.s, a);
     memcpy(h + 8 + a, display.s, b);
     memcpy(h + 8 + a + b, image.ch, c);
@@ -237,6 +289,13 @@ static u32 msi_install_services(MsiPlan *p) {
         if (words)
             memcpy(info + 4 + description.n * 2, multi, words * 2);
         m->service_bytes += metadata;
+    }
+    if (startup) {
+        u8 *info = h + m->service_bytes;
+        encode(info, 2, args.count);
+        encode(info + 2, 2, args.used * 2);
+        memcpy(info + 4, args.text, args.used * 2);
+        m->service_bytes += startup;
     }
     p->action_stop = "services-permissions";
     unsigned permissions = 0;

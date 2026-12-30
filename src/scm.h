@@ -252,6 +252,12 @@ static unsigned own_worker(ScManagerState *server, Message *m, unsigned n) {
     if (m->op == ScName) {
         if (m->view && (server->connected || server->status[1] != ServiceStarting))
             return 1063;
+        if (server == &installing) {
+            unsigned status = sc_reply_vector(m, n, &server->name, installed_args);
+            if (!status && m->view)
+                installed_args = (ScArgView){0};
+            return status;
+        }
         return sc_name_reply(m, n, &server->name, server == &scm);
     }
     if (m->op == ScDispatch) {

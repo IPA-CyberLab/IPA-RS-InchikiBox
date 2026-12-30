@@ -3887,3 +3887,12 @@ Windows 11 26H2 の x64 と ARM64 を対象に、2026-12-30 に [Intel SDM Vol. 
 - PEXTRW は `66 0F C5` と `66 0F 3A 15` でレジスターの向きが逆になる。前者にメモリは指定できない。整数レジスターへの抽出では上位を消し、メモリは指定幅だけ更新する。RIP 相対の基準には末尾の即値も含める。
 - INSERTPS はレジスター入力なら選んだ 32 ビット、メモリなら読み取った 4 バイトをそのまま挿入した後、指定された要素をゼロにする。全要素を消す場合にも入力のアクセス検査は行う。
 - ARM64 の SMOV は W 向けには 8、16 ビット、X 向けには 8、16、32 ビットの要素を符号拡張する。W 書き込み時の X 上位 32 ビットはゼロ。書き込み先が番号 31 の場合にはスタックポインターを変更しない。
+
+### MSI のサービス起動引数
+
+Windows 11 26H2 の Windows Installer 5.0 を対象に 2026-12-30 に Microsoft の [ServiceControl テーブル](https://learn.microsoft.com/en-us/windows/win32/msi/servicecontrol-table)、[StartServices](https://learn.microsoft.com/en-us/windows/win32/msi/startservices-action)、[Formatted](https://learn.microsoft.com/en-us/windows/win32/msi/formatted)、[StartServiceW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-startservicew)、[ServiceMain](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nc-winsvc-lpservice_main_functionw) を参照した。
+
+- 明示的に起動を指定したインストールで `ServiceControl.Arguments` を扱う。元の書式にある `[~]` で分け、各要素を 1 回だけ展開する。日本語や空白はそのまま渡し、展開された文字列をコマンドとして解釈しない。実行ファイルは既存の承認と媒体内の全バイト比較で決まる。`ServiceInstall.Arguments` が指定する永続的なコマンドラインは未対応。
+- 個数、UTF-16 のバイト数、終端を仲介側で再検査する。上限は既存のサービス API と同じく登録名を除いて 16 個、終端込みで合計 2,048 バイト。登録名が最初の要素になる。引数の渡し方は [単独起動](#startservice-の起動引数2026-12-30) と共通で、引数を供給する領域を分けた。
+- 仲介側が承認済みの起動を開始するときだけ、照合した非公開のインストール要求の中を参照する。通常のサービス名照会、別のサービス、引数を受け取る領域が小さい場合には消費しない。対象のディスパッチャーへの受け渡し、要求の破棄、公開時に参照を消す。登録データには引数を保存しない。
+- 空要素や未対応の書式がある MSI はこの試作では拒否する。通常の `StartService` に渡す空文字列の処理は維持する。起動時の引数だけを変えて別の実行ファイルを選ぶ機能、既存サービスの上書き、待機しない制御、削除処理には広げていない。

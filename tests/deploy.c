@@ -393,6 +393,7 @@ static void product_registration(Message batch) {
     unchanged();
 }
 
+#include "msiargs/unit.h"
 static void service_registration(Message good) {
     unsigned start = good.n;
     u8 *p = good.data + start;
@@ -428,6 +429,7 @@ static void service_registration(Message good) {
     CHECK(deploy_volume(&good) == 193);
     approved[2].bytes++;
     CHECK(!deploy_volume(&good) && install_candidate.length == sizeof reference);
+    service_control_args(good);
     CHECK(!saved_service.name.ch[0] && !installing.installed && !find_disk(&approved[2].name));
     CHECK(install_image() == 193); // no complete staged archive
     CHECK(!install_request_allowed(ScRegister));

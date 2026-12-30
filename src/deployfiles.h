@@ -17,7 +17,7 @@ static u32 program_member(unsigned old, int commit) {
         program_candidate = *found;
     return 0;
 }
-static u32 validate_volume(const Message *m, unsigned *cache_bytes) {
+static u32 validate_start_volume(const Message *m, unsigned *cache_bytes, ScArgView *launch) {
     if (!m->b || m->b > entry_limit() || m->c > 1 ||
         (m->n > FileBytes && !separate_manifest(m)))
         return 87;
@@ -141,7 +141,7 @@ static u32 validate_volume(const Message *m, unsigned *cache_bytes) {
     if (!status && (pos != bytes_used || !copies || (archive && stored != m->value)))
         status = 87;
     if (!status && install_service)
-        status = deploy_service(&registration, &product, &draft, m, old);
+        status = deploy_service(&registration, &product, &draft, m, old, launch);
     // Only the last extent of a validated registration can be a
     // broker-produced cache. A larger volume does not grant the worker
     // permission to upload more than the original 256 MiB payload limit.
@@ -196,6 +196,9 @@ static u32 validate_volume(const Message *m, unsigned *cache_bytes) {
     if (install_service)
         sc_catalog_event(0, ScCreated);
     return 0;
+}
+static u32 validate_volume(const Message *m, unsigned *cache_bytes) {
+    return validate_start_volume(m, cache_bytes, 0);
 }
 static u32 deploy_volume(const Message *m) {
     return validate_volume(m, 0);

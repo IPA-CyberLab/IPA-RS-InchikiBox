@@ -5,7 +5,13 @@
 #undef PACKAGE_A64
 #undef PRODUCT_X64
 #undef PRODUCT_A64
-#ifdef ASYNC_JOB
+#ifdef CONTROL_ARGUMENTS
+#define PRODUCT_NAME "InchikiBox Service Arguments"
+#define PRODUCT_X64 "{7CCD3336-13BC-4CA1-B961-AC8768756A3A}"
+#define PRODUCT_A64 "{E06BBE0A-6949-42F7-98C0-1D2283BB480C}"
+#define PACKAGE_X64 "{8EB0CB36-E9F7-42BF-A1BA-A4427466F2B3}"
+#define PACKAGE_A64 "{ECE471AF-751C-4792-B4F7-FF181C600816}"
+#elif defined(ASYNC_JOB)
 #define PRODUCT_NAME "InchikiBox Async Service"
 #define PRODUCT_X64 "{A2DB4503-A856-440D-AF26-4FA66A0F164C}"
 #define PRODUCT_A64 "{BC5FBA32-3729-4A51-BAA9-F8186A9A1484}"
@@ -82,7 +88,11 @@ static const char *read_service(int arm) {
             break;
         service_bytes += n;
     }
-#ifdef ASYNC_JOB
+#ifdef CONTROL_ARGUMENTS
+    (void)arm;
+    REQUIRE(service_bytes == 4608u);
+    return "4608";
+#elif defined(ASYNC_JOB)
     (void)arm;
     REQUIRE(service_bytes == 6144u);
     return "6144";

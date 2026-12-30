@@ -1,7 +1,7 @@
 #include "msifiles.h"
-#include "msiservices.h"
 #include "msirelated.h"
 #include "msireglocator.h"
+#include "msiservices.h"
 #include "msisequence.h"
 // Require the complete supported sequence, in increasing Sequence order.
 // The physical order of database rows is immaterial. There is no dispatch

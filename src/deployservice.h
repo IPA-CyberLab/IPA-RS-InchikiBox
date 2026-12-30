@@ -6,8 +6,8 @@
 static MemoryFile install_candidate;
 #include "deployregistry.h"
 #include "deployrights.h"
-static u32 deploy_service(ScRecord *r, ProductRecord *product, RegDraft *draft,
-                          const Message *m, unsigned old) {
+static u32 deploy_service(ScRecord *r, ProductRecord *product, RegDraft *draft, const Message *m,
+                          unsigned old, ScArgView *launch) {
     unsigned n = m->service_bytes;
     if (!install_service || m->op != PrepareArchive || !archive_capacity || !state_scope[0] ||
         !media_path || state_fd < 0)
@@ -18,7 +18,7 @@ static u32 deploy_service(ScRecord *r, ProductRecord *product, RegDraft *draft,
     unsigned a = decode(p, 2), b = decode(p + 2, 2), c = decode(p + 4, 2);
     unsigned base = a + b + c + 8;
     unsigned options = decode(p + 6, 2);
-    if (base > n || (options & ~(ScExtra | ScRights | ScPanel)) != 2 ||
+    if (base > n || (options & ~(ScExtra | ScRights | ScPanel | ScStartArgs)) != 2 ||
         !parse_units(&r->name, p + 8, a, 0) || !sc_display_name(&r->display, p + 8 + a, b) ||
         !disk_name(&r->image, p + 8 + a + b, c, 0))
         return 123;
@@ -38,6 +38,18 @@ static u32 deploy_service(ScRecord *r, ProductRecord *product, RegDraft *draft,
                 return err;
         }
         base += text + deps;
+    }
+    ScArgView args = {0};
+    if (options & ScStartArgs) {
+        if (!start_installed || n - base < 4)
+            return 13;
+        unsigned count = decode(p + base, 2), bytes = decode(p + base + 2, 2);
+        base += 4;
+        if (!count || count > ScArgCount || bytes > ScArgBytes || bytes > n - base ||
+            !sc_valid_vector(p + base, bytes, count))
+            return 13;
+        args = (ScArgView){p + base, bytes, count};
+        base += bytes;
     }
     if (options & ScRights) {
         unsigned used;
@@ -77,6 +89,10 @@ static u32 deploy_service(ScRecord *r, ProductRecord *product, RegDraft *draft,
         if (!a->reference || approved_library_count[2] || a->bytes != f->length ||
             f->length > LargeExeLimit || !same_name(&a->name, &r->image))
             return 193;
+        // Only install_begin asks for the view, on its recheck of
+        // the private staged manifest. Validation and publication do not.
+        if (launch)
+            *launch = args;
         install_candidate = *f;
         installing.name = r->name;
     }

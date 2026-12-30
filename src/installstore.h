@@ -118,6 +118,7 @@ static int archive_wire(int op, int fd, const Message *m) {
     return 1;
 }
 static void clear_archive(void) {
+    installed_args = (ScArgView){0};
     if (prepared.n > FileBytes)
         memset(service_manifest, 0, sizeof(service_manifest));
     memset(&prepared, 0, sizeof(prepared));

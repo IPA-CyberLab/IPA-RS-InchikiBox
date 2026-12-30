@@ -256,6 +256,8 @@ Windows の比較は、破棄できるプロファイルに限り `./tests/refer
 
 `tools/host && tests/service-arguments` で、単独プロセスと共用プロセスへの起動引数を検査します。登録名のほかに最大 16 個、終端を含む UTF-16 で合計 2,048 バイトまでです。空文字も 1 個として数えます。
 
+`tools/host && tests/install-start --arguments` は自作 MSI の `ServiceControl` から自作サービスを起動します。サービスが日本語を含む 3 引数を順に検査し、次の起動で登録名だけを受け取ることを確認します。対象は [固定したサービス PE と MSI](tests/msiargs) です。
+
 `tools/host && tests/service-dispatch` は自作の制御プログラムと自作サービスを両形式で使います。ANSI 版の起動、登録名「日本語」の受け渡し、4 サービスを持つ共用プロセスでの個別の制御と停止を検査します。
 
 `tools/host && tests/service-enumeration` で、セッションに登録したサービスを列挙できます。自作の停止中サービス 1 件と起動中の 5 件を合わせた一覧で、種類・状態による選択、バッファ不足からの再開、UTF-16 と CP932 の表示名を検査します。試験は Linux 上の互換環境内で実行します。
