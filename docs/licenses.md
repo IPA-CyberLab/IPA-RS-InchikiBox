@@ -1217,3 +1217,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### 複数行の文字位置と描画（2026-12-30）
 
 `src/editpitch.h`、履歴、描画命令と単体試験は自作 MIT。文字の送りは API の戻り値から計算した。Windows のフォント、グリフや実行コードの取得はない。既存の `IB16.ibf` とその表示・許諾条件は変更していない。`tools/abi-probe editdigit editbracket editundoformat edithitthreshold` の C、宣言、DEF は自作 MIT。既存の Ubuntu LLVM 18.1.3 で ISA ごとに 1 回生成し、各 PE のインポートが宣言した KERNEL32 と USER32 の計 11 関数に一致することを確認。CRT、SDK コード、新たな依存や顧客向けの同梱物はない。
+
+### 列挙で省略できる引数（2026-12-30）
+
+`tests/msiexargs`、`tests/msiindexes` の C、宣言、DEF は自作 MIT。既存の Ubuntu LLVM 18.1.3 で ISA ごとに 1 回生成。各 PE に宣言どおり MSI の 4 関数と KERNEL32 の 3 関数だけをインポートした。顧客配布には含めず、参照環境の実装やデータを取り込まない。

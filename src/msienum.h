@@ -1,8 +1,8 @@
 // The broker exposes one session-private, machine-installed product. The
 // SID selector is a filter in this session, never a route to another one.
 static int sid_parse(const u16 *text, unsigned n, GuestSid *sid);
-static u32 msi_enum_context(u64 sid, u32 mask, int wide) {
-    if (!mask || (mask & ~7u) || (sid && mask == MsiMachine))
+static u32 msi_enum_context(u64 sid, u32 mask, int wide, int clients) {
+    if ((!mask && !clients) || (mask & ~7u) || (sid && mask == MsiMachine))
         return 87;
     if (!sid)
         return 0;
@@ -43,7 +43,13 @@ static u32 msi_enumerate_extended(unsigned id, const u64 *a) {
     u32 mask = p[1], index = p[2];
     if (p[5] && !p[6])
         return 87;
-    u32 status = msi_enum_context(p[0], mask, wide);
+    // ClientsEx initializes a supplied SID even if no matching client
+    // exists. A product enumeration leaves the same output untouched.
+    if (clients && p[5] && load(p[6], 4))
+        save(p[5], wide ? 2 : 1, 0);
+    if (clients && !p[3])
+        return 87;
+    u32 status = msi_enum_context(p[0], mask, wide, clients);
     if (status)
         return status;
     Name filter = {0};
@@ -57,8 +63,14 @@ static u32 msi_enumerate_extended(unsigned id, const u64 *a) {
         return 259;
     MsiRegistration data;
     status = msi_registration(&data, filter.ch[0] ? &filter : 0);
-    if (status)
-        return status == 1605 ? 259 : status;
+    if (status) {
+        if (status == 1605) {
+            // An absent product cannot have a successful first query.
+            // A filtered sequence must begin with index zero.
+            return index && filter.ch[0] ? 87 : 259;
+        }
+        return status;
+    }
     const Name *code = data.record.fields + ProductId;
     Name component = {0};
     if (components) {

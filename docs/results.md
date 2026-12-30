@@ -3579,3 +3579,9 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 | `tests/rdp/launch.cjs --src journal` | ローカル試験クライアントから操作、再起動、新しい接続コードでの接続と以前のコードの拒否を確認。実際の Windows クライアントは未検証 |
 
 [`597c01be` の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52703665505) では `tools/ci-log 52703665505 | tools/compare` による入力合計 PE の比較 208 組が一致。ホストの実機確認、対象の日本語版、実顧客間の隔離や一般アプリの互換性は判定していない。
+
+### マシン登録がないときの戻り値と出力（2026-12-30）
+
+[`09eb3726` の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52712507435/job/163137976795) と `msienumex` の 24 項目に差があった。利用元列挙での SID の先頭、対象範囲 0、出力の省略、該当しない製品の索引の扱いを修正した。手元の Linux x86-64 で `tools/host && tests/installer-inspect` を実行し、両 ISA で 92 項目とも補助機の値に一致した。同じ x64 PE は以後 CI で検査する。追加した `msiexargs` と `msiindexes` は各 88 項目を両ゲストで比較、参照照合は未反映。
+
+`tests/install-clients`、`tests/install-selected-client` と `tests/installer-records` も合格。自作パッケージの登録、機能選択、異なる ISA からの読込み、再起動、別のボリュームの未登録状態も再確認した。

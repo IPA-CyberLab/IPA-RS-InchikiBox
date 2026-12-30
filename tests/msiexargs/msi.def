@@ -1,0 +1,6 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiEnumClientsExW
+MsiEnumClientsExA
+MsiEnumProductsExW
+MsiEnumProductsExA
