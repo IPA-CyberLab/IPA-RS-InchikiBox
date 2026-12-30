@@ -630,11 +630,13 @@ static void owned_dialog(void) {
     CHECK(!request(1, restore, 5));
     CHECK(!request(0, placement(0, 0, 0, PopupVisible), 170));
     create(0);
-    CHECK(root != ids[0] && related(ids[0], 4) == root && related(root, 6) == ids[0]);
+    CHECK(root != ids[0] && related(ids[0], 4) == root && !related(root, 6) &&
+          related(root, 7) == root);
     CHECK(related(ids[0], 2) == root && related(root, 3) == ids[0] && !related(root, 4));
     CHECK(request(1, (Message){.op = IdentifyWindow, .value = root}, 0) ==
           guest_tid(guest_pid(0), 0));
     place(0, 120, 20, PopupVisible | RaisePopup);
+    CHECK(related(root, 6) == ids[0]);
     solid_rect(0, &frames->views[0][0], 0, 0, 236, 344, color(1));
     publish_workspace(0);
     CHECK(pixel(70, 80) == color(3) && pixel(136, 80) == color(1));
@@ -645,6 +647,7 @@ static void owned_dialog(void) {
     retire_window(0, 0);
     CHECK(!request(0, (Message){.op = RestoreOwner, .value = root}, 5));
     CHECK(request(0, restore, 0) && popup_disabled[0] && !frames->saved_views[0]);
+    CHECK(!related(root, 6) && related(root, 7) == root);
     CHECK(pixel(136, 80) == color(3) && pixel(70, 80) == color(3));
     CHECK(in_region(&frames->views[0][0].update, 3, 6));
     CHECK(in_region(&frames->views[0][32].update, 2, 4));

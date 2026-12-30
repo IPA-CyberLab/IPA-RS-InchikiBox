@@ -41,9 +41,46 @@ static int input_enabled(GuestWindow *target) {
     }
     return 0;
 }
+// During WM_INITDIALOG the owner is already disabled, but neither
+// activation nor keyboard focus has necessarily moved. Only an actual
+// activation transfers them. EndDialog during initialization may skip it.
+static GuestWindow *initial_owner;
+static int owner_handoff;
+static u32 refresh_controls;
+static GuestWindow *notification_parent(GuestWindow *child) {
+    if (owner_handoff && suspended_child(child->hwnd))
+        return child->parent == modal_owner ? initial_owner : suspended_child(child->parent);
+    return local_window(child->parent);
+}
+static void transfer_activation(u64 next) {
+    GuestWindow *root = initial_owner;
+    if (owner_handoff || !root || root->hwnd != modal_owner)
+        fail("invalid modal activation transition", next);
+    owner_handoff = 1;
+    if (root->active) {
+        if (!call_target(root, WmNcActivate, 0, next))
+            fail("owner refused modal deactivation", root->hwnd);
+        call_target(root, WmActivate, 0, next);
+        root->active = 0;
+    }
+    u64 previous = root->focused;
+    root->focused = 0;
+    if (previous) {
+        GuestWindow *old = previous == root->hwnd ? root : suspended_child(previous);
+        if (!old)
+            fail("invalid suspended focus", previous);
+        call_target(old, WmKillFocus, next, 0);
+    }
+    initial_owner = 0;
+    owner_handoff = 0;
+}
 static void activate_popup(unsigned mode) {
     u64 hwnd = window.hwnd;
     if (!hwnd || !!mode == window.active)
+        return;
+    if (mode && initial_owner)
+        transfer_activation(hwnd);
+    if (hwnd != window.hwnd)
         return;
     if (!mode && !call_window(WmNcActivate, 0, 0))
         return;
@@ -70,6 +107,11 @@ static u64 focus_api(unsigned id, u64 hwnd) {
     int ours = window.hwnd && window.owner == running;
     int focus = id == ApiGetFocus || id == ApiSetFocus;
     u64 previous = !ours ? 0 : focus ? window.focused : window.active ? window.hwnd : 0;
+    if (initial_owner && initial_owner->owner == running) {
+        previous = focus ? initial_owner->focused : initial_owner->active ? modal_owner : 0;
+        if (owner_handoff && (id == ApiSetFocus || id == ApiSetActiveWindow))
+            return error(170);
+    }
     if (id == ApiGetFocus || id == ApiGetActiveWindow)
         return previous;
     GuestWindow *w = local_window(hwnd);
@@ -96,7 +138,10 @@ static u64 gui_thread(unsigned id, u64 out) {
         return error(87);
     unsigned flags = 0;
     u64 hwnd = 0;
-    if (id != thread_id(running) || (window.hwnd && running == window.owner)) {
+    if (initial_owner && id == thread_id(initial_owner->owner)) {
+        hwnd = initial_owner->hwnd;
+        flags = initial_owner->active | (!!initial_owner->focused << 1);
+    } else if (id != thread_id(running) || (window.hwnd && running == window.owner)) {
         Message m = {.op = ReadGuiThread, .a = id};
         hwnd = rpc(&m);
         if (!hwnd)
@@ -108,7 +153,10 @@ static u64 gui_thread(unsigned id, u64 out) {
     if (flags & 1)
         encode(p + 8, 8, hwnd);
     if (flags & 2)
-        encode(p + 16, 8, hwnd == window.hwnd ? window.focused : hwnd);
+        encode(p + 16, 8,
+               hwnd == window.hwnd                    ? window.focused
+               : initial_owner && hwnd == modal_owner ? initial_owner->focused
+                                                      : hwnd);
     if (hwnd == window.hwnd && hwnd)
         encode(p + 24, 8, capture_window);
     else if (flags & 4)

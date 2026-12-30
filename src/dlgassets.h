@@ -129,7 +129,7 @@ static u64 load_dialog(unsigned id, const u64 *a) {
         return failure;
     }
     DialogTemplate box;
-    if (!parse_dialog(reader, &box) || !begin_owned(a[2]))
+    if (!parse_dialog(reader, &box) || !begin_owned(a[2], 1))
         return failure;
     queues[running].active = 1;
     u64 *sp = reg + (arm ? 31 : 4), top = *sp;

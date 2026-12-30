@@ -1,0 +1,24 @@
+LIBRARY USER32.dll
+EXPORTS
+RegisterClassW
+CreateWindowExW
+DefWindowProcW
+DestroyWindow
+UpdateWindow
+GetActiveWindow
+GetFocus
+SetFocus
+GetDlgItem
+GetWindow
+GetLastActivePopup
+GetParent
+GetWindowTextW
+IsWindow
+IsWindowEnabled
+IsWindowVisible
+PostMessageW
+SetTimer
+KillTimer
+MessageBoxW
+DialogBoxIndirectParamW
+EndDialog

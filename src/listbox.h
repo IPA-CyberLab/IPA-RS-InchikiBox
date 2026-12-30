@@ -73,7 +73,7 @@ static void list_event(GuestWindow *c, unsigned code) {
         return;
     }
     if (code == LbnFocus || code == LbnBlur) {
-        GuestWindow *parent = local_window(c->parent);
+        GuestWindow *parent = notification_parent(c);
         if (parent && !parent->destroying)
             call_target(parent, WmCommand, pair16(c->control, code), c->hwnd);
     } else if (c->style & LNotify)

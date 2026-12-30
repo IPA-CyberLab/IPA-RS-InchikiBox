@@ -11,10 +11,10 @@ cleanup() {
 }
 trap cleanup EXIT
 tools/preflight build/inchiki
-for folder in fonts tests/{dlgname,fileselect,ucrtheap,ownerbox,ownfocus,classcolor}; do
+for folder in fonts tests/{dlgname,fileselect,ucrtheap,ownerbox,ownfocus,ownshown,classcolor}; do
     (cd "$folder"; sha256sum -c --quiet SHA256SUMS)
 done
-for suite in dlgname fileselect ownerbox ownfocus classcolor; do
+for suite in dlgname fileselect ownerbox ownfocus ownshown classcolor; do
     for guest in x86_64 aarch64; do
         timeout 12 build/inchiki --monitor 1024x768 --work-area 1024x720 --font fonts/IB16.ibf \
             "tests/$suite/$guest.exe" >"$dir/record"
@@ -66,10 +66,10 @@ for writer in x86_64 aarch64; do
     if [[ $writer == aarch64 ]]; then reader=x86_64; fi
     volume=$dir/$writer
     build/inchiki --state-scope studio/journal --create-state "$volume"
-    launch "$writer" '!' "$reader" ownerbox
+    launch "$writer" '!' "$reader" ownshown
     frame owned
     close_dialog '\0\r' 6
-    launch "$writer" '!' "$reader" ownerbox
+    launch "$writer" '!' "$reader" ownshown
     frame owned
     # The inactive edit must not take focus. Click No on the second
     # half of the screen. The PE checks focus and text after return.

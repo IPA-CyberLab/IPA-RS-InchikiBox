@@ -183,7 +183,7 @@ static int notice_template(Notice *box, DialogTemplate *t) {
 static u64 message_box(unsigned id, const u64 *a) {
     Notice box = {0};
     DialogTemplate t = {0};
-    if (!notice_args(id, a, &box) || !notice_template(&box, &t) || !begin_owned(box.owner))
+    if (!notice_args(id, a, &box) || !notice_template(&box, &t) || !begin_owned(box.owner, 0))
         return 0;
     queues[running].active = 1;
     u64 *sp = reg + (arm ? 31 : 4), top = *sp;

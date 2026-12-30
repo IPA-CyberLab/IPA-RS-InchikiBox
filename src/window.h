@@ -514,6 +514,27 @@ static u64 create_window(const u64 *a, int from_dialog) {
         request_show(ShowCurrent);
     return window.hwnd == handle ? handle : 0;
 }
+static u64 enable_root(u64 hwnd, u32 enabled, int defer_focus) {
+    int previous = window.disabled, disabled = !enabled;
+    if (window.owner != running)
+        return error(5);
+    if (disabled)
+        call_window(0x1f, 0, 0);
+    if (hwnd != window.hwnd)
+        return error(1400);
+    if (previous != disabled) {
+        window.disabled = disabled;
+        if (!submit_box(window.outer, window.shown, 0)) {
+            window.disabled = previous;
+            return 0;
+        }
+        if (disabled && !defer_focus)
+            focus_change(0);
+        if (window.hwnd == hwnd)
+            call_window(10, !disabled, 0);
+    }
+    return previous;
+}
 static u64 window_api(unsigned id, const u64 *a) {
     queues[running].active = 1;
     switch (id) {
@@ -877,6 +898,13 @@ static u64 window_api(unsigned id, const u64 *a) {
         return dispatch_message(a[0], id == ApiDispatchMessageA);
     }
     GuestWindow *w = local_window(a[0]);
+    if (!w && id == ApiDefWindowProcW && owner_handoff && a[0] == modal_owner) {
+        // Only the inactive transitions can reach the immutable owner.
+        if ((u32)a[1] == WmNcActivate && !(u32)a[2])
+            return 1;
+        if (((u32)a[1] == WmActivate && !(u16)a[2]) || (u32)a[1] == WmKillFocus)
+            return 0;
+    }
     if (!w)
         return error(1400);
     switch (id) {
@@ -909,27 +937,8 @@ static u64 window_api(unsigned id, const u64 *a) {
         return map_points(0, a[0], a[1], 1, 1);
     case ApiClientToScreen:
         return map_points(a[0], 0, a[1], 1, 1);
-    case ApiEnableWindow: {
-        int previous = window.disabled, disabled = !(u32)a[1];
-        if (window.owner != running)
-            return error(5);
-        if (disabled)
-            call_window(0x1f, 0, 0);
-        if (a[0] != window.hwnd)
-            return error(1400);
-        if (previous != disabled) {
-            window.disabled = disabled;
-            if (!submit_box(window.outer, window.shown, 0)) {
-                window.disabled = previous;
-                return 0;
-            }
-            if (disabled)
-                focus_change(0);
-            if (window.hwnd == a[0])
-                call_window(10, !disabled, 0);
-        }
-        return previous;
-    }
+    case ApiEnableWindow:
+        return enable_root(a[0], (u32)a[1], 0);
     case ApiMoveWindow:
     case ApiSetWindowPos:
         return move_window(&window, id, a);

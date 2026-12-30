@@ -3395,3 +3395,11 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 [1073179e の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52673551773/job/163010321962) で [ownfocus の記録](../tests/ownfocus/observed.txt) を採取。WM_INITDIALOG 内で即座に閉じる場合、所有者に届く対象通知は WM_CANCELMODE、WM_ENABLE(FALSE)、WM_ENABLE(TRUE) の順で、初期化中も GetFocus は入力欄、GetActiveWindow は所有者だった。子へ明示的に戻す場合も同じ。標準の起動後と終了後に GetWindow(GW_ENABLEDPOPUP) は NULL で LastError の印は変化しなかった。
 
 手元の最適化ビルドで `tests/universal`、`tests/runtime-libs`、`tests/negative` を実施。整数変換の 5 試験 337 項目と `tests/common-dialog` に加えた [システム色とブラシ](../tests/classcolor/client.c) 79 項目で両 PE の記録が一致した。DLL の 201 名のうち参照機の UCRT が公開した 184 名中 157 名、旧 CRT の 152 名中 84 名を解決。個々の関数の動作確認は別に行う。
+
+### 所有者の復帰と共有メモの起動順（2026-12-30）
+
+[95e0881b の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52666837995) は全 4 ジョブ成功。`tools/ci-log 52666837995 | tools/compare build/compare` で Linux 352 実行、Windows 104 実行、比較 208 組が一致。Windows 11 ARM64 の前の別ジョブでは RDP 工程で CLR 内部エラーが発生した。今回の成功だけで原因は判定できない。[1073179e の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52673551773) は両 Linux ジョブで共有メモの 9 画面、両方向の保存と再起動に成功した。
+
+修正後、手元の Linux x86-64 で `tests/common-dialog` を実行。両方の PE で [ownerbox](../tests/ownerbox/expected.txt) の 57 項目と [ownfocus](../tests/ownfocus/expected.txt) の 43 項目が Server 2025 x64 の各観測に一致。操作試験は [ownshown](../tests/ownshown/client.c) が WM_SETFOCUS で明示的に入力欄を選び、無効な窓のクリックを無視することと「はい」「いいえ」の終了値を検査する。以前の手動試験は検査失敗が「いいえ」と同じ 7 になる場合があった。新しい PE の手動検査失敗は 24〜26。タイマー操作では表示中と復帰後について同じ両 PE から 66 項目を取得した。
+
+`tests/owned-document` の再実行で、手前のアプリを切り替えてすぐ左をクリックしたところ、左の編集に進まず右だけが入力中の画面（SHA-256 先頭 29d2d02b8c）に止まった。先に両窓の描画を照合し、左が手前のときだけビューアーで右へ切り替え、左のカーソルが消えた画面を待つよう変更した。以後の 9 画面の判定は維持。手元の通常ビルドとデバッグ用の最適化なしビルドで、左右入れ替え、保存、読込と再起動を再確認した。

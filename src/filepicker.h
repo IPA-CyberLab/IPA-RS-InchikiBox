@@ -285,7 +285,7 @@ static u64 picker_dialog(unsigned id, u64 arg) {
     DialogTemplate t = {0};
     picker_controls(&t);
     u64 owner = load(arg + 8, 8);
-    if (!begin_owned(owner))
+    if (!begin_owned(owner, 0))
         return picker_error(DlgInitError, last_error);
     queues[running].active = 1;
     u64 *sp = reg + (arm ? 31 : 4), top = *sp;

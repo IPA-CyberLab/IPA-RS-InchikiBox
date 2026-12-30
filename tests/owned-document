@@ -32,6 +32,24 @@ expect_image() {
     echo "$file did not appear (last ${hash:-none})" >&2
     exit 1
 }
+start_windows() {
+    local hash i
+    for i in {1..16}; do
+        if ! get_image; then break; fi
+        hash=$(sha256sum "$dir/image")
+        case ${hash%% *} in
+            "${expected[$left-start-right.ppm]}") return ;;
+            "${expected[$left-start-left.ppm]}")
+                # Wait for the first edit to have processed WM_KILLFOCUS.
+                # An immediate click can race the viewer's change of task.
+                printf '\340\001\000\000' >&7
+                expect_image right
+                return ;;
+        esac
+    done
+    echo "Both windows did not appear ($left, last ${hash:-none})" >&2
+    exit 1
+}
 emit_byte() {
     printf -v byte '%03o' "$1"
     printf '%b' "\\$byte"
@@ -57,12 +75,9 @@ for left in x86_64 aarch64; do
     }
     desk=$PAIR_PID
     exec 7>&"${PAIR[1]}" 8<&"${PAIR[0]}"
-    # Either app can reach ShowWindow first. Visit the other slot with
-    # the viewer's Next action before placing the caret in the left edit.
-    # No second press can race with release of an initial mouse capture.
-    get_image
-    get_image
-    printf '\340\001\000\000' >&7
+    # Both windows must be present. Establish the foreground before
+    # clicking the opposite edit, regardless of the order of ShowWindow.
+    start_windows
     click 96 160
     expect_image left
     # 東京の予定 (five committed UTF-16 code units)

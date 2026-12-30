@@ -33,11 +33,14 @@ static unsigned check_maximum(unsigned type) {
     return 0;
 }
 static void change_control(GuestWindow *c) {
-    if (!c->destroying)
+    if (owner_handoff && suspended_child(c->hwnd)) {
+        // The saved backing store is read-only until the dialog closes.
+        refresh_controls |= 1u << (unsigned)(c - children);
+    } else if (!c->destroying)
         expose_window(c);
 }
 static void control_event(GuestWindow *c, unsigned event) {
-    GuestWindow *p = local_window(c->parent);
+    GuestWindow *p = notification_parent(c);
     if (p && !p->destroying && !c->destroying)
         call_target(p, WmCommand, pair16(c->control, event), c->hwnd);
 }

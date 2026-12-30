@@ -1122,3 +1122,5 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 |msfmt|3|msvcrt 10|
 |ucrtbad|6|ucrtbase 9|
 |classcolor|4|USER32 10、GDI32 9|
+
+[表示後の入力先](../tests/ownshown) は試験専用の自作 MIT の C/DEF、[共通宣言](../tests/ownerbox/dialog.h)、既存の LLVM 18.1.3。`tools/abi-probe ownshown` を使う。両 ISA の PE のインポートは KERNEL32 5 名、USER32 22 名で両 DEF と一致。以前の ownerbox の宣言を共有し、配布済みの試験 PE とハッシュを保持した。新しい画面の記録は既存の自作アプリと IB16 を使った実行時のハッシュのみ。

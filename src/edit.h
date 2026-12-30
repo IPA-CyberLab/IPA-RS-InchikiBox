@@ -368,7 +368,7 @@ static u64 edit_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
     case WmSetFocus:
     case WmKillFocus:
         change_control(c);
-        call_target(local_window(c->parent), WmCommand,
+        call_target(notification_parent(c), WmCommand,
                     pair16(c->control, m == WmSetFocus ? EnSetFocus : EnKillFocus), c->hwnd);
         return 0;
     case WmKeyDown:

@@ -338,10 +338,13 @@ static u32 related_popup(u64 hwnd, Message *m) {
         break;
     case 6: // GW_ENABLEDPOPUP
     case 7: // GetLastActivePopup
-        m->value = hwnd;
+        // A modal window under construction has no visible popup yet.
+        // GW_ENABLEDPOPUP returned NULL for the owner in that state on
+        // both sides of WM_INITDIALOG. GetLastActivePopup keeps the owner.
+        m->value = m->a == 7 ? hwnd : 0;
         for (unsigned i = 0; i < Clients; ++i)
             if (suspended[i].id == hwnd && desk[i].id &&
-                (m->a == 7 ? (desk[i].focus & 1) : !popup_disabled[i]))
+                (m->a == 7 ? (desk[i].focus & 1) : popup_shown[i] && !popup_disabled[i]))
                 m->value = desk[i].id;
         break;
     default:
