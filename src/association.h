@@ -1,9 +1,45 @@
 // A registration names an existing, operator-selected guest program. It
 // cannot select a host command or make a new PE on the volume executable.
+#include "shortcutopen.h"
 typedef struct {
-    u8 text[2 * PathUnits];
+    u8 text[2 * ImageUnits];
     unsigned bytes;
+    unsigned link_show, has_folder;
+    Name folder;
 } ShellDocument;
+
+// For the default open action, read a link once. Never follow another
+// link, search for a moved target, or consult the host's associations.
+static int shell_shortcut(const Name *name, ShellDocument *doc, unsigned *slot) {
+    ShellLinkValues link;
+    u32 status = read_shortcut(name, disk_access(0x80000000), 1, &link);
+    if (status)
+        return error(status);
+    const ShellPart *target = &link.part[LinkPath];
+    static const u16 exe[] = u".exe";
+    if (target->length < 5 ||
+        env_order((const u8 *)(target->text + target->length - 4), 8, (const u8 *)exe, 8))
+        return error(NoAssociation);
+    *slot = child_image((const u8 *)target->text, target->length * 2);
+    if (!*slot || image_paths[*slot].length != target->length)
+        return error(2);
+    const ShellPart *folder = &link.part[LinkWorking];
+    if (folder->length) {
+        ResolvedPath path;
+        if (!resolve_counted((const u8 *)folder->text, folder->length * 2, 0, &path))
+            return 0;
+        if (path.form != DosPath)
+            return error(267);
+        doc->folder = path.relative;
+        doc->has_folder = 1;
+    }
+    const ShellPart *args = &link.part[LinkArguments];
+    _Static_assert(sizeof args->text <= sizeof doc->text, "counted link arguments");
+    doc->bytes = args->length * 2;
+    memcpy(doc->text, args->text, doc->bytes);
+    doc->link_show = link.show;
+    return 1;
+}
 
 // Read the default REG_SZ below HKCU\Software\Classes. Use the ordinary
 // virtual registry access checks. No handles survive this call.
@@ -160,6 +196,11 @@ static int shell_target(u64 file_name, u64 directory, int wide, int lookup, Shel
         *slot = child_image(raw, length * 2);
         return *slot || error(2);
     }
+    static const u16 shortcut[] = u".lnk";
+    unsigned size = units(&path.relative);
+    if (!lookup && size > 4 &&
+        !env_order((const u8 *)(path.relative.ch + size - 4), 8, (const u8 *)shortcut, 8))
+        return shell_shortcut(&path.relative, doc, slot);
     if (!lookup && !document_handler(&path.relative, slot))
         return 0;
     Message m = {.op = AttributesDisk};

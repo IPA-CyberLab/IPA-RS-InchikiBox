@@ -1,7 +1,6 @@
 // Only local, absolute names on the caller's private synthetic volume.
 // Open the .lnk itself through the same share/ACL checks as CreateFile.
 // File contents supply no paths to this code.
-_Static_assert(ShellLinkMax <= FileBytes, "shortcut fits one bounded transfer");
 static u32 link_filename(u64 filename, Name *name) {
     if (!filename)
         return ComPointer;
@@ -51,35 +50,17 @@ static u32 link_load_file(ShellLinkObject *link, u64 filename, u32 mode) {
     // With no sharing selector deny concurrent writers for this short read.
     static const unsigned masks[] = {1, 0, 1, 2, 3};
     u32 access = disk_access((mode & 2) ? 0xc0000000 : 0x80000000);
-    Message m = {.op = OpenDisk, .a = access, .b = masks[mode >> 4], .c = 3};
-    put_path(&m, &path);
-    u64 h = rpc(&m);
-    if (h == ~0ul)
-        return com_from_win32(last_error);
     ShellLinkValues value;
-    m = (Message){.op = SizeDisk, .value = h};
-    if (!rpc(&m))
-        error = com_from_win32(last_error);
-    else if (m.b || !m.a || m.a > ShellLinkMax)
-        error = ComFailed;
-    else {
-        unsigned n = m.a;
-        m = (Message){.op = ReadAtDisk, .value = h, .n = n, .c = 1};
-        if (!rpc(&m))
-            error = com_from_win32(last_error);
-        else if (m.n != n || shell_link_read(&value, m.data, n) != n)
-            error = ComFailed;
-    }
-    m = (Message){.op = CloseObject, .value = h};
-    if (!rpc(&m) && !error)
-        error = com_from_win32(last_error);
+    error = read_shortcut(&path, access, masks[mode >> 4], &value);
     if (!error) {
         link->values = value;
         link->current = path;
         link->dirty = 0;
         link->save_pending = 0;
     }
-    return error;
+    if (error == BadExe)
+        return ComFailed;
+    return error ? com_from_win32(error) : 0;
 }
 // Submit one complete serialization. The broker sees a bounded file
 // operation; no COM interface, guest pointer or target path is trusted.

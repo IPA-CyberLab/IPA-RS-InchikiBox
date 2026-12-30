@@ -4286,3 +4286,9 @@ tools/console-summary 3bbef01b1b8e0201cb3a3871c0fa21e754c876b6 docs/console-3bbe
 2026-12-30、手元の Linux x86-64 で `tools/host && tests/install-shortcuts` を実行。自作 [linksave](../tests/linksave/SHA256SUMS) の書き手と読み手を x64、ARM64 で入れ替えた 4 通りで、保存が `SAV`、起動し直した両形式の読込が `GET`、いずれも終了 0。日本語のファイル名、コピー後の説明と短くした説明の区別、CP932 引数、表示方法、各読込前後のボリューム SHA-256 を照合した。排他中と読取専用の失敗でも元の内容と編集状態を維持した。自作 MSI からの既存の 4 通りの読込も通過。`tools/unit` の `objects` では容量不足時の新規作成と上書きの拒否、名前長とフラグの不正、1 バイトと上限の内容での置換を検査する。Linux ARM64 用ホストはクロスビルド。実機と対象の日本語 Windows 11 での比較は未検証。
 
 別途 [Windows Server 2025 x64 のログ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52843923169/job/163584289358) で、同一 SHA-256 の `linkedit` 52 項目、`memstream` 83 項目、`memseek` 86 項目を `9c54be41` での期待値と再照合し、差は 0。修正前の期待値を使った当時のジョブ自体は失敗。ファイルへの保存はこの比較に含まない。
+
+### ショートカットからの起動と終了待ち
+
+2026-12-30、`tools/host && tests/launch-shortcut` を手元の Linux x86-64 で実行した。[同一の 2 本の PE](../tests/linklaunch/SHA256SUMS) から書き手・親・子を独立に選択。ボリューム再読込後、ShellExecuteExW と A の計 16 通りが通った。子は日本語の作業先、実行ファイル名、空引数を含む引数 4 個、初期表示 7 を照合して 73 で終了。親は待機とハンドル回収後に `W73` または `A73` を出して終了 0。各回の前後で保存内容の SHA-256 は不変。別の場所の同名ファイルを指すリンク、別のリンクを指すもの、作業先の欠落、空ファイル、追加の引数、排他中の読込の 6 件は、子を起動せずハンドル数も変えずに拒否した。Linux ARM64 版はクロスビルド。対象実機と日本語版での比較は未検証。
+
+前の SIMD の確認分を追記。[a486a26f の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52835577975) は Linux の両ホストと Windows の両ジョブが成功。[Windows 11 ARM64、26200](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52835577975/job/163555958143) と [Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52835577975/job/163555958085) で `lanewidth` と `lanemove` の各固定入力はそれぞれ 2,944 バイト一致、終了 0。これはショートカット起動の比較には含めない。

@@ -132,10 +132,6 @@ static u32 link_get(const ShellLinkValues *v, int wide, unsigned slot, const u64
     }
     return ComNotImplemented;
 }
-// The maximum is 3784 bytes: fixed header, local LinkInfo with an ASCII
-// and a wide path, four counted wide strings, one environment block and
-// the final zero. Only the writer's canonical variant supports edits.
-enum { ShellLinkMax = 76 + 59 + 259 * 3 + 4 * 520 + 788 + 4 };
 static unsigned link_serialize(const ShellLinkValues *v, u8 *dest) {
     if (!v->raw || !v->preferred)
         return 0;

@@ -76,7 +76,15 @@ static u32 shell_run(Execute args, int wide, u32 *keep) {
     encode(line + 4 + m.a, 2, ' ');
     unsigned prefix = m.a + 6, extra = 0;
     _Static_assert(ImageUnits + 3 + PathUnits + 2 <= CommandUnits, "quoted program and document");
-    if (doc.bytes) {
+    if (doc.link_show) {
+        if (args.parameters && load(args.parameters, wide ? 2 : 1))
+            return error(87);
+        if (doc.bytes >= 2 * CommandUnits - prefix)
+            return error(206);
+        memcpy(line + prefix, doc.text, doc.bytes);
+        extra = doc.bytes;
+        args.show = doc.link_show;
+    } else if (doc.bytes) {
         if (args.parameters && load(args.parameters, wide ? 2 : 1))
             return error(87);
         encode(line + prefix, 2, '"');
@@ -90,7 +98,7 @@ static u32 shell_run(Execute args, int wide, u32 *keep) {
     u8 si[104] = {0};
     unsigned flags = args.show == 10 ? 0 : StartShow;
     encode(si + 64, 2, args.show);
-    if (!finish_launch(&m, 0, 0, args.directory, wide, si, flags))
+    if (!finish_launch(&m, 0, 0, args.directory, doc.has_folder ? &doc.folder : 0, wide, si, flags))
         return 0;
     close_completion(m.b);
     if (args.mask & KeepProcess)

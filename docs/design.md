@@ -3953,3 +3953,11 @@ Windows 11 26H2 日本語版を対象に 2026-12-30 に [IPersistFile::Load](htt
 2026-12-30 に Microsoft Learn の [IPersistFile::Save](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-ipersistfile-save) と [SaveCompleted](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-ipersistfile-savecompleted)（2024-02-22 版）を確認した。現在のファイルへの保存と名前を付けて保存では変更済みフラグを下ろし、完了通知まで次の保存を拒否する。コピーでは編集中の名前とフラグを保つ。通知先の名前が指定された場合はその照合も行う。別の名前を指定する契約外の呼び出しには E_INVALIDARG を返すため、常に S_OK とする公開仕様よりも狭い。IAdviseSink は未実装。
 
 先に切り詰めると、空き容量不足のときに旧版を失う。そこで MS-SHLLINK 10.0 のうち既存の書き出し範囲を使い、名前長、UTF-16 のローカル名、全データを合わせて 4 KiB 以下の 1 回の要求にした。仲介側が通常のファイル権限、共有、使用中の画像、マッピング、予約済み容量を確認してから作成または置換する。初期内容付きの要求は同期、非継承、共有なし、CREATE_ALWAYS、書込と属性読取に限る。UNC、相対ハンドル、デバイスは受け付けない。セッション内のファイル内容の更新に限った保証で、障害時の永続化は未検証。
+
+### シェルの既定の「開く」でリンク先を起動
+
+[Shell Links（2021-01-07）](https://learn.microsoft.com/en-us/windows/win32/shell/links)、[ShellExecuteExW（2023-02-09）](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shellexecuteexw)、[SHELLEXECUTEINFOW（2025-07-08）](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-shellexecuteinfow) のうち起動時の引数、作業場所、表示方法、終了待ちを扱う。Windows 11 26H2 日本語を目標とし、2026-12-30 に確認した。
+
+- ShellExecute / ShellExecuteEx の A・W でローカルの .lnk に既定動作を指定すると、IPersistFile と同じ読み取りと MS-SHLLINK 10.0 の検査を使う。保管済みの文字列から ANSI と UTF-16 の一致する絶対パスを得て、同じセッション内に事前指定した子 PE の完全な名前と照合する。ファイルだけでは起動権限は生じない。
+- 引数はシェル解釈せず、引用した実行ファイル名に続く UTF-16 の文字列のまま渡す。保存済みの作業先と表示指定を優先する。作業先は既存の仮想ドライブ内で解決し、仲介側でもディレクトリの存在を確認する。実行ファイルの選択とハンドル発行も通常の Launch 要求で再検査する。
+- 追加の引数、別リンクの追跡、移動先探索、ネットワーク、環境変数展開、シェル拡張は対象外。FindExecutable の .lnk 解決は未実装。パス探索順、表示指定の優先順位、エラー値には Windows の参照試験が必要。

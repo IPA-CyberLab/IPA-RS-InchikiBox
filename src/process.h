@@ -142,13 +142,16 @@ static unsigned read_argument(u64 p, u8 *out, unsigned capacity, int token, int 
     return quoted ? 0 : n;
 }
 // Share exactly one parameter and handle transfer protocol between
-// CreateProcess and the executable-only ShellExecute path.
-static int finish_launch(Message *m, u64 source, int unicode, u64 cwd, int wide, const u8 *si,
-                         unsigned flags) {
+// CreateProcess and ShellExecute. A decoded shortcut folder is already
+// a local Name. Never manufacture a guest pointer to hold it.
+static int finish_launch(Message *m, u64 source, int unicode, u64 cwd, const Name *folder, int wide,
+                         const u8 *si, unsigned flags) {
     if (!launch_environment(m, source, unicode))
         return 0;
     Name directory = process_directory;
-    if (cwd) {
+    if (folder)
+        directory = *folder;
+    else if (cwd) {
         ResolvedPath path;
         if (!resolve_path(cwd, wide, 0, &path))
             return 0;
@@ -193,7 +196,7 @@ static u64 create_process(const u64 *a, int wide) {
     if (!command)
         return error(87);
     m.n = m.a + command;
-    if (!finish_launch(&m, a[6], a[5] & 0x400, a[7], wide, startup, flags))
+    if (!finish_launch(&m, a[6], a[5] & 0x400, a[7], 0, wide, startup, flags))
         return 0;
     encode(output, 8, m.a);
     encode(output + 8, 8, m.b);
