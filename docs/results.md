@@ -4274,3 +4274,9 @@ tools/console-summary 3bbef01b1b8e0201cb3a3871c0fa21e754c876b6 docs/console-3bbe
 ### MSI のリンクを別プロセスの COM から読み取る
 
 2026-12-30、手元の Linux x86-64 で `tools/host && tests/install-shortcuts` を実行した。x64 と ARM64 の自作サービスを収めた 2 種類の MSI に対し、[同じ 2 本の読込用 PE](../tests/linkfile/SHA256SUMS) がそれぞれ `AW2`、終了 0。各実行で `Programs\Launch utility.lnk` と `StartUp\Startup.lnk` の対象、説明、作業先、引数、アイコン、表示方法を検査した。通常パスと保存パス、共有拒否と解除、ファイル名の独立した割り当て、CP932 と UTF-16 の両方向、現在の編集を残したまま別ファイルの読込に失敗する場合も含む。いずれもディスクの SHA-256 は不変。リンク先の実行と正規 Windows での同一ボリュームの比較は含まない。
+
+### 短い読取とシークの再現試験
+
+2026-12-30。`71bba2ad` の [Windows Server 2025 x64 参照](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52842659215/job/163579969884) で `memstream` は 83 項目一致、`memseek` は 86 項目中 3 項目が異なった。ゼロ始まりで 20 と 30 が部分転送時の戻り値、77 が無効なシーク原点のエラー。同一ハッシュの 2 本の x64 PE を手元の Linux x86-64 で再実行し、修正後は 169 項目すべてが一致した。ARM64 PE の手元での結果もこの x64 の記録と一致。Windows 11 の各ビルドでの実測とは区別する。
+
+`tools/host && tests/native-entrypoints --streams && tests/runtime-values` で再現。`memcaps` では 3 バイトから 4 バイトを読み、次に末尾から読む。無効な原点と負の位置に対する失敗後も位置が変わらず、最後の 1 バイトを別のストリームへ転送できることを確認する。

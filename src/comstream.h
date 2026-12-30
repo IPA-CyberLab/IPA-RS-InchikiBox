@@ -5,6 +5,7 @@ enum {
     MemoryStreamLimit = 65536,
     StorageBadFunction = 0x80030001u,
     StorageBadPointer = 0x80030009u,
+    StorageBadParameter = 0x80030057u,
     StorageFull = 0x80030070u,
     StorageBadFlag = 0x800300ffu
 };
@@ -90,7 +91,9 @@ static void memory_stream_close(ComObject *o) {
 static u32 memory_seek(ComObject *o, u64 delta, u32 origin, u64 result) {
     unsigned *cursor = memory_position(o);
     u64 start = origin == 2 ? stream_backing[o->principal].bytes : origin == 1 ? *cursor : 0;
-    if (origin > 2 || (delta >> 63 && 0ul - delta > start) || start + delta > 0xffffffffu)
+    if (origin > 2)
+        return StorageBadParameter;
+    if ((delta >> 63 && 0ul - delta > start) || start + delta > 0xffffffffu)
         return StorageBadFunction;
     *cursor = start + delta;
     if (result)
@@ -128,7 +131,8 @@ static u32 memory_copy_to(ComObject *src, u64 output, u64 count, u64 read, u64 w
         save(read, 8, length);
     if (written)
         save(written, 8, length);
-    return length == count ? 0 : 1;
+    // A short transfer still succeeds if the shell stream supplied data.
+    return count && !length;
 }
 static u32 memory_stream_call(ComObject *o, unsigned slot, const u64 *a) {
     unsigned index = o->principal;
@@ -156,7 +160,9 @@ static u32 memory_stream_call(ComObject *o, unsigned slot, const u64 *a) {
         *cursor += n;
         if (a[3])
             save(a[3], 4, n);
-        return n == count ? 0 : 1;
+        // SHCreateMemStream differs from the general ISequentialStream
+        // convention. The count distinguishes short and complete reads.
+        return count && !n;
     }
     if (slot == 5)
         return memory_seek(o, a[1], a[2], a[3]);

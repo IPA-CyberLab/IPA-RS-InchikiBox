@@ -3943,3 +3943,7 @@ Windows 11 26H2 日本語版を対象に 2026-12-30 に [IPersistFile::Load](htt
 - 受け付けるファイルはセッション内の絶対 DOS パス。通常のファイルを開く仲介処理にアクセス権と共有条件を渡し、読み取り、長さの照合、終端を含む解析、ハンドルの解放まで通ったときに現在のリンクを差し替える。`STGM_READ`、`STGM_READWRITE` と 4 種類の共有指定に限る。ファイルは読込後に閉じる。
 - 現在名は呼び出しごとにゲストのタスクメモリに複製し、未設定時は `*.lnk` と `S_FALSE` を返す。ANSI と Unicode の両インターフェイスから同じ値を編集する。CP932 出力は 2 バイト文字を途中で切らない。
 - COM の呼出番号は維持し、用意するメソッドの数に応じてゲスト用の表とコードの配置を決める。従来の読み取り専用ページと実行用ページに収まらない場合は初期化を停止する。
+
+### メモリストリームの部分転送
+
+[SHCreateMemStream](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/nf-shlwapi-shcreatememstream) と一般的な [ISequentialStream::Read](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-isequentialstream-read) だけでは、一部を転送して末尾に達した場合の挙動を確定できない。[この PE の Windows Server 2025 x64 での観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52842659215/job/163579969884) を基に、シェルのメモリストリームで 1 バイト以上の部分転送をした `Read` と `CopyTo` は `S_OK` と転送数を返す。末尾からの正の長さの読取は `S_FALSE`。`Seek` では無効な原点の `STG_E_INVALIDPARAMETER` と、先頭より前を指定した `STG_E_INVALIDFUNCTION` を分けた。日本語版 Windows 11 では未確認。
