@@ -4,6 +4,7 @@
 #include "drawtext.h"
 #include "scale.h"
 #include "gradient.h"
+#include "icon.h"
 static u64 graphics_api(unsigned id, const u64 *a) {
     retire_contexts();
     // A drawing operation may modify DIB bytes without going through
@@ -28,6 +29,16 @@ static u64 graphics_api(unsigned id, const u64 *a) {
     }
     case ApiCreateCompatibleDC:
         return compatible_dc(a[0]);
+    case ApiCreateBitmap:
+        return create_bitmap(a);
+    case ApiCreateIcon:
+        return create_icon(a);
+    case ApiCreateIconIndirect:
+        return indirect_icon(a[0]);
+    case ApiCopyIcon:
+    case ApiDestroyIcon:
+    case ApiGetIconInfo:
+        return icon_handle(id, a);
     case ApiCreateCompatibleBitmap:
         return compatible_bitmap(dc, (int)a[1], (int)a[2]);
     case ApiCreateDIBSection:
@@ -73,6 +84,9 @@ static u64 graphics_api(unsigned id, const u64 *a) {
     if (dc->screen && running != window.owner)
         return error(5);
     switch (id) {
+    case ApiDrawIcon:
+    case ApiDrawIconEx:
+        return draw_icon(dc, a, id == ApiDrawIconEx);
     case ApiSelectObject:
         return select_gdi(dc, a[1]);
     case ApiGetCurrentObject:

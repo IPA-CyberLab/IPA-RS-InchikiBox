@@ -3767,3 +3767,12 @@ Windows 11 Win32 の [作成](https://learn.microsoft.com/en-us/windows/win32/ap
 
 - 仲介側が起動を拒否して先に終了する順序もある。子は親の生存確認とダンプ抑止を終えるまで診断を書かず、引き継いだ標準入出力を閉じてから専用の通信路で初期化する。親側の保存領域の照合は残す。
 - 機能情報の比較用 PE は、作成時のファイル終了、MSI ハンドル終了、COM 終了後の試験ファイル削除を分ける。最後の二つのハンドル・ファイル操作は戻り値または最終エラーも残す。後始末に失敗した場合の出力は `failed-trace` とし、独立な比較を続けた後でジョブを失敗させる。
+
+### アプリが作るアイコン
+
+Windows 11 のデスクトップ API、x64 と ARM64 の 64 ビット構造体を対象にした。2026-12-30 に Microsoft Learn の以下の仕様を確認。
+
+- [CreateIcon](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-createicon) と [CreateBitmap](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createbitmap) の入力は各行を 16 ビット境界にそろえる。1 ビット時の先頭画素は最上位ビット。AND と XOR の 4 通りを試験する。
+- [ICONINFO](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-iconinfo) はゲスト側で 32 バイト。白黒では上半分が AND、下半分が XOR。[CreateIconIndirect](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-createiconindirect) と [CopyIcon](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-copyicon) は画素を複製する。[GetIconInfo](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-geticoninfo) が返すビットマップの所有者はアプリ。`DeleteObject` と [DestroyIcon](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-destroyicon) を区別し、割り当て途中で失敗した場合は出力を更新せずに枠を戻す。
+- [DrawIcon](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-drawicon) はこの仮想画面の標準寸法を使う。[DrawIconEx](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-drawiconex) はマスクのみ、画像のみ、両方を分ける。32 ビット画像に非零のアルファ値がある場合は合成時にマスクを無視する。描画には既存の DC の可視範囲と命令予算を適用する。
+- 1 プロセス 16 個、各辺 64 画素以下の自作の静止画像。画素形式は 1、24、32 ビットの 1 プレーン。カーソル、共有ハンドル、パレット、反転レイアウト、アニメーションは対象外。各形式の実機との一致は個別に評価する。

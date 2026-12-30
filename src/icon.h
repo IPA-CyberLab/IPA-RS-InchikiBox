@@ -1,0 +1,222 @@
+// A private HICON owns its pixels independently of the caller's guest
+// arrays / HBITMAPs and independently of the DIB pool. No shared icons.
+enum { IconSlots = 16, IconEdge = 64, BadIcon = 1414 };
+typedef struct {
+    u64 id;
+    unsigned width, height, bits, alpha;
+    u8 mask[IconEdge * IconEdge / 8];
+    u32 image[IconEdge * IconEdge];
+} PrivateIcon;
+static PrivateIcon private_icons[IconSlots];
+static unsigned icon_serial;
+
+static PrivateIcon *icon_by_id(u64 id) {
+    for (unsigned i = 0; id && i < IconSlots; i++)
+        if (private_icons[i].id == id)
+            return private_icons + i;
+    return 0;
+}
+static PrivateIcon *allocate_icon(unsigned w, unsigned h, unsigned bits) {
+    for (unsigned i = 0; icon_serial < 0x100000 && i < IconSlots; i++) {
+        PrivateIcon *icon = private_icons + i;
+        if (icon->id)
+            continue;
+        icon->id = 0x13b00000u + icon_serial++;
+        icon->width = w;
+        icon->height = h;
+        icon->bits = bits;
+        icon->alpha = 0;
+        memset(icon->mask, 0, (w * h + 7) / 8);
+        return icon;
+    }
+    return 0;
+}
+static void icon_store(PrivateIcon *icon, unsigned pos, u32 mask, u32 image) {
+    if (mask)
+        icon->mask[pos / 8] |= 1u << (pos % 8);
+    icon->image[pos] = image;
+    if (image >> 24)
+        icon->alpha = 1;
+}
+static u32 icon_mask(const PrivateIcon *icon, unsigned pos) {
+    return icon->mask[pos / 8] & (1u << (pos % 8)) ? 0xffffff : 0;
+}
+// CreateBitmap and CreateIcon take WORD-aligned scan lines, most
+// significant pixel first for monochrome. These are not packed DIBs.
+static unsigned ddb_stride(unsigned width, unsigned bits) {
+    return (width * bits + 15) / 16 * 2;
+}
+static u64 create_bitmap(const u64 *a) {
+    unsigned w = a[0], h = a[1], planes = a[2], bits = a[3];
+    if (!w || !h)
+        return MonoPixel;
+    if (w > 2048 || h > 2048)
+        return error(87);
+    if (planes != 1 || (bits != 1 && bits != 24 && bits != 32))
+        return error(50);
+    unsigned bytes = ddb_stride(w, bits) * h;
+    if (bytes > PixelBytes || !raster_cost(w * h))
+        return error(8);
+    const u8 *input = a[4] ? access_at(a[4], bytes, R) : 0;
+    Surface *b = allocate_bitmap(w, h, bits, 0, 1);
+    if (!b)
+        return error(8);
+    if (input)
+        memcpy(bitmap_row(b, 0), input, bytes);
+    return b->id;
+}
+static u64 create_icon(const u64 *a) {
+    unsigned w = a[1], h = a[2], planes = (u8)a[3], bits = (u8)a[4];
+    if (!w || !h || !a[5] || !a[6])
+        return error(87);
+    if (w > IconEdge || h > IconEdge || planes != 1 || (bits != 1 && bits != 24 && bits != 32))
+        return error(50);
+    if (!raster_cost(w * h))
+        return error(8);
+    unsigned ms = ddb_stride(w, 1), cs = ddb_stride(w, bits);
+    const u8 *mask = access_at(a[5], ms * h, R);
+    const u8 *image = access_at(a[6], cs * h, R);
+    PrivateIcon *icon = allocate_icon(w, h, bits);
+    if (!icon)
+        return error(8);
+    for (unsigned y = 0; y < h; y++, mask += ms, image += cs)
+        for (unsigned x = 0; x < w; x++) {
+            unsigned flag = 0x80u >> (x % 8);
+            u32 color = bits == 1 ? (image[x / 8] & flag ? 0xffffff : 0)
+                                  : decode(image + x * (bits / 8), bits / 8);
+            icon_store(icon, y * w + x, mask[x / 8] & flag, color);
+        }
+    return icon->id;
+}
+static u64 indirect_icon(u64 info) {
+    if (!info)
+        return error(87);
+    const u8 *p = access_at(info, 32, R);
+    if (!decode(p, 4))
+        return error(50); // cursor
+    u64 image = decode(p + 24, 8);
+    Surface *mask = surface_by_id(decode(p + 16, 8)), *color = surface_by_id(image);
+    if (!mask || (image && !color))
+        return error(InvalidHandle);
+    if (uses_bitmap(mask, 0) || (color && uses_bitmap(color, 0)))
+        return error(87);
+    unsigned w = mask->width, h = color ? mask->height : mask->height / 2;
+    if (mask->bits != 1 || (!color && mask->height % 2) ||
+        (color && (color->width != w || color->height != h)))
+        return error(87);
+    if (w > IconEdge || h > IconEdge || (color && color->bits == 1))
+        return error(50);
+    if (!raster_cost(w * h))
+        return error(8);
+    PrivateIcon *icon = allocate_icon(w, h, color ? color->bits : 1);
+    if (!icon)
+        return error(8);
+    for (unsigned y = 0; y < h; y++)
+        for (unsigned x = 0; x < w; x++)
+            icon_store(icon, y * w + x, raw_pixel(mask, x, y),
+                       color ? raw_pixel(color, x, y) : raw_pixel(mask, x, y + h));
+    return icon->id;
+}
+// Fill the Win64 ICONINFO layout only after both GDI allocations have
+// succeeded. A monochrome HICON returns both planes in a single bitmap.
+static u64 describe_icon(const PrivateIcon *icon, u64 out) {
+    if (!out)
+        return error(87);
+    u8 *p = access_at(out, 32, W);
+    unsigned w = icon->width, h = icon->height;
+    if (!raster_cost(w * h))
+        return error(8);
+    int mono = icon->bits == 1;
+    Surface *mask = allocate_bitmap(w, mono ? h * 2 : h, 1, 0, 1);
+    if (!mask)
+        return error(8);
+    Surface *color = mono ? 0 : allocate_bitmap(w, h, icon->bits, 0, 1);
+    if (!mono && !color) {
+        remove_gdi(mask->id);
+        return error(8);
+    }
+    for (unsigned y = 0; y < h; y++)
+        for (unsigned x = 0; x < w; x++) {
+            unsigned i = y * w + x;
+            put_raw(mask, x, y, icon_mask(icon, i));
+            put_raw(mono ? mask : color, x, mono ? y + h : y, icon->image[i]);
+        }
+    encode(p, 4, 1);
+    encode(p + 4, 4, w / 2);
+    encode(p + 8, 4, h / 2);
+    encode(p + 16, 8, mask->id);
+    encode(p + 24, 8, mono ? 0 : color->id);
+    return 1;
+}
+static u64 icon_handle(unsigned id, const u64 *a) {
+    PrivateIcon *icon = icon_by_id(a[0]);
+    if (!icon)
+        return error(BadIcon);
+    if (id == ApiDestroyIcon) {
+        icon->id = 0;
+        return 1;
+    }
+    if (id == ApiGetIconInfo)
+        return describe_icon(icon, a[1]);
+    unsigned count = icon->width * icon->height;
+    if (!raster_cost(count))
+        return error(8);
+    PrivateIcon *copy = allocate_icon(icon->width, icon->height, icon->bits);
+    if (!copy)
+        return error(8);
+    copy->alpha = icon->alpha;
+    memcpy(copy->mask, icon->mask, (count + 7) / 8);
+    memcpy(copy->image, icon->image, count * sizeof(u32));
+    return copy->id;
+}
+static u32 icon_pixel(const PrivateIcon *icon, unsigned i, unsigned mode, u32 background) {
+    if (mode == 1)
+        return icon_mask(icon, i);
+    if (mode == 2)
+        return icon->image[i];
+    if (icon->alpha)
+        return blend_color(icon->image[i], background, 0x01ff0000);
+    return (background & icon_mask(icon, i)) ^ icon->image[i];
+}
+static u64 draw_icon(ContextDC *dc, const u64 *a, int extended) {
+    long x = (int)a[1], y = (int)a[2];
+    const PrivateIcon *icon = icon_by_id(a[3]);
+    if (!icon)
+        return error(BadIcon);
+    unsigned flags = extended ? (u32)a[8] : 11;
+    unsigned w = extended ? (u32)a[4] : 0, h = extended ? (u32)a[5] : 0;
+    if (!(flags & 3) || (flags & ~31u))
+        return error(87);
+    if (!w)
+        w = (flags & 8) ? system_metric(11, 96) : icon->width;
+    if (!h)
+        h = (flags & 8) ? system_metric(12, 96) : icon->height;
+    if (w > 2048 || h > 2048 || (!dc->screen && !dc->bitmap))
+        return error(50);
+    const ColorBrush *brush = 0;
+    if (extended && a[7]) {
+        brush = brush_by_id(a[7]);
+        if (!brush)
+            return error(InvalidHandle);
+        if (brush->hollow)
+            return error(50);
+    }
+    RasterBox r;
+    if (!raster_clip(dc, &r, x, y, x + w, y + h))
+        return 1;
+    if (!raster_cost((r.right - r.x) * (r.bottom - r.y)))
+        return error(8);
+    RasterArea target;
+    unsigned offset = 0;
+    if (!raster_area(&target, dc, r, &offset, UsePixels))
+        return 0;
+    for (int dy = r.y; dy < r.bottom; dy++) {
+        unsigned row = sample_range(dy - y, h, icon->height, 0, 0).first * icon->width;
+        for (int dx = r.x; dx < r.right; dx++) {
+            unsigned index = row + sample_range(dx - x, w, icon->width, 0, 0).first;
+            u32 bg = brush ? reverse_rgb(brush->value) : read_color(&target, dx, dy);
+            write_color(&target, dx, dy, icon_pixel(icon, index, flags & 3, bg));
+        }
+    }
+    return publish_area(&target);
+}

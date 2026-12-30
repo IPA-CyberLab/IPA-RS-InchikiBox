@@ -4038,3 +4038,17 @@ Linux x86-64 の試験。`tools/host && tests/native-entrypoints --installer && 
 
 - e40a219c の [Linux ARM64 再試行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52793783233/job/163421754766) は `tests/state-scope` の旧形式の保存領域 `legacy` が不一致。ログから原因は確定できない。既存の最終照合に加えて、PE 2 種 × 保存形式 2 種 × 標準入出力 3 種の各直後に初期 SHA-256 と照合するよう変更した。手元の Linux x86-64 の `-O0` で同試験と `tests/isolation` は通過。
 - 同版の [Server x64 再試行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52793783233/job/163421753061) と [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52793783233/job/163421851029) は `msifeaturetext` の終了 12、出力 0 バイト。旧版では複数の処理が同じ終了値を使っていた。返された属性や文字列の一致はこの結果から判定できない。
+
+### 自作アイコンの画素と寿命
+
+Linux x86-64 の手元の環境で `tests/native-entrypoints --icons` 相当を実施。Windows 参照値とは別の期待値として、4 通りの論理演算、行の並び、クリップ位置、色成分ごとの合成、ビットマップ寸法を照合した。
+
+| 自作 PE | x64 | ARM64 |
+|---|---|---|
+| [iconmono](../tests/iconmono/SHA256SUMS) 白黒・複製・標準寸法・背景ブラシ | 91 項目 | 91 項目 |
+| [iconcolor](../tests/iconcolor/SHA256SUMS) 24 ビット行末・32 ビット半透明・再作成 | 95 項目 | 95 項目 |
+| [iconlife](../tests/iconlife/SHA256SUMS) 16 枠 4 周と確保途中の失敗 | ICN、終了 0 | ICN、終了 0 |
+
+最初の 2 本はどちらの PE も終了 0。同じ図柄を使い、画面の読み取りは行わず自前のメモリー DC だけを比較した。3 本目の上限と拒否時の値は実装固有の Linux 試験。
+
+4aa9b0f3 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52796220284/job/163421894992) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52796220284/job/163421895702) の CI は両方通過した。後者では起動順の処理を変える前に `legacy` が一致した回もあり、先の不一致の原因は未確定。

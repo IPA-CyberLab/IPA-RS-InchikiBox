@@ -1355,3 +1355,5 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 タイマーキューと `tests/timerqueue`、`tests/timerqueuelife`、`tests/timercadence` は自作 MIT。既存の Ubuntu LLVM 18.1.3 で CRT なしの x64 と ARM64 を作成。各 15、18、12 件のインポートを自作 DEF と照合した。主に自作の無名イベントとセマフォを利用する。実装固有の枠数と拒否条件を含む `timerqueuelife` は Linux 限定。新規依存なし。
 
 機能情報比較用の自作 PE 2 種を既存の LLVM 18.1.3 で更新し、`GetLastError` を追加した。x64、ARM64 とも `msifeaturetext` は 17、`msiattrinfo` は 14 インポートを自作 DEF と照合。起動処理と比較スクリプトも本体 MIT で、追加依存はない。
+
+`src/icon.h` と `tests/iconmono`、`tests/iconcolor`、`tests/iconlife` は独自実装 MIT。図柄は自作の数値配列で、OS 由来の素材は含まない。Ubuntu LLVM 18.1.3 で生成した CRT なしの両形式とも、順に 19、17、11 個のインポートを自作 DEF と照合した。ランタイム側に新しい依存はない。
