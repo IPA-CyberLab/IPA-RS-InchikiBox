@@ -4175,3 +4175,10 @@ Linux x86-64 の手元の環境で `tests/native-entrypoints --icons` 相当を�
 [lanemove の固定 PE](../tests/lanemove/SHA256SUMS) は追加前の `a24eb734` で x64 の PEXTRB（RVA 1145）と ARM64 の SMOV（RVA 1138）で終了 255。手元の Linux x86-64 で修正後に同じ PE を実行し、`tools/host && tests/pixels` の固定 1 件、乱数 16 件（各 2,944 バイト、終了 0）が両 PE とも [独立したスカラー計算](../tests/lanemove/expected.awk) に一致した。[命令単位の試験](../tests/lanemove/unit.h) では即値 256 通り、RIP 相対、ページ末尾、メモリの一部だけ書ける場合の拒否、予約形式、W/X への符号拡張を含めた。手元の ARM64 ホストは未検証。
 
 同日、`5dace9b6` の [Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52830480667/job/163538663649) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52830480667/job/163538663921) の CI が完走した。両ホスト上で x64、ARM64 各 PE による自作 MSI の未対応操作の拒否と公開データ不変を 7 条件ずつ確認。以前のワーカーのシグナル終了はこの 28 件では再発しなかった。物理機、第三者の MSI はこの件数に含めない。
+
+### 2026-12-30　SIMD の未対応命令を区別する試験の修正
+
+`a24eb734` と `ebc68ec2` の Linux CI では `tests/negative` が失敗した。既存の PTEST にはアドレス 0 の読み出し指定があり、命令対応後はアドレスの診断で終了 255 となった。このバイト列を残して診断内容を確認し、未対応の `66 0F 38 FF` と不正な PEXTRW、SMOV、SQXTN を別々に拒否する検査を追加した。再試験は `tests/negative && tests/illegal-opcodes && tests/pixels`。
+
+- [Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52832762461/job/163546374161) で `lanewidth` の SHA-256 が同じ PE の固定 2,944 バイト、終了 0 を確認した。
+- [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52824926709/job/163519753126) では `iconmono`、`iconcolor`、`iconplanes`、`iconcoverage`、`icontransfer` の計 449 項目と `msipooltext` の 91 項目が一致した。いずれも CI のゲスト環境であり、日本語版 26H2 実機の結果には含めない。

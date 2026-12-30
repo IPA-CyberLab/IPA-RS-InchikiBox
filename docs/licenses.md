@@ -1389,3 +1389,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-30。[lanewidth](../tests/lanewidth) の演算、検査、入力データ、インタープリターは自作 MIT。試験専用の両 PE は既存の [自作入出力](../tests/lanes/client.c) と [DEF](../tests/kernel32.def)、自作アセンブリから、確認済み Ubuntu LLVM 18.1.3 の [生成手順](../tools/lanes-probe) で各 1 回作成。両方のインポートは KERNEL32 の GetStdHandle、ReadFile、WriteFile、ExitProcess。CRT、組み込み関数ライブラリ、第三者由来の命令実装やベクトルは含まない。試験用 awk はホスト限定。ランタイムの依存追加なし。
 
 2026-12-30。要素の転送と [lanemove](../tests/lanemove) は自作 MIT。前節と同じ確認済み自作 C、DEF、Ubuntu LLVM 18.1.3 を使い `tools/lanes-probe lanemove` の手順で各 1 回生成した。両 PE のインポートは KERNEL32 の既存の 4 関数に限定。試験以外には PE や検査用スクリプトを配布せず、命令の説明、擬似コード、外部データを取り込まない。
+
+2026-12-30。`tests/negative` の SIMD 拒否例は自作 MIT。既存の試験用 PE の複製にその場で書く短い命令列であり、新規の配布バイナリや依存はない。

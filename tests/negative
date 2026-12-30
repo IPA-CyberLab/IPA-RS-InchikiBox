@@ -50,6 +50,8 @@ for arch in x86_64 aarch64; do
         change 1024 '\x1f\x00\x80\xf9' 'unsupported A64 prefetch operation'
         change 1024 '\x06\x00\x00\xd8' 'unsupported A64 prefetch operation'
         change 1024 '\x21\x04\x80\xf8' 'unsupported A64 load type'
+        change 1024 '\x20\x2c\x04\x0e' 'invalid A64 element move width' # SMOV W0,V1.S[0]
+        change 1024 '\x20\x48\xe1\x0e' 'reserved ARM64 saturating narrow width'
         change 1024 '\x21\x08\xa0\xf8' 'unsupported A64'
         change 1024 "\x50\x42\x18\xd5" "unsupported A64" # MSR CurrentEL
         change 1024 "\x10\x42\x38\xd5" "unsupported A64" # SPSel
@@ -95,7 +97,11 @@ for arch in x86_64 aarch64; do
         change 1024 "\xf2\x0f\x70\x05\x01\x00\x00\x00\x1b" "unaligned x64 SIMD"
         change 1024 "\xf3\x0f\x70\x05\x01\x00\x00\x00\x1b" "unaligned x64 SIMD"
         change 1024 "\xf2\x0f\xff\x00" "unsupported x64 SIMD prefix and opcode 0x0000000000f20fff"
-        change 1024 "\x66\x0f\x38\x17\x00" "unsupported x64 SIMD opcode" # PTEST
+        # PTEST now decodes, so [rax] at entry must fault as a read at 0.
+        change 1024 "\x66\x0f\x38\x17\x00" "guest address 0x0000000000000000 AMD64"
+        # Unknown opcodes and invalid register forms must still fail before a memory read.
+        change 1024 "\x66\x0f\x38\xff\x00" "unsupported x64 SIMD opcode 0x00000000000038ff"
+        change 1024 "\x66\x0f\xc5\x00\x00" "x64 PEXTRW requires register"
         change 1024 "\x66\x0f\x3a\x10\x00" "unsupported x64 SIMD opcode"
         change 1024 "\x66\x0f\x38\x00\x05\x01\x00\x00\x00" "unaligned x64 SIMD"
         change 1024 "\xf0\x66\x0f\x38\x00\xc0" "unsupported x64 LOCK extension"
