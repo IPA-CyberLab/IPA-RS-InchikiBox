@@ -1,5 +1,6 @@
 // Clipboard bytes belong to the broker for this session. No host clipboard
 // or guest HGLOBAL is involved in internal EDIT-to-EDIT transfers.
+_Static_assert(ChildLimit <= ClipChildSlots, "clipboard child range");
 enum { WmCut = 0x300, WmCopy, WmPaste, WmClear, WmUndo };
 static unsigned edit_copy(GuestWindow *c, int cut) {
     EditLine *e = edit_line(c);
@@ -16,7 +17,7 @@ static unsigned edit_copy(GuestWindow *c, int cut) {
     // before doing so, and never delete a subsequent selection on return.
     Message msg = {.op = ClipPut, .b = UnicodeText, .n = bytes + 2};
     memcpy(msg.data, edit_version(e)->value + first, bytes);
-    if (!clipboard_api(ApiOpenClipboard, &owner, owner))
+    if (!clipboard_open(owner, 1 + (unsigned)(c - children)))
         return 0;
     int ok = clipboard_api(ApiEmptyClipboard, &owner, owner) && rpc(&msg);
     if (!clipboard_api(ApiCloseClipboard, &owner, owner))
@@ -31,7 +32,7 @@ static int edit_paste(GuestWindow *c) {
         return 1; // Handled. A read-only EDIT does not modify the selection.
     u64 h = c->hwnd, owner = window.hwnd;
     unsigned count = 0;
-    if (clipboard_api(ApiOpenClipboard, &owner, owner)) {
+    if (clipboard_open(owner, 1 + (unsigned)(c - children))) {
         Message msg = {0};
         int ok = clipboard_read(&msg, UnicodeText);
         if (!clipboard_api(ApiCloseClipboard, &owner, owner) || c->hwnd != h)

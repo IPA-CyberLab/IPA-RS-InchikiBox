@@ -124,20 +124,23 @@ static u32 clipboard_formats(unsigned id, const u64 *a) {
     }
     return ~0u;
 }
+// A child is a one-based slot in the worker's window, never a broker
+// window ID. Distinguish its open from a repeated open by its parent.
+static int clipboard_open(u64 owner, unsigned child) {
+    Message m = {.op = ClipOpen, .a = !!owner, .c = running, .view = child};
+    if (!rpc(&m))
+        return 0;
+    if (owner)
+        clip_window = 1;
+    return 1;
+}
 static u64 clipboard_api(unsigned id, const u64 *a, u64 hwnd) {
     Message m = {0};
     switch (id) {
     case ApiOpenClipboard:
         if (a[0] && a[0] != hwnd)
             return error(1400);
-        m.op = ClipOpen;
-        m.a = !!a[0];
-        m.c = running;
-        if (!rpc(&m))
-            return 0;
-        if (m.a)
-            clip_window = 1;
-        return 1;
+        return clipboard_open(a[0], 0);
     case ApiCloseClipboard:
     case ApiEmptyClipboard:
         if (clipboard_locked())

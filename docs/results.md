@@ -3731,3 +3731,9 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 `tools/abi-probe ntcoldclose ntzerofast ntgrow ntmode ntduppos` は再オープン、ゼロ長、伸長、通知モードの拒否、複製の追加観測。各 92 項目で手元の x64 と ARM64 が一致した。参照機との一致件数には加えていない。
 
 同じ最適化ビルドで `tests/file-identity`、`tests/file-positions`、`tests/native-dequeue`、`tests/dirwalk`、`tests/stream-io`、`tests/file-hints` が通った。`tests/native-entrypoints` の exwrite ～ anapcevent の 109 本、2 形式の計 218 記録でも回帰を認めなかった。
+
+### 編集欄と親ウィンドウが開いたクリップボード（2026-12-30）
+
+[8ceb9294 の Linux 2 ホスト](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52740380185) で `editclock` が失敗した。親が開いた状態で子の EDIT に `WM_COPY` を送った場合に、同じウィンドウの再オープンとして扱ってしまった。内部のコピー・切り取り・貼り付けに子のスロット番号を付け、親の再オープンと区別した。公開するウィンドウ ID は引き続き仲介側で決める。子に対する外部からの直接の `OpenClipboard` は未対応。
+
+修正後、手元の Linux x86-64 で既存 `tests/native-entrypoints` の editmeta ～ editsaturate の 38 本、両 PE 計 76 件と `tests/clipboard-formats`、`tests/shared`、`objects` の単体試験が通った。`editclock` は [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52730660983/job/163199085196) と [Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52738944188/job/163227003176) が記録した 25 項目と一致。期待値は変更していない。

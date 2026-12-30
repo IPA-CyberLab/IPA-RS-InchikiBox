@@ -11,6 +11,11 @@ static void clipboard_storage(void) {
     m.c = ThreadLimit;
     CHECK(clip_request(1, &m) == 87);
     m.c = 0;
+    m.view = 1;
+    CHECK(clip_request(1, &m) == 5 && !clip.child);
+    m.view = ClipChildSlots + 1;
+    CHECK(clip_request(1, &m) == 87 && !clip.child);
+    m.view = 0;
     m.b++;
     CHECK(clip_request(1, &m) == 5);
     m.b--;
