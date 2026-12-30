@@ -1,0 +1,10 @@
+LIBRARY GDI32.dll
+EXPORTS
+CreateCompatibleDC
+CreateDIBSection
+SelectObject
+DeleteDC
+DeleteObject
+GdiFlush
+GetTextExtentPoint32W
+GetTextMetricsW

@@ -3660,3 +3660,13 @@ Windows 11 の [DrawTextExW](https://learn.microsoft.com/en-us/windows/win32/api
 Windows 11 Win32 の [ReadEventLogW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readeventlogw)、[NotifyChangeEventLog](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-notifychangeeventlog)、[MsgWaitForMultipleObjectsEx](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-msgwaitformultipleobjectsex) を使う。入力側は `ReportEventW` の成功後に同一セッションの自動リセットイベントにも信号を送る。履歴側が描画していて一時的な通知を取りこぼしても、その後で未処理の変更を確認できるようにした。待機対象は終了、更新、窓メッセージ。定期ポーリングは行わない。複数回の通知がまとまったときも、保持中の範囲を読み出し、レコード長、ソース、ID、種類、挿入文字列を検査して番号順に表示する。
 
 保存は明示操作に限定する。ゲスト内で UTF-16LE の表を作り、一時ファイルへの書き込み長、フラッシュ、クローズを確認後に置換する。開くときは BOM、見出し、行長、番号の範囲と単調増加、種類、改行、末尾までを別の配列で確認してから表示を切り替える。保存中のファイルと今回のログは独立している。入力対象は単一行かつサロゲートを含まない短文。OS 全体の永続ログ、複数の保存世代、電源断時の耐久性は未実装。
+
+### 行頭の空白と単語の境界
+
+`DT_WORDBREAK` で区切りが 2 個続き、先の空白が幅を超えた場合はその 1 個を消費する。次の行の先頭が空白でも折り返し候補に含める。次の単語まで収まらなければ空白だけの行になる。`next` は少なくとも 1 文字分進む。参照根拠は前節の Windows 11 [DrawTextExW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-drawtextexw) と同一 PE での幅の境界測定。`txmaxwrap` では使用中のフォントで各単語を測り、最大幅との差を調べる。
+
+### ファイル末尾での完了通知
+
+Windows 11 の [ReadFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile)、[ファイル終端の判定](https://learn.microsoft.com/en-us/windows/win32/fileio/testing-for-the-end-of-a-file)、[NtReadFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntreadfile)、[OVERLAPPED](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ns-minwinbase-overlapped) に沿って、開始時に既に終端と分かる場合と保留後に完了する場合を区別する。元の 3 本は完了後の記録を検査するため、保留を経たかどうかはその記録だけから決められない。
+
+`ioeofstate` は毎回別の空ファイルを作り、非同期 NT、非同期 Win32、同期ハンドルと OVERLAPPED を用いた Win32 を各 2 回測る。ファイル終端とそれより後ろで、最初の戻り値、待機後の結果、書き換えた領域、イベント、呼び出しスレッドへの通知、位置、サイズを区別する。保留なら完了を待ってから領域に触れる。通知関数も自作 PE 内のものだけを使う。

@@ -76,9 +76,10 @@ static TextLine break_line(const TextBlock *b, unsigned start) {
         if (wrap) {
             int space = c->scalar == ' ' || c->scalar == '\t';
             int wide = !(b->flags & DtKeepWide) && c->width == 16;
-            if (i > start && space) {
-                // A separator that fits contributes to the measured
-                // width, even when the next word begins a new line.
+            if (space) {
+                // The next line may itself start with a separator.
+                // It remains a break opportunity before a long word.
+                // A separator that fits contributes to the measured width.
                 int fits = (long)x + step <= room;
                 last = (TextLine){start, i + fits, i + 1, fits ? x + step : x};
             } else if (i > start && wide)

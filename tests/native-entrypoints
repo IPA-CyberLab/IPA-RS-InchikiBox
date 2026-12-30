@@ -63,6 +63,8 @@ observe() {
         case $suite in
             txleft|txmiddle|txright|txclear|txclip|txclipr|txclipfree|txwide)
                 tests/check-draw "$suite" "$raw" ;;
+            txsqueeze|txblankwrap|txtailwrap|txleadwrap|txpadwrap|txmaxwrap|ioeofstate)
+                expected=expected ;;
             txwrap|txwords)
                 # The measured width differs for the two word breaks.
                 # Retain and compare each complete record separately.
@@ -274,7 +276,7 @@ done
 for name in exwrite exevent expair exchain exthreads exresult exsync excursor exerrors exlarge exdup exnotify; do
     observe "$name" 96
 done
-for name in ioalign iostate ioevent iohandle ioapc ioalert ioeof iontoff iomode iocreate ioreopen iopair ioend iosend iopoll iobad iosync iozero; do
+for name in ioeofstate ioalign iostate ioevent iohandle ioapc ioalert ioeof iontoff iomode iocreate ioreopen iopair ioend iosend iopoll iobad iosync iozero; do
     observe "$name" 96
 done
 for name in qcpost qcempty qcbatch qccycle qcalert qcthread qcsecond qccopy qcevent qcfile qcrebind qcsync qccall qczero qceof qcmode qcnosig qcdenied qclarge qcpair; do
@@ -396,7 +398,7 @@ done
 for name in mbbase mbitem1 mbitem2 mbitem3 mbmode1 mbmode2 mbmode3 mbmode4 mbmode5 mbsub mbinfo0 mbinfo1 mbinfo2 mbinfo3 mbinfo4 mbinfosys mbinfoobj mbinfosize mbmove11 mbmove10 mbmove81 mbmove80; do
     observe "$name" 96 --monitor 1024x768 --work-area 1024x720
 done
-for name in txbase txline txsingle txnarrow txexplicit txcr txlf txcrlf txtail txempty txzero txnone txblank txmulti txprefix txdouble txend txhide txunder txliteral txwrap txwords txkeep txsinglewrap txmargin txcenter txbottom txtabs txtabsize txstop txunclip txedit txleft txmiddle txright txclear txclip txclipr txclipfree txwide; do
+for name in txsqueeze txblankwrap txtailwrap txleadwrap txpadwrap txmaxwrap txbase txline txsingle txnarrow txexplicit txcr txlf txcrlf txtail txempty txzero txnone txblank txmulti txprefix txdouble txend txhide txunder txliteral txwrap txwords txkeep txsinglewrap txmargin txcenter txbottom txtabs txtabsize txstop txunclip txedit txleft txmiddle txright txclear txclip txclipr txclipfree txwide; do
     observe "$name" 96 --monitor 1024x768 --work-area 1024x720
 done
 for name in txedges cabase caext caatom cawide cawideatom caunicode cafromatom canative canull caempty caaaall caaashort caaaone caaazero caaawrite caaasend caaasendw caawall caawshort caawone caawzero caawwrite caawsend caawsendw cawaall cawashort cawaone cawazero cawawrite cawasend cawasendw cainfo cainfoex cainfoatom cainfow caslots; do

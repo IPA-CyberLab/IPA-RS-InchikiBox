@@ -1,0 +1,18 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetStdHandle
+WriteFile
+GetCurrentThreadId
+CreateFileW
+CreateEventW
+CloseHandle
+DeleteFileW
+ReadFile
+SetFilePointerEx
+GetFileSizeEx
+SetLastError
+GetLastError
+WaitForSingleObject
+GetOverlappedResult
+SleepEx

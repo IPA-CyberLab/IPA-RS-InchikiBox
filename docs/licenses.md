@@ -1327,3 +1327,5 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 `EnumDependentServicesA/W` と `tests/scdepend` は自作 MIT。既存の自作 MSI と仮想サービスのみ使用。`tests/txsqueeze`、`tests/txblankwrap`、`tests/txtailwrap` も自作 MIT で、参照環境からのフォントや画面の取り込みなし。既存の Ubuntu LLVM 18.1.3 により両アーキテクチャの試験用 PE を生成。自作 DEF のインポートは列挙 11、描画各 12 項目。依存物と配布形態は変わらない。
 
 `tests/worklog` のコード、配色、記号、文例、フレーム検査値は本プロジェクトの自作 MIT。Ubuntu LLVM 18.1.3 で CRT なしの両 PE を生成し、4 個の自作 DEF と全 56 インポートを両方で照合した。自作 PE は試験と Linux 用 RDP 配布物に含む。フォントは既存の IB16 を同じ表示・許諾条件で使用。Windows 用の変更は起動補助の選択肢と説明。新しい外部コード、素材、ライブラリなし。
+
+ファイル終端を観測する `tests/ioeofstate` と文字幅を観測する `tests/txleadwrap`、`tests/txpadwrap`、`tests/txmaxwrap` は自作 MIT の試験 PE。既存の Ubuntu LLVM 18.1.3、CRT なし、自作 DEF のみ。両 ISA の実インポートは順に 17、12、12、12 個。Windows からは自作試験の数値出力だけを記録。依存の追加なし。

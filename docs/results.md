@@ -3875,3 +3875,11 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 | 再起動 | 今回の履歴は 0 件。保存した 6 件を開き、F5 で今回の 1 件に切り替え、再度保存分を読込 |
 | 同時利用 | 同一デスクトップの x64 と ARM64 の 2 プロセス |
 | 顧客間の隔離 | この試験で別の顧客との隔離や運用適合性は判定しない |
+
+### 空白の折り返しとファイル終端の再測定
+
+`3662ccdd` の [Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52761834087/job/163304270612) は 3 件のファイル終端の差で失敗。出力された個々の記録を PE の SHA-256 と突き合わせた。`txsqueeze`、`txblankwrap`、`txtailwrap` の計 270 項目のうち 16 項目に差があった。行頭の区切りの処理を直した後は、手元の Linux x86-64 で x64 と ARM64 の両 PE が 270 項目一致。`normspill`、`normlate` の計 180 項目も [前回の補助参照機](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52759456281/job/163296183550) の値を含めて一致。
+
+この Server 上で `ioeof` は終了状態 0xc0000011 で、IO_STATUS_BLOCK の初期値が残り、イベント待機は 258、コールバックは 0 回。`ioend` と `iosend` はエラー 38 でバッファの先頭は 0x55、イベント待機は 258、OVERLAPPED.Internal は 259。3 本とも、手元に保管した同一 PE の従来の x64 64 回、ARM64 58 回では通知を伴う記録だった。新しい記録は `immediate.txt` にそれぞれ 96 語すべてを残す。補助 Server x64 の NTFS に限ってその記録が完全一致した場合だけ別の新規ファイルで 1 回再試行する。再試行で本来の `observed.txt` に一致しなければ失敗する。Windows 11 と Linux の判定は変えていない。
+
+`tools/host` 後の `tests/native-entrypoints` に新しい折り返し 6 本と `ioeofstate`、`tests/normalization` に正規化 2 本を追加。手元では描画・ファイル・完了キューの抜粋 71 本 × 2 ISA を無最適化と最適化の双方で照合した。`txleadwrap`、`txpadwrap`、`txmaxwrap`、`ioeofstate` の期待値は現時点で Linux 内の回帰試験用。最初の 3 本の Windows 測定と、開始時に保留を経たかの Windows 測定は別途比較する。従来の `txwrap` と `txwords` は幅に差が残る。
