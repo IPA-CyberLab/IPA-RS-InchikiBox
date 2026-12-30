@@ -3682,3 +3682,11 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 `clipwrite` と `clipview` は別プロセスで日本語の原稿と 257 バイトの文書を渡し、CP932、UTF-16、ロケール、元のバイト列を確認する。受信側が 5 バイトの返答に置き換え、元の所有者は同期通知を処理してから読み戻す。両 PE の組合せ 4 通りを双方の起動順で確認した。長いデータの再要求、同名形式の大文字小文字、置換後の旧形式の消去を含む。`tests/shared` も通過。`cliprepeat`、`cliplisten`、`clipmix` は占有の重複、通知、異なる文字データの合成元を比較する追加の観測用。日本語版 Windows 11、実機 ARM64、顧客間の隔離はこの記録では未検証。
 
 [別の Server 参照試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52732046487/job/163203742457) で `editclimit` の最初の貼り付けが選択部分の削除で終わり、後続の貼り付けで挿入された。観測した [全レコード](../tests/editclimit/first-deleted.txt) と完全一致した補助 Server x64 の使い捨て環境に限り再試験する。初回のログを残し、通常の期待値に一致しないままなら失敗とする。
+
+### 正規化の再試行と非文字（2026-12-30）
+
+`tests/normalization` の 9 試験 818 項目は、手元の Linux x86-64 で実行した両 PE と [Server 2025 x64 の記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52730660983/job/163199085361)・[その再測定](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52733000639/job/163206994677) が一致。各比較は SHA-256 と 96 DWORD 全体を含む。旧版で残っていた容量不足時の書き込み内容、再試行の見積もりと不正入力のエラーの差を修正した。`tests/unicode-conformance` を再実行し、Unicode 17.0.0 の 20,034 行、400,680 変換と残りの 4,379,912 ケースを確認した。Unicode の適合試験は Windows のバッファ契約とは別に評価する。
+
+`tools/abi-probe normreserved normshort normtail normmixed` は前回と同じ LLVM 18.1.3 と自作の宣言・DEF を用いる。いずれも Normaliz と Kernel32 に計 7 関数だけをインポートする。手元の双方の PE で追加の 90、90、90、92 項目が一致した。これは Windows 11 の結果に含めない。
+
+`87f9a852` の手元の最適化ビルドで `tests/clipboard-formats`、`tests/shared`、`tests/file-ranges`、`tests/normalization`、`tests/system-services` と `tools/unit` の 68 種を確認した。`a177e194` では以前失敗した [Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52733000639/job/163206994184) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52733000639/job/163206994725) の CI も成功した。

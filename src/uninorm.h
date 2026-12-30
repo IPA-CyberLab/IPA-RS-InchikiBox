@@ -12,7 +12,13 @@ typedef struct {
 
 enum { NormScalars = 32768, ScalarMask = 0x1fffff };
 typedef struct {
-    u32 points[NormScalars], scratch[NormScalars];
+    u32 points[NormScalars];
+    union {
+        u32 scratch[NormScalars];
+        struct {
+            u16 source[NormScalars], order[NormScalars];
+        };
+    };
 } Normalization;
 enum {
     JamoL = 0x1100,
@@ -103,7 +109,9 @@ static u32 norm_pair(u32 first, u32 next) {
 }
 // Counting sort is stable even for a long run with equal classes. Never
 // move a non-starter across a starter. Ordered runs need no scratch writes.
-static void norm_order(u32 *s, unsigned n, u32 *scratch) {
+static void norm_order(Normalization *work, unsigned n) {
+    u32 *s = work->points;
+    u16 *source = work->source, *order = work->order;
     for (unsigned i = 0; i < n;) {
         if (!(s[i] >> 24)) {
             i++;
@@ -122,20 +130,38 @@ static void norm_order(u32 *s, unsigned n, u32 *scratch) {
         unsigned bucket[256] = {0};
         for (unsigned j = begin; j < i; j++)
             bucket[s[j] >> 24]++;
-        unsigned at = 0;
+        unsigned at = begin;
         for (unsigned k = 1; k < 256; k++) {
             unsigned count = bucket[k];
             bucket[k] = at;
             at += count;
         }
         for (unsigned j = begin; j < i; j++)
-            scratch[bucket[s[j] >> 24]++] = s[j];
-        memcpy(s + begin, scratch, (i - begin) * sizeof *s);
+            order[bucket[s[j] >> 24]++] = j;
+        // Move each cycle in place, keeping the source UTF-16 position
+        // with its scalar. Each index is visited just once.
+        for (unsigned j = begin; j < i; j++) {
+            if (order[j] == j)
+                continue;
+            u32 cp = s[j];
+            u16 origin = source[j];
+            unsigned to = j;
+            while (order[to] != j) {
+                unsigned from = order[to];
+                order[to] = to;
+                s[to] = s[from];
+                source[to] = source[from];
+                to = from;
+            }
+            s[to] = cp;
+            source[to] = origin;
+            order[to] = to;
+        }
     }
 }
 static unsigned norm_finish(Normalization *work, unsigned n, int compose) {
     u32 *s = work->points;
-    norm_order(s, n, work->scratch);
+    norm_order(work, n);
     unsigned starter = n, last = 0, written = 0;
     for (unsigned i = 0; i < n; i++) {
         u32 cp = s[i] & ScalarMask;
@@ -150,6 +176,7 @@ static unsigned norm_finish(Normalization *work, unsigned n, int compose) {
         if (!c)
             starter = written;
         last = c;
+        work->source[written] = work->source[i];
         s[written++] = cp;
     }
     return written;

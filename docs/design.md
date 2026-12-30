@@ -3507,3 +3507,11 @@ Windows では `tests/record-reference.ps1` の `-DisposableClipboard` を明示
 - 閉じる際に元データにない CF_LOCALE、CF_TEXT、CF_OEMTEXT、CF_UNICODETEXT をこの順で補う。形式別に追加した分も更新番号に含む。実体の生成には受信側の日本語 CP932、UTF-16、LCID 0x0411 を使う。変換テキストは呼び出す度に独立の領域を割り当てる。受け取ったハンドルは開いている間に 44 個まで保持し、閉じるか空にした時に解放する。読取専用の領域を送信元と共有する操作はない。
 - [更新監視の登録](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-addclipboardformatlistener) と [解除](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-removeclipboardformatlistener) は各プロセスのトップレベル窓に限定する。変更を閉じた後に WM_CLIPBOARDUPDATE を通常の投稿キューへ渡す。満杯の間の追加通知は 1 件にまとめ、受信で空いた枠を使う。既存の WM_DESTROYCLIPBOARD は前の所有者への同期通知として別に扱う。
 - 編集中の画面や遠隔接続から Linux 側データを取得する経路はない。画像・ファイル一覧、遅延描画、任意の言語設定、多数の同時ウィンドウ、別スレッドの占有と実機での通知順は未検証または未実装。
+
+### 正規化の部分出力と再試行（2026-12-30）
+
+[NormalizeString](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-normalizestring) は戻り値の符号、容量の単位、失敗時の扱いを規定する。容量不足時の負の値が必要な長さと同じとは限らないため、試験で残りの見積もりを比較した。Server 2025 x64 で観測した範囲では、未処理の長さに対する容量照会値と、書き込み済みの長さから比例計算した残りの大きい方に 1/8 の余裕を加え、書き込み済みの長さを足すと一致した。規定外の細部を調べるため、実行側で出力バッファの番兵とエラーも記録する。
+
+元の UTF-16 単位位置と並べ替え順を各 16 ビットで保つ。結合クラス順に安定に並べた順列を巡回ごとに適用し、合成可能な文字を畳む。容量に収まらなかった位置を求めた後、その作業領域を UTF-16 の出力に再使用する。入力長の上限 65,536、分解時の上限 32,768 スカラー、作業領域 256 KiB は据え置き。単体試験では上限まで逆順の結合クラスを交互に置き、同クラス内の入力位置の順序も検査した。
+
+補助文字の上位サロゲートで途切れる場合と、U+FFFE・U+FFFF を含む入力のエラー位置を検査する。先頭側で正規形でないと判定できる場合、後続の不正な UTF-16 で [IsNormalizedString](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-isnormalizedstring) の最終エラーを上書きしない例がある。非文字の全範囲、出力が途中で並び替わる場合、長い互換分解については追加の自作試験 `normreserved`、`normshort`、`normtail`、`normmixed` でさらに照合する。

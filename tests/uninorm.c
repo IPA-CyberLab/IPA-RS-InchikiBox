@@ -77,10 +77,15 @@ static void small(void) {
     unsigned n = 0;
     for (unsigned i = 0; i < NormScalars; ++i)
         CHECK(norm_expand(work.points, &n, i % 2 ? 0x0300 : 0x0315, 0));
+    for (unsigned i = 0; i < n; ++i)
+        work.source[i] = i + NormScalars;
     CHECK(!norm_expand(work.points, &n, 'Z', 0));
     CHECK(norm_finish(&work, n, 1) == NormScalars);
-    for (unsigned i = 0; i < n; ++i)
+    for (unsigned i = 0; i < n; ++i) {
         CHECK(work.points[i] == (i < n / 2 ? 0x0300u : 0x0315u));
+        unsigned origin = i < n / 2 ? i * 2 + 1 : (i - n / 2) * 2;
+        CHECK(work.source[i] == NormScalars + origin);
+    }
     n = NormScalars - 2;
     CHECK(!norm_expand(work.points, &n, 0xd7a3, 1));
     CHECK(n == NormScalars - 2);
