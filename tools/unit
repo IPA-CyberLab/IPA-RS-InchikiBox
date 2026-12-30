@@ -12,6 +12,7 @@ else
     exit 2
 fi
 for name in "${units[@]}"; do
+    printf 'unit %s\n' "$name" >&2
     out=build/$name
     if [[ $name == nls ]]; then out=build/nls-test; fi
     if [[ $name == parallel ]]; then out=build/lanes; fi

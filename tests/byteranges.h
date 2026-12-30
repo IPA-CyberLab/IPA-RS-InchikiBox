@@ -19,7 +19,10 @@ static void byte_range_checks(void) {
     Handle *a = lookup(0, id);
     CHECK(a && a->cursor && a->cursor->completed);
     CHECK(!lock_bytes(0, id, RangeTry | RangeExclusive, 4, 1));
-    Message modes = {.op = SetPortModes, .value = id, .a = FileSkipSignal};
+    Message modes = {.op = SetPortModes, .value = id};
+    object_request(0, &modes);
+    CHECK(modes.value && !modes.error && a->cursor->completed && !a->cursor->modes);
+    modes = (Message){.op = SetPortModes, .value = id, .a = FileSkipSignal};
     object_request(0, &modes);
     CHECK(modes.error == 87 && !a->cursor->modes && !a->cursor->completed);
     CHECK(!lock_bytes(0, id, RangeRelease, 4, 1) && !a->cursor->completed);
@@ -56,9 +59,16 @@ static void byte_range_checks(void) {
     CHECK(!lock_bytes(0, id, S, 1, 2));
     CHECK(lock_bytes(1, other, S, 1, 2) == 33);
     CHECK(lock_bytes(1, other, U, 1, 2) == 158);
+    // An explicit offset seeks before the range check, including
+    // through the duplicate. Failed transfers cannot advance past it.
+    CHECK(a->cursor->offset == 4 && b->cursor == a->cursor);
     Message read = {.op = ReadAtDisk, .n = 2, .c = 1, .value = other};
     object_request(1, &read);
-    CHECK(read.error == 33 && !read.n && !read.value && b->cursor->offset == 4);
+    CHECK(read.error == 33 && !read.n && !read.value && !b->cursor->offset && a->cursor->completed);
+    put = (Message){.op = WriteAtDisk, .n = 1, .a = 1, .c = 1, .value = other, .data = {0xff}};
+    object_request(1, &put);
+    CHECK(put.error == 33 && !put.n && !put.value && a->cursor->offset == 1 &&
+          !b->cursor->completed && a->file->bytes[1] == 8 && a->file->revision == rev);
     CHECK(!lock_bytes(0, id, U, 1, 2));
     read = (Message){.op = ReadAtDisk, .n = 2, .c = 1, .value = other};
     object_request(1, &read);
@@ -66,7 +76,8 @@ static void byte_range_checks(void) {
           a->cursor->offset == 2);
     put = (Message){.op = WriteDisk, .n = 4, .value = id};
     object_request(0, &put);
-    CHECK(put.error == 33 && !put.value && !put.n && a->cursor->offset == 2);
+    CHECK(put.error == 33 && !put.value && !put.n && a->cursor->offset == 2 &&
+          !b->cursor->completed);
     CHECK(a->file->revision == rev && a->file->length == 4 && a->file->bytes[2] == 7);
     CHECK(!lock_bytes(0, id, U, 1, 2) && !used_ranges);
     // The final byte of the signed offset space is representable.
