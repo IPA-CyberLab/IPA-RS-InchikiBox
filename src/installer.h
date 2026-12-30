@@ -5,6 +5,7 @@
 #include "msipackage.h"
 #include "msiaction.h"
 #include "msiui.h"
+#include "msifeatureinfo.h"
 #include "msilink.h"
 static u32 msi_file_version(const u64 *a, int wide);
 static u64 installer_api(unsigned id, const u64 *a) {
@@ -32,6 +33,8 @@ static u64 installer_api(unsigned id, const u64 *a) {
         case ApiMsiSetMode:
         case ApiMsiDoActionA:
         case ApiMsiDoActionW:
+        case ApiMsiGetFeatureInfoA:
+        case ApiMsiGetFeatureInfoW:
         case ApiMsiGetSourcePathA:
         case ApiMsiGetSourcePathW:
         case ApiMsiGetTargetPathA:
@@ -94,6 +97,9 @@ static u64 installer_api(unsigned id, const u64 *a) {
     case ApiMsiOpenProductW:
     case ApiMsiOpenProductA:
         return msi_open_product(a[0], a[1], id == ApiMsiOpenProductW);
+    case ApiMsiGetFeatureInfoW:
+    case ApiMsiGetFeatureInfoA:
+        return msi_feature_info(a, id == ApiMsiGetFeatureInfoW);
     case ApiMsiGetProductPropertyW:
     case ApiMsiGetProductPropertyA:
         return msi_get_product_property(a, id == ApiMsiGetProductPropertyW);

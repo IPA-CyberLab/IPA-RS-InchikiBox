@@ -28,9 +28,7 @@ static u32 cost_media_load(MsiPlan *p) {
             return status;
     }
     if (!msi_columns(p->dirs, "Directory Directory_Parent DefaultDir", 0, 1) ||
-        !msi_columns_limit(p->features,
-            "Feature Feature_Parent Title Description Display Level Directory_ Attributes",
-            0xb0, 1, ChoiceFeatures) ||
+        !msi_feature_columns(p->features, ChoiceFeatures) ||
         !msi_columns_limit(p->components,
             "Component ComponentId Directory_ Attributes Condition KeyPath", 8, 1,
             ChoiceComponents) ||

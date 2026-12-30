@@ -153,6 +153,9 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #elif defined(CHOICE_DLL)
 #define PACKAGE_X64 "{4F6E797D-5EE7-4FE2-A1A1-0C1CD26BB9A2}"
 #define PACKAGE_A64 "{B55D5902-C323-4085-80B0-55C6C8B56A14}"
+#elif defined(LABEL_FEATURES)
+#define PACKAGE_X64 "{169A4433-D686-45F8-9979-BAE35347963A}"
+#define PACKAGE_A64 "{A2396C65-A1DC-4415-A6F7-493A824C8F59}"
 #elif defined(SELECTED_CLIENT)
 #define PACKAGE_X64 "{69E949A3-024C-4827-9911-823FB558747A}"
 #define PACKAGE_A64 "{FDB9CF29-FE65-40BE-923B-70C35682A4D2}"
@@ -578,7 +581,13 @@ static void rows(int arm) {
                                   {"Title", 0x1f40},      {"Description", 0x1fff},
                                   {"Display", 0x1502},    {"Level", 0x0502},
                                   {"Directory_", 0x1d48}, {"Attributes", 0x0502}};
-#ifdef COST_CHOICES
+#ifdef LABEL_FEATURES
+    // The string pool uses code page 932. Main is メモ, help is 日本語メモ.
+    static const char *const features[] = {
+        "Extras", "Main", "Notes", "Extra document", "1", "1", 0, "8",
+        "Main", 0, "\x83\x81\x83\x82", "\x93\xfa\x96\x7b\x8c\xea\x83\x81\x83\x82",
+        "1", "1", "APPDIR", "24"};
+#elif defined(COST_CHOICES)
     static const char *const features[] = {
         "Extras", "Main", "Addendum", 0, "1", "1", 0, "8",
         "Main", 0, "Documents", 0, "1", "1", "APPDIR", "24"};

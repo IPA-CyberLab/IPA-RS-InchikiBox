@@ -1625,4 +1625,6 @@ SERVICE(UnregisterWaitEx, Kernel32, 2, PoolCall)
 SERVICE(MsiSetInstallLevel, Msi, 2, InstallerCall)
 SERVICE(MsiSetFeatureStateA, Msi, 3, InstallerCall)
 SERVICE(MsiSetFeatureStateW, Msi, 3, InstallerCall)
+SERVICE(MsiGetFeatureInfoA, Msi, 7, InstallerCall)
+SERVICE(MsiGetFeatureInfoW, Msi, 7, InstallerCall)
 #undef SERVICE

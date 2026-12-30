@@ -1,0 +1,9 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiCloseHandle
+MsiEnumProductsW
+MsiOpenProductW
+MsiOpenPackageW
+MsiGetActiveDatabase
+MsiGetFeatureInfoA
+MsiGetFeatureInfoW

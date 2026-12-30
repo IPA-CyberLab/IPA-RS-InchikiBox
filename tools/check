@@ -247,6 +247,7 @@ timeout 120 tests/install-permissions --listed-product
 timeout 120 tests/install-permissions --inherited-product
 timeout 120 tests/install-selected-client
 timeout 120 tests/install-choice-dll
+timeout 90 tests/install-labels
 timeout 120 tests/install-shortcuts
 timeout 120 tests/install-registry
 timeout 135 tests/install-environment

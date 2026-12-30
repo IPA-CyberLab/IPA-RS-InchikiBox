@@ -1,0 +1,52 @@
+#!/bin/bash
+# Inspect the same localized labels via immutable media and the registered cache.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msilabels,msisetup,services} guest/system; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msilabels/PACKAGES.sha256 ]]; then tools/author-msi --feature-labels; fi
+cmp build/msilabels/PACKAGES.sha256 tests/msilabels/PACKAGES.sha256
+(cd build/msilabels && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    for file in "$work"/*; do if [[ -f $file ]]; then unlink "$file"; fi; done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local rc=0 want=$1 text=$2
+    shift 2
+    timeout 20 build/inchiki "$@" </dev/null >"$work/stdout" 2>"$work/log" || rc=$?
+    printf %s "$text" >"$work/expected"
+    if [[ $rc != "$want" ]] || ! cmp "$work/stdout" "$work/expected"; then
+        echo "Unexpected status $rc in $cpu feature label test" >&2
+        cat "$work/log" "$work/stdout" >&2
+        exit 1
+    fi
+}
+for cpu in x86_64 aarch64; do
+    guid='{A2396C65-A1DC-4415-A6F7-493A824C8F59}'
+    if [[ $cpu == x86_64 ]]; then guid='{169A4433-D686-45F8-9979-BAE35347963A}'; fi
+    file=$work/$cpu.msi
+    media=build/msilabels/$cpu/Files.msi
+    install -m400 "$media" "$file"
+    disk=$work/$cpu.vol
+    opts=(--state-scope fixture/labels --package-mib 4)
+    expect 0 '' "${opts[@]}" --create-state "$disk"
+    for arch in x86_64 aarch64; do
+        expect 0 media --query-msi-media "$file" "tests/msilabels/$arch.exe"
+    done
+    expect 0 'MsiInstallProduct=0' "${opts[@]}" --state "$disk" --assign-msi "$guid" --msi-media "$file" \
+        --install-service "tests/msisetup/$cpu.exe" "guest/system/$cpu.exe"
+    cmp "$file" "$media"
+    unlink "$file"
+    before=$(sha256sum "$disk")
+    for arch in x86_64 aarch64; do
+        expect 0 cache "${opts[@]}" --inspect-state "$disk" "tests/msilabels/$arch.exe"
+        echo "MSI feature text media=$cpu guest=$arch localized title, description and immutable registered cache passed"
+    done
+    [[ "$before" == "$(sha256sum "$disk")" ]]
+done

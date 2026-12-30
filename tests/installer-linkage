@@ -96,8 +96,8 @@ for cpu in x86_64 aarch64; do
         printf '%s' "$(cut -d, -f1-5 tests/msiplanslots/observed.txt)"
         printf ',0,0,%s' "$(cut -d, -f8 tests/msiplanslots/observed.txt)"
         printf ',0%.0s' {1..4}
-        printf ',%s' "$(cut -d, -f13-16 tests/msiplanslots/observed.txt)"
-        printf ',0%.0s' {1..4}
+        printf ',%s' "$(cut -d, -f13-18 tests/msiplanslots/observed.txt)"
+        printf ',0,0'
         printf ',%s' "$(cut -d, -f21-25 tests/msiplanslots/observed.txt)"
         printf ',0,%s' "$(cut -d, -f27-32 tests/msiplanslots/observed.txt)"
     } >"$dir/expected"

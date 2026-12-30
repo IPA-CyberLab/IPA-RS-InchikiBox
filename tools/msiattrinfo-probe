@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/msiattrinfo
+if [[ ! -e build/msilabels/PACKAGES.sha256 ]]; then tools/author-msi --feature-labels; fi
+cmp tests/msilabels/PACKAGES.sha256 build/msilabels/PACKAGES.sha256
+(cd build/msilabels && sha256sum -c --strict --quiet PACKAGES.sha256)
+for arch in x86_64 aarch64; do
+    out=build/msiattrinfo/$arch
+    [[ ! -e $out.exe ]]
+    mkdir -p "$out"
+    {
+        printf 'static const unsigned char package[] = {\n'
+        od -An -v -tu1 "build/msilabels/$arch/Files.msi" | awk '{for(i=1;i<=NF;i++)printf "%d,",$i; print ""}'
+        printf '};\n'
+    } >"$out/fixture.h"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for lib in kernel32 msi ole32; do
+        llvm-dlltool -m "$m" -d "tests/msiattrinfo/$lib.def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -I"build/msiattrinfo/$arch" -c tests/msiattrinfo/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-msi.lib" "$out-ole32.lib"
+done
+(cd build/msiattrinfo && sha256sum *.exe >SHA256SUMS)
+cmp tests/msiattrinfo/SHA256SUMS build/msiattrinfo/SHA256SUMS

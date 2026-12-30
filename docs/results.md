@@ -4014,3 +4014,12 @@ Linux x86-64 の試験。`tools/host && tests/native-entrypoints --installer && 
 - 両媒体で DLL による取消は 1602、削除要求を含む 3 条件は該当アクションで 50。保存ディスク全体の SHA-256 はすべて不変。第三者パッケージの試験は含まない。
 
 [別の待機試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52786148609/job/163387281076) では Server 2025 x64 の `regwait` 30 項目が一致。[Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52775038570/job/163349283683) の `timerdispatch` は 46 項目一致。どちらも CI の参考値。
+
+### 機能情報のタイトル、説明、属性
+
+2026-12-30。手元の Linux x86-64。`tools/host && tests/native-entrypoints --installer && tests/install-labels`。両 PE はヘッダーで選んだインタープリターで実行。
+
+- [msifeaturetext](../tests/msifeaturetext/SHA256SUMS) は計算前後、ANSI、未登録の機能、閉じたハンドル等の 85 項目。[msiattrinfo](../tests/msiattrinfo/SHA256SUMS) は属性の異なる 2 機能、出力領域の組み合わせ、境界の後ろの値等の 86 項目。手元の両 ISA で一致。Windows 比較は未検証。
+- [日本語の試験 PE](../tests/msilabels/SHA256SUMS) では、[同一の各媒体](../tests/msilabels/PACKAGES.sha256) を x64 と ARM64 の両方で読み取り、さらに導入後に媒体を外して登録情報から照会。計 8 回で「メモ」が 2 単位と 4 バイト、「日本語メモ」が 5 単位と 10 バイト。CP932 の 2 バイト文字を分断せず、短い出力先、未選択の追加機能、欠けたサイズ引数を検査。保存領域のハッシュは照会前後で一致した。
+
+[Windows 11 ARM64 のスレッドプール試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52777030930/job/163356047941) では `poolwork` の 18 項目が一致。[タイマー試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52779337276/job/163363930521) は旧期待値で失敗し、取得した 28 項目は Server 2025 x64 の測定に基づいて修正した期待値と一致した。

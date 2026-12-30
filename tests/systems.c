@@ -82,7 +82,7 @@ static void check_table(unsigned index) {
     CHECK(count && count == expected && (sparse_exports(index) ? span > count : span == count));
     if (index == Msi) {
         CHECK(load(dir + 16, 4) == 1);
-        CHECK(count == 119 && span == 294);
+        CHECK(count == 121 && span == 294);
         CHECK(numbered_service(Msi, 36) == ApiMsiEnumClientsA);
         CHECK(numbered_service(Msi, 37) == ApiMsiEnumClientsW);
         CHECK(numbered_service(Msi, 40) == ApiMsiEnumComponentsA);
@@ -131,10 +131,13 @@ static void check_table(unsigned index) {
         CHECK(numbered_service(Msi, 173) == ApiMsiGetComponentPathW);
         CHECK(numbered_service(Msi, 58) == ApiMsiGetFeatureStateW);
         CHECK(numbered_service(Msi, 50) == ApiMsiGetComponentStateA);
+        CHECK(numbered_service(Msi, 55) == ApiMsiGetFeatureInfoA);
+        CHECK(numbered_service(Msi, 56) == ApiMsiGetFeatureInfoW);
         CHECK(numbered_service(Msi, 57) == ApiMsiGetFeatureStateA);
         CHECK(numbered_service(Msi, 75) == ApiMsiGetSourcePathA);
         CHECK(numbered_service(Msi, 79) == ApiMsiGetTargetPathA);
-        CHECK(!API(GetProcAddress, base, 56) && last_error == 127);
+        CHECK(API(GetProcAddress, base, 56) == bind_service(Msi, ApiMsiGetFeatureInfoW));
+        CHECK(!API(GetProcAddress, base, 54) && last_error == 127);
         CHECK(numbered_service(Msi, 143) == ApiMsiSetMode);
         CHECK(numbered_service(Msi, 8) == ApiMsiCloseHandle);
         CHECK(numbered_service(Msi, 17) == ApiMsiCreateRecord);

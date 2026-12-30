@@ -63,7 +63,7 @@ observe() {
         case $suite in
             txleft|txmiddle|txright|txclear|txclip|txclipr|txclipfree|txwide)
                 tests/check-draw "$suite" "$raw" ;;
-            txsqueeze|txblankwrap|txtailwrap|txleadwrap|txpadwrap|txmaxwrap|ioeofstate|timerdispatch|poolwork|pooltimer|poolwait|poolcancel|regwait|msilevel)
+            txsqueeze|txblankwrap|txtailwrap|txleadwrap|txpadwrap|txmaxwrap|ioeofstate|timerdispatch|poolwork|pooltimer|poolwait|poolcancel|regwait|msilevel|msifeaturetext|msiattrinfo)
                 expected=expected ;;
             txwrap|txwords)
                 # The measured width differs for the two word breaks.
@@ -121,7 +121,7 @@ usage() {
 }
 (( $# <= 1 )) || usage
 case ${1:-} in
-    --installer) observe msilevel 96; exit 0 ;;
+    --installer) observe msilevel 96; observe msifeaturetext 96; observe msiattrinfo 96; exit 0 ;;
     --timers) observe timerdispatch 96; exit 0 ;;
     --pool) observe poolwork 96; observe pooltimer 96; observe poolwait 96; observe poolcancel 96; observe regwait 96; exit 0 ;;
     --binary|--images|--arguments|--shell|--topology|--profile|--temporary|--contracts|'') ;;
@@ -274,6 +274,8 @@ for name in ghc313 ghc416 ghc517 ghc518 ghcnear ghcabove ghcfar ghcside ghcring 
     observe "$name" 96
 done
 observe msilevel 96
+observe msifeaturetext 96
+observe msiattrinfo 96
 for name in apcqueue apcwait apcmany apcsignal apcnested apcthread apcwake apcdrop apcnt apclive apcexit apcrepeat timerdispatch poolwork pooltimer poolwait poolcancel regwait; do
     observe "$name" 96
 done

@@ -3746,3 +3746,11 @@ Windows 11 Win32 の [作成](https://learn.microsoft.com/en-us/windows/win32/ap
 - 自作 DLL は CostFinalize 後の借用ハンドルで機能を選び直す。未導入の機能を明示的に除外すると機能の要求は ABSENT、未導入のままの部品は UNKNOWN とする。後者は [Server 2025 x64 での観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52788613378/job/163395718072) に合わせた。
 - 共有部品を差し引いた除外対象は内部で別に保持する。削除の指定や所有者を検査し、未対応の変更は公開前に拒否する。既存製品の削除、修復や更新は対象外。
 - 新規導入した製品の 32 KiB 以下の保存媒体も、大きな媒体と同じ Binary と Icon の列型・名前・存在マーカーを確認する。小さい媒体は全表を検証し、大きな媒体は利用する表を順に検証する。製品を閉じた後も開いているデータベースとビューが参照を保つ。保存済み製品の Binary、Icon、_Streams を使うビューは 50 で拒否。これはこの実装の制約で、Windows との一致を主張しない。
+
+### 機能名と説明の照会
+
+2026-12-30。Windows Installer 5.0 の [MsiGetFeatureInfoW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetfeatureinfow)、[ANSI 版](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetfeatureinfoa)、[Feature 表](https://learn.microsoft.com/en-us/windows/win32/msi/feature-table) を確認。公開番号は自作照合用 PE の [測定記録](../tests/msiplanslots/observed.txt) に基づく。
+
+`MsiOpenProduct` で開いた保存済み製品、またはパッケージのセッションで、同じハンドルが所有する検証済みの表を引く。外部媒体と大容量キャッシュの遅延読み出し先を分け、データベースや閉じたハンドルを拒否する。機能の有無は選択結果に依存しない。名前と説明は独立した長さを持ち、片方の領域が不足しても他方を確認する。長さは終端を除く UTF-16 の単位数、または CP932 のバイト数。バッファと長さの組を検査してから出力する。遅延実行する DLL には照会を許可しない。
+
+属性値の変換、短い領域への書き込みと選択計算前の振る舞いは自作 PE で個別に観測する。日本語以外の ANSI コードページ、外部の翻訳ファイル、変換パッケージの適用は対象外。

@@ -58,6 +58,11 @@ static int msi_columns_limit(MsiTable *t, const char *names, unsigned numeric, u
 static int msi_columns(MsiTable *t, const char *names, unsigned numeric, unsigned keys) {
     return msi_columns_limit(t, names, numeric, keys, FileCount);
 }
+static int msi_feature_columns(MsiTable *table, unsigned limit) {
+    return msi_columns_limit(
+        table, "Feature Feature_Parent Title Description Display Level Directory_ Attributes", 0xb0,
+        1, limit);
+}
 static MsiText msi_field(MsiPlan *p, const MsiTable *t, unsigned r, unsigned col) {
     return p->db->strings[msi_raw(t, r, col)];
 }
@@ -85,12 +90,9 @@ static int msi_layout(MsiPlan *p) {
     return msi_table_set(p) &&
            msi_columns(p->dirs, "Directory Directory_Parent DefaultDir", 0, 1) &&
            msi_columns_limit(p->components,
-                             "Component ComponentId Directory_ Attributes Condition KeyPath", 8,
-                             1, p->costed ? 64 : FileCount) &&
-           msi_columns(
-               p->features,
-               "Feature Feature_Parent Title Description Display Level Directory_ Attributes", 0xb0,
-               1) &&
+                             "Component ComponentId Directory_ Attributes Condition KeyPath", 8, 1,
+                             p->costed ? 64 : FileCount) &&
+           msi_feature_columns(p->features, FileCount) &&
            msi_columns_limit(p->links, "Feature_ Component_", 0, 3,
                              p->costed ? MsiRows : FileCount) &&
            msi_columns(p->files,
