@@ -1,0 +1,137 @@
+#!/bin/bash
+# Two independent, prebuilt and pinned PEs. Only our application can be
+# selected as a child, and only at its registered, immutable key path.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+measure=0
+if [[ $# == 1 && $1 == --measure ]]; then
+    tools/preflight build/measure
+    measure=1
+    host=$(uname -m)
+elif (( $# )); then
+    echo 'usage: tests/install-application [--measure]' >&2
+    exit 2
+fi
+tools/preflight build/inchiki
+for d in tests/{msisetup,msilinkapp,services,installstate} guest/system; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+for suite in msilinkapp msishortcut; do
+    flag=--link-application
+    if [[ $suite == msishortcut ]]; then flag=--shortcuts; fi
+    if [[ ! -e build/$suite/PACKAGES.sha256 ]]; then tools/author-msi "$flag"; fi
+    cmp build/"$suite"/PACKAGES.sha256 tests/"$suite"/PACKAGES.sha256
+    (cd build/"$suite" && sha256sum --strict --quiet -c PACKAGES.sha256)
+done
+work=$(mktemp -d)
+cleanup() {
+    for file in "$work"/*; do if [[ -f $file ]]; then unlink "$file"; fi; done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local rc=0 want=$1 text=$2 ns rss usec phase
+    local -a runner=()
+    shift 2
+    case $text in
+        MsiInstallProduct=0) phase=install ;;
+        SAVE) phase=save ;;
+        OPEN) phase=open ;;
+        *) phase= ;;
+    esac
+    if ((measure)) && [[ -n $phase ]]; then runner=(build/measure); fi
+    timeout 20 "${runner[@]}" build/inchiki "$@" </dev/null >"$work/stdout" 2>"$work/log" || rc=$?
+    if ((rc == 0 && measure)) && [[ -n $phase ]]; then
+        [[ $(wc -l <"$work/log") == 1 ]]
+        grep -Exq '[1-9][0-9]* [0-9]+ [0-9]+' "$work/log"
+        read -r ns rss usec <"$work/log"
+        if [[ $rss == 0 ]]; then rss=; fi
+        : >"$work/log"
+    fi
+    printf %s "$text" >"$work/expected"
+    if [[ $rc != "$want" || ($rc == 0 && -s $work/log) ]] || ! cmp "$work/stdout" "$work/expected"; then
+        echo "Unexpected status $rc in $cpu application test" >&2
+        cat "$work/log" "$work/stdout" >&2
+        exit 1
+    fi
+    if ((measure)) && [[ -n $phase ]]; then
+        printf 'application-record\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+            "$host" "$cpu" "$parent" "$phase" "$app_hash" "$package_hash" "$text" "$rc" "$ns" "$rss" "$usec"
+    fi
+}
+# UTF-16LE BOM, 作業予定, tab, 表 ソ and CRLF.
+printf '\xff\xfe\x5c\x4f\x6d\x69\x88\x4e\x9a\x5b\x09\x00\x68\x88\x20\x00\xbd\x30\x0d\x00\x0a\x00' >"$work/text"
+label='"InchikiBox Link Application" IBoxTest-F64A19D5'
+inspect() {
+    local guest=$1 path=$2 source=$3 size hash
+    size=$(stat -c%s "$source")
+    read -r hash _ < <(sha256sum "$source")
+    expect 0 "matches=1 installed=1 service-error=1060 bytes=$size sha256=$hash" \
+        "${opts[@]}" --inspect-state "$disk" --args "$label \"$path\"" "tests/installstate/$guest.exe"
+}
+for cpu in x86_64 aarch64; do
+    guid='{D1B961BA-D9AF-4C35-95DC-87D122BBA6EC}'
+    svc='{23017835-B88E-483A-A93C-4702FAC87543}'
+    other=aarch64
+    if [[ $cpu == aarch64 ]]; then
+        guid='{7A6CEC82-77DC-4073-A3A2-C3182F0A1998}'
+        svc='{DB5508AA-7D66-43C3-8D9D-BED0A6ED2950}'
+        other=x86_64
+    fi
+    media=$work/$cpu.msi
+    service=$work/$cpu.svc
+    cp "build/msilinkapp/$cpu/Files.msi" "$media"
+    cp "build/msishortcut/$cpu/Files.msi" "$service"
+    chmod 0400 "$media" "$service"
+    read -r app_hash _ < <(sha256sum "tests/msilinkapp/$cpu.exe")
+    read -r package_hash _ < <(sha256sum "$media")
+    opts=(--state-scope fixture/application --package-mib 4)
+    setup=("tests/msisetup/$cpu.exe" "guest/system/$cpu.exe")
+    exe="$work/表 ソ.exe"
+    for parent in x86_64 aarch64; do
+        disk="$work/$cpu-$parent.vol"
+        state=("${opts[@]}" --state "$disk")
+        expect 0 '' "${opts[@]}" --create-state "$disk"
+        pristine=$(sha256sum <"$disk")
+        if [[ $parent == "$cpu" ]]; then
+            expect 1 MsiInstallProduct=50 "${state[@]}" --assign-msi "$svc" --msi-media "$service" \
+                --install-application "${setup[@]}"
+            grep -Fq 'stage=application-has-service-table' "$work/log"
+            [[ $(sha256sum <"$disk") == "$pristine" ]]
+            expect 1 MsiInstallProduct=50 "${state[@]}" --assign-msi "$guid" --msi-media "$media" \
+                --install-service "${setup[@]}"
+            [[ $(sha256sum <"$disk") == "$pristine" ]]
+            expect 1 MsiInstallProduct=1625 "${state[@]}" --assign-msi "$svc" --msi-media "$media" \
+                --install-application "${setup[@]}"
+            [[ $(sha256sum <"$disk") == "$pristine" ]]
+            expect 255 '' "${state[@]}" --msi-media "$media" --install-application "${setup[@]}"
+            grep -Fq 'needs an assigned MSI' "$work/log"
+            [[ $(sha256sum <"$disk") == "$pristine" ]]
+        fi
+        expect 0 MsiInstallProduct=0 "${state[@]}" --assign-msi "$guid" --msi-media "$media" \
+            --install-application "${setup[@]}"
+        installed=$(sha256sum <"$disk")
+        [[ $pristine != "$installed" ]]
+        inspect "$other" 'Installer\Local.msi' "$media"
+        inspect "$other" 'GuestApp\表 ソ.exe' "tests/msilinkapp/$cpu.exe"
+        pair=("tests/msilinkapp/$parent.exe" "$exe")
+        run=("${state[@]}" --peer-image-dir GuestApp)
+        cp "tests/msilinkapp/$other.exe" "$exe"
+        expect 26 '' "${run[@]}" --args save --application-child "${pair[@]}"
+        cp "tests/msilinkapp/$cpu.exe" "$exe"
+        cmp "tests/msilinkapp/$cpu.exe" "$exe"
+        expect 255 '' "${state[@]}" --args save --application-child "${pair[@]}"
+        grep -Fq 'requires a registered component file' "$work/log"
+        expect 26 '' "${run[@]}" --args save --volume-child "${pair[@]}"
+        [[ $(sha256sum <"$disk") == "$installed" ]]
+        expect 0 SAVE "${run[@]}" --args save --application-child "${pair[@]}"
+        saved=$(sha256sum <"$disk")
+        [[ $saved != "$installed" ]]
+        inspect "$other" 'GuestApp\予定.txt' "$work/text"
+        expect 0 OPEN "${run[@]}" --args open --application-child "${pair[@]}"
+        inspect "$cpu" 'GuestApp\予定.txt' "$work/text"
+        [[ $(sha256sum <"$disk") == "$saved" ]]
+        echo "application MSI=$cpu parent=$parent private product, menu save and startup reopen passed"
+    done
+done

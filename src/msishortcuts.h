@@ -73,7 +73,7 @@ static u32 msi_shortcut_icon(MsiPlan *p, unsigned key, u16 *path, LinkString *re
 // Plan registration before selecting archive extents. An icon that was
 // already used by a shortcut is stored once and keeps the same name.
 static u32 msi_plan_panel(MsiPlan *p) {
-    if (!p->registration || !install_service)
+    if (!p->registration || !machine_install())
         return 0;
     MsiText hidden = msi_get(p->session, MSI_LITERAL("ARPSYSTEMCOMPONENT"));
     if (msi_same(hidden, MSI_LITERAL("1")))

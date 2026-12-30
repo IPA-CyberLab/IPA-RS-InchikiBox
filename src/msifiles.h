@@ -259,7 +259,7 @@ static int msi_add_target(MsiPlan *p, unsigned row) {
 static int msi_costed_components(MsiPlan *p) {
     p->action_stop = "files-cost-snapshot";
     MsiSession *s = p->session;
-    if (!install_service || s->restricted || s->index != MsiBooks || s->cost_step != CostDone ||
+    if (!machine_install() || s->restricted || s->index != MsiBooks || s->cost_step != CostDone ||
         p->components->rows > 64 || p->features->rows > 16 || p->bytes != s->cost_size ||
         p->dirs->rows != s->cost_folders)
         return 0;

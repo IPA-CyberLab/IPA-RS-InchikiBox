@@ -97,7 +97,12 @@ static u64 sc_assign(unsigned owner, unsigned i, unsigned kind, unsigned access)
         scm.refs++;
     return issue_number(i, ScBase, ServiceTags, &scm.count, scm.tags);
 }
-static int persistent_service, boot_service, install_service;
+static int persistent_service, boot_service, install_service, install_application;
+// The machine installer can commit a product without having SCM authority.
+// Only the operator selects the profile, never the guest package.
+static int machine_install(void) {
+    return install_service || install_application;
+}
 static void sc_catalog_event(unsigned slot, unsigned change);
 static void sc_retire(void) {
     if (!scm.refs && scm.deleted && scm.status[1] == ServiceStopped) {

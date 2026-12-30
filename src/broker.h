@@ -413,8 +413,8 @@ static void respond(Channel *c) {
 #include "networkhost.h"
 #include "waitwire.h"
 static int separate_manifest(const Message *m) {
-    return m->op == PrepareArchive && install_service && archive_capacity &&
-           m->n > FileBytes && m->service_bytes >= 8 && m->service_bytes <= ServiceManifestBytes &&
+    return m->op == PrepareArchive && machine_install() && archive_capacity && m->n > FileBytes &&
+           m->service_bytes >= 8 && m->service_bytes <= ServiceManifestBytes &&
            m->service_bytes < m->n && m->n - m->service_bytes <= FileBytes;
 }
 #include "deployfiles.h"
@@ -1264,7 +1264,7 @@ static void report_staging(const Message *m) {
     enum { Interval = 32 * 1024 * 1024 };
     static unsigned milestones;
     // Small installs retain the existing single completion summary.
-    if (!install_service || !prepared.a || prepared.a != m->a || prepared.value < Interval)
+    if (!machine_install() || !prepared.a || prepared.a != m->a || prepared.value < Interval)
         return;
     const char *phase;
     if (m->op == PrepareArchive)
@@ -1412,6 +1412,9 @@ static _Noreturn void broker(void) {
         archive_pending = service_cache.data ? service_cache.window : reserve(archive_rows * ArchiveRow);
     restrict_syscalls();
     state_load();
+    if (application_child && (saved_service.bound || !approved[1].reference ||
+                              approved_library_count[1] || !product_executable(&approved[1].name)))
+        fail("application child requires a registered component file", 193);
     sc_restore();
     if (boot_service)
         sc_boot_begin();

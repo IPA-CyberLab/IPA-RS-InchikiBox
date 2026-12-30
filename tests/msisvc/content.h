@@ -1,5 +1,5 @@
-// Build-only authoring of a compressed, per-machine service fixture.
-// Input is the same hash-pinned job.exe that is tested standalone.
+// Build-only authoring of a compressed, per-machine PE fixture.
+// Input is one hash-pinned, self-authored service or application.
 #undef PRODUCT_NAME
 #undef PACKAGE_X64
 #undef PACKAGE_A64
@@ -67,6 +67,10 @@
 #define PRODUCT_NAME "InchikiBox Session Service"
 #define PRODUCT_X64 "{35B9CF04-BCE7-4AA5-8C90-1F5385E8FCA7}"
 #define PRODUCT_A64 "{25363AE9-CB3F-4EE2-B621-AB0B18C1C2BB}"
+#elif defined(LINK_APPLICATION)
+#define PRODUCT_NAME "InchikiBox Link Application"
+#define PRODUCT_X64 "{CAE04858-FC2B-4B27-B07B-E9BBD5507868}"
+#define PRODUCT_A64 "{65F9A6B3-FBA7-4AE4-AAB5-2A0C243EE080}"
 #elif defined(REGISTER_PRODUCT)
 #define PRODUCT_NAME "InchikiBox Machine Product"
 #define PRODUCT_X64 "{B14D613C-6988-47D0-A049-5032302966CF}"
@@ -100,7 +104,11 @@ static const char *read_service(int arm) {
             break;
         service_bytes += n;
     }
-#ifdef CONTROL_ARGUMENTS
+#ifdef LINK_APPLICATION
+    (void)arm;
+    REQUIRE(service_bytes == 3584u);
+    return "3584";
+#elif defined(CONTROL_ARGUMENTS)
     (void)arm;
     REQUIRE(service_bytes == 4608u);
     return "4608";
@@ -122,7 +130,7 @@ static const char *read_service(int arm) {
 }
 static void make_cabinet(void) {
     Stream *s = stream(FIXTURE_CABINET);
-    // One folder and one File key. Encode the service as a single
+    // One folder and one File key. Encode the PE as a single
     // final uncompressed RFC 1951 block inside an MSZIP packet.
     append(s, 44);
     u8 *h = s->bytes;

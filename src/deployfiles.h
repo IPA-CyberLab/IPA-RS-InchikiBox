@@ -25,7 +25,7 @@ static u32 validate_start_volume(const Message *m, unsigned *cache_bytes, ScArgV
     if (archive && (!archive_capacity || state_fd < 0 || archive_used || !m->value ||
                     m->value > archive_capacity))
         return 112;
-    if (!!m->service_bytes != !!install_service || m->service_bytes > m->n)
+    if (!!m->service_bytes != machine_install() || m->service_bytes > m->n)
         return 5;
     // Only the broker needs a draft, for this synchronous transaction.
     // Do not reserve these pages in every guest image or retain pointers
@@ -51,7 +51,7 @@ static u32 validate_start_volume(const Message *m, unsigned *cache_bytes, ScArgV
         // Repeat the check in the broker at validation and at commit.
         // This packet has no authority to delete or replace anything.
         if (from == DeployAbsent) {
-            if (!archive || !install_service || bytes || to > bytes_used - pos)
+            if (!archive || !machine_install() || bytes || to > bytes_used - pos)
                 break;
             Name legacy = {0};
             status = 123;
@@ -134,14 +134,14 @@ static u32 validate_start_volume(const Message *m, unsigned *cache_bytes, ScArgV
         MemoryFile *created = files + file_count++;
         *created = (MemoryFile){
             .name = dest, .directory = !from, .length = bytes, .archive = archive_offset};
-        status = inherit_acl(&created->acl, &dest, !from, archive && install_service);
+        status = inherit_acl(&created->acl, &dest, !from, archive && machine_install());
         if (status)
             break;
     }
     if (!status && (pos != bytes_used || !copies || (archive && stored != m->value)))
         status = 87;
-    if (!status && install_service)
-        status = deploy_service(&registration, &product, &draft, m, old, launch);
+    if (!status && machine_install())
+        status = deploy_registration(&registration, &product, &draft, m, old, launch);
     // Only the last extent of a validated registration can be a
     // broker-produced cache. A larger volume does not grant the worker
     // permission to upload more than the original 256 MiB payload limit.
@@ -161,8 +161,9 @@ static u32 validate_start_volume(const Message *m, unsigned *cache_bytes, ScArgV
         file_count = old;
         return status;
     }
-    if (install_service) {
-        saved_service = registration;
+    if (machine_install()) {
+        if (install_service)
+            saved_service = registration;
         saved_product = product;
         deploy_reg_commit(&draft);
     }

@@ -29,7 +29,7 @@ enum { PolicyUsers = sizeof policy_kinds / sizeof policy_kinds[0] };
 static u32 policy_masks[PolicyUsers] = {[0] = 1 | (1u << PolicyLogons)};
 static int policy_editor(unsigned owner) {
     return owner == 1 && service_mode && !device_mode && !persistent_service && !network_services &&
-           !system_services && !install_service && !service_group.count && scm.released &&
+           !system_services && !machine_install() && !service_group.count && scm.released &&
            scm.registered && scm.status[1] == ServiceRunning;
 }
 static u32 policy_request(unsigned owner, Message *m) {

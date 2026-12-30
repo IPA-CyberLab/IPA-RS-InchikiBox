@@ -3975,3 +3975,11 @@ Windows 11 日本語向けに [MS-SHLLINK 10.0（2025-11-21）の LinkInfo](http
 - LocalBasePath は既定 ANSI コードページの CP932。LocalBasePathUnicode と同じパスを表す。2 種類の文字列のバイト数から各オフセットを決め、UTF-16 のコード単位数と ANSI バイト数を別々に検証する。パスの区切りを判定するのは復号後。例えば「表」の 2 バイト目は 0x5c になる。
 - この書き手は常に固定長の TargetAnsi と TargetUnicode にも同じパスを記す。各々の終端込み 260 バイトと 260 コード単位の両方に収まり、往復で変化しないものに限定する。CP932 にない文字や変数を含むパスを SetPath で受けると E_NOTIMPL を返し、前のパスを保持する。日本語版 Windows 本体での代替文字、長いパスの扱いは未比較。
 - 既存の日本語変換処理を [sjis.h](../src/sjis.h) で共有する。COM、MSI の書き手とシェルの読み手が同じ表と境界を使う。ローカルで事前に選択した実行先と照合する規則は維持する。
+
+### サービスを持たないアプリの導入と起動
+
+2026-12-30 確認。対象は Windows 11 日本語、Windows Installer 5.0 系の [File テーブル](https://learn.microsoft.com/en-us/windows/win32/msi/file-table)、[Filename](https://learn.microsoft.com/en-us/windows/win32/msi/filename)、[Formatted](https://learn.microsoft.com/en-us/windows/win32/msi/formatted)、[Shortcut テーブル](https://learn.microsoft.com/en-us/windows/win32/msi/shortcut-table)、[CreateShortcuts](https://learn.microsoft.com/en-us/windows/win32/msi/createshortcuts-action)、[InstallServices](https://learn.microsoft.com/en-us/windows/win32/msi/installservices-action)。自作の媒体では `APP.EXE|表 ソ.exe` の長い名前を選び、ファイルキーから展開したパスをプロパティとショートカットで共有する。3,584 バイトの PE が入った小さなキャビネットは [MS-CFB 13.0](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/53989ce4-7b05-4f8d-829b-d08d6148375b) の [v3 ヘッダー](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/05060311-bfce-4b12-874d-71fd4ce63aea) と [Mini FAT](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/c5d235f7-b73c-4ec5-bf8d-5c08306cd023) に従い 64 バイトの単位で格納する。4,096 バイト以上のキャビネットは従来の通常セクターを使う。
+
+- `--install-application` はスコープ、永続状態、読み取り専用の MSI、保管容量、PackageCode の明示指定を必要とする。新規のマシン単位の製品登録に限定し、ServiceInstall / ServiceControl テーブル、外部指定のカスタム DLL やプログラムを受け付けない。サービスを持つ従来の経路は引き続きサービスの定義を必要とする。
+- 仲介側では 8 バイトのアプリ用ヘッダー、製品情報、キャッシュ末尾、ファイルの参照先を照合する。サービス専用欄の形式と区別し、指定された PackageCode を製品レコードでも検査する。検証と確定で同じ検査を行う。SCM への登録と作成通知はサービス用の経路に限る。PackageCode は版の識別に使う。実行を許す根拠は別に必要となる。
+- `--application-child` は専用の保存領域に登録済みのファイルを 1 本だけ子として指定できる。製品のコンポーネントのキーパスに該当すること、アーカイブ内のファイルであること、起動側が選んだ同名の PE と全バイトが一致することを条件とする。手元の参照ファイルは照合用。ゲストには仲介側が保管領域から再読込・再照合したバイトを渡す。`--volume-child` は従来どおり、このアーカイブから起動できない。インストールが完了してもリンクを自動起動しない。

@@ -827,7 +827,12 @@ void boot(long *args) {
         files++;
         count--;
     }
-    int volume_child = count == 3 && same_option((char *)files[0], "--volume-child");
+    application_child = count == 3 && same_option((char *)files[0], "--application-child");
+    if (application_child && (installed || !state_path || !state_scope[0] || !archive_capacity ||
+                              media_path || programs[1].count || inspect_state))
+        fail("--application-child requires scoped package storage and a single reference EXE", 0);
+    int volume_child =
+        application_child || (count == 3 && same_option((char *)files[0], "--volume-child"));
     child_mode = volume_child || (count == 3 && same_option((char *)files[0], "--child"));
     int driver_service =
         (count == 3 || count == 4) && same_option((char *)files[0], "--driver-service");
@@ -868,12 +873,25 @@ void boot(long *args) {
     if (split_network && (installer_only || !install_slices || programs[peer_slot()].count))
         fail("--install-with-peers requires install slices and an independent network host", 0);
     install_service = split_network || start_installed || (count == 3 && same_option((char *)files[0], "--install-service"));
-    if (assigned_package[0] && (!install_service || (start_installed && !start_with_peers) || check_media || query_media ||
-                                installed || inspect_state || interactive))
-        fail("--assign-msi requires a scoped install-service or install-with-peers", 0);
-    if (install_service && (!state_path || !state_scope[0] || !archive_capacity || !media_path))
-        fail("service installation needs scoped package storage and MSI media", 0);
-    system_services = install_service || (count == 3 && same_option((char *)files[0], "--system-services"));
+    install_application = count == 3 && same_option((char *)files[0], "--install-application");
+    if (install_application && (!assigned_package[0] || permit || action_count || start_installed ||
+                                install_service || install_option_units))
+        fail("--install-application needs an assigned MSI without service or custom program "
+             "requests",
+             0);
+    if (assigned_package[0] &&
+        (!machine_install() || (start_installed && !start_with_peers) || check_media ||
+         query_media || installed || inspect_state || interactive))
+        fail("--assign-msi requires a scoped install-service, install-application or "
+             "install-with-peers",
+             0);
+    if (machine_install() && (!state_path || !state_scope[0] || !archive_capacity || !media_path))
+        fail(install_application
+                 ? "application installation needs scoped package storage and MSI media"
+                 : "service installation needs scoped package storage and MSI media",
+             0);
+    system_services =
+        machine_install() || (count == 3 && same_option((char *)files[0], "--system-services"));
     if (resident_actions && !install_slices)
         fail("--retain-msi-dlls needs --install-slices", 0);
     if (install_usage && !install_slices)
@@ -925,12 +943,18 @@ void boot(long *args) {
     if (service_mode)
         select_service((const char *)files[2]);
     if (processes == 1 && (count < 1 || count > 1 + LibraryLimit || ((char *)files[0])[0] == '-'))
-        fail("usage: inchiki [--volume-kib N] [--package-mib SIZE] [--state-scope TENANT/SESSION] --create-state FILE | "
+        fail("usage: inchiki [--volume-kib N] [--package-mib SIZE] [--state-scope TENANT/SESSION] "
+             "--create-state FILE | "
              "[--volume-kib N] [--package-mib SIZE] --state-scope TENANT/SESSION "
              "--inspect-state FILE [--args STRING] READER | "
              "[--volume-kib N] [--state-scope TENANT/SESSION] [--large-exe] [--monitor "
              "WxH [--work-area WxH]] [--no-foreground] [--long-names-only] [--state "
-             "FILE] [--startup-slices N] [--installer-only] [--install-slices N [--install-usage] [--retain-msi-dlls] [--install-catalog]] [--assign-msi PACKAGE_GUID] [--msi-service-pin SIZE SHA256] [--msi-program[-bare] TYPE ACTION GUEST_EXE SIZE SHA256 ARGS] [--msi-property NAME=0|1 [--msi-property NAME=0|1]] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
+             "FILE] [--startup-slices N] [--installer-only] [--install-slices N [--install-usage] "
+             "[--retain-msi-dlls] [--install-catalog]] [--assign-msi PACKAGE_GUID] "
+             "[--msi-service-pin SIZE SHA256] [--msi-program[-bare] TYPE ACTION GUEST_EXE SIZE "
+             "SHA256 ARGS] [--msi-property NAME=0|1 [--msi-property NAME=0|1]] [--msi-action KEY "
+             "...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font "
+             "font.ibf] [--args TEXT] "
              "[--process-args INDEX TEXT] [--process-image-dir INDEX NAME] "
              "[--process-dll INDEX lib.dll ...] "
              "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "
@@ -942,14 +966,17 @@ void boot(long *args) {
              "--defer-children [--installed] --session|--workspace[-720][-rows] a.exe b.exe c.exe "
              "[d.exe] | "
              "[--interactive] [--installed] --desktop[-wide|-rows] a.exe b.exe | "
-             "--child|--volume-child a.exe b.exe | "
+             "--child|--volume-child|--application-child a.exe b.exe | "
              "--device a.exe d.sys | --driver-service [NAME] a.exe d.sys | "
-             "--service [NAME] a.exe b.exe | --persistent-service a.exe b.exe | --boot-service a.exe b.exe | "
+             "--service [NAME] a.exe b.exe | --persistent-service a.exe b.exe | --boot-service "
+             "a.exe b.exe | "
              "--boot-installed-service a.exe b.exe | "
-             "[--service-pipe SERVICE/ENDPOINT] --boot-network-service client.exe host.exe service.exe | "
+             "[--service-pipe SERVICE/ENDPOINT] --boot-network-service client.exe host.exe "
+             "service.exe | "
              "--service-group NAME[,NAME...] a.exe b.exe | "
              "--network-services a.exe host.exe|--system-services a.exe host.exe|"
-             "--install-service a.exe host.exe|--install-with-peers a.exe installer.exe network.exe|"
+             "--install-service|--install-application a.exe host.exe|--install-with-peers a.exe "
+             "installer.exe network.exe|"
              "--install-start-service a.exe host.exe job.exe|"
              "--install-start-with-peers a.exe installer.exe job.exe network.exe}",
              0);

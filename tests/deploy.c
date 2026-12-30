@@ -302,6 +302,42 @@ static void product_registration(Message batch) {
     linked.n += product_link_size(&links);
     linked.service_bytes += product_link_size(&links);
     CHECK(!deploy_volume(&linked));
+    {
+        // Identical files and product. The application manifest cannot
+        // carry a service record, launch arguments or service permissions.
+        Message app = linked;
+        unsigned at = app.n - app.service_bytes;
+        u8 *tag = app.data + at;
+        memmove(tag + 8, tag + meta, app.service_bytes - meta);
+        app.n -= meta - 8;
+        app.service_bytes -= meta - 8;
+        encode(tag, 8, AppManifest);
+        CHECK(deploy_volume(&app) == 123);
+        install_service = 0;
+        install_application = 1;
+        CHECK(deploy_volume(&app) == 5);
+        memcpy(assigned_package, sample.fields[ProductPackage].ch, sizeof assigned_package);
+        CHECK(deploy_volume(&linked) == 5);
+        CHECK(!deploy_volume(&app));
+        assigned_package[1] ^= 1;
+        CHECK(deploy_volume(&app) == 1625);
+        assigned_package[1] ^= 1;
+        for (unsigned i = 0; i < 8; i++) {
+            tag[i] ^= 1;
+            CHECK(deploy_volume(&app) == 5);
+            tag[i] ^= 1;
+        }
+        encode(tag + 6, 2, ScStartArgs | ScRights | ScImageArgs);
+        CHECK(deploy_volume(&app) == 5);
+        encode(tag, 8, AppManifest);
+        app.n = at + 8;
+        app.service_bytes = 8;
+        CHECK(deploy_volume(&app) == 123);
+        memset(assigned_package, 0, sizeof assigned_package);
+        install_application = 0;
+        install_service = 1;
+        CHECK(!saved_service.bound && !saved_product.fields[ProductId].ch[0]);
+    }
     CHECK(!saved_product.links.n && !saved_product.fields[0].ch[0]);
     CHECK(product_link_decode(&copy, details, product_link_size(&links)));
     for (unsigned i = 0; i < product_link_size(&links); i++)

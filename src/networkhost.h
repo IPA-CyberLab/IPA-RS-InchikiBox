@@ -241,7 +241,7 @@ static int request_valid(const Message *m) {
             return 0;
         if (!!install_option_units != !!(m->c & ApplyInstallOption))
             return 0;
-        if ((m->c & StagePackageFiles) && (install_service || !archive_capacity || !media_path))
+        if ((m->c & StagePackageFiles) && (machine_install() || !archive_capacity || !media_path))
             return 0;
         // Two nonempty terminated UTF-16 strings: package and target or selection.
         if (!system_services || m->n > ServiceRequestBytes - 16 || m->n < 8 || (m->n & 1) ||
@@ -342,7 +342,7 @@ static unsigned net_host_receive(unsigned index, Message *m, unsigned capacity) 
     net_host.claimed = 1;
     // Private reply metadata, never copied from a client's request or
     // included in ServiceRequestBytes. Recheck the actual storage lease.
-    m->view = index == InstallerPort && assigned_package[0] && install_service &&
+    m->view = index == InstallerPort && assigned_package[0] && machine_install() &&
               media_fd >= 0 && !(q->c & (StagePackageFiles | SelectPackageFiles)) &&
               service_read_allowed(1, net_host.number);
     m->value = 1;

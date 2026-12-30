@@ -4,7 +4,7 @@
 static u32 cost_media_load(MsiPlan *p) {
     int selection = msi_installer_thread() && (package_machine & StagePackageFiles) &&
                     (package_machine & SelectPackageFiles);
-    int machine = install_service && msi_installer_thread() && !p->session->restricted &&
+    int machine = machine_install() && msi_installer_thread() && !p->session->restricted &&
                   !(package_machine & (StagePackageFiles | SelectPackageFiles));
     if ((!query_media && !selection && !machine) || p->session->index != MsiBooks || !msi_external)
         return 50;

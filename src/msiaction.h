@@ -14,7 +14,7 @@ static int msi_file_sequence(MsiPlan *plan) {
             plan->registration = 1;
     if ((plan->clients || plan->publish_features) && !plan->registration)
         return 0;
-    if (plan->registration && !install_service)
+    if ((plan->registration && !machine_install()) || (install_application && !plan->registration))
         return 0;
     MsiText steps[12] = {MSI_LITERAL("CostInitialize"), MSI_LITERAL("FileCost"),
                          MSI_LITERAL("CostFinalize"), MSI_LITERAL("InstallValidate"),
@@ -73,7 +73,7 @@ static u32 msi_plan_platform(MsiPlan *p) {
 #include "msistage.h"
 #include "msicost.h"
 static u32 msi_plan_error(const char *stage, u32 error) {
-    if (install_usage) {
+    if (install_usage || install_application) {
         say("inchiki: MSI transaction stage=");
         say(stage);
         say("\n");
@@ -335,27 +335,30 @@ static u32 msi_run_install(MsiSession *session) {
         return platform;
     }
     const MsiInfoField *info = plan.db->summary.field;
-    // Never omit actions from an unsupported installation. The per-machine
-    // service profile needs both explicit launcher permission and ALLUSERS.
-    if (install_service && (session->index != MsiBooks || info[15].number != 2 ||
-                            !msi_same(msi_get(session, MSI_LITERAL("ALLUSERS")), MSI_LITERAL("1"))))
+    // Never omit actions from an unsupported installation. Each per-machine
+    // profile needs both explicit launcher permission and ALLUSERS.
+    if (machine_install() &&
+        (session->index != MsiBooks || info[15].number != 2 ||
+         !msi_same(msi_get(session, MSI_LITERAL("ALLUSERS")), MSI_LITERAL("1"))))
         return 50;
     if (session->restart_flags)
         return 50;
     session->cost_step = 0;
     if (assigned_package[0]) {
-        if (!install_service || !assigned_request || assigned_request != package_request ||
-            !session->machine_source ||
-            !msi_same(info[9].text, (MsiText){assigned_package, 38}))
+        if (!machine_install() || !assigned_request || assigned_request != package_request ||
+            !session->machine_source || !msi_same(info[9].text, (MsiText){assigned_package, 38}))
             return msi_plan_error("package-assignment", 1625);
         session->assignment = assigned_request;
     }
+    if (install_application && (msi_table(plan.db, MSI_LITERAL("ServiceInstall")) ||
+                                msi_table(plan.db, MSI_LITERAL("ServiceControl"))))
+        return msi_plan_error("application-has-service-table", 50);
     u32 prefix = msi_execute_actions(&plan, MSI_LITERAL("InstallExecuteSequence"), 1);
     if (prefix)
         return prefix;
     if (session->restart_flags)
         return 50;
-    if (install_service) {
+    if (machine_install()) {
         u32 status = msi_cost_sequence(&plan);
         // Once InstallValidate starts, the execute script must see the same
         // selection as the file planner, even from a later immediate action.
@@ -365,7 +368,7 @@ static u32 msi_run_install(MsiSession *session) {
         if (status)
             return status;
     }
-    plan.compressed = install_service || info[15].number == 10;
+    plan.compressed = machine_install() || info[15].number == 10;
     if (session->index == MsiBooks) {
         // The external volume names exactly one MSI. It cannot contain
         // loose source files or any implicitly resolved sibling paths.
@@ -388,7 +391,7 @@ static u32 msi_run_install(MsiSession *session) {
     if (!msi_file_cost(&plan))
         return msi_plan_error("file-cost", 1603);
     if (plan.compressed && session->index == MsiBooks &&
-        (install_service || plan.bytes > FileBytes)) {
+        (machine_install() || plan.bytes > FileBytes)) {
         if (!archive_capacity)
             return 50;
         if (!plan.costed && plan.bytes > archive_capacity)
@@ -405,8 +408,9 @@ static u32 msi_run_install(MsiSession *session) {
         return msi_plan_error("product-registration-properties", panel_error);
     if (!msi_plan_files(&plan))
         return msi_plan_error(plan.action_stop ? plan.action_stop : "files", 1603);
-    if (install_service) {
-        u32 status = msi_install_services(&plan);
+    if (machine_install()) {
+        u32 status =
+            install_application ? msi_install_application(&plan) : msi_install_services(&plan);
         if (status)
             return msi_plan_error(plan.action_stop ? plan.action_stop : "services", status);
     }
@@ -434,7 +438,7 @@ static u32 msi_request_install(u64 name, u64 command, int wide, int stage) {
         return 1601;
     ResolvedPath source;
     int external = msi_media_name(name, wide);
-    if (stage && (!external || !archive_capacity || install_service))
+    if (stage && (!external || !archive_capacity || machine_install()))
         return 5;
     if (external
             ? !media_path

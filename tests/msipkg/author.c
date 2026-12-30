@@ -9,7 +9,7 @@
         if (!(x))                                                                                  \
             quit(1);                                                                               \
     } while (0)
-#if defined(SCOPED_TREE) || defined(CHOICE_DLL)
+#if defined(SCOPED_TREE) || defined(CHOICE_DLL) || defined(LINK_APPLICATION)
 enum { MiniFatSectors = 2, MaxStreams = 32 };
 #else
 enum { MiniFatSectors = 1, MaxStreams = 24 };
@@ -147,6 +147,11 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #elif defined(REGISTRY_WRITE)
 #define PACKAGE_X64 "{E70801EA-1A40-46DD-8962-CC74B17ADA0A}"
 #define PACKAGE_A64 "{F3BEF991-65B3-495D-B244-31BFB42083FC}"
+#elif defined(LINK_APPLICATION)
+#define PACKAGE_X64 "{D1B961BA-D9AF-4C35-95DC-87D122BBA6EC}"
+#define PACKAGE_A64 "{7A6CEC82-77DC-4073-A3A2-C3182F0A1998}"
+// CP932 for 表 ソ.exe. Both trail bytes are 0x5c.
+#define APP_LONG_NAME "\x95\x5c \x83\x5c.exe"
 #elif defined(SHORTCUT_FILES)
 #define PACKAGE_X64 "{23017835-B88E-483A-A93C-4702FAC87543}"
 #define PACKAGE_A64 "{DB5508AA-7D66-43C3-8D9D-BED0A6ED2950}"
@@ -762,7 +767,10 @@ static void rows(int arm) {
                                {"FileSize", 0x0104},   {"Version", 0x1d48},    {"Language", 0x1d14},
                                {"Attributes", 0x1502}, {"Sequence", 0x0502}};
 #ifdef SERVICE_CABINET
-#ifdef DUAL_EXE
+#ifdef LINK_APPLICATION
+    const char *files[] = {"First", "Documents", "APP.EXE|" APP_LONG_NAME, read_service(arm),
+                           0, 0, "0", "1"};
+#elif defined(DUAL_EXE)
     const char *files[] = {"First", "Documents", "job.exe", read_service(arm), 0, 0, "0", "1",
                            "Second", "Documents", "helper.exe", "29363712", 0, 0, "0", "2"};
 #elif defined(SELECTED_CLIENT)
@@ -802,6 +810,7 @@ static void rows(int arm) {
 #else
     static const char *const media[] = {"1", "1", 0, FIXTURE_CABINET, 0, 0};
 #endif
+#ifndef LINK_APPLICATION
     static const Col ServiceInstall[]={
         {"ServiceInstall",0x2d48},{"Name",0x0dff},{"DisplayName",0x1fff},
         {"ServiceType",0x0104},{"StartType",0x0104},{"ErrorControl",0x0104},
@@ -825,6 +834,7 @@ static void rows(int arm) {
         "IBoxTest-F64A19D5","InchikiBox Boot Job","16","2","1",0,0,0,0,0,"Documents",0};
 #endif
     TABLE(ServiceInstall, service);
+#endif
 #ifdef START_SERVICE
     static const Col ServiceControl[] = {
         {"ServiceControl", 0x2d48}, {"Name", 0x0dff}, {"Event", 0x0502},
@@ -938,7 +948,9 @@ static void rows(int arm) {
         "LaterAction", "NOT HELD", "1502",
         "KeepName", "CHOICEOK", "1501",
         "LateChange", "MOVEIT", "1503",
-#ifdef FINAL_SCRIPT
+#ifdef LINK_APPLICATION
+        "InstallFiles", "HELD = \"C:\\Inchiki\\GuestApp\\" APP_LONG_NAME "\"", "4000",
+#elif defined(FINAL_SCRIPT)
         "InstallFiles", "HELD = \"C:\\Inchiki\\GuestApp\\job.exe\" AND ($NoSuch=3 OR $Documents=3)", "4000",
 #else
         "InstallFiles", "HELD = \"C:\\Inchiki\\GuestApp\\job.exe\"", "4000",
@@ -950,7 +962,9 @@ static void rows(int arm) {
 #ifdef DEFER_PROGRAM
         "RunJob", "$Documents=3", "5001",
 #endif
+#ifndef LINK_APPLICATION
         "InstallServices",0,"5800",
+#endif
 #ifdef SCHEDULE_TEST
         "SetScheduled",0,"5801",
         "BadScheduled","BADENTRY","5802",
@@ -1043,6 +1057,9 @@ static unsigned tree(unsigned low, unsigned high, unsigned depth) {
 #include "../msipair/pack.h"
 #endif
 static unsigned pack(void) {
+#if defined(SERVICE_CABINET) && !defined(PAIR_DLL) && !defined(GUARDED_ACTION)
+    int mini_cabinet = 0;
+#endif
     unsigned dirs = (count + 4) / 4, mf = 1 + dirs, first = mf + MiniFatSectors, used = 0;
     u8 *fat = file + 512, *mini = file + (mf + 1) * 512, *data = mini + 512 * MiniFatSectors;
     memset(fat, 0xff, 512);
@@ -1057,8 +1074,16 @@ static unsigned pack(void) {
         order[j] = i;
 #if defined(LARGE_CABINET) || defined(SERVICE_CABINET) || defined(PAIR_DLL) || \
     defined(GUARDED_ACTION)
-        if (i + 1 == count)
-            continue;
+        if (i + 1 == count) {
+#if defined(SERVICE_CABINET) && !defined(PAIR_DLL) && !defined(GUARDED_ACTION) && !defined(LONG_SERVICE)
+            // Place the complete small cabinet in the CFB mini stream.
+            if (s->size + service_bytes < 4096) {
+                bytes(s, (const char *)service_data, service_bytes);
+                mini_cabinet = 1;
+            } else
+#endif
+                continue;
+        }
 #if defined(SERVICE_CABINET) && defined(PAIR_DLL)
         if (i + 3 == count)
             continue; // The cabinet precedes the two Binary streams.
@@ -1095,7 +1120,8 @@ static unsigned pack(void) {
 #endif
     total = action_pack(streams + count - 1, total);
 #elif defined(SERVICE_CABINET)
-    total = service_pack(streams + count - 1,total);
+    if (!mini_cabinet)
+        total = service_pack(streams + count - 1, total);
 #elif defined(LARGE_CABINET)
     total = big_pack(streams + count - 1, total);
 #endif

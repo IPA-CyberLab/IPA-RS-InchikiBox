@@ -8,7 +8,7 @@ static void account_snapshot(void) {
     // No other profile can create an identity. In particular, do not add
     // an IPC operation to the restricted installer worker's allow list.
     if (!service_mode || device_mode || persistent_service || network_services || system_services ||
-        install_service || service_group.count || driver_worker)
+        machine_install() || service_group.count || driver_worker)
         return;
     Message m = {.op = IdentityCatalog, .a = DirectoryList};
     if (rpc(&m) || m.n != DirectoryBytes || !m.c)

@@ -141,6 +141,24 @@ static unsigned load_product_record(const u8 *p, unsigned pos, unsigned used) {
     }
     return pos;
 }
+// This is a second condition on a separately approved EXE. Product records
+// alone do not grant execution rights, even if the volume checksum matches.
+static int product_executable(const Name *path) {
+    if (!saved_product.fields[ProductId].ch[0] || !product_valid_cache(find_disk(&product_cache)))
+        return 0;
+    const ProductLinks *links = &saved_product.links;
+    for (unsigned at = 0; at < links->n;) {
+        ProductLink entry;
+        if (!product_link_read(links, &at, &entry))
+            return 0;
+        if (entry.kind == LinkFile && same_disk_name(&entry.name, path)) {
+            MemoryFile *file = find_disk(path);
+            return file && !file->pending && !file->directory && file->archive && file->length &&
+                   !same_disk_name(path, &product_cache);
+        }
+    }
+    return 0;
+}
 // Only registered keys from the broker's snapshot are considered. Never
 // accept a path for this query or persist the current availability of a key.
 static int product_presence(u8 *states, const ProductLinks *links) {

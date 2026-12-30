@@ -67,7 +67,7 @@ static u32 fetch_archive(const MemoryFile *f, unsigned at, u8 *dest, unsigned n)
     memcpy(dest, immutable, n);
     return 0;
 }
-static void installed_service(void) {
+static void installed_archive(int application) {
     static const u8 known[] = {7, 8, 9};
     file_count = 1;
     Approval a = {.name = {u"GuestApp\\job.exe"}, .reference = known, .bytes = sizeof(known)};
@@ -76,7 +76,8 @@ static void installed_service(void) {
     CHECK(pin_image(1) == 193);
     read_archive = fetch_archive;
     CHECK(pin_image(1) == 193);
-    boot_from_volume = 1;
+    boot_from_volume = !application;
+    application_child = application;
     CHECK(pin_image(0) == 193);
     immutable[1] = 0;
     CHECK(pin_image(1) == 193 && !files[0].image_owners);
@@ -96,7 +97,7 @@ static void installed_service(void) {
     CHECK(m.error == 5 && !m.n && !m.value);
     files[0] = (MemoryFile){0};
     approved[0] = approved[1] = (Approval){0};
-    file_count = boot_from_volume = 0;
+    file_count = boot_from_volume = application_child = 0;
     read_archive = 0;
 }
 enum { LongImage = 2 * VolumeBytes + 45, Unaligned = 23 };
@@ -174,7 +175,8 @@ static void archive_service(void) {
 }
 void boot(void) {
     archive_service();
-    installed_service();
+    installed_archive(0);
+    installed_archive(1);
     static const u8 known[] = {1, 2, 3};
     approved[1].name.ch[0] = 'a';
     approved[1].reference = known;

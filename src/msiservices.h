@@ -208,6 +208,66 @@ static u32 msi_build_clients(MsiPlan *p, ProductLinks *links) {
     return 0;
 }
 static u32 msi_permissions(MsiPlan *, u8 *, unsigned, unsigned *);
+static u32 msi_plan_registration(MsiPlan *p, ProductRecord *product, unsigned *extra) {
+    if (p->registration) {
+        p->action_stop = "services-component-links";
+        u32 error = msi_build_clients(p, &product->links);
+        if (!error) {
+            p->action_stop = "services-product-cache";
+            error = msi_cache_product(p, product);
+        }
+        if (error)
+            return error;
+    }
+    if ((p->write_registry || p->write_environment) && !p->registration)
+        return 50;
+    unsigned writes = product_reg_size(&p->reg_batch);
+    unsigned panel = p->panel ? ArpRecordBytes : 0;
+    *extra =
+        p->registration ? ProductBytes + panel + writes + product_link_size(&product->links) : 0;
+    return 0;
+}
+static u32 msi_finish_registration(MsiPlan *p, ProductRecord *product, unsigned extra) {
+    Message *m = &p->batch;
+    u8 *h = service_manifest;
+    unsigned panel = p->panel ? ArpRecordBytes : 0;
+    unsigned writes = product_reg_size(&p->reg_batch);
+    if (extra) {
+        product_encode(h + m->service_bytes, product);
+        u8 *tail = h + m->service_bytes + ProductBytes;
+        if (panel) {
+            product->panel = p->panel;
+            product->icon = p->panel_icon;
+            encode(h + 6, 2, decode(h + 6, 2) | ScPanel);
+            panel_encode(tail, product);
+            tail += panel;
+        }
+        product_reg_encode(tail, &p->reg_batch);
+        product_link_encode(tail + writes, &product->links);
+        m->service_bytes += extra;
+    }
+    if (m->service_bytes <= FileBytes - m->n)
+        memcpy(m->data + m->n, h, m->service_bytes);
+    m->n += m->service_bytes;
+    p->action_stop = 0;
+    return 0;
+}
+
+static u32 msi_install_application(MsiPlan *p) {
+    if (!p->registration || !p->archive || !p->costed || !assigned_package[0] || install_service ||
+        start_installed)
+        return 50;
+    ProductRecord product = {0};
+    unsigned extra;
+    u32 status = msi_plan_registration(p, &product, &extra);
+    if (status)
+        return status;
+    if (p->batch.n > FileBytes || extra > ServiceManifestBytes - 8)
+        return 1603;
+    encode(service_manifest, 8, AppManifest);
+    p->batch.service_bytes = 8;
+    return msi_finish_registration(p, &product, extra);
+}
 static u32 msi_install_services(MsiPlan *p) {
     p->action_stop = "services-schema";
     MsiTable *t = msi_table(p->db, MSI_LITERAL("ServiceInstall"));
@@ -269,21 +329,10 @@ static u32 msi_install_services(MsiPlan *p) {
     if (!msi_leaf(&image, msi_field(p, p->files, file, 2), 0))
         return 1603;
     ProductRecord product = {0};
-    if (p->registration) {
-        p->action_stop = "services-component-links";
-        u32 error = msi_build_clients(p, &product.links);
-        if (!error) {
-            p->action_stop = "services-product-cache";
-            error = msi_cache_product(p, &product);
-        }
-        if (error)
-            return error;
-    }
-    if ((p->write_registry || p->write_environment) && !p->registration)
-        return 50;
-    unsigned writes = product_reg_size(&p->reg_batch);
-    unsigned panel = p->panel ? ArpRecordBytes : 0;
-    unsigned extra = p->registration ? ProductBytes + panel + writes + product_link_size(&product.links) : 0;
+    unsigned extra;
+    u32 product_status = msi_plan_registration(p, &product, &extra);
+    if (product_status)
+        return product_status;
     // Revalidate all three names and the referenced file in the broker.
     Message *m = &p->batch;
     unsigned a = 2 * units(&key), b = 2 * units(&display), c = 2 * units(&image);
@@ -337,23 +386,5 @@ static u32 msi_install_services(MsiPlan *p) {
         encode(h + 6, 2, decode(h + 6, 2) | ScRights);
         m->service_bytes += permissions;
     }
-    if (extra) {
-        product_encode(h + m->service_bytes, &product);
-        u8 *tail = h + m->service_bytes + ProductBytes;
-        if (panel) {
-            product.panel = p->panel;
-            product.icon = p->panel_icon;
-            encode(h + 6, 2, decode(h + 6, 2) | ScPanel);
-            panel_encode(tail, &product);
-            tail += panel;
-        }
-        product_reg_encode(tail, &p->reg_batch);
-        product_link_encode(tail + writes, &product.links);
-        m->service_bytes += extra;
-    }
-    if (m->service_bytes <= FileBytes - m->n)
-        memcpy(m->data + m->n, h, m->service_bytes);
-    m->n += m->service_bytes;
-    p->action_stop = 0;
-    return 0;
+    return msi_finish_registration(p, &product, extra);
 }

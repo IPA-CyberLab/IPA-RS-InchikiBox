@@ -1,20 +1,53 @@
-// Explicit installation mode permits a single service descriptor in
-// the exact same transaction as its immutable executable. No driver,
-// guest-selected host file or script is accepted.
+// The operator-approved application and service profiles have distinct
+// manifest headers. Both register a product in the file transaction.
+// Only a service profile can include a service, permissions or arguments.
 // A validated offset into the unpublished archive. This is never linked
 // into the session volume or available through the ordinary disk API.
 static MemoryFile install_candidate;
 #include "deployregistry.h"
 #include "deployrights.h"
-static u32 deploy_service(ScRecord *r, ProductRecord *product, RegDraft *draft, const Message *m,
-                          unsigned old, ScArgView *launch) {
+static u32 deploy_product(ProductRecord *product, RegDraft *draft, const Message *m, unsigned old,
+                          MemoryFile *f, const u8 *p, unsigned n, unsigned base, unsigned panel) {
+    if (base + ProductBytes + panel > n)
+        return 123;
+    MemoryFile *cache = find_disk(&product_cache);
+    if (!product_valid_cache(cache) || cache < files + old || cache == f ||
+        cache->length != media_length || cache->archive - 1 + cache->length != m->value ||
+        saved_product.fields[ProductId].ch[0] || !product_decode(product, p + base, ProductBytes))
+        return 13;
+    if (install_application)
+        for (unsigned i = 0; i < 38; i++)
+            if (assigned_package[i] != product->fields[ProductPackage].ch[i])
+                return 1625;
+    if (panel && !panel_decode(product, p + base + ProductBytes, cache, old, disk_now))
+        return 13;
+    unsigned rest = n - base - ProductBytes - panel;
+    u32 status = deploy_reg_prepare(draft, product, p + base + ProductBytes + panel, &rest);
+    if (status)
+        return status;
+    if (rest && (!product_link_decode(&product->links, p + n - rest, rest) ||
+                 !product_link_targets(&product->links, old) ||
+                 !deploy_reg_targets(draft, &product->links)))
+        return 13;
+    return 0;
+}
+enum { AppManifest = 0x31505041 }; // APP1, private IPC only
+static u32 deploy_registration(ScRecord *r, ProductRecord *product, RegDraft *draft,
+                               const Message *m, unsigned old, ScArgView *launch) {
     unsigned n = m->service_bytes;
-    if (!install_service || m->op != PrepareArchive || !archive_capacity || !state_scope[0] ||
+    if (!machine_install() || m->op != PrepareArchive || !archive_capacity || !state_scope[0] ||
         !media_path || state_fd < 0)
         return 5;
     if (n < 8 || n > m->n || (m->n > FileBytes && !separate_manifest(m)))
         return 87;
     const u8 *p = m->n > FileBytes ? service_manifest : m->data + (m->n - n);
+    if (install_application) {
+        unsigned flags = decode(p + 6, 2);
+        if (install_service || start_installed || !assigned_package[0] ||
+            decode(p, 4) != AppManifest || decode(p + 4, 2) || (flags & ~ScPanel))
+            return 5;
+        return deploy_product(product, draft, m, old, 0, p, n, 8, flags ? ArpRecordBytes : 0);
+    }
     unsigned a = decode(p, 2), b = decode(p + 2, 2), c = decode(p + 4, 2);
     unsigned base = a + b + c + 8;
     unsigned options = decode(p + 6, 2);
@@ -76,22 +109,9 @@ static u32 deploy_service(ScRecord *r, ProductRecord *product, RegDraft *draft, 
     if (!f || f < files + old || !f->archive || f->directory || !f->length)
         return 2;
     if (base != n) {
-        MemoryFile *cache = find_disk(&product_cache);
-        if (!product_valid_cache(cache) || cache < files + old || cache == f ||
-            cache->length != media_length || cache->archive - 1 + cache->length != m->value ||
-            saved_product.fields[ProductId].ch[0] ||
-            !product_decode(product, p + base, ProductBytes))
-            return 13;
-        if (panel && !panel_decode(product, p + base + ProductBytes, cache, old, disk_now))
-            return 13;
-        unsigned rest = n - base - ProductBytes - panel;
-        u32 status = deploy_reg_prepare(draft, product, p + base + ProductBytes + panel, &rest);
+        u32 status = deploy_product(product, draft, m, old, f, p, n, base, panel);
         if (status)
             return status;
-        if (rest && (!product_link_decode(&product->links, p + n - rest, rest) ||
-                     !product_link_targets(&product->links, old) ||
-                     !deploy_reg_targets(draft, &product->links)))
-            return 13;
     }
     if (start_installed) {
         const Approval *a = &approved[2];

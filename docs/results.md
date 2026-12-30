@@ -4329,3 +4329,25 @@ tools/console-summary 3bbef01b1b8e0201cb3a3871c0fa21e754c876b6 docs/console-3bbe
 各起動で子の作業先、引数、表示指定、終了 73、親のハンドル数と 6 種の拒否を検査し、起動の前後で永続領域の SHA-256 を照合した。表とソの 2 バイト目はいずれも 0x5c。SetPath の A/W 相互読込、未対応のパスで既存値を失わないこと、別プロセスでの再読込も確認した。
 
 `tools/unit` 内の `shelllink` で CP932 の 259 バイト、260 バイト、未完の文字、シェル内の 4 表現の矛盾、終端とオフセット、全長未満の入力を検査した。ASCII の既存出力は `tests/shelltarget.hex` とバイト一致。`nls uninorm locales dirunit`、`tests/native-entrypoints --streams` と `--shell`、`tests/appdesk-ui --links`、`tests/install-shortcuts`、`tests/shell-state`、`tests/startup-info --execute` も通った。AArch64 Linux の実行ファイルはクロスビルド済み。物理 2 ホストと日本語 Windows 11 での実測は未検証。
+
+### シェルのストリームとリンクの参照比較（追試）
+
+[9c54be41 の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52845514440) は Linux x86-64 と ARM64、英語版 Windows 11 ARM64、補助 Server x64 の 4 ジョブが成功した。ARM64 のジョブ 163589703009 から自作 PE の SHA-256 と全 96 語を再照合し、`memstream`（使用 83 語）、`memseek`（86 語）、`linkedit`（52 語）が一致した。以前のジョブ 163587533717 は修正前の `memseek` 期待値で失敗しており、当時の結果は変更していない。[103c3e73 の NTFS](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52851562765/job/163610213814) では `qceof` が初回に保留後の完了通知まで進み従来の全 96 語に一致。即時 EOF の再試行はこの回では発生しなかった。
+
+[e000f974](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52850544507) と [0639985e](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52852501818) は Linux の両ジョブが成功。アプリ一覧の名前変更、および後者で追加した CP932 の起動試験が対象。いずれも仮想環境で、目標の日本語版 Windows 11 と実機 2 台の確認は残る。
+
+### サービスなしの MSI と保管されたアプリの再起動
+
+手元の gVisor 上の Linux x86-64 で `tests/install-application --measure` を実行した。両 ISA の自作 [試験プログラム](../tests/msilinkapp/SHA256SUMS) は 3,584 バイトずつ。[媒体](../tests/msilinkapp/PACKAGES.sha256) は 13,312 バイトずつ。初回は従来のサービス用経路がエラー 50、普通のボリュームから起動する経路はエラー 193 となった。この 2 種類の拒否を維持したまま、アプリ用の経路を別途実装した。
+
+| 確認項目 | 観測した結果 |
+|---|---|
+| 導入 | 各 MSI に対し独立した 2 ボリュームで終了 0、製品状態 5。キャッシュと配置した PE の全長・SHA-256 が元ファイルと一致 |
+| 起動・操作 | アプリ × 親の 2 × 2 組でメニューのリンクから作業先を指定して起動。表示指定 1、引数なしを子の中で確認 |
+| 保存 | 子が `GuestApp\予定.txt` を新規作成。BOM 付き UTF-16LE と CRLF の計 22 バイト。SHA-256 `b3f65e2519caa092e7c206aeb30d866a571bdc4cc95488d3c1939087566e25db` |
+| 終了・再読込 | 別のランタイムから StartUp のリンクを明示的に開き、表示指定 7、`--instance` と保存内容が一致。再読込の前後でボリュームの SHA-256 は同じ |
+| 誤指定 | サービスを含むパッケージ、PackageCode 不一致、未指定、別の実行パス、同じ長さの別の PE と通常の `--volume-child` を拒否し、未変更をハッシュで確認 |
+| サービス | 試験サービス IBoxTest-F64A19D5 の照会が 1060。サービス付きの別の自作パッケージは `tests/install-shortcuts` で別途検証 |
+| 同時操作・顧客間隔離 | この試験は順次実行。いずれも未検証 |
+
+`application-record` の各行はホスト、アプリ ISA、親 ISA、操作、アプリと MSI の SHA-256、標準出力、終了コード、経過 ns、最大 RSS KiB、CPU µs をタブで区切ったもの。`build/measure` はコマンド開始から終了までを計測する。子孫全体の RSS 合算や常駐デスクトップのメモリ測定は含まない。手元の初回の 4 件の読込は 36.46〜42.38 ms。別試験も同じ環境で稼働していた。性能保証や物理ホストの値には使わない。

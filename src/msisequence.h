@@ -237,7 +237,7 @@ static int msi_table_named(MsiText name, const MsiText *names, unsigned count) {
     return 0;
 }
 static int msi_inactive_table(const MsiPlan *p, MsiText name) {
-    if (!p->costed || !install_service || p->session->restricted ||
+    if (!p->costed || !machine_install() || p->session->restricted ||
         p->session->index != MsiBooks || (msi_ui_level < 1 || msi_ui_level > 3))
         return 0;
     static const MsiText inactive[] = {
