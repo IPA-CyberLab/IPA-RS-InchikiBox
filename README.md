@@ -592,3 +592,5 @@ tools/class-probe windirs winprofile winphysical winlabels tempdir tempnames tem
 `tools/host && tests/file-ranges` は同じセッションで 2 個の自作 PE が通常ファイルを別々に開き、排他と共有、競合時の読み書き、開いたままの名前変更、解除と再読込みを検査します。待機する要求では、名前変更後に相手が取得し、最後のハンドルを閉じてから元の側が再取得できることも検査します。x64 同士、ARM64 同士と異種 ISA の両方向を別の 4 セッションで同時に実行します。[範囲ロックの実装と制限](docs/design.md#通常ファイルのバイト範囲ロック2026-12-30) も参照してください。
 
 `tools/host && tests/install-cache && tests/install-cache --limit` は、導入媒体を取り外してから同じ製品を x64 と ARM64 の両方から開きます。自作のサービス MSI だけを使い、上限は 256 MiB です。`MSI reopen` に PE と媒体のハッシュ、照会実行時の経過時間、CPU 時間、ピークメモリを記録します。`MSI cache` は導入時の計測です。
+
+[作業記録](docs/rdp.md#作業記録) は x64 の入力画面と ARM64 の履歴画面を同じデスクトップで動かします。`tools/rdp-start new worklog` で開き、短い日本語の本文を Enter で送信します。右で Ctrl+S を押すと直近 16 件までを保存できます。開発時の `tests/worklog-ui` は起動順と両 PE の役割も交換して、再起動後に保存した履歴を検査します。

@@ -3861,3 +3861,17 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 手元で `d1d8a5c8` の `tests/native-entrypoints` が完走し、各 ISA 2,074 本が 96 語などの記録を返した。既存の比較条件には TMP、ファイル通知のアラインメント、ハンドル、折り返し、画像の色、仮想時計などの差がある。折り返しの追加観測 3 本は `build/inchiki --font fonts/IB16.ibf tests/txsqueeze/x86_64.exe | od -An -v -tu4` の要領で実行し、両形式の計 270 項目が一致。`txtailwrap` の CR/LF を含む文字幅取得では欠字の診断が出る。Windows との照合はこれから。
 
 [918842da の ARM64 参照ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52746270526/job/163251674016) はノート試験の途中で 90 分の上限に達した。このジョブは未完了とし、後続の [7d02365f](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52747235238) と [61b526e5](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52751238142) で 4 ジョブの成功を確認。今後の ARM64 参照ジョブに限り全体を 120 分にした。個別プロセスの制限、実行前のファイアウォール検査、照合項目を維持する。
+
+### 作業記録を異なる ISA の 2 窓で使う
+
+2026-12-30、手元の Linux x86-64 コンテナで `tools/host`、`tools/unit` で用意したバイナリと独自の両インタープリターを使用。`tests/worklog-ui` で [固定 PE 2 本](../tests/worklog/SHA256SUMS) の起動順と入力役を独立に変更。4 配置それぞれで再起動時に役を交換し、[18 種の画面](../tests/worklog/frames.sha256) と保存した 6 行の全バイトが一致した。`tests/rdp-check` も 11 構成を完走した。自作クライアントとローカルソケットによる試験。Windows 標準クライアント、物理機、Kubernetes への接続は未検証。
+
+| 操作 | 確認した範囲 |
+|---|---|
+| 起動 | 入力と履歴を別の PE で開き、入力側にフォーカス |
+| 操作 | 空文を拒否。日本語の記録、種類変更、3 件の連続送信、行選択、コピーと貼り付け、絞り込み |
+| 保存と再読込 | 情報 4 件に絞って保存し、注意と異常を含む全 6 件を確認。保存分を開いたまま新しい記録を受けても表示を維持 |
+| 切断と再接続 | 選択行とスクロール位置を維持 |
+| 再起動 | 今回の履歴は 0 件。保存した 6 件を開き、F5 で今回の 1 件に切り替え、再度保存分を読込 |
+| 同時利用 | 同一デスクトップの x64 と ARM64 の 2 プロセス |
+| 顧客間の隔離 | この試験で別の顧客との隔離や運用適合性は判定しない |

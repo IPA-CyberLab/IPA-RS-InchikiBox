@@ -9,6 +9,7 @@ const profiles = {
         first: 'start', again: 'start'},
     desk720: {suite: 'appdesk', owner: 'rdp-desk720', check: 'DeskTallDate', after: 'DeskTallResume',
         first: 'start', again: 'start'},
+    worklog: {suite: 'worklog', owner: 'rdp-worklog', check: 'Worklog', first: 'start', again: 'start'},
     journal: {suite: 'journal', first: 'left', again: 'left'},
     calendar: {suite: 'almanac', first: 'start'},
     diary: {suite: 'daybook', owner: 'rdp-diary', check: 'Daybook', first: 'start', again: 'start'},
@@ -27,7 +28,24 @@ const alt = (...keys) => [scan(56), ...keys, scan(56, 0x8000)];
 const shift = (...keys) => [scan(42), ...keys, scan(42, 0x8000)];
 const text = s => [...s].map(c => unicode(c.charCodeAt(0)));
 async function exercise(profile, expect, connect, ctrl) {
-    if (profile === 'journal') {
+    if (profile === 'worklog') {
+        const enter = stroke(28), next = stroke(60), filter = stroke(61);
+        await expect('missing', ...enter);
+        await expect('draft', ...text('東京行きの準備'));
+        await expect('first', ...enter);
+        await expect('second', ...next, ...text('雨のため予定を変更'), ...click(181, 224));
+        await expect('copied', ...click(742, 176), ...ctrl(46));
+        await expect('pasted', ...click(211, 181), ...ctrl(47));
+        await expect('third', ...text('完了'), ...click(120, 108), ...enter);
+        await expect('timeline', ...next, ...next, ...text('強風で運休'), ...enter, ...next,
+            ...text('バスに乗車'), ...enter, ...text('東京駅に到着'), ...enter);
+        await expect('filtered', ...click(675, 109));
+        await expect('errors', ...filter);
+        await expect('scrolled', ...filter, ...Array.from({length: 5}, () => stroke(80, 0x100)).flat());
+        await expect('previous', ...stroke(72, 0x100));
+        await connect('previous');
+        await expect('saved', ...filter, ...ctrl(31));
+    } else if (profile === 'journal') {
         await expect('draft', ...text('会議の予定'), ...stroke(28), ...text('東京'),
             ...stroke(28), ...stroke(28), ...text('午後三時'));
         await connect('draft');
@@ -143,7 +161,12 @@ async function exercise(profile, expect, connect, ctrl) {
     } else throw new Error('unexpected application');
 }
 async function resume(profile, expect, ctrl) {
-    if (profile === 'journal') {
+    if (profile === 'worklog') {
+        await expect('opened', ...click(642, 309));
+        await expect('preserved', ...click(195, 177), ...text('新しい旅'), ...stroke(28));
+        await expect('latest', ...click(918, 308));
+        await expect('reopened', ...ctrl(24));
+    } else if (profile === 'journal') {
         await expect('browse', ...click(610, 279));
         await expect('pick', ...click(335, 92));
         await expect('loaded', ...stroke(28));

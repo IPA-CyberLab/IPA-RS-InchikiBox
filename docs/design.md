@@ -3654,3 +3654,9 @@ Windows 11 の [EnumDependentServicesW](https://learn.microsoft.com/en-us/window
 ### 空白による折り返しの測定
 
 Windows 11 の [DrawTextExW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-drawtextexw)、[GetTextExtentPoint32W](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-gettextextentpoint32w) に基づき、空白の前後を 1 画素ずつ変える。各メモリ DC で同じ単語と空白を実測し、その幅を基準にする。フォント差が混ざりやすい既存の `txwrap` と `txwords` は別に保持する。
+
+### 作業記録の表示と保存
+
+Windows 11 Win32 の [ReadEventLogW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readeventlogw)、[NotifyChangeEventLog](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-notifychangeeventlog)、[MsgWaitForMultipleObjectsEx](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-msgwaitformultipleobjectsex) を使う。入力側は `ReportEventW` の成功後に同一セッションの自動リセットイベントにも信号を送る。履歴側が描画していて一時的な通知を取りこぼしても、その後で未処理の変更を確認できるようにした。待機対象は終了、更新、窓メッセージ。定期ポーリングは行わない。複数回の通知がまとまったときも、保持中の範囲を読み出し、レコード長、ソース、ID、種類、挿入文字列を検査して番号順に表示する。
+
+保存は明示操作に限定する。ゲスト内で UTF-16LE の表を作り、一時ファイルへの書き込み長、フラッシュ、クローズを確認後に置換する。開くときは BOM、見出し、行長、番号の範囲と単調増加、種類、改行、末尾までを別の配列で確認してから表示を切り替える。保存中のファイルと今回のログは独立している。入力対象は単一行かつサロゲートを含まない短文。OS 全体の永続ログ、複数の保存世代、電源断時の耐久性は未実装。

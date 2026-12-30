@@ -22,7 +22,7 @@ tools/rdp-audit >/dev/null
 tools/preflight "$(command -v clang)" "$(command -v ld.lld)"
 commit=$(git rev-parse --verify HEAD)
 cmp review.sha256 <(git show "$commit:review.sha256")
-suites=(inksetup letterbox inkpad almanac daybook appdesk notedesk pocketcalc monthgrid sticky traysetup tray stamp courier journal winlabels)
+suites=(inksetup letterbox inkpad almanac daybook appdesk notedesk pocketcalc monthgrid sticky traysetup tray stamp courier journal worklog winlabels)
 for suite in "${suites[@]}"; do (cd "tests/$suite" && sha256sum -c --strict --quiet SHA256SUMS); done
 tmp=$(mktemp -d build/kit.XXXXXXXX)
 trap 'find "$tmp" -depth -delete' EXIT

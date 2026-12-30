@@ -345,6 +345,7 @@ static void note(Name name, const u16 *expected, unsigned bytes) {
 #include "stamp/verify.h"
 #include "courier/verify.h"
 #include "daybook/verify.h"
+#include "worklog/verify.h"
 #include "appdesk/verify.h"
 #include "shelf/verify.h"
 #include "kanban/verify.h"
@@ -661,6 +662,8 @@ void boot(long *args) {
         verify_appdesk((const char *)args[3], 6);
     else if (args[0] == 3 && argument((const char *)args[2], "DeskTallResume"))
         verify_appdesk((const char *)args[3], 7);
+    else if (args[0] == 3 && argument((const char *)args[2], "Worklog"))
+        verify_worklog((const char *)args[3]);
     else if (args[0] == 3 && argument((const char *)args[2], "Daybook"))
         verify_daybooks((const char *)args[3], 0);
     else if (args[0] == 3 && argument((const char *)args[2], "DaybookEast"))

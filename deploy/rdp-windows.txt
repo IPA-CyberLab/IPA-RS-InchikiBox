@@ -19,7 +19,7 @@ Get-Content .\InchikiBox-768.rdp
 
 $Kit は Linux の展開先で pwd -P が表示する短い絶対パスです。空白は使えません。
 Linux が ARM64 の場合は InchikiBox-Linux-aarch64 の展開先です。
--Desktop には notes、desk、desk720、calendar、diary、sticky、tray、stamp、courier、journal（共有日記）を指定できます。
+-Desktop には notes、desk、desk720、calendar、diary、sticky、tray、stamp、courier、journal（共有日記）、worklog（作業記録）を指定できます。
 最初は Linux で Node.js の取得と照合を行います。-CheckOnly は通信も起動もしません。
 -CheckTls を追加すると、SSH で受け取った証明書の SHA-256 と転送先が一致するか
 接続前に照合します。失敗時は接続を中止します。信頼ストアには登録しません。
@@ -113,3 +113,9 @@ Windows の証明書チェーン、失効、名前と SSH で得た指紋を照�
 サーバー認証が必須の接続ファイルをこの接続のために作ります。
 Windows が失効情報を取得できない場合も接続を中止します。
 設定ファイルの発行元の警告は別です。信頼ストアの変更や警告の自動承認は行いません。
+
+作業記録（-Desktop worklog）
+左で種類を選んで本文を入力し、Enter で追加します。
+右で上下キーを使い、選択した行の本文を Ctrl+C でコピーできます。
+Ctrl+S で全種類の直近 16 件までを保存します。Esc は両方の窓を終了します。
+同じデスクトップを再開して右で Ctrl+O を押すと保存分を表示し、F5 で今回の履歴に戻ります。

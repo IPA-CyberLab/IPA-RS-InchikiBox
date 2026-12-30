@@ -296,6 +296,7 @@ timeout 130 tests/appdesk-ui --tall
 timeout 240 tests/indexcards-ui
 timeout 240 tests/indexcards-ui resources
 timeout 240 tests/indexcards-ui popup
+timeout 240 tests/worklog-ui
 timeout 80 tests/monitor
 timeout 30 tests/tunnel
 timeout 20 tests/rowstream
