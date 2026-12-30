@@ -10,7 +10,7 @@ tools/preflight build/inchiki
 grep -Fq "\$wordProbes = @('volnames'," tests/record-reference.ps1
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
-for suite in ucrtdll ucrtheap ucrttext ucrtargs ucrtenv ucrtio ucrtfile; do
+for suite in ucrtdll ucrtheap ucrttext ucrtargs ucrtenv ucrtio ucrtfile ucrtseek; do
     (cd "tests/$suite" && sha256sum -c SHA256SUMS)
     for guest in x86_64 aarch64; do
         pe=tests/$suite/$guest.exe

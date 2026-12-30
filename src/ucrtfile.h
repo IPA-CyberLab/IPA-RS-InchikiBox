@@ -248,17 +248,27 @@ static void ucrt_drop_input(UcrtPort *p) {
 static u32 ucrt_pending(UcrtPort *p) {
     return p->used - p->next + !!p->pushed;
 }
-static u64 ucrt_position(UcrtPort *p, u32 op, u64 offset, u32 origin) {
+static u64 ucrt_offset(UcrtPort *p, u32 op, u64 offset, u32 origin, int narrow) {
     if (p->handle < FirstFile || screen_range(p->handle)) {
         universal_error(9);
         return ~0ul;
     }
     Message m = {.op = op, .value = p->handle, .a = offset, .b = offset >> 32, .c = origin};
+    if (narrow && op == SeekDisk)
+        m.seek_format = SeekSignedLong;
     if (!rpc(&m)) {
+        if (last_error == 534 && narrow)
+            return universal_error(22), ~0ul;
         ucrt_dos_error(last_error);
         return ~0ul;
     }
-    return ((u64)m.b << 32) | m.a;
+    u64 value = ((u64)m.b << 32) | m.a;
+    if (narrow && value > 0x7fffffffu)
+        return universal_error(22), ~0ul;
+    return value;
+}
+static u64 ucrt_position(UcrtPort *p, u32 op, u64 offset, u32 origin) {
+    return ucrt_offset(p, op, offset, origin, 0);
 }
 static int ucrt_reposition(UcrtPort *p, u64 offset, u32 origin) {
     if (origin == 1) {
@@ -301,7 +311,8 @@ static u64 ucrt_file_locked(UcrtPort *p, unsigned id, const u64 *a) {
     }
     case Api_lseek:
     case Api_lseeki64: {
-        u64 pos = ucrt_position(p, SeekDisk, id == Api_lseek ? (u64)(int)a[1] : a[1], a[2]);
+        u64 pos = ucrt_offset(p, SeekDisk, id == Api_lseek ? (u64)(int)a[1] : a[1], a[2],
+                              id == Api_lseek);
         if (pos != ~0ul)
             ucrt_drop_input(p);
         return pos;
@@ -325,6 +336,8 @@ static u64 ucrt_file_locked(UcrtPort *p, unsigned id, const u64 *a) {
         if (pos < pending)
             return universal_error(22), ~0ul;
         pos -= pending;
+        if (id == Apiftell && pos > 0x7fffffffu)
+            return universal_error(22), ~0ul;
         if (id != Apifgetpos)
             return pos;
         save(a[1], 8, pos);
@@ -332,10 +345,14 @@ static u64 ucrt_file_locked(UcrtPort *p, unsigned id, const u64 *a) {
     }
     case Api_tell:
     case Api_telli64:
-        return ucrt_position(p, CursorDisk, 0, 0);
+        return ucrt_offset(p, CursorDisk, 0, 0, id == Api_tell);
     case Api_filelength:
     case Api_filelengthi64:
-        return ucrt_position(p, SizeDisk, 0, 0);
+        // A small file can still have an unrepresentable current
+        // position. The 32-bit form must also be able to retain it.
+        if (id == Api_filelength && ucrt_offset(p, CursorDisk, 0, 0, 1) == ~0ul)
+            return ~0ul;
+        return ucrt_offset(p, SizeDisk, 0, 0, id == Api_filelength);
     case Api_eof: {
         u64 pos = ucrt_position(p, CursorDisk, 0, 0);
         if (pos == ~0ul)

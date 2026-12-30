@@ -3288,3 +3288,25 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 ### DLL の入口の配置
 
 2026-12-30。[systems](../tests/systems.c) で全ユーザーモード DLL を両ゲスト ISA の設定で走査。実装の表を経由せずに期待する入口順を組み立て、名前の全バイト、欠番を含む序数、実際の呼び出し先を照合した。未解決の入口、先頭の 1 バイト後と 8 バイト後、未使用範囲、解放済み DLL は間接呼び出しの対象外となった。手元の Linux x86-64 で `tools/unit` の対象。PE での回帰試験は `tools/host && tests/universal && tests/runtime-libs && tests/runtime-values && tests/negative`。
+
+### 4 組の追加記録と境界値の再現
+
+2026-12-30。コンソール PE について [cda87dac](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52649730564) の [手元](console-cda87dac-local.tsv)、[両 Linux ジョブ](console-cda87dac-linux.tsv)、[Windows 参照](console-cda87dac-windows.tsv) の実測値。`tools/ci-log 52649730564 | tools/compare build/cda87dac` で同じ列のハッシュ、共通入力、標準出力、終了コードの 208 組が一致。物理ホストの証明はない。Linux はインタープリターで実行した。
+
+| 環境 | ゲスト | 合格数 | 経過時間 p50 (ns) | 観測した最大 RSS (KiB) |
+|---|---|---:|---:|---:|
+| 手元 Linux x86-64 | x64 | 88/88 | 21705846 | 11376 |
+| 同上 | ARM64 | 88/88 | 21645704 | 11612 |
+| CI Linux x86-64、EPYC 7763 | x64 | 88/88 | 997677 | 1480 |
+| 同上 | ARM64 | 88/88 | 974054 | 1456 |
+| CI Linux ARM64、0x41 / 0xd84 | x64 | 88/88 | 672585 | 1172 |
+| 同上 | ARM64 | 88/88 | 663683 | 1136 |
+| 補助 Server 2025 en-US 26100.34034、EPYC 9V45 | x64 | 52/52 | 2728300 | |
+| 補助 Windows 11 en-US 26200.10251、Cobalt 100 | ARM64 | 52/52 | 6422900 | |
+| 物理 Linux x86-64、Kubernetes | 両方 | 未検証 | | |
+| 物理 Linux ARM64、Kubernetes | 両方 | 未検証 | | |
+| 対象 Windows 11 ja-JP 26300.10253 | 両方 | 未検証 | | |
+
+経過時間の p50 は昇順に並べた中央 2 値の小さい方。各回の CPU 時間は Linux の TSV に記載した。参照 Windows では終了後の .NET のプロパティからピーク常駐量を取得できず、過去の値は空欄のまま。以後は保持中の同じプロセスハンドルで測定を試みる。これらは短いコンソール実行の結果。デスクトップの操作中、待機中、切断中、同時利用時の負荷と区別する。
+
+[3dba5c76 の Server x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52659540570/job/162964113550) で ucrtfile の 42 番目だけ不一致。4 GiB + 19 の位置で `_filelength` は観測が −1、旧実装が 10。32 ビットの位置の表現範囲を検査して、同じ PE で両 ISA とも参照の全 79 項目に一致した。別途 [ucrtseek](../tests/ucrtseek) で 5 バイトのファイルの位置を 2³¹−1、2³¹、2³²+19 に移し、長さ、位置、EOF、errno、_doserrno、失敗後の位置を含む 89 項目を記録。`tools/host && tests/universal` で手元の両 ISA が一致。追加項目の参照比較は別途行う。

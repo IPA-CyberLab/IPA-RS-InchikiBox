@@ -17,6 +17,7 @@ $target = $os.ProductType -eq 1 -and $version.DisplayVersion -eq '26H2' -and
     $fullBuild -eq '26300.10253' -and $ui -eq 'ja-JP' -and $system -eq 'ja-JP' -and $locale -eq 'ja-JP'
 Write-Host "Windows build=$fullBuild release=$($version.DisplayVersion) UI=$ui locale=$locale system=$system target=$target"
 if (!$target -and !$SmokeOnly) { throw 'Requires Windows 11 26H2 26300.10253 ja-JP' }
+. "$PSScriptRoot/reference-memory.ps1"
 $cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
 Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
@@ -1095,7 +1096,13 @@ foreach ($opt in $testOrder) {
             if ($stdout -cne "$sum" -or $p.ExitCode -ne ($sum % 251)) { throw "$hex -> $stdout $($p.ExitCode)" }
             $ns = [long]($timer.Elapsed.TotalMilliseconds * 1000000)
             $peak = $null
-            try { $peak = $p.PeakWorkingSet64 } catch {}
+            try {
+                $measured = [Inchiki.ReferenceMemory]::Read($p.SafeHandle)
+                if ($measured -gt 0) { $peak = $measured }
+                else { Write-Warning "$name peak working set unavailable" }
+            } catch {
+                Write-Warning "$name peak working set unavailable: $($_.Exception.Message)"
+            }
             Write-Host "$commit`t$guest`t$($os.Version)`treference`t$name`t$hash`t$hex`t$stdout`t$($p.ExitCode)`t$ns`t$peak"
             $p.Dispose()
         }

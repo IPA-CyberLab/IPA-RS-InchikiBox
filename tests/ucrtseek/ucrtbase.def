@@ -1,0 +1,18 @@
+LIBRARY ucrtbase.dll
+EXPORTS
+_open
+_write
+_lseek
+_lseeki64
+_tell
+_telli64
+_filelength
+_filelengthi64
+_eof
+_fdopen
+ftell
+_ftelli64
+fclose
+remove
+_errno
+__doserrno

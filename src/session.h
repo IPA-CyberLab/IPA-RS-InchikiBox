@@ -297,11 +297,11 @@ typedef struct {
     u8 data[FileBytes];
     u64 io_context; // Optional 8-byte field, positioned or pipe I/O with a context.
 } Message;
-enum { SeekExtended, SeekLowOnly, SeekHighLow };
+enum { SeekExtended, SeekLowOnly, SeekHighLow, SeekSignedLong };
 // Position validation and cursor replacement are one broker operation.
 // In particular a failed low-only seek must leave all duplicates unchanged.
 static u32 seek_position(Message *m, u64 base, u64 *position) {
-    if (m->seek_format > SeekHighLow)
+    if (m->seek_format > SeekSignedLong)
         return 87;
     u64 shift = ((u64)m->b << 32) | m->a;
     if ((m->c || m->seek_format != SeekExtended) && (shift >> 63) && 0ul - shift > base)
@@ -309,6 +309,10 @@ static u32 seek_position(Message *m, u64 base, u64 *position) {
     u64 result = base + shift;
     if ((result >> 63) || (m->seek_format == SeekLowOnly && result > 0xffffffffu))
         return 87;
+    // The CRT's 32-bit _lseek cannot represent a new positive
+    // position past LONG_MAX. Check before publishing a shared cursor.
+    if (m->seek_format == SeekSignedLong && result > 0x7fffffffu)
+        return 534;
     *position = result;
     return 0;
 }

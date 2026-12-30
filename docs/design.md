@@ -3193,3 +3193,7 @@ MS-CAB 1.3 と [MS-MCI](https://learn.microsoft.com/en-us/openspecs/exchange_ser
 [PE/COFF のエクスポート表](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-edata-section-image-only) と [GetProcAddress](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) に従い、公開名の辞書順、序数表の添字、欠番の 0、呼び出す関数のアドレスを独立に扱う。番号の配置は選んだ DLL だけを実測済み。日本語版での全序数の一致は未検証。資料は Microsoft Learn Win32 オンライン版を同日参照。
 
 [間接呼び出し制御](https://learn.microsoft.com/en-us/windows/win32/secbp/control-flow-guard) と命令実行で同じ検証を使う。ロード済みの DLL に属し、入口の先頭に一致し、その DLL に対して解決済みの場合だけ許可する。共有関数を別の DLL から解放しても、他の DLL の有効な入口は残る。各サービスと各 PE の依存先を示すビット列を 64 ビットに広げ、上限をビルド時に検査する。ドライバーの直接のサービス番号とゲストの構造体の幅は変更していない。
+
+[32 ビットと 64 ビットの _filelength](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/filelength-filelengthi64?view=msvc-170)、[_tell](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/tell-telli64?view=msvc-170)、[_lseek](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/lseek-lseeki64?view=msvc-170) は Win64 でも返却幅が異なる。位置を変更する前にブローカーで 32 ビット符号付き結果の上限を確認する。Win32 SetFilePointer、SetFilePointerEx の規則とは分けた。補助参照環境との比較で個別のエラー値を確定する。
+
+[参照側の計測](../tests/reference-memory.ps1) は Windows 上だけで実施する。Microsoft Learn Win32 オンライン版の [GetProcessMemoryInfo](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getprocessmemoryinfo) と [PROCESS_MEMORY_COUNTERS](https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-process_memory_counters) を参照し、子のハンドルを解放する前に PeakWorkingSetSize をバイト単位で取得する。取得不能時は警告と空欄を残す。
