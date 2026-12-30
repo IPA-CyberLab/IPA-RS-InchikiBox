@@ -37,7 +37,11 @@ void start(void) {
     CHECK(!CoInitializeEx(0, 2), 1);
     create(file, package, sizeof(package));
     D size = GetFullPathNameW(file, 512, path, 0), h = 0;
-    CHECK(size && size < 512 && !MsiOpenPackageExW(path, 1, &h), 2);
+    if (!size || size >= 512)
+        ExitProcess((GetLastError() << 8) | 59);
+    D opened = MsiOpenPackageExW(path, 1, &h);
+    if (opened)
+        ExitProcess((opened << 8) | 60);
     D a = 42, n = 0, m = 0;
     note(MsiGetFeatureInfoW(h, L"Main", &a, 0, 0, 0, 0));
     note(a);
@@ -58,5 +62,5 @@ void start(void) {
     note(help[1]);
     note(help[2]);
     D status = MsiCloseHandle(h);
-    finish_feature_trace(fields, used, status ? (status << 8) | 61 : 0, file);
+    finish_feature_trace(fields, used, status ? (status << 8) | 61 : 0);
 }

@@ -134,7 +134,7 @@ $shellProbes = @('taskmem','shellpath','shellbad','shelltree','shellset')
 $topologyProbes = @('topocpu','topolegacy','toponuma')
 $whoProbes = @('windirs','winprofile','winphysical')
 # volnames selects the filesystem expectation for all later probes.
-$wordProbes = @('volnames','cqjp','msilevel','msifeaturetext','msiattrinfo','ucrtdll','ucrtheap','ucrttext','ucrtargs','ucrtenv','ucrtio','ucrtfile','ucrtseek','dlgname','ucrtexit','ucrtworker','crtlegacy','ownerbox','ownfocus','ownshown','classcolor','ucrtnum','msnum','ucrtfmt','msfmt','ucrtbad','ucrtcopy','mscopy','ucrtcase','mscase','ucrtclear','ucrtedge','msedge','ucrtorder','msorder','ucrtcmp','ucrtsize','mssize','ucrtdtor','ucrtdigit','msdigit','multiline','editbreak','editmove','editpage','editheight','editlf','editpoint','editmutate','editwatch','ucrtpivot','mspivot','ucrtfold','msfold','edittabs','editformat','editquota','editreflow','msiidentity','msiverlang','msiverify','msivolume','msireuse','msireplace','msiclear','msirules','msilookup','msifileparts','msicolumns','msiposition','vervolume','ucrtlex','mslex','ucrtcnt','mscnt','ucrtbytes','msbytes','ucrtlimits','mslimits','ucrtends','msends','ucrtshift','msshift','editcascade','editscope','editmarks','editoffset','editwrap','editmetrics','msichunks','bytelock','sharedlock','ntbyte','editsplits','editdelim','editinset','rangeevents','rangeasync','rangethread','rangezero','rangeport','rangent','rangepoint','rangeflags','rangeattach','rangedrain','rangeinitial','ntconflict','rangefast','ntcompletion','ntoffset','ntcursor','ntwarm','ntblocks','ntresult','nteofwin','ntcoldclose','ntzerofast','ntgrow','ntmode','ntduppos','editcontrol','editpunct','editchars','editwords','editdigit','editbracket','editundoformat','edithitthreshold','msienumex','msiexargs','msiindexes','msiabsent','msicodelen','udfault','normforms','normlimits','normerrors','normexports','normspace','normprefix','normorder','normretry','normscale','normreserved','normshort','normtail','normmixed','normastral','normreorder','normblock','normreplace','normstack','normshift','normtight','normspare','normchain','normspill','normlate','txsqueeze','txblankwrap','txtailwrap','txleadwrap','txpadwrap','txmaxwrap','ioeofstate') + $executeProbes + $showProbes + $binaryProbes + $imageProbes + $startupProbes + $layoutProbes + $argumentProbes + $shellProbes + $whoProbes + $tempProbes + $topologyProbes + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes + $tzProbes + $asProbes + $zxProbes
+$wordProbes = @('volnames','cqjp','msilevel','msifeaturetext','msiattrbase','msiattrinfo','ucrtdll','ucrtheap','ucrttext','ucrtargs','ucrtenv','ucrtio','ucrtfile','ucrtseek','dlgname','ucrtexit','ucrtworker','crtlegacy','ownerbox','ownfocus','ownshown','classcolor','ucrtnum','msnum','ucrtfmt','msfmt','ucrtbad','ucrtcopy','mscopy','ucrtcase','mscase','ucrtclear','ucrtedge','msedge','ucrtorder','msorder','ucrtcmp','ucrtsize','mssize','ucrtdtor','ucrtdigit','msdigit','multiline','editbreak','editmove','editpage','editheight','editlf','editpoint','editmutate','editwatch','ucrtpivot','mspivot','ucrtfold','msfold','edittabs','editformat','editquota','editreflow','msiidentity','msiverlang','msiverify','msivolume','msireuse','msireplace','msiclear','msirules','msilookup','msifileparts','msicolumns','msiposition','vervolume','ucrtlex','mslex','ucrtcnt','mscnt','ucrtbytes','msbytes','ucrtlimits','mslimits','ucrtends','msends','ucrtshift','msshift','editcascade','editscope','editmarks','editoffset','editwrap','editmetrics','msichunks','bytelock','sharedlock','ntbyte','editsplits','editdelim','editinset','rangeevents','rangeasync','rangethread','rangezero','rangeport','rangent','rangepoint','rangeflags','rangeattach','rangedrain','rangeinitial','ntconflict','rangefast','ntcompletion','ntoffset','ntcursor','ntwarm','ntblocks','ntresult','nteofwin','ntcoldclose','ntzerofast','ntgrow','ntmode','ntduppos','editcontrol','editpunct','editchars','editwords','editdigit','editbracket','editundoformat','edithitthreshold','msienumex','msiexargs','msiindexes','msiabsent','msicodelen','udfault','normforms','normlimits','normerrors','normexports','normspace','normprefix','normorder','normretry','normscale','normreserved','normshort','normtail','normmixed','normastral','normreorder','normblock','normreplace','normstack','normshift','normtight','normspare','normchain','normspill','normlate','txsqueeze','txblankwrap','txtailwrap','txleadwrap','txpadwrap','txmaxwrap','ioeofstate') + $executeProbes + $showProbes + $binaryProbes + $imageProbes + $startupProbes + $layoutProbes + $argumentProbes + $shellProbes + $whoProbes + $tempProbes + $topologyProbes + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes + $tzProbes + $asProbes + $zxProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 if ($DisposableClipboard) { $wordProbes += $clipFormats }
@@ -235,15 +235,16 @@ function Invoke-RecordProbe {
                     Write-Warning "$Guest $Opt $Hash step $($p.ExitCode)"
                     continue
                 }
-                if ($Opt -in 'msifeaturetext','msiattrinfo' -and $p.ExitCode -ne 0) {
-                    # Report a cleanup error separately from a complete, passing trace.
+                if ($Opt -in 'msifeaturetext','msiattrbase','msiattrinfo' -and $p.ExitCode -ne 0) {
+                    # Preserve any partial trace and the exact failed operation.
                     # Leave the final job failure in place and collect independent probes.
                     $step = $p.ExitCode -band 255
                     $code = $p.ExitCode -shr 8
                     $operation = switch ($step) {
                         12 { 'CloseHandle' }
                         61 { 'MsiCloseHandle' }
-                        62 { 'DeleteFileW' }
+                        59 { 'GetFullPathNameW' }
+                        60 { 'MsiOpenPackageExW' }
                         default { 'probe' }
                     }
                     $failure = "$Opt $operation step=$step code=$code bytes=$($memory.Length)"
@@ -255,6 +256,28 @@ function Invoke-RecordProbe {
                         Write-Host "$Guest $Opt $Hash failed-trace=[$partial]"
                     }
                     continue
+                }
+                if ($Opt -in 'msifeaturetext','msiattrbase','msiattrinfo') {
+                    # Keep the input available for an independent check once
+                    # every process-local package handle has been released.
+                    $fixture = if ($Opt -eq 'msifeaturetext') { 'PrivateFeatureText.msi' } else { 'PrivateLabels.msi' }
+                    $media = switch ($Opt) {
+                        msifeaturetext { 'msipkg' }
+                        msiattrbase { 'msiattrbase' }
+                        msiattrinfo { 'msilabels' }
+                    }
+                    $files = $dir.GetFileSystemInfos()
+                    if ($files.Length -ne 1 -or $files[0] -isnot [IO.FileInfo] -or
+                        $files[0].Name -cne $fixture -or ($files[0].Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                        throw "$Opt unexpected package directory"
+                    }
+                    $digest = (Get-FileHash -LiteralPath $files[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                    if ((Get-Content -LiteralPath "tests/$media/PACKAGES.sha256") -cnotcontains "$digest  $Guest/Files.msi") {
+                        throw "$Opt changed package"
+                    }
+                    $files[0].Delete()
+                    if ($dir.GetFileSystemInfos().Count) { throw "$Opt package cleanup" }
+                    Write-Host "$Guest $Opt package=$digest unchanged and removed"
                 }
                 $prefix = if ($Opt -eq 'ucrtio') { 57 } else { 0 }
                 if ($p.ExitCode -ne 0 -or $memory.Length -ne $prefix + 4*$count) { throw "$Opt step $($p.ExitCode) bytes=$($memory.Length)" }
@@ -525,7 +548,7 @@ function Invoke-RecordProbe {
                     $basis = 'signaled'
                     Write-Host "$Guest iostate initial file was signaled"
                 }
-                if ($Opt -in 'handlelife','iconmono','iconcolor','msilevel','msifeaturetext','msiattrinfo','timerdispatch','poolwork','pooltimer','poolwait','poolcancel','regwait','timerqueue','timercadence') { $basis = 'expected' }
+                if ($Opt -in 'handlelife','iconmono','iconcolor','msilevel','msifeaturetext','msiattrbase','msiattrinfo','timerdispatch','poolwork','pooltimer','poolwait','poolcancel','regwait','timerqueue','timercadence') { $basis = 'expected' }
                 if ($Opt -eq 'startwide' -and (Get-WinSystemLocale).TextInfo.ANSICodePage -eq 932) {
                     $basis = 'expected'
                 }

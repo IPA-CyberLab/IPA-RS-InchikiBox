@@ -63,7 +63,7 @@ observe() {
         case $suite in
             txleft|txmiddle|txright|txclear|txclip|txclipr|txclipfree|txwide)
                 tests/check-draw "$suite" "$raw" ;;
-            txsqueeze|txblankwrap|txtailwrap|txleadwrap|txpadwrap|txmaxwrap|ioeofstate|timerdispatch|poolwork|pooltimer|poolwait|poolcancel|regwait|timerqueue|timercadence|msilevel|msifeaturetext|msiattrinfo|iconmono|iconcolor)
+            txsqueeze|txblankwrap|txtailwrap|txleadwrap|txpadwrap|txmaxwrap|ioeofstate|timerdispatch|poolwork|pooltimer|poolwait|poolcancel|regwait|timerqueue|timercadence|msilevel|msifeaturetext|msiattrbase|msiattrinfo|iconmono|iconcolor)
                 expected=expected ;;
             txwrap|txwords)
                 # The measured width differs for the two word breaks.
@@ -122,7 +122,7 @@ usage() {
 (( $# <= 1 )) || usage
 case ${1:-} in
     --icons) observe iconmono 96; observe iconcolor 96; exit 0 ;;
-    --installer) observe msilevel 96; observe msifeaturetext 96; observe msiattrinfo 96; exit 0 ;;
+    --installer) observe msilevel 96; observe msifeaturetext 96; observe msiattrbase 96; observe msiattrinfo 96; exit 0 ;;
     --timers) observe timerdispatch 96; exit 0 ;;
     --pool) observe poolwork 96; observe pooltimer 96; observe poolwait 96; observe poolcancel 96; observe regwait 96; observe timerqueue 96; observe timercadence 96; exit 0 ;;
     --binary|--images|--arguments|--shell|--topology|--profile|--temporary|--contracts|'') ;;
@@ -276,6 +276,7 @@ for name in ghc313 ghc416 ghc517 ghc518 ghcnear ghcabove ghcfar ghcside ghcring 
 done
 observe msilevel 96
 observe msifeaturetext 96
+observe msiattrbase 96
 observe msiattrinfo 96
 observe iconmono 96
 observe iconcolor 96

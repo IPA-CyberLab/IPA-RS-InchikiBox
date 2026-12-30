@@ -7,5 +7,4 @@ WriteFile
 CreateFileW
 CloseHandle
 GetFullPathNameW
-DeleteFileW
 GetFileAttributesW

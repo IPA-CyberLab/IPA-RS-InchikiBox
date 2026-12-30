@@ -3776,3 +3776,9 @@ Windows 11 のデスクトップ API、x64 と ARM64 の 64 ビット構造体�
 - [ICONINFO](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-iconinfo) はゲスト側で 32 バイト。白黒では上半分が AND、下半分が XOR。[CreateIconIndirect](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-createiconindirect) と [CopyIcon](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-copyicon) は画素を複製する。[GetIconInfo](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-geticoninfo) が返すビットマップの所有者はアプリ。`DeleteObject` と [DestroyIcon](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-destroyicon) を区別し、割り当て途中で失敗した場合は出力を更新せずに枠を戻す。
 - [DrawIcon](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-drawicon) はこの仮想画面の標準寸法を使う。[DrawIconEx](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-drawiconex) はマスクのみ、画像のみ、両方を分ける。32 ビット画像に非零のアルファ値がある場合は合成時にマスクを無視する。描画には既存の DC の可視範囲と命令予算を適用する。
 - 1 プロセス 16 個、各辺 64 画素以下の自作の静止画像。画素形式は 1、24、32 ビットの 1 プレーン。カーソル、共有ハンドル、パレット、反転レイアウト、アニメーションは対象外。各形式の実機との一致は個別に評価する。
+
+### 読み取り専用 MSI の比較と後始末
+
+[制限付き MsiOpenPackageExW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiopenpackageexw) の `MSIOPENPACKAGEFLAGS_IGNOREMACHINESTATE` を使う。Windows 11 用 Win32 API 資料を 2026-12-30 に確認した。[DeleteFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-deletefilew) の失敗と [エラー 32](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--0-499-) だけでは、どのハンドルが残ったかまでは分からない。
+
+比較用の 3 本は照会とハンドル終了までを担当し、Windows 側の親がプロセス終了後に専用の一時ディレクトリを検査する。残るものは埋め込んだ MSI 一つに限る。名前、通常ファイルであること、CPU 別の `PACKAGES.sha256` を照合し、削除と空の確認に失敗しても試験を落とす。Linux 側は実行ごとに破棄する専用ボリューム。パス解決とパッケージを開く処理を別々に記録する。`tools/author-msi --feature-table` は同じ機能名と属性を持つ小さな媒体を自作し、サービスとキャビネットを含む `--feature-labels` との切り分けに使う。

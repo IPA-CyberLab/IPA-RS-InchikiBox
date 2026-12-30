@@ -4054,3 +4054,9 @@ Linux x86-64 の手元の環境で `tests/native-entrypoints --icons` 相当を�
 4aa9b0f3 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52796220284/job/163421894992) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52796220284/job/163421895702) の CI は両方通過した。後者では起動順の処理を変える前に `legacy` が一致した回もあり、先の不一致の原因は未確定。
 
 81825e4a の [AMD64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52799170436/job/163431911563) と [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52799170436/job/163431912049) の CI は `tests/scaled.c` のコンパイルで停止した。画面寸法の問い合わせ処理を含まない単体試験でも同じ標準寸法を使えるよう、96 DPI での一辺 32 画素を `src/geometry.h` に集約した。`scaled` に負の原点、穴のある描画領域、隣の画面、破棄後の拒否を追加。手元では `scaled`、`restore`、`surfaces` と両 PE の `--icons` が通過。試験 PE の再生成はない。
+
+### MSI 参照試験の段階別記録
+
+[1d2d41fc の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52798057081/job/163428133334) は失敗。`msifeaturetext` は照会 85 項目が一致したが、その後の `DeleteFileW` が 32 で失敗。`msiattrinfo` はパス解決と媒体を開く処理の段階で終了 2、出力なし。同ジョブでは `timerqueue` 40、`timercadence` 15、`regwait` 30、`msilevel` 62 項目が一致した。対象の日本語 Windows 11 での測定ではない。
+
+手元では描画修正後の `tools/unit` 69 本が通過。`tests/native-entrypoints --installer` に [msiattrbase](../tests/msiattrbase/SHA256SUMS) を追加し、`msilevel` 62、`msifeaturetext` 85、`msiattrbase` と `msiattrinfo` 各 86 項目を Linux x86-64 の `-O0` と `-O2` で両 PE とも照合した。

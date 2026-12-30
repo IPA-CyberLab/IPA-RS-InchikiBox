@@ -1,11 +1,9 @@
 #include "../msilevel/api.h"
 API D GetLastError(void);
-// Distinguish Win32 file close (step 12 in create), MSI close (61),
-// and fixture removal (62). Retain the low step byte on both hosts.
-static void finish_feature_trace(D *record, D count, D status, const W *path) {
+// The reference harness checks the private file byte-for-byte and
+// removes it after the process exits. The guest performs only queries.
+static void finish_feature_trace(D *record, D count, D status) {
     CoUninitialize();
-    if (!DeleteFileW(path) && !status)
-        status = (GetLastError() << 8) | 62;
     record[95] = count;
     D sent = 0;
     CHECK(WriteFile(GetStdHandle(-11), record, 384, &sent, 0) && sent == 384, 63);

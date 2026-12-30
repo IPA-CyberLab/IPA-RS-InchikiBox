@@ -195,6 +195,12 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #else
 #define FIXTURE_WORD 8
 #define FIXTURE_CABINET 0
+#ifdef LABEL_FEATURES
+#undef PACKAGE_X64
+#undef PACKAGE_A64
+#define PACKAGE_X64 "{9B17E128-7758-42AB-8FF2-BD2B1F30131F}"
+#define PACKAGE_A64 "{59D7656F-2171-43FE-A23D-0167C519AC98}"
+#endif
 #endif
 #ifdef SEARCH_PRODUCT
 #undef PACKAGE_X64
@@ -611,6 +617,8 @@ static void rows(int arm) {
         "Extras", "2", "EXTRAS = \"off\"", "Extras", "0", "EXTRAS = \"none\"",
         "Main", "0", "DISABLEALL"};
     TABLE(Condition, levels);
+#elif defined(LABEL_FEATURES)
+    static const char *const links[] = {"Main", "Documents", "Extras", "Documents"};
 #else
 #ifdef REGISTRY_WRITE
     static const char *const links[] = {"Main", "Documents", "Main", "User", "Main", "Launch",

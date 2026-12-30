@@ -1,0 +1,6 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiCloseHandle
+MsiOpenPackageExW
+MsiGetFeatureInfoW
+MsiGetFeatureInfoA

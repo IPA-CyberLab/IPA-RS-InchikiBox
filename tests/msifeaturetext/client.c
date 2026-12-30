@@ -52,11 +52,15 @@ void start(void) {
     create(file, package, sizeof(package));
     W *base = 0;
     D size = GetFullPathNameW(file, 512, path, &base);
-    CHECK(size && size < 512 && base && base > path && base < path + size, 9);
+    if (!size || size >= 512)
+        ExitProcess((GetLastError() << 8) | 59);
+    CHECK(base && base > path && base < path + size, 9);
     for (D i = 0; path + i < base; i++)
         dir[i] = path[i];
     D h = 0;
-    CHECK(!MsiOpenPackageExW(path, 1, &h), 10);
+    D opened = MsiOpenPackageExW(path, 1, &h);
+    if (opened)
+        ExitProcess((opened << 8) | 60);
     CHECK(!MsiSetPropertyW(h, L"TARGETDIR", dir), 11);
     wide(h, L"Main", 14, 4, 1);
     cost(h);
@@ -75,5 +79,5 @@ void start(void) {
     D status = MsiCloseHandle(h);
     if (!status)
         note(MsiGetFeatureInfoW(h, L"Main", &attr, 0, 0, 0, 0));
-    finish_feature_trace(fields, used, status ? (status << 8) | 61 : 0, file);
+    finish_feature_trace(fields, used, status ? (status << 8) | 61 : 0);
 }
