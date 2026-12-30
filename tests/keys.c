@@ -2,6 +2,9 @@
 #include "../src/bytes.h"
 #include "../src/session.h"
 enum { SlotBytes = 128 * 1024 };
+static unsigned state_room(void) {
+    return SlotBytes;
+}
 static const char *expected_fault;
 static _Noreturn void fail(const char *what, u64 detail) {
     (void)detail;

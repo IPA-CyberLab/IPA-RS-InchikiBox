@@ -20,6 +20,7 @@ static Message at(unsigned owner, unsigned op, const u16 *path) {
     object_request(owner, &m);
     return m;
 }
+#include "state-layout.h"
 static void handle_cases(void);
 static void name_cases(void);
 static void directory_cases(void) {
@@ -604,6 +605,14 @@ void boot(long *args) {
     }
     if (args[0] == 1)
         directory_cases();
+    else if (args[0] == 3 && argument((const char *)args[2], "LayoutPack"))
+        check_layout((const char *)args[3], 1, 1);
+    else if (args[0] == 3 && argument((const char *)args[2], "LayoutCopy"))
+        check_layout((const char *)args[3], 0, 1);
+    else if (args[0] == 3 && argument((const char *)args[2], "LayoutRead"))
+        check_layout((const char *)args[3], 1, 0);
+    else if (args[0] == 3 && argument((const char *)args[2], "LayoutCheck"))
+        check_layout((const char *)args[3], 0, 0);
     else if (args[0] == 2)
         verify_notes((const char *)args[2], 0);
     else if (args[0] == 3 && (argument((const char *)args[2], "InkEast") ||
@@ -644,6 +653,8 @@ void boot(long *args) {
         verify_stamps((const char *)args[3], 2);
     else if (args[0] == 3 && argument((const char *)args[2], "AppDesk"))
         verify_appdesk((const char *)args[3], 0);
+    else if (args[0] == 3 && argument((const char *)args[2], "DeskLinks"))
+        verify_appdesk((const char *)args[3], 10);
     else if (args[0] == 3 && argument((const char *)args[2], "AppEast"))
         verify_appdesk((const char *)args[3], 3);
     else if (args[0] == 3 && argument((const char *)args[2], "AppWest"))

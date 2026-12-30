@@ -41,6 +41,17 @@ async function receive(desktop, name, match, ...input) {
     }
     throw new Error('RDP missing ' + name);
 }
+// Verify the persisted Shell Link description through the RDP surface.
+// Restore its initial value before the existing document and calendar flow.
+async function rename(until, expect, dy) {
+    const form = frame => label(frame, 537, 108 + dy, '表示名の変更', 0x183249, 0xfffdf6);
+    await until('shell link editor', form, ...stroke(60));
+    await until('changed link label',
+        frame => label(frame, 165, 220 + dy, '予定メモ', 0x183249, 0xfffdf6),
+        ...text('予定メモ'), ...stroke(28));
+    await until('link editor from pointer', form, ...click(532, 313 + dy));
+    await expect('start', ...text('メモ帳'), ...click(580, 250 + dy));
+}
 async function operate(current, expect, connect, ctrl, day) {
     const until = (...args) => receive(current(), ...args);
     const saved = frame => label(frame, 424, 61, '保存しました', 0xc5efde, 0x155650);
@@ -53,6 +64,7 @@ async function operate(current, expect, connect, ctrl, day) {
         await until('restart save', frame => third(frame) && saved(frame), ...ctrl(31));
         return day;
     }
+    await rename(until, expect, 0);
     await expect('paper', ...click(245, 167));
     await expect('written', ...text('今日の計算'), ...stroke(28));
     await expect('calc', ...click(117, 195));
@@ -89,6 +101,7 @@ async function operateTall(current, expect, connect, ctrl, day) {
         await until('saved with slow-path input', frame => document(frame) && saved(frame), ...ctrl(31));
         return day;
     }
+    await rename(until, expect, 168);
     await expect('paper', ...click(245, 335));
     await expect('written', ...text('今日の計算'), ...stroke(28));
     await expect('calc', ...click(117, 185));

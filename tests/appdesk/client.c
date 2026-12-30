@@ -3,7 +3,7 @@
 enum { App = Home, X = 116, Y = 29, Width = 792, Height = 326 };
 static H processes[4], wake[4];
 static int visible[4], selected = Paper, problem;
-static const W *const programs[] = {0, L"Paper.exe", L"Abacus.exe", L"Month.exe"};
+#include "links.h"
 static const W *const details[] = {0, L"文章を入力して保存", L"計算結果をコピー",
                                    L"日付を選んでコピー"};
 static const U theme[] = {0, 0x16605a, 0x224779, 0x773c59};
@@ -36,10 +36,15 @@ static void symbol(H dc, int x, int y, int item) {
                 block(dc, x + 7 + 8 * j, y + 17 + 8 * i, 5, 5, i == 1 && j == 2 ? ink : tab[item]);
     }
 }
+#include "rename.h"
 static int wide(Rect r) {
     return r.right >= 724 && r.bottom >= 255;
 }
 static void paint(H dc, Rect r) {
+    if (field) {
+        paint_label(dc, r);
+        return;
+    }
     int large = wide(r);
     int left = large ? (r.right - 724) / 2 : 0;
     int top = large ? (r.bottom - 254) / 2 : 0;
@@ -73,11 +78,14 @@ static void paint(H dc, Rect r) {
         } else
             symbol(dc, x + 11, y + 12, i);
         int tx = large ? 15 : 70;
-        text(dc, x + tx, y + ty, label[i], dark);
-        const W *action = problem == i ? L"起動失敗" : visible[i] ? L"表示" : L"開く";
+        text(dc, x + tx, y + ty, broken[i] ? label[i] : captions[i], dark);
+        const W *action = broken[i]      ? L"読込失敗"
+                          : problem == i ? L"起動失敗"
+                          : visible[i]   ? L"表示"
+                                         : L"開く";
         if (large) {
             block(dc, x + 158, y + 89, 62, 26, ink);
-            text(dc, x + 158 + (problem == i ? 0 : 15), y + 94, action, paper);
+            text(dc, x + 158 + (problem == i || broken[i] ? 0 : 15), y + 94, action, paper);
         } else {
             W key[] = {'0' + i, 0};
             text(dc, x + tx, y + 40, key, ink);
@@ -87,7 +95,10 @@ static void paint(H dc, Rect r) {
         }
     }
     if (large) {
-        text(dc, left, top + 228, L"数字キー  1  2  3   または   矢印 + Enter", dark);
+        text(dc, left, top + 228, L"1  2  3   または   矢印 + Enter", dark);
+        block(dc, left + 322, top + 221, 126, 30,
+              pressed == Rename ? tab[selected] : tint[selected]);
+        text(dc, left + 339, top + 228, L"F2  表示名", theme[selected]);
         text(dc, left + 500, top + 228, L"Esc で机を終了", dark);
         text(dc, left + 669, top + 228, ARCH, dark);
     } else {
@@ -96,7 +107,11 @@ static void paint(H dc, Rect r) {
 }
 static int hit(int x, int y) {
     Rect r = area();
+    if (field)
+        return edit_hit(x, y, r);
     int large = wide(r);
+    if (large && contains(x, y, (r.right - 724) / 2 + 322, (r.bottom - 254) / 2 + 221, 126, 30))
+        return Rename;
     for (int i = 1; i <= 3; i++) {
         int left = large ? (r.right - 724) / 2 + (i - 1) * 246 : 8;
         int top = large ? (r.bottom - 254) / 2 + 50 : 42 + (i - 1) * 78;
@@ -106,7 +121,19 @@ static int hit(int x, int y) {
     return 0;
 }
 static void choose(int which) {
+    if (which == Rename) {
+        rename_card();
+        return;
+    }
+    if (which == Apply || which == Cancel) {
+        end_rename(which == Apply);
+        return;
+    }
+    if (which < Paper || which > Month || field)
+        return;
     selected = which;
+    if (broken[which])
+        return;
     problem = 0;
     if (IsZoomed(window))
         ShowWindow(window, 9);
@@ -116,21 +143,25 @@ static void choose(int which) {
         CHECK(SetEvent(wake[which]), 21);
         return;
     }
-    static Startup s = {.size = sizeof s};
-    Pair child;
-    if (!CreateProcessW(programs[which], 0, 0, 0, 0, 0, 0, 0, &s, &child)) {
+    processes[which] = launch_card(which);
+    if (!processes[which])
         problem = which;
-        return;
-    }
-    CHECK(child.pid != GetCurrentProcessId() && GetProcessId(child.process) == child.pid &&
-              CloseHandle(child.thread),
-          22);
-    processes[which] = child.process;
 }
 static int shortcut(Word key, int ctrl) {
+    if (field) {
+        if (key == 13 || (ctrl && key == 'S'))
+            end_rename(1);
+        else if (key == 27)
+            end_rename(0);
+        else
+            return 0;
+        return 1;
+    }
     if (ctrl)
         return 0;
-    if (key >= '1' && key <= '3')
+    if (key == 0x71)
+        rename_card();
+    else if (key >= '1' && key <= '3')
         choose(key - '0');
     else if (key == 13 || key == 32)
         choose(selected);
@@ -143,6 +174,22 @@ static int shortcut(Word key, int ctrl) {
     return 1;
 }
 static int custom(U event, Word w, Word l) {
+    if (field && event == 5 && w != 1) {
+        LabelLayout g = label_layout(area());
+        CHECK(SetWindowPos(field, 0, g.x, g.top + 76, 176, 32, 0x14), 30);
+        refresh();
+    }
+    if (field && event == 6) {
+        DefWindowProcW(window, event, w, l);
+        if ((W)w && !(w >> 16))
+            SetFocus(field);
+        return 1;
+    }
+    if (field && event == 0x111 && (H)l == field && (W)(w >> 16) == 0x300 && warning) {
+        warning = 0;
+        refresh();
+        return 1;
+    }
     if ((event != Arrived && event != Departed) || w < 1 || w > 3 || !processes[w])
         return 0;
     H peer = FindWindowW(classes[w], 0);
@@ -159,7 +206,9 @@ static int custom(U event, Word w, Word l) {
     return 1;
 }
 static void setup(void) {
+    CHECK(!CoInitializeEx(0, 2), 26);
     for (int i = 1; i <= 3; i++) {
+        broken[i] = !card(i, 1, 0);
         wake[i] = CreateEventW(0, 0, 0, events[i]);
         CHECK(wake[i], 23);
     }
@@ -176,5 +225,7 @@ static void finish(void) {
         }
         CHECK(CloseHandle(wake[i]), 25);
     }
+    CoUninitialize();
 }
+#define DESK_CAPTIONS
 #include "loop.h"

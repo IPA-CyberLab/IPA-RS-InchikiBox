@@ -1,3 +1,30 @@
+#include "../../src/shellread.h"
+// Verify the actual files after all guest processes have terminated.
+static void check_card(const Name *file, const u16 *program, const u16 *title) {
+    const MemoryFile *f = find_disk(file);
+    ShellLinkValues value;
+    CHECK(f && !f->directory && f->length &&
+          shell_link_read(&value, f->bytes, f->length) == f->length);
+    CHECK(value.raw && value.preferred && value.show == 1 && !value.hotkey && !value.icon_index);
+    CHECK(!value.part[LinkArguments].length && !value.part[LinkWorking].length &&
+          !value.part[LinkIcon].length);
+    const u16 *expected[] = {program, title};
+    for (unsigned i = 0; i < 2; i++) {
+        const ShellPart *part = &value.part[i ? LinkDescription : LinkPath];
+        unsigned j = 0;
+        while (expected[i][j]) {
+            CHECK(j < part->length && expected[i][j] == part->text[j]);
+            ++j;
+        }
+        CHECK(j == part->length);
+    }
+}
+static void check_launcher(int edited) {
+    const Name paper = {u"メモ帳.lnk"}, calc = {u"電卓.lnk"}, month = {u"カレンダー.lnk"};
+    check_card(&paper, u"C:\\Inchiki\\Paper.exe", edited ? u"予定メモ" : u"メモ帳");
+    check_card(&calc, u"C:\\Inchiki\\Abacus.exe", u"電卓");
+    check_card(&month, u"C:\\Inchiki\\Month.exe", u"カレンダー");
+}
 // Decode the note from the committed broker volume after all PEs have
 // exited. No guest UI or CPU interpreter is involved in the comparison.
 static void verify_appdesk(const char *path, unsigned kind) {
@@ -5,7 +32,12 @@ static void verify_appdesk(const char *path, unsigned kind) {
     registry = &keys;
     state_open(path, 0);
     state_load();
-    CHECK(file_count == 1);
+    check_launcher(kind == 10);
+    if (kind == 10) {
+        CHECK(file_count == 3);
+        return;
+    }
+    CHECK(file_count == 4);
     const Name name = {u"机のメモ.txt"};
     if (!kind) {
         const u16 expected[] = u"\ufeff今日の計算\r\n168\r\n-64\r\n\r\n\r\n";

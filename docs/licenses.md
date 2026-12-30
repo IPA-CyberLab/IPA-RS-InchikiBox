@@ -530,11 +530,11 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 
 2026-12-28。[複数起動の試験 PE](../tests/triolaunch) は本体と同じ自作 MIT。公開 Win32 仕様に基づく自作の kernel32.def から上記固定版の llvm-dlltool でインポート用ライブラリを作り、`tools/class-probe triolaunch` で x64、ARM64 各 1 本を生成した。PE のインポートは KERNEL32.dll のみ。CRT、Windows SDK、純正 DLL のコードは含まず、別名の試験用ファイルは同一バイト列を複製する。ソースと比較試験に含め、RDP 配布物には入れない。比較時の PowerShell と Windows ファイアウォールは比較 OS の導入済み機能を利用し、配布しない。
 
-2026-12-28。アプリ一覧、メモ帳、電卓、カレンダーは独自の C、Win32 宣言、DEF、描画。すべて本体と同じ MIT。文字は既存 IB16 を使い、追加のフォント、アイコン、第三者ソースはない。上記の Ubuntu LLVM 18.1.3 で `tools/class-probe appdesk notedesk pocketcalc monthgrid` を実行。`-Oz`、`/nodefaultlib`、GUI サブシステム。各 2 ISA の PE は Linux のサーバー用とソースに収録する。Windows 用クライアントには収録しない。`llvm-readobj --coff-imports` の結果はすべて KERNEL32、USER32、GDI32 のみ。
+2026-12-28。アプリ一覧、メモ帳、電卓、カレンダーは独自の C、Win32 宣言、DEF、描画。すべて本体と同じ MIT。文字は既存 IB16 を使い、追加のフォント、アイコン、第三者ソースはない。上記の Ubuntu LLVM 18.1.3 で `tools/class-probe appdesk notedesk pocketcalc monthgrid` を実行。`-Oz`、`/nodefaultlib`、GUI サブシステム。各 2 ISA の PE は Linux のサーバー用とソースに収録する。Windows 用クライアントには収録しない。`llvm-readobj --coff-imports` の結果は当初 KERNEL32、USER32、GDI32 のみ。2026-12-30 にアプリ一覧だけを同じツールで両 ISA それぞれ 1 回更新した。自作のショートカット処理に OLE32 と SHELL32 のインポートを加え、両形式で 46 件が自作 DEF の宣言内で一致した。
 
 | PE のハッシュ一覧 | インポート数（各 ISA） |
 |---|---:|
-| [アプリ一覧](../tests/appdesk/SHA256SUMS) | 39 |
+| [アプリ一覧](../tests/appdesk/SHA256SUMS) | 46 |
 | [メモ帳](../tests/notedesk/SHA256SUMS) | 43 |
 | [電卓](../tests/pocketcalc/SHA256SUMS) | 42 |
 | [カレンダー](../tests/monthgrid/SHA256SUMS) | 41 |
@@ -1411,3 +1411,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-30。初期内容付きファイル作成、リンク保存、[linksave](../tests/linksave) の試験は自作 MIT。既確認の Ubuntu LLVM 18.1.3 と `tools/abi-probe linksave` で自作 C と DEF から各 ISA に 1 回ずつ CRT なしの PE を生成。両 ISA のインポートは KERNEL32 と OLE32 の 10 件に限定し照合した。試験専用で新規依存、第三者のショートカット、実行対象アプリの追加はない。
 
 2026-12-30。シェルからのリンク読込・起動と [linklaunch](../tests/linklaunch) は自作 MIT。自作 C と DEF、既確認の Ubuntu LLVM 18.1.3、`tools/abi-probe linklaunch` を使用。CRT なし、インポートは両 ISA とも KERNEL32、OLE32、SHELL32 の合計 22 件を照合。試験専用で、子 PE は生成済みの自作 PE のファイル名を変えた同一バイト列。依存と再配布の変更はない。
+
+2026-12-30。永続ボリューム内の作業領域の変更、配置比較、RDP 表示名の試験も自作 MIT。既存のファイル形式、自作 CRC 処理、既確認のビルド、比較、RDP の各ツールを使用した。依存の追加・更新なし。

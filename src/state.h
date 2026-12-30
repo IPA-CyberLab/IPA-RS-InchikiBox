@@ -176,14 +176,29 @@ static void state_sync(void) {
         fail("sync state", -r);
 }
 // Detect accidental damage including torn writes. This is not an authenticator.
-static u32 state_crc(const u8 *p, unsigned n) {
-    u32 crc = ~0u;
+static u32 state_crc_part(u32 crc, const u8 *p, unsigned n, unsigned offset) {
     for (unsigned i = 0; i < n; i++) {
-        crc ^= (i >= 20 && i < 24) ? 0 : p[i];
+        crc ^= (offset + i >= 20 && offset + i < 24) ? 0 : p[i];
         for (unsigned k = 0; k < 8; k++)
             crc = (crc >> 1) ^ ((0u - (crc & 1)) & 0xedb88320u);
     }
-    return ~crc;
+    return crc;
+}
+static u32 state_crc(const u8 *p, unsigned n) {
+    return ~state_crc_part(~0u, p, n, 0);
+}
+// With large persistent volumes keep a single private slot allocation.
+// Leave the prefix intact while loading: reg_load still needs its counts.
+// Nothing in this slot is mapped by a worker.
+static int state_storage;
+static void use_state_storage(void) {
+    if (!snapshot || volume_used || state_storage)
+        fail("invalid state storage", volume_used);
+    volume = snapshot + state_prefix();
+    state_storage = 1;
+}
+static unsigned state_room(void) {
+    return state_storage ? SlotBytes - state_prefix() - volume_used : SlotBytes;
 }
 #include "regstate.h"
 #include "diskstate.h"
@@ -203,13 +218,17 @@ enum {
     StoredDirectory = 0x8000,
     StoredArchive = StoredLong | StoredTimes | 1
 };
-_Static_assert(PrefixBytes + ScopeBytes + IdentityHeader + 8 + ScRecordBytes + 8 + ProductBytes +
-                       LinkHeader + LinkLimit + ArpRecordBytes +
+_Static_assert(2 * (PrefixBytes + ScopeBytes) + IdentityHeader + 8 + ScRecordBytes + 8 +
+                       ProductBytes + LinkHeader + LinkLimit + ArpRecordBytes +
                        PackageEntries * (StoredFileMax + IdentityRow) + 8 + VolumeAclBytes +
                        KeyLimit * (4 + KeyExtraBytes + 2 * NameUnits) +
                        ValueLimit * (8 + 2 * NameUnits + ValueBytes) <=
                    StateOverhead,
-               "metadata fits in either state slot");
+               "all metadata fits beside a full volume and its retained prefix");
+typedef struct {
+    u8 *bytes;
+    unsigned length;
+} StatePart;
 static void state_save(void) {
     if (state_fd < 0 || !state_dirty)
         return;
@@ -217,7 +236,15 @@ static void state_save(void) {
         fail("unexpected state change during inspection", 0);
     if (generation == ~0ul)
         fail("state generation overflow", generation);
-    u8 *p = snapshot;
+    if (file_count > PackageEntries || volume_used > volume_capacity)
+        fail("state capacity", volume_used);
+    // Serialize in unused space after all live data. Large bodies can
+    // remain in place even when file order differs from allocation order.
+    // The broker completes this synchronous operation before any edit.
+    unsigned room = state_room(), inline_bytes = room > StateOverhead ? room - StateOverhead : 0;
+    u8 *p = snapshot + (SlotBytes - room);
+    StatePart parts[2 * PackageEntries + 1];
+    unsigned first = 0, count = 0, separate = 0;
     memcpy(p, state_magic, 8);
     encode(p + 8, 8, generation + 1);
     unsigned linked = 0;
@@ -240,8 +267,9 @@ static void state_save(void) {
                          f->length > archive_used - (f->archive - 1) || f->attributes != 0x21))
             fail("invalid package file", i);
         if (!n || n == NameUnits || logical > volume_capacity || (f->directory && f->length) ||
-            StoredFileBase + StoredFileExtra * (extended + archived) + n * 2 + logical >
-                SlotBytes - used)
+            StoredFileBase + StoredFileExtra * (extended + archived) + n * 2 +
+                    (logical <= inline_bytes ? logical : 0) >
+                room - used)
             fail("state file size", i);
         encode(p + used, 2, n);
         unsigned flags = (extended ? StoredLong : f->length) | StoredTimes |
@@ -261,24 +289,50 @@ static void state_save(void) {
         used += 2 * n;
         disk_times(p + used, f);
         used += 24;
-        if (logical)
+        if (logical > inline_bytes) {
+            if (logical > volume_capacity - separate)
+                fail("state file payload", i);
+            parts[count++] = (StatePart){p + first, used - first};
+            parts[count++] = (StatePart){f->bytes, logical};
+            separate += logical;
+            first = used;
+        } else if (logical) {
             memcpy(p + used, f->bytes, logical);
-        used += logical;
+            used += logical;
+            inline_bytes -= logical;
+        }
     }
     encode(p + 24, 4, linked);
     used = reg_save(p, used);
     used = save_service_record(p, used);
     used = save_product_record(p, used);
     used = save_identities(p, used);
-    encode(p + 16, 4, used);
-    encode(p + 20, 4, state_crc(p, used));
+    if (used > room || separate > SlotBytes - used)
+        fail("state metadata length", used);
+    if (used > first)
+        parts[count++] = (StatePart){p + first, used - first};
+    encode(p + 16, 4, used + separate);
+    unsigned total = 0;
+    u32 crc = ~0u;
+    for (unsigned i = 0; i < count; i++) {
+        crc = state_crc_part(crc, parts[i].bytes, parts[i].length, total);
+        total += parts[i].length;
+    }
+    if (!count || parts[0].length < state_prefix() || total != used + separate)
+        fail("state serialization", total);
+    encode(p + 20, 4, ~crc);
     unsigned offset = (generation & 1) * SlotBytes;
     // Invalidate the inactive copy, sync its payload, then publish the new
     // generation. On interruption the previous committed copy stays intact.
     u64 zero = 0;
     state_io(Pwrite, &zero, 8, offset + 8);
     state_sync();
-    state_io(Pwrite, p + 16, used - 16, offset + 16);
+    unsigned at = offset + 16;
+    for (unsigned i = 0; i < count; i++) {
+        unsigned skip = i ? 0 : 16, size = parts[i].length - skip;
+        state_io(Pwrite, parts[i].bytes + skip, size, at);
+        at += size;
+    }
     state_sync();
     state_io(Pwrite, p + 8, 8, offset + 8);
     state_sync();
@@ -393,10 +447,24 @@ static void state_load(void) {
             f->nonresident = 1;
             continue;
         }
-        if (!resize_contents(f, length))
-            fail("state volume quota", i);
-        if (length)
-            memcpy(f->bytes, p + pos, length);
+        if (state_storage) {
+            // The verified payload starts after the prefix and all
+            // preceding data. Compact it towards lower addresses only.
+            if (length > volume_capacity - volume_used || state_prefix() + volume_used > pos)
+                fail("state volume quota", i);
+            if (length) {
+                f->bytes = volume + volume_used;
+                memmove(f->bytes, p + pos, length);
+                f->length = length;
+                f->nonresident = length > resident_limit(&f->name);
+                volume_used += length;
+            }
+        } else {
+            if (!resize_contents(f, length))
+                fail("state volume quota", i);
+            if (length)
+                memcpy(f->bytes, p + pos, length);
+        }
         pos += length;
     }
     for (unsigned i = 0; i < file_count; i++)

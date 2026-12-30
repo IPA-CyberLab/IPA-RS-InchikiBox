@@ -4,7 +4,7 @@
 set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
-tools/preflight build/inchiki build/seat
+tools/preflight build/inchiki build/seat build/dirunit
 (cd tests/capvol && sha256sum -c --quiet SHA256SUMS)
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
@@ -60,3 +60,23 @@ reject 'state signature or version' build/inchiki --state "$dir/truncated" tests
 cp "$dir/aarch64-64" "$dir/padded"
 truncate -s 393216 "$dir/padded"
 reject 'state signature or version' build/inchiki --volume-kib 128 --state "$dir/padded" tests/capvol/aarch64.exe
+# Keep both historical slots and compare them to the contiguous writer.
+# Clearing only the latest generation emulates an interrupted publication.
+for kib in 128 256 512 1024; do
+    plain="$dir/plain-$kib"
+    shared="$dir/shared-$kib"
+    reader=(build/dirunit --volume-kib "$kib")
+    build/inchiki --volume-kib "$kib" --state-scope fixture/layout --create-state "$plain"
+    cp "$plain" "$shared"
+    "${reader[@]}" LayoutCopy "$plain"
+    "${reader[@]}" LayoutPack "$shared"
+    cmp "$plain" "$shared"
+    for generation in 3 2; do
+        if ((generation==2)); then
+            dd if=/dev/zero of="$shared" bs=1 seek=8 count=8 conv=notrunc status=none
+        fi
+        "${reader[@]}" LayoutRead "$shared"
+        "${reader[@]}" LayoutCheck "$shared"
+    done
+    echo "packed and contiguous $kib KiB slots identical, prior and full generations readable"
+done

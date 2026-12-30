@@ -115,6 +115,13 @@ void start(void) {
         CHECK(reason == count, 16);
         Message m;
         while (!closing && PeekMessageW(&m, 0, 0, 0, 1)) {
+#ifdef DESK_CAPTIONS
+            if (ready && m.msg == 256 && m.wp == 27 && field) {
+                end_rename(0);
+                refresh();
+                continue;
+            }
+#endif
             if (m.msg == 18 || (m.msg == 256 && m.wp == 27)) {
                 closing = 1;
                 CHECK(SetEvent(stop_event), 17);

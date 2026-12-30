@@ -10,7 +10,7 @@ static unsigned reg_save(u8 *p, unsigned used) {
         if (!k->path.ch[0] || k->deleted)
             continue;
         unsigned n = units(&k->path);
-        if (4 + KeyExtraBytes + n * 2 > SlotBytes - used)
+        if (4 + KeyExtraBytes + n * 2 > state_room() - used)
             fail("state key size", i);
         encode(p + used, 2, i);
         encode(p + used + 2, 2, n | KeyExtras | (k->machine ? MachineKey : 0));
@@ -29,7 +29,7 @@ static unsigned reg_save(u8 *p, unsigned used) {
         if (!v->key)
             continue;
         unsigned n = units(&v->name);
-        if (8 + n * 2 + v->size > SlotBytes - used)
+        if (8 + n * 2 + v->size > state_room() - used)
             fail("state value size", i);
         encode(p + used, 2, v->key);
         encode(p + used + 2, 2, n);

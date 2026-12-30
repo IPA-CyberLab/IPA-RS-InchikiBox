@@ -23,7 +23,7 @@ static void initial_volume(void) {
 enum { LegacyHeader = 24, IdentityHeader = 32, IdentityRow = 20 };
 static const u8 id_marker[8] = {'I', 'B', 'F', 'I', 'L', 'E', 'S', 2};
 static unsigned save_identities(u8 *p, unsigned pos) {
-    if (pos > SlotBytes - IdentityHeader)
+    if (pos > state_room() - IdentityHeader)
         fail("state identity header", pos);
     // A v3 trailer is only needed for nonresident streams small enough
     // that reconstruction from the current name and length would be wrong.
@@ -39,7 +39,7 @@ static unsigned save_identities(u8 *p, unsigned pos) {
         const MemoryFile *f = files + i;
         if (f->pending)
             continue;
-        if (pos > SlotBytes - IdentityRow || !f->identity || f->identity > last_file_index)
+        if (pos > state_room() - IdentityRow || !f->identity || f->identity > last_file_index)
             fail("state identity row", i);
         if (!f->directory && f->nonresident && f->length <= resident_limit(&f->name))
             mask |= 1u << row;
@@ -52,7 +52,7 @@ static unsigned save_identities(u8 *p, unsigned pos) {
         pos += IdentityRow;
     }
     if (mask || acl_mask) {
-        if (pos > SlotBytes - 4)
+        if (pos > state_room() - 4)
             fail("state allocation history", pos);
         p[marker + 7] = 3;
         encode(p + pos, 4, mask);
@@ -64,7 +64,7 @@ static unsigned save_identities(u8 *p, unsigned pos) {
         if (!acl_room(0, 0))
             fail("state file ACL budget", file_count);
         p[marker + 7] = 4;
-        if (pos > SlotBytes - 4)
+        if (pos > state_room() - 4)
             fail("state protection mask", pos);
         encode(p + pos, 4, acl_mask);
         pos += 4;
@@ -76,8 +76,7 @@ static unsigned save_identities(u8 *p, unsigned pos) {
                     FileDaclPresent ||
                 (f->archive && !(f->acl.control & FileSystemOwner)) ||
                 ((f->acl.control & FileSystemOwner) && !f->acl.size) ||
-                f->acl.size > FileAclBytes ||
-                pos > SlotBytes - 4 - f->acl.size)
+                f->acl.size > FileAclBytes || pos > state_room() - 4 - f->acl.size)
                 fail("state file protection", i);
             encode(p + pos, 2, f->acl.control);
             encode(p + pos + 2, 2, f->acl.size);

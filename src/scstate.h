@@ -66,7 +66,7 @@ static unsigned save_service_record(u8 *p, unsigned pos) {
     ScRecord *r = &saved_service;
     if (!r->name.ch[0])
         return pos;
-    if (!state_scope[0] || pos > SlotBytes - ScRecordBytes)
+    if (!state_scope[0] || pos > state_room() - ScRecordBytes)
         fail("service record outside scoped volume", pos);
     u8 *h = p + pos;
     memcpy(h, sc_marker, 8);

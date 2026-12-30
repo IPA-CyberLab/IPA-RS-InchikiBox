@@ -1383,11 +1383,13 @@ static _Noreturn void broker(void) {
         workspace_setup();
     if (row_stream && !workspace)
         row_packet = reserve(RowLimit);
-    if (volume_capacity > BaseVolume)
-        volume = reserve(volume_capacity);
     initial_volume();
-    if (state_path)
+    if (state_path) {
         state_open(state_path, 0);
+        if (volume_capacity > BaseVolume)
+            use_state_storage();
+    } else if (volume_capacity > BaseVolume)
+        volume = reserve(volume_capacity);
     if (service_cache.data)
         start_verifier(call(HostPid, 0, 0, 0));
     if (media_path || paged_exe)

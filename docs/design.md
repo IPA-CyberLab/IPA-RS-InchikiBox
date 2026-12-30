@@ -1572,7 +1572,7 @@ OSI 下位層から入力と描画までを [専用のプロセス](../rdp/serve
 
 2026-12-28 確認。Windows 11 26H2 の Win32 デスクトップ向け。起動は [複数の子プロセス](#複数の子プロセスを選んで起動する) を使う。メモ帳、電卓、カレンダーは自作の独立した Windows PE で、アプリコードを CPU 実行器や RDP サーバーに含めない。
 
-- [一覧](../tests/appdesk/client.c) が最初のボタン操作で [SetWindowPos](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowpos) によって自分の窓を左端に移し、固定した PE 名で CreateProcessW を呼ぶ。再表示は同一セッションに閉じた道具別の [自動リセットイベント](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createeventw) を使う。[待機処理](../tests/appdesk/loop.h) は [MsgWaitForMultipleObjectsEx](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-msgwaitformultipleobjectsex) で終了、再表示、入力をまとめて待つ。
+- [一覧](../tests/appdesk/client.c) が最初のボタン操作で [SetWindowPos](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowpos) によって自分の窓を左端に移し、各道具の .lnk を ShellExecuteExW で開く（2026-12-30 更新）。再表示は同一セッションに閉じた道具別の [自動リセットイベント](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createeventw) を使う。[待機処理](../tests/appdesk/loop.h) は [MsgWaitForMultipleObjectsEx](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-msgwaitformultipleobjectsex) で終了、再表示、入力をまとめて待つ。
 - [IsIconic](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-isiconic) が真なら [ShowWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow) で最小化を戻す。破棄した窓は元のプロセスで再生成し、[PostMessageW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-postmessagew) で一覧へ通知する。一覧は対象のクラス名から得た HWND と照合して前面化を要求する。実行済みプロセスを何度も作り直す機能はない。
 - 文字列の受け渡しは [移動可能な領域](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-globalalloc) と [SetClipboardData](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setclipboarddata) の CF_UNICODETEXT を使う。Linux や RDP のクリップボードには転送しない。日付は [GetLocalTime](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getlocaltime) のセッション内の日本時間を使う。
 - メモは先頭の BOM と各行の CRLF を含む UTF-16LE の固定 5 行。基本多言語面のうち U+0000 から U+001F、サロゲート、U+FFFE、U+FFFF を拒否する。別のファイルに書き、フラッシュと閉鎖を確認して置換する。任意のテキスト形式の読込みは今後の課題。
@@ -3961,3 +3961,9 @@ Windows 11 26H2 日本語版を対象に 2026-12-30 に [IPersistFile::Load](htt
 - ShellExecute / ShellExecuteEx の A・W でローカルの .lnk に既定動作を指定すると、IPersistFile と同じ読み取りと MS-SHLLINK 10.0 の検査を使う。保管済みの文字列から ANSI と UTF-16 の一致する絶対パスを得て、同じセッション内に事前指定した子 PE の完全な名前と照合する。ファイルだけでは起動権限は生じない。
 - 引数はシェル解釈せず、引用した実行ファイル名に続く UTF-16 の文字列のまま渡す。保存済みの作業先と表示指定を優先する。作業先は既存の仮想ドライブ内で解決し、仲介側でもディレクトリの存在を確認する。実行ファイルの選択とハンドル発行も通常の Launch 要求で再検査する。
 - 追加の引数、別リンクの追跡、移動先探索、ネットワーク、環境変数展開、シェル拡張は対象外。FindExecutable の .lnk 解決は未実装。パス探索順、表示指定の優先順位、エラー値には Windows の参照試験が必要。
+
+### 一覧のショートカットと大きな永続ボリューム
+
+- 2026-12-30。[表示名](https://learn.microsoft.com/en-us/windows/win32/shell/links) は各ショートカットの説明に保存する。一覧のプロセスが開始時に 3 件を読み、不在の項目だけ作成する。対象の絶対パス、引数なし、作業先指定なし、通常表示の組を各道具と照合する。保存と再読込が終わるまで編集を確定しない。既存のメモは引き続き `机のメモ.txt` に置く。説明から実行ファイルを選ぶ機能はない。
+- 1 MiB のボリュームと 1024 × 720 の 4 プロセスを同時に使うと、従来はデータ用と保存用で重複した領域があり、仲介プロセスの仮想メモリが上限に達した。64 KiB を超える永続ボリュームは起動時に 1 スロットだけ確保する。全体の検査後、ヘッダーと未読部分を保持して、読み取ったファイルを順に前方に詰める。可変長のファイルが重なる場合は memmove を使う。ワーカーはこの領域を共有しない。
+- 保存時には実データの末尾からメタデータを書き、空きに収まらないデータは現在の位置のまま、ファイル順の断片を組み立てる。連続したバイト列と同じ順序で CRC と長さを確定し、非現用スロットを無効化して同期、内容を書いて同期、世代番号を公開して同期する。他の要求を途中で処理しない。最大数のファイルとキーを格納できることはコンパイル時にも確認する。32 MiB のプロセス上限と永続化形式は維持した。

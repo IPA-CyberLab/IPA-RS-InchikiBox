@@ -98,9 +98,8 @@ static unsigned save_product_record(u8 *p, unsigned pos) {
         return pos;
     unsigned extra = product_link_size(&saved_product.links);
     unsigned panel = saved_product.panel ? ArpRecordBytes : 0;
-    if (extra > LinkLimit + LinkHeader || pos > SlotBytes - 8 - ProductBytes - extra - panel ||
-        !archive_capacity || !state_scope[0] ||
-        !product_valid_cache(find_disk(&product_cache)))
+    if (extra > LinkLimit + LinkHeader || pos > state_room() - 8 - ProductBytes - extra - panel ||
+        !archive_capacity || !state_scope[0] || !product_valid_cache(find_disk(&product_cache)))
         fail("product requires scoped package cache", pos);
     memcpy(p + pos, product_marker, 8);
     product_encode(p + pos + 8, &saved_product);
