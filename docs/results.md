@@ -4310,3 +4310,9 @@ tools/console-summary 3bbef01b1b8e0201cb3a3871c0fa21e754c876b6 docs/console-3bbe
 `9622d5de` の手元の最適化ビルドでは 1 MiB のボリュームを使う 1024 × 720 の起動時に 1,114,112 バイトの確保が失敗した。変更後は同じ 32 MiB 上限で起動、13 行の保存、再読込、最大化、再起動に成功。ボリューム用の確保を 1,048,576 バイト減らした。これは仮想アドレス空間の差で、RSS の実測差は未確認。
 
 `tests/capacity` では 128、256、512、1024 KiB の各容量について、割当順とディレクトリ順の異なるファイル群とレジストリキーを保存した。使用率約 75% の世代と満杯の世代を含む両スロットが従来の連続書込と全バイト一致した。最新世代番号を消した後も直前の世代を検査できた。別途 `tests/capvol` の A、B、C の実行に `9622d5de` と変更後のランタイムを交互に使い、先行する版と PE の組を入れ替え、スコープあり・なしを含む計 16 通りに成功した。物理障害からの復旧は未検証。
+
+### 空ファイルの完了ポート試験の分岐
+
+補助の Windows Server 2025 x64 / NTFS で同一の自作 `qceof` （SHA-256 `b5767fb375d23e244517fb3af02a1607885e2928be0aba8a4c060b683491f31e`）を実行した。[163594661358](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52846962741/job/163594661358) は保留後に失敗した完了パケットを取得し、[163598165612](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52847988475/job/163598165612) は `ReadFile` が 38 で即時終了、待ち時間 0 で 258、OVERLAPPED ポインターは NULL だった。後者のジョブは失敗したまま。[非同期読み取りの EOF](https://learn.microsoft.com/en-us/windows/win32/fileio/testing-for-the-end-of-a-file) はどちらの時点でも発生し得る。[完了ポートの取得](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getqueuedcompletionstatus) の戻り値とポインターを分けて記録する（Win32、2026-12-30 参照）。
+
+補助 Server x64 / NTFS で後者の全 96 語と一致したときだけ、同じ PE と新しい空ファイルでもう 1 回測る。2 回目も即時なら `qceof` の完了通知を確認できず失敗とする。Windows 11 参照、Linux の合格条件は変更していない。手元の x86-64 Linux で `qceof qdeofbatch ioeof ioend iosend` を各 PE で実行し、全 10 件が従来の `observed.txt` と一致した。

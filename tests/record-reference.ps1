@@ -613,10 +613,10 @@ function Invoke-RecordProbe {
                     # of returning IO_PENDING. Record both attempts, including
                     # whether we actually exercised the asynchronous branch.
                     if ($Auxiliary -and $serverSystem -and $Guest -eq 'x86_64' -and
-                        $volume.DriveFormat -eq 'NTFS' -and $Opt -in 'qdeofbatch','ioeof','ioend','iosend' -and
+                        $volume.DriveFormat -eq 'NTFS' -and $Opt -in 'qdeofbatch','qceof','ioeof','ioend','iosend' -and
                         $basis -eq 'observed' -and $report -ceq (Get-Content "$Folder/immediate.txt")) {
                         if ($Attempt -eq 2) {
-                            # The three single-read probes still require the full
+                            # The four single-read probes still require the full
                             # completion record. Do not accept a missing notification.
                             if ($Opt -ne 'qdeofbatch') {
                                 Write-Warning "$Guest $Opt $Hash completion unverified after two immediate EOF returns"
