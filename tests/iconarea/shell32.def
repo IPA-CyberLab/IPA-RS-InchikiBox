@@ -1,0 +1,5 @@
+LIBRARY SHELL32.dll
+EXPORTS
+Shell_NotifyIconA
+Shell_NotifyIconW
+Shell_NotifyIconGetRect

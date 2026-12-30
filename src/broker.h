@@ -1,4 +1,5 @@
 #include "session.h"
+#include "traywire.h"
 #include "encoding.h"
 #include "pagechannel.h"
 #include "harden.h"
@@ -169,6 +170,9 @@ static int packet(int op, int fd, Message *m, int reply) {
         return exact(op, fd, m->data, m->n - m->service_bytes) &&
                exact(op, fd, service_manifest, m->service_bytes);
     }
+    if (m->op == TrayRequest)
+        return (reply ? (m->n == 0 || m->n == 16) : m->n <= TrayPacket) &&
+               exact(op, fd, m->data, m->n);
     if (m->op == FileProtection || m->op == OpenTimer || m->op == FindTimer)
         return exact(op, fd, m->data, m->n);
     if (m->op == IdentityCatalog)
@@ -716,7 +720,7 @@ static void handle_request(unsigned i) {
         cost = 1;
     // Pixel transfers have their own bounded payload. Count 256-byte blocks
     // as well as calls, independently of existing text and file accounting.
-    if (m->op == BlitRead || m->op == BlitWrite)
+    if (m->op == BlitRead || m->op == BlitWrite || m->op == TrayRequest)
         cost = 1 + (m->n + 255) / 256;
     // Charge the temporary clear and the two swaps before accepting it.
     // A validated rectangle can only become smaller after clipping.
@@ -726,7 +730,8 @@ static void handle_request(unsigned i) {
     // composite, even if the application never presents new pixels.
     if (workspace &&
         (m->op == MovePopup || m->op == Present || m->op == PromotePopup || m->op == RetireWindow ||
-         m->op == SetWindowMenu || m->op == SetWindowBar || m->op == SetMenuPanel ||
+         (m->op == TrayRequest && m->a != TrayRect) || m->op == SetWindowMenu ||
+         m->op == SetWindowBar || m->op == SetMenuPanel ||
          ((m->op == RenameWindow || m->op == PublishFocus) && has_caption(popup_styles[i].style))))
         cost += 256;
     // Charge the owner snapshot and restoration against drawing credit.
@@ -1056,6 +1061,13 @@ static void handle_request(unsigned i) {
             m->error = status;
         if (!defer)
             respond(c);
+        return;
+    }
+    if (m->op == TrayRequest) {
+        u32 status = tray_request(i, m);
+        if (status)
+            m->error = status;
+        respond(c);
         return;
     }
     if (m->op == PointerState) {

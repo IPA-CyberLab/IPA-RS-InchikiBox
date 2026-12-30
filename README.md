@@ -601,3 +601,5 @@ tools/class-probe windirs winprofile winphysical winlabels tempdir tempnames tem
 `tools/profile --worklog` は作業記録の起動から再接続までを 1 組と 2 組で計測します。2 組目では入力と履歴の CPU を交換します。1 組 32 回、日本語 8 文字を送って両窓の更新を待ち、再接続後に保存した 16 件を照合します。操作の計測区間は同一 Linux ホスト上の表示クライアントから画面を受け取るまでです。
 
 `tools/host && tests/service-notices && tests/service-catalog && tests/install-requirements` で、ゲストのサービス状態、登録と最終削除の通知、自作 MSI の確定と取消を検査します。すべて個別の試験セッションで実行します。
+
+[通知領域](docs/rdp.md#通知領域) は `tools/rdp-start new iconarea` で試せます。右下の封筒とメモは別々の Windows PE が登録します。ツールチップ、左右クリック、非表示と再表示、削除と再登録、押下中の切断を `tools/host && tools/unit && tests/notification-ui` で検査できます。

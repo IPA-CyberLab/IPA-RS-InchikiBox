@@ -117,6 +117,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "runtimeapi.h"
 #include "toolhelp.h"
 #include "shell.h"
+#include "trayapi.h"
 #include "comguest.h"
 #include "execute.h"
 #include "assocquery.h"
@@ -269,6 +270,11 @@ static void gateway(void) {
         reg[0] = task_api(id, a);
         break;
     case ShellCall:
+        if (id == ApiShell_NotifyIconW || id == ApiShell_NotifyIconA ||
+            id == ApiShell_NotifyIconGetRect) {
+            reg[0] = tray_api(id, a);
+            break;
+        }
         if (id == ApiSHGetDesktopFolder || id == ApiSHGetPathFromIDListW) {
             reg[0] = shell_object_api(id, a);
             break;

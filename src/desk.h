@@ -79,7 +79,7 @@ static void select_foreground(unsigned owner) {
 // the top would make a traversal of the Z order alternate between two.
 // A pointer drag must finish or be cancelled before the switch.
 static unsigned switch_workspace(unsigned action, u32 *hwnd) {
-    if (!workspace || buttons || capture_owner || input_wait.owner)
+    if (!workspace || buttons || tray_buttons || capture_owner || input_wait.owner)
         return Clients;
     unsigned current = foreground();
     if (action >= RequestMinimize && current < Clients) {
@@ -146,12 +146,14 @@ static void expire_window(unsigned owner, u64 now) {
         abandon_window(owner, 1460);
 }
 #include "suspendowner.h"
+#include "traydesk.h"
 static void retire_window(unsigned owner, int exiting) {
     if (sent[owner].sender && (exiting || !sent[owner].issued || sent[owner].timed == 2))
         abandon_window(owner, 1400);
     if (exiting)
         sent[owner].issued = 0;
     int redraw = workspace && popup_shown[owner] && presented[owner];
+    redraw |= tray_forget(owner, desk[owner].id, exiting);
     if (exiting && suspended[owner].id) {
         redraw |= !!modal_shield[owner].w;
         abandon_owner(owner);

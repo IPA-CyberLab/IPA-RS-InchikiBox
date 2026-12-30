@@ -3807,3 +3807,11 @@ Windows Installer 5.0 の [Feature 表](https://learn.microsoft.com/en-us/window
 ### ゼロ初期化領域の計測
 
 `tools/nls-bss` は既存の LLVM 18.1.3 の `llvm-readelf -W -S` 出力から `.bss`、`ib_station`、`ib_guest` の NOBITS 領域だけを足す。セクション番号の桁数に依存しない。重複、欠落、サイズや属性の異常はエラー。リンカーの `.relro_padding` はこの計測に含めないため、`llvm-size` の集計とは区別する。`tools/nls-usage` の比較では制御用の追加バッファが `ib_guest` に配置される。表示用の静的サイズと、実際に触ったページによるピーク常駐量は別に記録する。
+
+### 通知領域を所有する窓とシェルの境界
+
+2026-12-30 に Windows 11 デスクトップ向け [Shell_NotifyIconW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shell_notifyiconw)、[NOTIFYICONDATAW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-notifyicondataw)、[ANSI 版](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-notifyicondataa)、[Shell_NotifyIconGetRect](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shell_notifyicongetrect)、[NOTIFYICONIDENTIFIER](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-notifyiconidentifier) を確認した。
+
+- x64 と ARM64 のゲスト内で 976 バイトの W、528 バイトの A、40 バイトの識別構造体を個別に読む。対象は HWND と数値 ID の組。登録、変更、削除、バージョン指定、表示矩形の問い合わせを実装。UTF-16 と CP932 のラベルは最大 127 符号単位。旧サイズの構造、GUID、バルーン、`NIM_SETFOCUS` はエラーにする。
+- 画像の縮小・合成はワーカーが行う。仲介側に渡すのは通常時とホバー時の各 16 × 16 RGB、ラベルと制御値のみ。画像ハンドルを他プロセスで解決しない。仲介側は接続元の窓と ID を照合し、要求長、メッセージ番号、状態ビットを検証する。所有者ごとに 2 枠まで。非表示中も枠は保持し、窓破棄またはプロセス終了時に解放する。転送量と再合成は既存の予算に算入する。
+- マウスの通知は所有者のメッセージキューへ送る。既定形式では ID とメッセージを別々に、版 4 では座標と ID・イベントの組を渡す。連続移動をまとめ、ドラッグ先の別アイコンを押したことにはしない。切断は押下を取り消す。欠落した通知の再送、キーボード操作、ダブルクリック、表示倍率別の寸法や Windows とのイベント順序の照合は未対応。

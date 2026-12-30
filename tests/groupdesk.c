@@ -657,6 +657,77 @@ static void owned_dialog(void) {
     CHECK(hit(70, 80) == ids[1]);
     retire_window(1, 1);
 }
+// Drive the notification area through the same owner checks as a request
+// received by the broker. Include malformed frames that the PE side rejects.
+static u32 tray_call(unsigned owner, unsigned action, unsigned id, unsigned fields, u32 parameter) {
+    Message m = {
+        .op = TrayRequest, .a = action, .b = id, .c = fields, .value = ids[owner], .n = TrayHeader};
+    encode(m.data, 4, parameter);
+    return tray_request(owner, &m);
+}
+static void check_tray(void) {
+    create(0);
+    create(1);
+    const unsigned cb = 0x8041, id = 0x8123;
+    int x = Tiles * Width - TrayGap - TrayCell, y = Height - TrayGap - TrayCell;
+    unsigned saved = pixel(x, y);
+    // A private window ID cannot be used on another worker's channel.
+    Message bad = {.op = TrayRequest, .a = TrayAdd, .value = ids[1], .b = id, .n = TrayHeader};
+    CHECK(tray_request(0, &bad) == 1400);
+    bad.value = ids[0];
+    bad.c = TrayPicture;
+    bad.n = TrayPacket - 1;
+    CHECK(tray_request(0, &bad) == 87 && !tray_items[0].window && pixel(x, y) == saved);
+    CHECK(tray_call(0, TrayAdd, id, TrayMessage, 0x100) == 87);
+    CHECK(!tray_call(0, TrayAdd, id, TrayMessage, cb));
+    CHECK(tray_call(0, TrayAdd, id, TrayMessage, cb + 1) == 183);
+    CHECK(tray_call(0, TrayChange, id, TrayMessage, 0xc001) == 87 && tray_items[0].callback == cb);
+    CHECK(tray_call(0, TrayVersion, id, 0, 2) == 50 && !tray_items[0].version);
+    CHECK(!tray_call(0, TrayVersion, id, 0, 4));
+    CHECK(!tray_call(1, TrayAdd, id, TrayMessage, cb + 1));
+    CHECK(!tray_call(1, TrayVersion, id, 0, 3));
+    CHECK(!tray_call(0, TrayAdd, 65536, 0, 0));
+    CHECK(tray_call(0, TrayVersion, 65536, 0, 4) == 50);
+    CHECK(tray_call(0, TrayAdd, 5, 0, 0) == 1816);
+    CHECK(!tray_call(0, TrayRemove, 65536, 0, 0));
+    CHECK(tray_call(0, TrayRemove, 65536, 0, 0) == 1168);
+    CHECK(tray_x(0) == x && tray_x(1) == x - TrayCell);
+    cursor_position = pair16(x, y);
+    CHECK(tray_hit() == 1 && tray_input(MovePointer, 10));
+    for (unsigned i = 1; i < 24; i++) {
+        cursor_position = pair16(x + i, y + 2);
+        CHECK(tray_input(MovePointer, 10 + i));
+    }
+    DeskWindow *w = desk;
+    CHECK(w->count == 1 && !desk[1].count && w->posts[0].time == 33 &&
+          decode(w->posts[0].parameters, 8) == cursor_position);
+    CHECK(tray_input(LeftDown, 34) && tray_input(LeftUp, 35));
+    static const u32 calls[] = {0x200, 0x201, 0x202, 0x400};
+    CHECK(w->count == 4 && !desk[1].count);
+    for (unsigned i = 0; i < 4; i++) {
+        DeskPost *p = w->posts + i;
+        CHECK(p->code == cb && decode(p->parameters, 8) == cursor_position &&
+              decode(p->parameters + 8, 8) == ((id << 16) | calls[i]));
+    }
+    cursor_position = pair16(x - 1, y);
+    CHECK(tray_hit() == 2 && tray_input(RightDown, 36) && tray_input(RightUp, 37));
+    CHECK(desk[1].count == 2 && desk[1].posts[1].code == cb + 1 &&
+          decode(desk[1].posts[1].parameters, 8) == id &&
+          decode(desk[1].posts[1].parameters + 8, 8) == 0x205);
+    capture_owner = 1;
+    CHECK(!tray_input(LeftDown, 38) && !tray_buttons && !tray_pressed);
+    capture_owner = 0;
+    CHECK(tray_input(LeftDown, 39));
+    retire_window(1, 1);
+    CHECK(!tray_items[1].window && !tray_pressed && tray_input(LeftUp, 40));
+    CHECK(w->count == 4 && !tray_buttons);
+    cursor_position = pair16(x, y);
+    CHECK(tray_input(RightDown, 41));
+    CHECK(tray_input(CancelPointer, 42) && !tray_pressed && !tray_buttons);
+    CHECK(tray_input(RightUp, 43) && w->count == 5);
+    retire_window(0, 1);
+    CHECK(!tray_hit() && !tray_hot && pixel(x, y) == saved);
+}
 void boot(void) {
     frames = &storage;
     desktop = wide_screen = workspace = 1;
@@ -675,5 +746,6 @@ void boot(void) {
     CHECK(hit(0, 0) == DesktopHandle && hit(1023, 383) == DesktopHandle);
     framed();
     owned_dialog();
+    check_tray();
     quit(0);
 }

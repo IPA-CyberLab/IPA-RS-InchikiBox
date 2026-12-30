@@ -1365,3 +1365,5 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 `tests/msipkg/author.c` の行の並べ替え、`tests/msiattrbase`、`tests/msiattrinfo`、`tests/msilabels` の改訂は自作 MIT。媒体内のサービスも既存の自作 PE。Ubuntu LLVM 18.1.3 で生成し、両 ISA の実インポートは順に 20、20、12 件を宣言と突合した。追加の依存、Windows 部品の取り込み、配布範囲の変更はない。
 
 `tests/iconplanes` と `tests/iconcoverage` の元画像、マスク、C ソースと DEF は自作 MIT。Ubuntu LLVM 18.1.3 で x64、ARM64 の CRT なし PE を生成し、実インポート 17、16 件を各宣言と照合。`tools/nls-bss` は既存のビルド用 Bash、awk、LLVM で動く独自の計測処理。追加の依存と再配布素材はない。
+
+`Shell_NotifyIconA/W`、`Shell_NotifyIconGetRect`、通知領域の描画、`tests/iconarea` の 2 図柄、2 窓のコードと RDP 試験は独自 MIT 実装。既存の Ubuntu LLVM 18.1.3 で両 ISA に CRT なしの PE を生成し、各 33 インポートを自作 DEF と照合。配布用 Linux キットにこの 2 本を加える。Windows 起動補助の変更は選択可能なアプリ名 1 件の追加。文字描画は既存の IB16 を使い、OFL 原文を引き続き添付する。新しい素材やライブラリの取り込みはない。

@@ -1,0 +1,19 @@
+LIBRARY USER32.dll
+EXPORTS
+CreateIcon
+DestroyIcon
+BeginPaint
+EndPaint
+FillRect
+InvalidateRect
+UpdateWindow
+SetForegroundWindow
+RegisterClassW
+CreateWindowExW
+DestroyWindow
+ShowWindow
+DefWindowProcW
+PeekMessageW
+MsgWaitForMultipleObjectsEx
+DispatchMessageW
+PostQuitMessage

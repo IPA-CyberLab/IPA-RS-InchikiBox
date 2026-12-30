@@ -1641,4 +1641,7 @@ SERVICE(DestroyIcon, User32, 1, GraphicsCall)
 SERVICE(GetIconInfo, User32, 2, GraphicsCall)
 SERVICE(DrawIcon, User32, 4, GraphicsCall)
 SERVICE(DrawIconEx, User32, 9, GraphicsCall)
+SERVICE(Shell_NotifyIconW, Shell32, 2, ShellCall)
+SERVICE(Shell_NotifyIconA, Shell32, 2, ShellCall)
+SERVICE(Shell_NotifyIconGetRect, Shell32, 2, ShellCall)
 #undef SERVICE

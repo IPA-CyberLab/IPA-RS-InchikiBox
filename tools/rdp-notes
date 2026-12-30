@@ -23,6 +23,7 @@ case "$profile" in
     courier)  suites=(courier) ;;
     journal)  suites=(journal) ;;
     worklog)  suites=(worklog) ;;
+    iconarea) suites=(iconarea) ;;
     tray)     suites=(traysetup tray) ;;
 esac
 for suite in "${suites[@]}"; do
@@ -117,7 +118,7 @@ case "$profile" in
     stamp|courier)
         images=("tests/$profile"/{x86_64,aarch64}.exe)
         ;;
-    calendar|journal|worklog)
+    calendar|journal|worklog|iconarea)
         images=("tests/${suites[0]}"/{x86_64,aarch64}.exe)
         options+=(--process-args 1 1 --process-args 2 2)
         ;;

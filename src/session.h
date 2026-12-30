@@ -311,7 +311,8 @@ enum {
     PoolDeadline,
     PoolWatchDrop,
     PoolCheckEvent,
-    LastRequest = PoolCheckEvent,
+    TrayRequest,
+    LastRequest = TrayRequest,
     Chunk = 256
 };
 enum {

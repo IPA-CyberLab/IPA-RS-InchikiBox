@@ -1,0 +1,38 @@
+exercise_icons() {
+    expect_frame start
+    # The first owner uses Unicode and version 4. Hover and click.
+    gesture 1 1002 362
+    expect_frame inbox
+    gesture 2 1002 362 3 1002 362
+    expect_frame one
+    # Releasing outside the icon must not change either counter.
+    gesture 2 1002 362 1 974 362 3 974 362
+    expect_frame memo
+    gesture 2 974 362 3 974 362
+    expect_frame both
+    gesture 1 400 301
+    expect_frame away
+    # Hide one icon without unregistering it. The other moves right.
+    gesture 2 111 242 3 111 242
+    expect_frame hidden
+    gesture 2 1002 362 3 1002 362
+    expect_frame second
+    gesture 4 1002 362 5 1002 362
+    expect_frame reset
+    gesture 2 111 242 3 111 242
+    expect_frame shown
+    gesture 4 1002 362 5 1002 362
+    expect_frame clear
+    gesture 2 877 242 3 877 242
+    expect_frame removed
+    gesture 2 877 242 3 877 242
+    expect_frame restored
+    gesture 2 1002 362
+    expect_frame pressed
+    postcard_disconnect
+    expect_frame reconnected
+    gesture 3 1002 362
+    expect_frame clearagain
+    gesture 2 1002 362 3 1002 362
+    expect_frame final
+}

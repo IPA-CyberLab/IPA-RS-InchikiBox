@@ -4079,3 +4079,10 @@ Linux x86-64 の手元の環境で `tests/native-entrypoints --icons` 相当を�
 
 - 手元の Linux x86-64 で `tests/native-entrypoints --icons` を実施。両 ISA の `iconmono`、`iconcolor`、[iconplanes](../tests/iconplanes/SHA256SUMS)、[iconcoverage](../tests/iconcoverage/SHA256SUMS) がそれぞれ 91、95、88、92 項目のローカル期待値に一致。`iconcolor` の同一 x64 PE は [82012031 の Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52800856646/job/163437673703) と比較し、半透明の 6 項目を解消。24 ビット入力の 17 項目はまだ異なる。新しい 2 本の Windows での観測は別途記録する。
 - [0f9f620d の Linux 両 CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52806115123) は `tests/install-coupled` の両モードが成功した後、旧計測が `.bss` だけを参照して停止した。改訂後は `tools/nls-usage >build/nls-usage.tsv && tests/nls-records` で手元の 40 回を照合。3 区間の合計は通常版 1,665,704 バイト、比較版 2,124,456 バイト。差は 448 KiB。入力時の欠落・重複、異なる属性・種別、サイズの破損も拒否できた。
+
+### シェルの通知領域と二つの窓（2026-12-30）
+
+- [abad750a の Linux CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52809537735) は x64、ARM64 の両方で通常試験、計測、配布物の検査を完走。これは通知領域を追加する前の版。仮想環境の結果で、ベアメタル実機は未検証。
+- 手元の Linux x86-64 では `tools/host && tools/unit` の 69 本が成功。`groupdesk` で別の所有者の HWND、短い転送、重複、上限超過、不正な版・イベント番号を拒否した。クリック途中の窓の消滅、ポインターの捕捉中、キャンセル、移動のまとめ方も検査。
+- `tests/notification-ui` は [同じ 2 本の PE](../tests/iconarea/SHA256SUMS) を同時に起動。役割と順序を変えた 4 回で、各 [17 画面](../tests/iconarea/frames.sha256) が一致した。同じ ID で別々の窓を更新し、画像ハンドルを破棄した後の表示、非表示による詰め直し、削除後の再登録を確認。`tests/install-coupled` も両 ISA で通過。
+- `tools/rdp-audit && tests/rdp-check` は 12 画面構成の操作が成功。通知領域では TLS 接続、ボタン押下中の切断、再接続、終了後の再起動を確認した。回数の保存は対象外。自作の RDP 試験クライアントとローカルの Unix ソケットを使用。物理 Windows 端末、顧客間の本番隔離、ホスト間移動は未検証。

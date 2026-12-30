@@ -332,6 +332,7 @@ static void replay(unsigned owner, Message *list) {
     list->n = 0;
 }
 static unsigned switch_workspace(unsigned action, u32 *hwnd);
+static int tray_input(unsigned action, u32 time);
 static void queue_input(const u8 *record, u32 time) {
     if (!valid_layout_record(record, workspace))
         fail("invalid or full key queue", record[0]);
@@ -363,6 +364,8 @@ static void queue_input(const u8 *record, u32 time) {
         unsigned action = pointer_action(record);
         if (action != CancelPointer)
             cursor_position = slot * Width + pointer_x(record) + (pointer_y(record) << 16);
+        if (workspace && tray_input(action, time))
+            return;
         if (capture_owner && action != WheelUp && action != WheelDown)
             slot = capture_owner - 1;
         else if (workspace)

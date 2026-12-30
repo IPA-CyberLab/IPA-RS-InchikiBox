@@ -8,7 +8,7 @@
 
 Linux 側の CPU に合う `InchikiBox-Linux-x86_64.tar.gz` または `InchikiBox-Linux-aarch64.tar.gz` だけを展開します。信頼できる経路で SHA-256 を確認し、所有者以外がアクセスできない短いパスを使います。アーカイブを展開したディレクトリで `tools/rdp-start new` を実行します。コンパイラは不要です。初回だけ取得が必要な Node.js の検証を含みます。Windows 側の接続設定は Linux 用にも、`InchikiBox-Windows.tar.gz` にも同じ内容で入っています。任意の起動スクリプトは Windows 用のアーカイブに入っています。Windows では `tar.exe -xf .\InchikiBox-Windows.tar.gz` で取り出せます。
 
-再生成はレビュー済みのコミットで `tools/rdp-package` を実行します。出力は `build/rdp-release/` です。ビルド環境で `tools/rdp-node fetch && tests/rdp-package` を実行すると、3 つのアーカイブを展開し、PE とホストの CPU、両 ISA の自作 DLL、Windows 用の設定を検査します。手元と同じ CPU の配布物で下の 10 種類の画面を操作します。
+再生成はレビュー済みのコミットで `tools/rdp-package` を実行します。出力は `build/rdp-release/` です。ビルド環境で `tools/rdp-node fetch && tests/rdp-package` を実行すると、3 つのアーカイブを展開し、PE とホストの CPU、両 ISA の自作 DLL、Windows 用の設定を検査します。手元と同じ CPU の配布物で下の 12 種類の画面を操作します。
 
 ## 起動するアプリを選ぶ
 
@@ -23,6 +23,7 @@ Linux で次のうち 1 つを実行します。ソース版は `tools/rdp-start
 | `tools/rdp-start new diary` | [予定表と日別メモ](remote.md#予定表と日別メモ) | 「次の窓」を 2 回、日付を選んで記入。Ctrl+S でその月を保存 |
 | `tools/rdp-start new journal` | [共有日記](#共有日記) | 左で複数行を編集して Ctrl+S、右の「開く」で同じ文書を読み込み |
 | `tools/rdp-start new worklog` | [作業記録](#作業記録) | 左で入力して Enter、右で種類を選んで確認。Ctrl+S で全種類を保存 |
+| `tools/rdp-start new iconarea` | [通知領域](#通知領域) | 右下の封筒とメモを左クリック。各窓の表示切り替えと右クリックでのリセットも試せます |
 | `tools/rdp-start new sticky` | [4 枚の付箋](remote.md#机の付箋) | 文字を入力、Enter で次の欄、Ctrl+S で保存、Ctrl+N で重ねる |
 | `tools/rdp-start new tray` | [仕分け箱](remote.md) | 左で文書を複数選び「保管する」、右で選び「受信に戻す」 |
 | `tools/rdp-start new stamp` | [絵工房](remote.md#絵工房で小さな-bmp-を作る) | 色を選びマスを塗る。Ctrl+Z で戻す。左から送信して右で取り込む |
@@ -312,3 +313,13 @@ Linux の配布物で `tools/rdp-start new journal`、Windows の起動補助で
 4. Esc は両方の窓を終了します。再起動は先に表示された `RESUME` のコマンドを使います。右で「開く」か Ctrl+O を選ぶと保存した履歴を確認できます。F5 で今回の履歴に戻ります。
 
 切断してもプロセスが動いていれば、入力途中の内容や今回の履歴は残ります。セッション終了後、保存していない記録は復元できません。Windows の監査ログの保管には使えません。
+
+## 通知領域
+
+配布物の Linux 側では `tools/rdp-start new iconarea`、ソースツリーでは `tools/rdp-notes new iconarea` を実行します。Windows 側の起動補助には `-Desktop iconarea` を指定します。x64 の「受信箱」と ARM64 の「作業メモ」は、通知操作だけを試すための自作アプリです。実際のメールや外部のサービスには接続しません。
+
+1. 右下の封筒かメモにポインターを合わせると、対応する名前が出ます。左クリックすると該当する窓の確認回数が増え、右クリックでその窓の回数が 0 に戻ります。
+2. 「一時的に隠す」を押すと残ったアイコンが右に詰まります。「再表示する」で戻せます。「登録を解除」と「再登録する」ではアイコン自体を作り直します。
+3. ボタンを押したまま接続を切ると、そのクリックは取り消されます。同じセッションへの再接続なら回数は残ります。セッションを終了してから再開した場合は 2 窓とも 0 から始まります。回数はファイルに保存しません。
+
+`tests/notification-ui` は両アプリの ISA と起動順を入れ替え、同じ 17 枚の画面と照合します。`tests/rdp-check` は RDP の入力と画面転送を通して同じハッシュを検査します。通知バナー、履歴センター、実際のメールの送受信は試験していません。

@@ -10,6 +10,7 @@ const profiles = {
     desk720: {suite: 'appdesk', owner: 'rdp-desk720', check: 'DeskTallDate', after: 'DeskTallResume',
         first: 'start', again: 'start'},
     worklog: {suite: 'worklog', owner: 'rdp-worklog', check: 'Worklog', first: 'start', again: 'start'},
+    iconarea: {suite: 'iconarea', first: 'start', again: 'start'},
     journal: {suite: 'journal', first: 'left', again: 'left'},
     calendar: {suite: 'almanac', first: 'start'},
     diary: {suite: 'daybook', owner: 'rdp-diary', check: 'Daybook', first: 'start', again: 'start'},
@@ -28,7 +29,25 @@ const alt = (...keys) => [scan(56), ...keys, scan(56, 0x8000)];
 const shift = (...keys) => [scan(42), ...keys, scan(42, 0x8000)];
 const text = s => [...s].map(c => unicode(c.charCodeAt(0)));
 async function exercise(profile, expect, connect, ctrl) {
-    if (profile === 'worklog') {
+    if (profile === 'iconarea') {
+        const right = (x, y) => [pointer(0xa000, x, y), pointer(0x2000, x, y)];
+        await expect('inbox', drag(1002, 362));
+        await expect('one', ...click(1002, 362));
+        await expect('memo', press(1002, 362), drag(974, 362), release(974, 362));
+        await expect('both', ...click(974, 362));
+        await expect('away', drag(400, 301));
+        await expect('hidden', ...click(111, 242));
+        await expect('second', ...click(1002, 362));
+        await expect('reset', ...right(1002, 362));
+        await expect('shown', ...click(111, 242));
+        await expect('clear', ...right(1002, 362));
+        await expect('removed', ...click(877, 242));
+        await expect('restored', ...click(877, 242));
+        await expect('pressed', press(1002, 362));
+        await connect('reconnected');
+        await expect('clearagain', drag(1002, 362));
+        await expect('final', ...click(1002, 362));
+    } else if (profile === 'worklog') {
         const enter = stroke(28), next = stroke(60), filter = stroke(61);
         await expect('missing', ...enter);
         await expect('draft', ...text('東京行きの準備'));
@@ -161,7 +180,11 @@ async function exercise(profile, expect, connect, ctrl) {
     } else throw new Error('unexpected application');
 }
 async function resume(profile, expect, ctrl) {
-    if (profile === 'worklog') {
+    if (profile === 'iconarea') {
+        // Notification registrations and the counters belong to live windows.
+        await expect('one', ...click(1002, 362));
+        await expect('both', ...click(974, 362));
+    } else if (profile === 'worklog') {
         await expect('opened', ...click(642, 309));
         await expect('preserved', ...click(195, 177), ...text('新しい旅'), ...stroke(28));
         await expect('latest', ...click(918, 308));

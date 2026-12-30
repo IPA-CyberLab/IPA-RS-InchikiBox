@@ -1,0 +1,32 @@
+#!/bin/bash
+# One desktop, two Windows notification formats and one icon number.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C.UTF-8
+mode=iconarea
+program=tests/$mode
+(cd "$program"; sha256sum -c SHA256SUMS)
+tools/preflight build/inchiki build/seat build/web-test
+dir=$(mktemp -d)
+cleanup() {
+    local child
+    for child in $(jobs -pr); do kill "$child" 2>/dev/null || true; done
+    rm -rf "$dir"
+}
+trap cleanup EXIT
+host=$dir
+layout=--workspace
+mkdir -p build/folio-check
+declare -A expected
+while read -r digest path; do expected[$path]=$digest; done <"$program/frames.sha256"
+source tests/remote-helper.sh
+source tests/panels/exercise.sh
+source "$program/exercise.sh"
+for order in forward reverse cross swap; do
+    volume=$dir/$order
+    build/inchiki --create-state "$volume"
+    open_desktop_pair "$order"
+    exercise_icons
+    stop
+    echo "notification area $order legacy, v4, hover, hide, remove, reconnect and redisplay"
+done

@@ -149,6 +149,7 @@ static unsigned draw_order(unsigned *out) {
 #include "titlebar.h"
 #include "menuview.h"
 #include "barview.h"
+#include "trayview.h"
 // All backing memory and decorations remain private to the broker.
 // The saved pixels point into this owner's original visible bank.
 typedef struct {
@@ -237,6 +238,7 @@ static unsigned compose_rows(const u8 *dirty) {
         background_row(p, y);
         for (unsigned j = 0; j < count; j++)
             overlay(p, y, order[j]);
+        tray_overlay(p, y);
         draw_drop(p, y);
         menu_overlay(p, y);
         if (row_stream) {
