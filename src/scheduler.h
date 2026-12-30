@@ -253,6 +253,10 @@ static void switch_in(GuestThread *t) {
     if (!t->started) {
         t->started = 1;
         notify_threads(2);
+    } else if (t->next_job) {
+        // Keep the worker's TEB and thread-local state. A new callback
+        // is not a new thread attach.
+        begin_thread_entry(t);
     }
 }
 // Keep the thread asleep in WaitBatch. Directory and file lock

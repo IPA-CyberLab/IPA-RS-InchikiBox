@@ -20,6 +20,7 @@ enum {
     EventCall,
     LanguageCall,
     ThreadCall,
+    PoolCall,
     WindowCall,
     GraphicsCall,
     HeapCall,

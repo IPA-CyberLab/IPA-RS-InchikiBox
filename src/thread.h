@@ -2,9 +2,18 @@
 // and never in the middle of an API, TLS notification or read-modify-write.
 #define TLS_VECTOR (TEB + 0x3000)
 #define SLOTS (TEB + 0x1480)
-enum { ThreadHandle = 0x60000, Quantum = 512, Runnable = 0, Suspended, Blocked, Terminated };
+enum {
+    ThreadHandle = 0x60000,
+    Quantum = 512,
+    Runnable = 0,
+    Suspended,
+    Blocked,
+    Terminated,
+    PoolIdle
+};
 typedef struct {
-    u64 regs[32], ip, start, parameter, second, waiting_on, until;
+    u64 regs[32], ip, start, parameter, second, third, waiting_on, until;
+    unsigned pool_thread, next_job;
     u8 simd[32][16];
     FloatState floating;
     int z, c, n, v, p, af, df, started, open;
@@ -274,6 +283,11 @@ static void setup_call(u64 address, u64 arg, u64 reason, u64 return_to) {
         save(reg[4], 8, return_to);
     }
 }
+static void begin_thread_entry(GuestThread *t) {
+    setup_call(t->start, t->parameter, t->second, THREAD_RETURN);
+    reg[arm ? 2 : 8] = t->third;
+    t->next_job = 0;
+}
 #include "threadcopy.h"
 #include "apc.h"
 static void start_apc(void);
@@ -300,7 +314,7 @@ static void next_startup_call(void) {
         setup_call(entry, 0, 0, THREAD_RETURN);
         return;
     case 2:
-        setup_call(t->start, t->parameter, t->second, THREAD_RETURN);
+        begin_thread_entry(t);
         if (apcs[running].count)
             start_apc();
         return;
@@ -346,10 +360,12 @@ static void exit_process(u32 status) {
 static void end_thread(u32 status) {
     if (in_callback)
         fail("thread exit inside TLS callback", pc);
+    if (threads[running].pool_thread)
+        fail("thread exit inside pool callback", running);
     retire_fiber();
     int others = 0;
     for (unsigned i = 0; i < thread_count; i++)
-        others += i != running && threads[i].state != Terminated;
+        others += i != running && threads[i].state != Terminated && threads[i].state != PoolIdle;
     if (!others) {
         exit_process(status);
         return;

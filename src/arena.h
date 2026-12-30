@@ -31,7 +31,8 @@ enum {
     NetApiAllocation,
     PolicyAllocation,
     MibTableAllocation,
-    SspiAllocation
+    SspiAllocation,
+    WorkAllocation
 };
 typedef struct {
     u64 handle;

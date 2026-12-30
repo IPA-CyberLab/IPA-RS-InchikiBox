@@ -63,7 +63,7 @@ observe() {
         case $suite in
             txleft|txmiddle|txright|txclear|txclip|txclipr|txclipfree|txwide)
                 tests/check-draw "$suite" "$raw" ;;
-            txsqueeze|txblankwrap|txtailwrap|txleadwrap|txpadwrap|txmaxwrap|ioeofstate|timerdispatch)
+            txsqueeze|txblankwrap|txtailwrap|txleadwrap|txpadwrap|txmaxwrap|ioeofstate|timerdispatch|poolwork)
                 expected=expected ;;
             txwrap|txwords)
                 # The measured width differs for the two word breaks.
@@ -116,12 +116,13 @@ observe() {
 # The Windows records retain unsuccessful conversions and output guards.
 # Allow quick reproduction of just these imports on either physical host.
 usage() {
-    echo 'usage: tests/native-entrypoints [--contracts|--temporary|--profile|--topology|--shell|--arguments|--images|--binary|--timers]' >&2
+    echo 'usage: tests/native-entrypoints [--contracts|--temporary|--profile|--topology|--shell|--arguments|--images|--binary|--timers|--pool]' >&2
     exit 2
 }
 (( $# <= 1 )) || usage
 case ${1:-} in
     --timers) observe timerdispatch 96; exit 0 ;;
+    --pool) observe poolwork 96; exit 0 ;;
     --binary|--images|--arguments|--shell|--topology|--profile|--temporary|--contracts|'') ;;
     *) usage ;;
 esac
@@ -271,7 +272,7 @@ done
 for name in ghc313 ghc416 ghc517 ghc518 ghcnear ghcabove ghcfar ghcside ghcring ghcother ghcblue ghcgreen ghcedge ghcleft ghcupper ghclower; do
     observe "$name" 96
 done
-for name in apcqueue apcwait apcmany apcsignal apcnested apcthread apcwake apcdrop apcnt apclive apcexit apcrepeat timerdispatch; do
+for name in apcqueue apcwait apcmany apcsignal apcnested apcthread apcwake apcdrop apcnt apclive apcexit apcrepeat timerdispatch poolwork; do
     observe "$name" 96
 done
 for name in exwrite exevent expair exchain exthreads exresult exsync excursor exerrors exlarge exdup exnotify; do

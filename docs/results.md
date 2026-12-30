@@ -3932,3 +3932,14 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 - `tests/watch.c` は異なる期限の順序、既に渡した通知の再確認、別の発行者による予約の再利用拒否を人工時計で検査。単体試験 5 組と、無最適化・最適化双方の APC、非同期 I/O、完了キュー計 100 件、最適化の 12 組が完走。最後の確認と同時に別プロセスが取り消す場合の実 Windows の競合順序は未検証。
 
 [e9c12c86 のコンソール試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52760541458) も `tools/compare` で再照合。Linux 352 行、Windows 104 行から作る同一 PE の 208 組は一致。GitHub Actions の Linux 2 CPU、Windows 11 ARM64 英語版と補助の Windows Server x64 での結果であり、今回のタイマー変更より前の実行。
+
+### 既定のスレッドプール
+
+`tools/host && tests/native-entrypoints --pool && tests/runtime-values`。Linux x86-64 のゲストプロセスで、両 CPU 向けの同一 PE を無最適化、最適化の各ホストビルドに渡した。
+
+|自作 PE|検査内容|x64 と ARM64 の手元の結果|
+|---|---|---|
+|`poolwork`|旧式、単発、反復の各コールバック引数、作業 25 回、同期オブジェクト 4 種、待機の切離しと実行中の閉鎖|各 18 項目一致|
+|`poolqueue`|2 本を同時に待機、64 件から指定した作業の 62 件を取消、他の項目の順序、実行中の終了待ち、16 個の枠の再利用|`PCQF`、終了 0|
+
+2 本 × 両 ISA × ホスト 2 設定 × 12 回の 96 回すべて同じ出力。最適化ビルドで追加の APC・入出力等の抜粋 102 記録と 8 組の試験を確認し、`tests/worklog-ui` の 4 通りの再開も成功。単体試験は `systems localwait mailbox scm watch objects` が通った。`poolwork` だけを Windows の比較用に追加した。日本語版 Windows 11 と物理ホストでの結果は未検証。

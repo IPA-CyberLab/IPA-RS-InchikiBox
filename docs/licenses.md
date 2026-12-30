@@ -1335,3 +1335,5 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 管理ハンドルの通知処理、`tests/scdirectory` と `tests/scsetupnotice`、共通の通知構造体は自作 MIT。既存の Ubuntu LLVM 18.1.3 で CRT なしの PE を生成し、両 CPU でそれぞれ 15 と 13 インポートを自作 DEF に照合した。試験媒体、制御用 PE、サービスはプロジェクト内の閉じた試験専用。新たな第三者のソース、配布物、実行時依存はない。
 
 待機可能タイマーの完了関数、`tests/timerdispatch`、`tests/timerhost`、`tests/timerquota` は自作 MIT。Ubuntu LLVM 18.1.3 で CRT なしの両 PE を生成し、各 16、17、12 インポートを自作 DEF と照合した。`timerhost` は既存の自作試験サービスを利用する。Windows 比較で使う `timerdispatch` は無名の同期オブジェクトと自プロセスのスレッドのみを使用。追加の第三者コード、実行用ライブラリ、素材はない。
+
+既定のスレッドプールと `tests/poolwork`、`tests/poolqueue` は公開された Win32 の呼出し仕様を参照した自作 MIT。既存の Ubuntu LLVM 18.1.3 で CRT なしの PE を生成、x64、ARM64 でそれぞれ 27、17 インポートを自作 DEF と照合した。`poolwork` の自プロセス内の検査だけを Windows 比較に使う。外部のスレッドライブラリや実装コードは追加していない。

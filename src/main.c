@@ -1117,7 +1117,10 @@ static int dispatch_special(void) {
         u64 expected = stack_top(running) - (arm ? 0 : 32);
         if (nesting || in_callback || reg[arm ? 31 : 4] != expected)
             fail("invalid thread return frame", reg[arm ? 31 : 4]);
-        crt_return_thread((u32)reg[0]);
+        if (threads[running].pool_thread)
+            finish_pool_work();
+        else
+            crt_return_thread((u32)reg[0]);
     } else if (pc - GATE < ApiCount * GateStride || direct_service())
         gateway();
     else

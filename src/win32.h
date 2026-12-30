@@ -1,5 +1,6 @@
 #include "console.h"
 #include "waittimerapi.h"
+#include "poolwork.h"
 #include "consolectrl.h"
 #include "pipeasync.h"
 #include "rangelock.h"
@@ -574,6 +575,9 @@ static void gateway(void) {
         reg[0] = result;
         break;
     }
+    case PoolCall:
+        reg[0] = pool_api(id, a);
+        break;
     case ThreadCall:
         reg[0] = thread_api(id, a[0], a[1]);
         break;
