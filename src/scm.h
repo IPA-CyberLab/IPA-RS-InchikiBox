@@ -207,6 +207,7 @@ static void sc_complete(unsigned failure);
 #include "scgroup.h"
 #include "scconfig.h"
 #include "scnames.h"
+#include "scwatch.h"
 #include "scboot.h"
 static void sc_status(Message *m, unsigned bytes) {
     const u32 *status = service_group.count ? service_group.entries[service_group.selected].status : scm.status;
@@ -315,10 +316,15 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
         m->value = sc_assign(owner, slot, 1, m->a | 1);
         return 0;
     }
+    if (m->op == ScReceive)
+        return sc_receive(owner, m, n);
     ScHandle *h = sc_handle(owner, m->value);
     if (!h)
         return 6;
+    if (m->op == ScWatch || m->op == ScUnwatch)
+        return sc_subscribe(h, m, n);
     if (m->op == ScClose) {
+        sc_forget(m->value);
         if (h->kind == 2)
             scm.refs--;
         h->kind = 0;
@@ -528,7 +534,9 @@ static void service_request(unsigned owner, Channel *channel) {
     m->n = 0;
     int defer = 0;
     unsigned err;
-    if (service_mode && owner && (m->op == ScLookup || m->op == ScEnumerate))
+    if (owner && (m->op == ScWatch || m->op == ScUnwatch || m->op == ScReceive))
+        err = 5;
+    else if (service_mode && owner && (m->op == ScLookup || m->op == ScEnumerate))
         err = 5; // no extra authority for an installer or service worker
     else if (job_worker(owner))
         err = own_worker(&installing, m, n);
@@ -543,10 +551,15 @@ static void service_request(unsigned owner, Channel *channel) {
         m->value = 0;
         m->error = err;
     }
+    if (!err && sc_tracked)
+        sc_capture();
     if (!defer)
         respond(channel);
 }
 static void service_disconnect(unsigned i) {
+    if (!i)
+        while (sc_tracked)
+            sc_untrack(__builtin_ctz(sc_tracked));
     if ((start_installed || boot_network) && (!i || job_worker(i))) {
         install_disconnect(i);
         return;

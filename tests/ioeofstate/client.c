@@ -1,7 +1,8 @@
 // Record the first return before waiting. The NT and Win32 completion
 // paths can otherwise look identical after STATUS_PENDING is consumed.
 #include "../ioevent/api.h"
-static void completion(H token, Io *result, U reserved) {
+static __attribute__((aligned(IO_COMPLETION_ALIGNMENT))) void completion(H token, Io *result,
+                                                                         U reserved) {
     CHECK(GetCurrentThreadId() == issuer && token == &stamp && result == &io && !reserved, 71);
     calls++;
 }

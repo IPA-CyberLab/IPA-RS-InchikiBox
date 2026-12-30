@@ -8,6 +8,10 @@ static int modal_wait(u64 deadline) {
     encode(wait.data, 8, WINDOW_WAIT);
     encode(wait.data + 8, 8, deadline);
     u64 result = rpc(&wait);
+    if (wait.c == ScWaitReady && sc_waiting) {
+        sc_collect_local();
+        return 1;
+    }
     if (wait.c == PipeDeferred && wait.notices && collect_notices) {
         collect_notices(0);
         return 1; // Check again for a timer, cancellation or input.

@@ -11,6 +11,9 @@ typedef struct {
 } ScEntry;
 // Slots are stable across filtering, start and stop. The stored record
 // and a persistent service started in this broker are the same object.
+static unsigned sc_entry_slot(const ScHandle *h) {
+    return h->kind == ScStored ? 0 : h->kind == 2 ? 1 : 2 + h->kind - GroupHandle;
+}
 static int sc_entry(unsigned i, ScEntry *out) {
     static const u32 stopped[7] = {ServiceOwn, ServiceStopped};
     if (!i) {
@@ -59,7 +62,7 @@ static unsigned service_enumerate(const ScHandle *h, Message *m, unsigned n) {
     if (dependents) {
         if (h->kind < 2)
             return 6;
-        unsigned slot = h->kind == ScStored ? 0 : h->kind == 2 ? 1 : 2 + h->kind - GroupHandle;
+        unsigned slot = sc_entry_slot(h);
         if (!sc_entry(slot, &root))
             return 6;
         if (h->owner || !(h->access & ScDependentAccess))

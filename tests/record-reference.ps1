@@ -297,13 +297,20 @@ function Invoke-RecordProbe {
                                   'ntcoldclose','ntzerofast','ntgrow','ntmode','ntduppos','msiabsent','msicodelen',
                                   'normastral','normreorder','normblock','normreplace','clipnotice','clipcount','cliplate',
                                   'normstack','normshift','normtight','normspare','normchain','normspill','normlate',
-                                  'txsqueeze','txblankwrap','txtailwrap',
+                                  'txsqueeze','txblankwrap','txtailwrap','txleadwrap','txpadwrap',
                                   'normreserved','normshort','normtail','normmixed',
                                   'clipdict','clipmeta','cliptext','clipblob','clipupdate','cliprepeat','clipmix','cliplisten',
                                   'udfault','normforms','normerrors','normlimits','normexports',
                                   'normspace','normprefix','normorder','normretry','normscale',
                                   'msiverlang','msiverify','msivolume','msireuse','msireplace','msiclear','msirules','msifileparts','msilookup','msiposition','msicolumns','msichunks','msienumex','msiexargs','msiindexes','editscope','editmarks','editoffset','editquota','editcascade','editmetrics','editinset','editsplits','editwords','editchars','editdigit','editbracket','editundoformat','edithitthreshold','editpunct','editcontrol','editreflow','editwrap','editdelim','bytelock','sharedlock','rangeevents','rangeasync','rangethread','rangezero','rangeport','rangent','rangepoint','rangeflags','vervolume' -and
                         $report -cne (Get-Content "$Folder/expected.txt")) {
+                        $recordFailures.Add($Opt)
+                    }
+                    # X/Y/Z have equal advances in IB16. The auxiliary Server
+                    # measures different widths. Keep the complete Server trace.
+                    if ($Opt -eq 'txmaxwrap' -and $Auxiliary -and $serverSystem -and
+                        $Guest -eq 'x86_64' -and $Locale -eq 'en-US' -and
+                        $report -cne (Get-Content "$Folder/observed.txt")) {
                         $recordFailures.Add($Opt)
                     }
                     if ($Opt -eq 'editwatch') {

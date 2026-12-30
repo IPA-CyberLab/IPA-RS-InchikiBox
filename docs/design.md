@@ -3670,3 +3670,13 @@ Windows 11 Win32 の [ReadEventLogW](https://learn.microsoft.com/en-us/windows/w
 Windows 11 の [ReadFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile)、[ファイル終端の判定](https://learn.microsoft.com/en-us/windows/win32/fileio/testing-for-the-end-of-a-file)、[NtReadFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntreadfile)、[OVERLAPPED](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ns-minwinbase-overlapped) に沿って、開始時に既に終端と分かる場合と保留後に完了する場合を区別する。元の 3 本は完了後の記録を検査するため、保留を経たかどうかはその記録だけから決められない。
 
 `ioeofstate` は毎回別の空ファイルを作り、非同期 NT、非同期 Win32、同期ハンドルと OVERLAPPED を用いた Win32 を各 2 回測る。ファイル終端とそれより後ろで、最初の戻り値、待機後の結果、書き換えた領域、イベント、呼び出しスレッドへの通知、位置、サイズを区別する。保留なら完了を待ってから領域に触れる。通知関数も自作 PE 内のものだけを使う。
+
+### サービス状態の変更通知
+
+Windows 11 Win32 の [NotifyServiceStatusChangeW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-notifyservicestatuschangew)、[同 A 版](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-notifyservicestatuschangea)、[SERVICE_NOTIFY_2W](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_notify_2w)、[SERVICE_STATUS_PROCESS](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_status_process) が対象。通知バッファは Win64 の 80 バイト。版、関数、利用者の文脈、パディングを保持して、オフセット 24、28、64、72 に通知の結果を書き込む。呼び出し時の返り値は Win32 エラーコード。
+
+制御側プロセスに限り `SERVICE_QUERY_STATUS` のあるサービスハンドルで状態の変化を 1 件ずつ購読する。仲介側はハンドルの所有者と有効世代を照合する。最初に条件を満たした時点の状態と順番を残し、同じ状態のまま続けて購読しても二度目は次の遷移を待つ。通常の状態 7 種、削除保留、共有プロセスの PID を扱う。購読中のハンドルを閉じるか登録スレッドが終了すると未配達分を解放する。
+
+ゲスト側でコールバック先、構造体のアドレス、スレッドと APC の空き枠を管理する。待機中に対象の状態が発生したら仲介側が待機処理を一旦戻す。コールバックは登録スレッドが通知を受け取れる待機に入ったときに限り、既存の Windows x64 または ARM64 の呼出規約で実行する。待機と同時にオブジェクトの取得が確定した場合は、取得結果を保持する。通知のための常駐ポーリングは起動しない。
+
+管理ハンドルによる全体の作成・削除一覧、ドライバー、遠隔のサービスマネージャーは対象外。重複登録はこの実装では 1242 を返す。拒否時の細かなエラー値と配達直前の競合には実 Windows での比較が必要。

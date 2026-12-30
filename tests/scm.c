@@ -1244,6 +1244,67 @@ static void configure(void) {
     saved_service = live_config = (ScRecord){0};
     service_mode = scm.installed = 0;
 }
+static void watch_burst(void) {
+    service_mode = 1;
+    configure_group("One,Two");
+    Message m = {.op = ScManager, .a = 5};
+    CHECK(!issue(&m));
+    u64 manager = m.value, handles[2];
+    for (unsigned j = 0; j < 2; j++) {
+        m = (Message){.op = ScOpen, .value = manager, .a = 4, .b = 6, .n = 6};
+        memcpy(m.data, j ? u"Two" : u"One", 6);
+        CHECK(!issue(&m));
+        handles[j] = m.value;
+        m = (Message){.op = ScWatch, .value = handles[j], .a = 8};
+        CHECK(request_as(1, &m) == 6);
+        CHECK(!issue(&m) && !m.a);
+    }
+    // Fire the last table entry first and change it again before
+    // reading. Both the order and the payload must survive that change.
+    SharedService *one = service_group.entries, *two = one + 1;
+    two->status[1] = ServiceRunning;
+    two->status[2] = 1;
+    sc_capture();
+    two->status[1] = ServicePaused;
+    two->status[2] = 3;
+    one->status[1] = ServiceRunning;
+    sc_capture();
+    CHECK(sc_ready && issue(&(Message){.op = ScReceive, .view = 1}) == 87);
+    m = (Message){.op = ScReceive};
+    CHECK(request_as(1, &m) == 5 && sc_ready);
+    CHECK(!issue(&m) && m.n == 36 && m.value == handles[1] && m.a == 8 && m.c == 1);
+    CHECK(decode(m.data + 4, 4) == ServiceRunning && decode(m.data + 8, 4) == 1);
+    CHECK(decode(m.data + 28, 4) == guest_pid(1));
+    m = (Message){.op = ScReceive};
+    CHECK(!issue(&m) && m.value == handles[0] && m.a == 8 && !m.c && !sc_ready);
+    m = (Message){.op = ScWatch, .value = handles[0], .a = 8};
+    CHECK(!issue(&m) && !m.a);
+    one->status[5] = 99;
+    sc_capture();
+    CHECK(!sc_ready);
+    one->status[1] = ServicePausing;
+    sc_capture();
+    one->status[1] = ServiceRunning;
+    sc_capture();
+    CHECK(sc_ready);
+    CHECK(!issue(&(Message){.op = ScClose, .value = handles[0]}) && !sc_ready);
+    m = (Message){.op = ScWatch, .value = handles[1], .a = 64};
+    CHECK(!issue(&m) && m.a == 1);
+    CHECK(!issue(&(Message){.op = ScUnwatch, .value = handles[1]}) && !sc_tracked && !sc_ready);
+    CHECK(issue(&(Message){.op = ScUnwatch, .value = handles[1]}) == 87);
+    CHECK(!issue(&(Message){.op = ScClose, .value = handles[1]}));
+    CHECK(!issue(&(Message){.op = ScClose, .value = manager}));
+    memset(&scm, 0, sizeof scm);
+    memset(&service_group, 0, sizeof service_group);
+}
+static void watch_deleted(u64 full) {
+    Message m = {.op = ScWatch, .value = full, .a = ScDeletePending};
+    CHECK(!issue(&m) && !m.a);
+    CHECK(!issue(&(Message){.op = ScDelete, .value = full}) && scm.deleted);
+    m = (Message){.op = ScReceive};
+    CHECK(!issue(&m) && m.value == full && m.a == ScDeletePending && m.b == 1072 && !m.n);
+    CHECK(issue(&(Message){.op = ScWatch, .value = full, .a = 8}) == 1072);
+}
 void boot(void) {
     configure();
     protected_records();
@@ -1260,6 +1321,7 @@ void boot(void) {
     stop_reasons();
     pause_controls();
     shared();
+    watch_burst();
     service_mode = 1;
     select_service("/pe/selected.exe");
     Message m = {.op = ScManager, .a = 1};
@@ -1286,8 +1348,8 @@ void boot(void) {
     u64 reader = m.value;
     m = (Message){.op = ScDelete, .value = reader};
     CHECK(issue(&m) == 5 && !scm.deleted);
-    m.value = full;
-    CHECK(!issue(&m) && scm.installed && scm.deleted);
+    watch_deleted(full);
+    CHECK(scm.installed && scm.deleted);
     m = make(admin, u"", 4);
     m.op = ScOpen;
     CHECK(issue(&m) == 1072);
@@ -1320,6 +1382,7 @@ void boot(void) {
     m.c = ServiceKernel;
     CHECK(!issue(&m) && scm.installed && scm.status[0] == ServiceKernel);
     full = m.value;
+    CHECK(issue(&(Message){.op = ScWatch, .value = full, .a = 1}) == 50);
     m = (Message){.op = ScDelete, .value = full};
     CHECK(!issue(&m) && scm.deleted);
     m = (Message){.op = ScStart, .value = full};

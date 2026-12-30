@@ -22,6 +22,10 @@ enum {
     VolumeBytes = BaseVolume, // upper bound of a single transfer
     NameUnits = 64,
     SharedServices = 5,
+    ScWatchLimit = SharedServices + 2,
+    ScStateMask = 0x7f,
+    ScDeletePending = 0x200,
+    ScWaitReady = 0x73636e74,
     ScEnumLimit = SharedServices + 1, // shared host and stored service
     ScEnumBytes = 40 + 4 * NameUnits,
     ScCommentBytes = 127 * 2,
@@ -289,7 +293,10 @@ enum {
     LogRead,
     LogWatch,
     Pulse,
-    LastRequest = Pulse,
+    ScWatch,
+    ScUnwatch,
+    ScReceive,
+    LastRequest = ScReceive,
     Chunk = 256
 };
 enum {

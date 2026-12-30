@@ -1,0 +1,27 @@
+#!/bin/bash
+# The session owns both sides and the named test event.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+for name in scnotice scpause scpauses; do
+    (cd "tests/$name"; sha256sum -c --strict --quiet SHA256SUMS)
+done
+verify() {
+    local expected=$1 result rc=0
+    shift
+    result=$(timeout 12 build/inchiki "$@" </dev/null) || rc=$?
+    if [[ $rc != 0 || $result != "$expected" ]]; then
+        echo "Service notices got '$result' exit $rc, expected '$expected'" >&2
+        exit 1
+    fi
+}
+for cpu in x86_64 aarch64; do
+    for worker in x86_64 aarch64; do
+        client=tests/scnotice/$cpu.exe
+        verify NRPpCcQsX --args S --service S0 "$client" "tests/scpause/$worker.exe"
+        for order in S1,S0 S0,S1; do
+            verify NRAPpCcQbsX --args G --service-group "$order" "$client" "tests/scpauses/$worker.exe"
+        done
+        echo "Service notices $cpu + $worker immediate, rearm, cancel, alertable thread, pause, continue and stop"
+    done
+done

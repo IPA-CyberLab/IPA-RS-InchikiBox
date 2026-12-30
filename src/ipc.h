@@ -31,7 +31,7 @@ static u64 rpc(Message *m) {
         n = m->a ? ProductBytes + LinkStates + LinkLimit + LinkHeader : ProductBytes;
     if (op == LogRead)
         n = FileBytes;
-    if (op == ScControl && m->view)
+    if (op == ScReceive || (op == ScControl && m->view))
         n = 36;
     if (op == ScLookup)
         n = 2 * (NameUnits - 1);

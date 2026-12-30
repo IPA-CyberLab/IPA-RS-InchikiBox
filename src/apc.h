@@ -11,7 +11,11 @@ typedef struct {
 } ApcQueue;
 static ApcQueue apcs[ThreadLimit];
 static void resume_wait(GuestThread *thread, u32 status);
+static unsigned sc_waiting;
+static void sc_collect_local(void);
 static int has_apc(int alertable) {
+    if (alertable && sc_waiting)
+        sc_collect_local();
     return alertable && apcs[running].count;
 }
 static u32 alert_apc(void) {
@@ -81,6 +85,7 @@ static void wake_apc(unsigned slot) {
         yield_thread = 1;
     }
 }
+#include "scwatchapi.h"
 static u64 queue_apc(u64 target, u64 handle, u64 cookie) {
     GuestThread *t = handle == ~1ul ? &threads[running] : thread_object(handle);
     if (!t)

@@ -184,6 +184,8 @@ static int packet(int op, int fd, Message *m, int reply) {
     if (!reply && m->op == ScControl && m->view)
         return m->view == 1 && m->n <= ScCommentBytes && !(m->n & 1) &&
                exact(op, fd, m->data, m->n);
+    if (m->op == ScWatch || m->op == ScUnwatch || m->op == ScReceive)
+        return !m->n || (reply && m->op == ScReceive && m->n == 36 && exact(op, fd, m->data, 36));
     if (m->op == ScEnumerate)
         return reply ? m->n <= ScEnumLimit * ScEnumBytes && !(m->n % ScEnumBytes) &&
                            exact(op, fd, m->data, m->n)
@@ -514,6 +516,15 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
         respond(channel);
         return;
     }
+    if (!owner && sc_tracked) {
+        sc_capture();
+        if (sc_ready) {
+            m->a = m->b = m->n = m->value = 0;
+            m->c = ScWaitReady;
+            respond(channel);
+            return;
+        }
+    }
     if (m->c)
         assign_packets(owner, m->b);
     for (unsigned j = 0; j < m->n; j += 16) {
@@ -667,6 +678,8 @@ static void handle_request(unsigned i) {
     unsigned cost = m->op == RenderList ? draw_cost(m) : m->n + 1;
     if (m->op == WaitBatch)
         cost += system_wait_charge(m->inherit);
+    if (m->op == ScReceive)
+        cost += 36; // maximum size of SERVICE_STATUS_PROCESS
     // Approved images have a fixed byte limit and a one-way cursor.
     // Each reply is still bounded by VolumeBytes.
     // Do not spend user I/O credit on loading the executable.
@@ -929,7 +942,7 @@ static void handle_request(unsigned i) {
         return;
     }
     if ((m->op >= ScManager && m->op <= ScAcknowledge) || m->op == ScConfig || m->op == ScLookup ||
-        m->op == ScEnumerate) {
+        m->op == ScEnumerate || m->op == ScWatch || m->op == ScUnwatch || m->op == ScReceive) {
         service_request(i, c);
         return;
     }

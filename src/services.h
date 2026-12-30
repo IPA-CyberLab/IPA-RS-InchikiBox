@@ -198,7 +198,18 @@ static u64 service_api(unsigned id, const u64 *a) {
         return rpc(&m);
     case ApiCloseServiceHandle:
         m.op = ScClose;
-        return rpc(&m);
+        if (!rpc(&m))
+            return 0;
+        sc_drop_local(a[0]);
+        return 1;
+    case ApiNotifyServiceStatusChangeW:
+    case ApiNotifyServiceStatusChangeA: {
+        // A DWORD status is returned directly instead of a BOOL.
+        u32 saved = last_error;
+        u32 status = sc_request_notice(a[0], a[1], a[2]);
+        last_error = saved;
+        return status;
+    }
     case ApiStartServiceA:
     case ApiStartServiceW:
         return start_service(a, id == ApiStartServiceW);
