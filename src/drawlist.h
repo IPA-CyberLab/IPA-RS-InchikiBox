@@ -36,7 +36,7 @@ static unsigned draw_cost(const Message *list) {
         if (op == Rectangle) {
             if (n || p[19])
                 return 0;
-        } else if (op == PaintText || op == BoundedText) {
+        } else if (op == PaintText || op == BoundedText || op == EditText) {
             u32 mode = little32(p + 20);
             unsigned tail = op == BoundedText ? TextClipBytes : 0;
             if ((tail && n <= tail) || n > 2 * TextUnits + tail || n % 2 || p[15] || p[19] ||

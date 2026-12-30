@@ -147,6 +147,66 @@ static void bounded(unsigned owner) {
             CHECK(!decode(pixel_at(frames->painted, (owner ^ 1) * Width + x, y), 3));
         }
 }
+// The same test font exercises narrow, wide and unchanged cells. A
+// normal PaintText record must keep the original bitmap advance.
+static void proportional(unsigned owner) {
+    static const u8 cells[8 + 3 * FontRecord] = {
+        'I',
+        'B',
+        'F',
+        '1',
+        3,
+        [8] = 'A',
+        [12] = 8,
+        [14] = 1,
+        [8 + FontRecord] = 'I',
+        [12 + FontRecord] = 8,
+        [14 + FontRecord] = 0x18,
+        [8 + 2 * FontRecord] = 'W',
+        [12 + 2 * FontRecord] = 8,
+        [14 + 2 * FontRecord] = 0x81,
+    };
+    font_data = cells;
+    font_length = sizeof cells;
+    validate_font();
+    clear_frames();
+    PaintArea *a = &frames->views[owner][0];
+    a->painting = 1;
+    a->w = Width;
+    a->h = Height;
+    change_region(&a->clip, 0, 0, 30, 2, 1);
+    a->bounds = describe_region(&a->clip);
+    item = (Message){
+        .op = EditText, .c = 0xff, .value = 1ul << 32, .n = 6, .data = {'I', 0, 'W', 0, 'A', 0}};
+    unsigned width;
+    CHECK(layout_string(&item, 0, &width) == 3 && width == 26);
+    list = (Message){0};
+    CHECK(append_draw(&list, &item) && draw_cost(&list) == 7);
+    encode(list.data, 2, EditText + 1);
+    CHECK(!draw_cost(&list));
+    encode(list.data, 2, EditText);
+    replay(owner, &list);
+    item.op = PaintText;
+    item.b = 1;
+    CHECK(layout_string(&item, 0, &width) == 3 && width == 24);
+    draw(owner, &item);
+    for (unsigned x = 0; x < 30; x++) {
+        int row0 = x == 1 || x == 2 || x == 7 || x == 14 || x == 18;
+        int row1 = x == 3 || x == 4 || x == 8 || x == 15 || x == 16;
+        CHECK(decode(pixel_at(frames->painted, owner * Width + x, 0), 3) == 255u * row0);
+        CHECK(decode(pixel_at(frames->painted, owner * Width + x, 1), 3) == 255u * row1);
+        CHECK(!decode(pixel_at(frames->painted, (owner ^ 1) * Width + x, 0), 3));
+    }
+    for (unsigned pitch = 4; pitch <= 14; pitch++) {
+        EditInk ink = {0, 8, pitch};
+        for (unsigned bits = 1; bits < 256; bits++) {
+            unsigned result = edit_bits(ink, bits);
+            CHECK(result && result < (1u << pitch));
+        }
+    }
+    font_data = font;
+    font_length = sizeof font;
+}
 static void raster(unsigned owner) {
     clear_frames();
     Message blt = {.op = BlitWrite,
@@ -290,6 +350,8 @@ void boot(void) {
         exercise(1);
         bounded(0);
         bounded(1);
+        proportional(0);
+        proportional(1);
         raster(0);
         raster(1);
         subviews(0);

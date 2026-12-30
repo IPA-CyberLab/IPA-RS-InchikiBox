@@ -5,7 +5,7 @@ static int edit_row_run(GuestWindow *c, const u16 *s, unsigned n, EditArea a, in
     unsigned start = 0;
     int run = x;
     for (unsigned i = 0; i < n;) {
-        EditGlyph g = edit_glyph(s + i, n - i, 0);
+        EditGlyph g = edit_glyph(s + i, n - i, 0, 1);
         int tab = s[i] == 9;
         int step = tab ? (int)edit_tab(&edit_line(c)->tabs, x - origin) : (int)g.width;
         int visible = x >= a.x && x + step <= a.right;

@@ -4,7 +4,7 @@ typedef struct {
     u16 pair[2];
     unsigned count, width;
 } EditGlyph;
-static EditGlyph edit_glyph(const u16 *s, unsigned n, unsigned mask) {
+static EditGlyph edit_glyph(const u16 *s, unsigned n, unsigned mask, int proportional) {
     if (!font_data || !n)
         fail("EDIT needs --font IB16.ibf", n);
     unsigned cp = s[0];
@@ -22,13 +22,14 @@ static EditGlyph edit_glyph(const u16 *s, unsigned n, unsigned mask) {
         if (edit_lead(mask) || edit_trail(mask))
             cp = g.pair[0] = '*';
     }
-    g.width = little16(glyph(cp) + 4);
+    const u8 *p = glyph(cp);
+    g.width = proportional ? edit_pitch(p) : little16(p + 4);
     return g;
 }
 static unsigned edit_width(const u16 *s, unsigned length, unsigned mask, unsigned stop) {
     unsigned width = 0;
     for (unsigned i = 0; i < length && width < stop;) {
-        EditGlyph g = edit_glyph(s + i, length - i, mask);
+        EditGlyph g = edit_glyph(s + i, length - i, mask, 0);
         width += g.width;
         i += g.count;
     }
@@ -37,7 +38,13 @@ static unsigned edit_width(const u16 *s, unsigned length, unsigned mask, unsigne
 static unsigned edit_advance(const EditTabs *tabs, const u16 *s, unsigned n, unsigned x) {
     if (*s == 9)
         return edit_tab(tabs, x);
-    return edit_width(s, n, 0, ~0u);
+    unsigned span = 0;
+    for (unsigned i = 0; i < n;) {
+        EditGlyph g = edit_glyph(s + i, n - i, 0, 1);
+        span += g.width;
+        i += g.count;
+    }
+    return span;
 }
 static int edit_start_x(GuestWindow *c, EditLine *e) {
     const EditVersion *v = edit_version(e);
@@ -129,19 +136,25 @@ static u64 edit_layout(GuestWindow *c, u32 m, u32 w, u32 l) {
         x += (int)edit_width(v->value + e->origin, w - e->origin, e->password, ~0u);
     return pair16(x, c->box.h > 16 ? (c->box.h - 16) / 2 : 0);
 }
-static int control_run(GuestWindow *c, const u16 *s, unsigned n, int x, int y, unsigned color,
-                       int selected, unsigned mask) {
+static int control_text_run(GuestWindow *c, const u16 *s, unsigned n, int x, int y, unsigned color,
+                            int selected, unsigned mask, unsigned op) {
     if (!n || x >= (int)c->box.w)
         return x;
-    Message m = {.op = PaintText, .a = x, .b = y, .c = color, .value = 1ul << 32};
+    Message m = {.op = op, .a = x, .b = y, .c = color, .value = 1ul << 32};
     int start = x;
     while (n && x < (int)c->box.w) {
-        EditGlyph g = edit_glyph(s, n, mask);
+        EditGlyph g = edit_glyph(s, n, mask, op == EditText);
         s += g.count;
         n -= g.count;
         unsigned chars = mask ? 1 : g.count;
-        if (m.n + chars * 2 > TextUnits * 2)
-            fail("control line layout", m.n);
+        if (m.n + chars * 2 > TextUnits * 2) {
+            // Keep a UTF-16 pair in one message even on a wide display.
+            if (selected)
+                control_fill(c, start, y - 1, x - start, 18, 0x854313);
+            record_draw(&c->dc, &m);
+            m.a = start = x;
+            m.n = 0;
+        }
         for (unsigned j = 0; j < chars; j++) {
             encode(m.data + m.n, 2, g.pair[j]);
             m.n += 2;
@@ -153,9 +166,14 @@ static int control_run(GuestWindow *c, const u16 *s, unsigned n, int x, int y, u
     record_draw(&c->dc, &m);
     return x;
 }
+static int control_run(GuestWindow *c, const u16 *s, unsigned n, int x, int y, unsigned color,
+                       int selected, unsigned mask) {
+    return control_text_run(c, s, n, x, y, color, selected, mask, PaintText);
+}
 static int edit_run(GuestWindow *c, const u16 *s, unsigned n, int x, int y, unsigned color,
                     int selected) {
-    return control_run(c, s, n, x, y, color, selected, edit_line(c)->password);
+    return control_text_run(c, s, n, x, y, color, selected, edit_line(c)->password,
+                            c->style & EMulti ? EditText : PaintText);
 }
 #include "editrowpaint.h"
 static void paint_edit(GuestWindow *c) {

@@ -1,10 +1,10 @@
 // IBF1 is a non-executable bitmap resource. The desktop broker validates
 // the whole fixed-width index before consuming any request.
 enum { FontRecord = 38, TextUnits = 256 };
-// Private RenderList record, outside the top-level request namespace.
-// Its 4 unsigned offsets are relative to the text origin and can
+// Private RenderList records, outside the top-level request namespace.
+// BoundedText has 4 offsets relative to the text origin. They can
 // further restrict the active paint clip, never replace it.
-enum { BoundedText = 0x1001, TextClipBytes = 8 };
+enum { BoundedText = 0x1001, EditText = 0x1002, TextClipBytes = 8 };
 static const u8 *font_data;
 static u64 font_length;
 static u32 little16(const u8 *p) {
@@ -59,6 +59,7 @@ static const u8 *glyph(unsigned cp) {
     }
     return box;
 }
+#include "editpitch.h"
 static unsigned layout_string(const Message *msg, const u8 **sequence, unsigned *advance) {
     if (!font_data)
         fail("text needs --font IB16.ibf", msg->op);
@@ -78,7 +79,7 @@ static unsigned layout_string(const Message *msg, const u8 **sequence, unsigned 
         } else if (cp >= 0xdc00 && cp <= 0xdfff)
             fail("unpaired UTF-16", cp);
         const u8 *entry = glyph(cp);
-        width += little16(entry + 4);
+        width += msg->op == EditText ? edit_pitch(entry) : little16(entry + 4);
         if (sequence)
             sequence[count] = entry;
         count++;
@@ -115,13 +116,19 @@ static inline void raster_string(Message *msg, unsigned w, unsigned h, PlacePixe
     unsigned offset = 0;
     for (unsigned i = 0; i < count && offset < right; i++) {
         const u8 *g = sequence[i];
-        unsigned advance = little16(g + 4);
+        unsigned natural = little16(g + 4);
+        unsigned advance = msg->op == EditText ? edit_pitch(g) : natural;
+        EditInk cell = {0};
+        if (advance != natural)
+            cell = edit_ink(g, advance);
         unsigned begin = left > offset ? left - offset : 0;
         unsigned end = right - offset < advance ? right - offset : advance;
         for (unsigned row = top; row < bottom; row++) {
             if (y + row < 0 || y + row >= h)
                 continue;
             unsigned bits = little16(g + 6 + row * 2);
+            if (advance != natural)
+                bits = edit_bits(cell, bits);
             for (unsigned col = begin; col < end; col++) {
                 if (x + col < 0 || x + col >= w)
                     continue;

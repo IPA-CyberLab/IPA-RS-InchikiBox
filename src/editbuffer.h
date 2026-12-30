@@ -51,8 +51,9 @@ _Static_assert(sizeof(ControlBuffer) == sizeof(EditLine), "control reservation")
 // A trailing hard break has an empty final line. Even the narrowest
 // wrap width advances over at least one complete cluster.
 typedef struct {
-    u16 first, end;
+    u16 first, end : 15, retained : 1;
 } EditRow;
+_Static_assert(EditCapacity < (1u << 15) && sizeof(EditRow) == 4, "compact row offsets");
 typedef struct {
     unsigned count;
     EditRow rows[EditCapacity + 1];

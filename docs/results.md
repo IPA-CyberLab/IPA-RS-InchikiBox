@@ -3568,3 +3568,14 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 - [`63ba53eb` の補助 Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52709637923/job/163128413159) で `rangezero` が 60 項目、`rangeevents` が 14 項目異なった。前記の「ゼロ長はエラー 87」を訂正する。位置 1 から 6 に長さ 0 の排他ロックを置き、別オープンで位置 2 から 4 バイトの範囲を取得すると、3、4、5 のときに競合した。二重解除は 158。即時取得が競合しても指定イベントとファイルハンドルがシグナル状態になった。
 - 手元の Linux x86-64 で `tools/host && tests/file-ranges`。修正後、同一ハッシュの 9 本に対する x64 補助機の 638 項目と x64 ゲストが一致。ARM64 版でも同一内容を記録した。以後、補助機のこの 9 本はレコード全体を CI で検査する。
 - `rangepoint` の 88 項目と `rangeflags` の 84 項目は両ゲストで一致し、参照照合はこれから。自作 PE 11 本と 4 セッション同時の 2 系統の別プロセス試験を、入力を変えて計 4 回通過した。`objects`、`contents`、`systems`、`peinventory` の単体試験も通過。実機と対象 Windows 11 日本語版は未検証。
+
+### 複数行の送りと共有文書（2026-12-30）
+
+| 検査 | 手元の Linux x86-64 で確認できたこと |
+|---|---|
+| `tools/host && tests/multiline-edit` | x64 と ARM64 の各 31 本を実行。うち 26 本の計 2,199 項目は [`871792ad` の Server 2025 x64 の出力](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52710784867/job/163132201046) と一致。`editrange` は Linux のみ。新しい 4 本は各 94 項目を両ゲストで照合し、Windows の結果は未反映 |
+| `tools/unit` の `drawlist`、`editunit` | 幅 4～14 の描画、両画面の境界、既存の固定幅描画、32,767 個の連続する LF、サロゲートペア、書式変更を挟んだ取り消しとやり直しを検査 |
+| `tests/owned-document --journal` と `tests/owned-document` | 2 種類の文書を両 ISA のプロセスで共同利用。保存と再読込を双方向で検査し、各回とも 9 枚の画面と両プロセスの再起動を確認 |
+| `tests/rdp/launch.cjs --src journal` | ローカル試験クライアントから操作、再起動、新しい接続コードでの接続と以前のコードの拒否を確認。実際の Windows クライアントは未検証 |
+
+[`597c01be` の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52703665505) では `tools/ci-log 52703665505 | tools/compare` による入力合計 PE の比較 208 組が一致。ホストの実機確認、対象の日本語版、実顧客間の隔離や一般アプリの互換性は判定していない。

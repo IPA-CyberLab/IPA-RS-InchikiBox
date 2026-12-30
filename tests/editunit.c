@@ -221,6 +221,12 @@ static void rows(void) {
     edit_write(line, ESet, 0, 0, v->length, hyphens, 9);
     edit_rows(&map, v, 4, cluster_width, &line->tabs);
     CHECK(map.count == 3 && map.rows[1].first == 3 && map.rows[1].end == 5);
+    static const u16 point[] = {'a', 'b', 13, 0xd83d, 0xdca1, 'c', 'd'};
+    edit_write(line, ESet, 0, 0, v->length, point, 7);
+    edit_rows(&map, v, 3, cluster_width, &line->tabs);
+    CHECK(map.count == 2 && map.rows[0].retained && map.rows[0].end == 5 && map.rows[1].first == 5);
+    CHECK(edit_format_lines(line, &map, work));
+    expect(point, 7);
     // Maximal height with single-unit wrapping and a terminal LF.
     v->length = EditCapacity;
     for (unsigned i = 0; i < EditCapacity; ++i)
@@ -248,7 +254,7 @@ static void format_lines(void) {
     edit_write(line, ESet, 0, 0, 0, text, 7);
     edit_selection(line, 2, 5);
     EditVersion *v = edit_version(line);
-    map = (EditRows){.count = 3, .rows = {{0, 2}, {2, 4}, {6, 7}}};
+    map = (EditRows){.count = 3, .rows = {{0, 2, 0}, {2, 4, 0}, {6, 7, 0}}};
     CHECK(edit_format_lines(line, &map, work));
     expect(formatted, 10);
     CHECK(line->first == 2 && line->last == 5 && !line->modified && !line->history);
@@ -258,6 +264,20 @@ static void format_lines(void) {
     expect(formatted, 10);
     CHECK(edit_format_lines(line, 0, work));
     expect(text, 7);
+    // Undo an insertion after layout has materialized a new break.
+    const u16 with_gap[] = {'a', 'b', 13, 13, 10, 'c', 'd', 13, 10, 'x'};
+    const u16 insert[] = {'x', 'y'};
+    edit_write(line, EReplace, 1, 1, 1, insert, 2);
+    edit_rows(&map, v, 4, cluster_width, &line->tabs);
+    CHECK(edit_format_lines(line, &map, work) && line->history && v->length == 12);
+    CHECK(!edit_undo(line));
+    expect(with_gap, 10);
+    CHECK(!edit_undo(line) && edit_version(line) == v && v->length == 12);
+    CHECK(edit_format_lines(line, 0, work) && v->length == 9);
+    CHECK(!edit_undo(line));
+    expect(text, 7);
+    v = edit_version(line);
+    edit_forget(line);
     v->length = EditCapacity;
     for (unsigned i = 0; i < EditCapacity; i++)
         v->value[i] = 'Q';

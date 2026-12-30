@@ -555,7 +555,7 @@ tools/class-probe windirs winprofile winphysical winlabels tempdir tempnames tem
 
 `tools/profile --inkpad` はインストール済みの文書一覧とメモ帳を 1 組、2 組で測定します。起動して文書を開き、待機、日本語の選択置換と保存を各組 32 回、切断中の待機、再接続の順に進みます。一覧とメモ帳の両方の更新を検査します。画面の測定点は Linux 内の `seat` で、SSH と RDP クライアントの遅延は含みません。
 
-`tools/host && tests/multiline-edit` で x64 と ARM64 の自作 PE が複数行 EDIT を操作します。日本語、空行、行をまたぐ選択と置換、取り消し、スクロール、書式矩形の変更、入力上限を調べます。[処理範囲と残る仕様差](docs/design.md#複数行-edit-の行と文字位置2026-12-30) も参照してください。
+`tools/host && tests/multiline-edit` で x64 と ARM64 の自作 PE が複数行 EDIT を操作します。日本語、空行、行をまたぐ選択と置換、取り消し、スクロール、書式矩形の変更、入力上限、半角記号の折り返し、文字幅とクリック位置を調べます。[処理範囲と残る仕様差](docs/design.md#複数行-edit-の行と文字位置2026-12-30) も参照してください。
 
 [RDP の共有日記](docs/rdp.md#共有日記) は `tools/rdp-start new journal` で起動します。手元では `tools/host && tests/owned-document --journal` が同じ 2 個の PE で改行、空行、保存、もう一方からの読込と再起動を調べます。
 

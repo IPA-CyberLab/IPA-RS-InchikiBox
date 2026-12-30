@@ -25,7 +25,7 @@ static unsigned edit_build_rows(EditRows *out, const EditVersion *v, unsigned wr
                                 EditAdvance advance, const EditTabs *tabs, unsigned limit) {
     unsigned first = 0, count = 0;
     for (;;) {
-        unsigned i = first, word = first, x = 0, hard = 0;
+        unsigned i = first, word = first, x = 0, hard = 0, retained = 0;
         while (i < v->length && !(hard = edit_break(v, i))) {
             // A CR LF followed by an extra LF stays in the returned
             // line, including the second LF. It also ends that line.
@@ -40,9 +40,12 @@ static unsigned edit_build_rows(EditRows *out, const EditVersion *v, unsigned wr
             unsigned next = edit_next(v, i);
             unsigned step = advance(tabs, v->value + i, next - i, x);
             u16 ch = v->value[i];
-            // Keep adjacent hyphens together when moving a word across
-            // the edge, with a break opportunity at either end of the run.
-            if (ch == '-' && i > first && v->value[i - 1] != '-')
+            // An opening bracket travels with the following word. A
+            // repeated sign can separate two runs of digits. Keep a
+            // sequence of hyphens together if it reaches the margin.
+            int repeated = ch == '\\' || ch == '+' || ch == '%';
+            if (i > first && (((ch == '(' || ch == '[' || ch == '-') && v->value[i - 1] != ch) ||
+                              (repeated && v->value[i - 1] == ch)))
                 word = i;
             // A trailing blank or TAB belongs to the preceding row.
             // A TAB that expands past the right edge ends that row.
@@ -52,8 +55,22 @@ static unsigned edit_build_rows(EditRows *out, const EditVersion *v, unsigned wr
                     i = word;
                 break;
             }
-            if (trail || (ch == '-' && v->value[next] != '-'))
+            // A CR at the right edge can absorb the following cluster.
+            // EM_GETLINE includes it and EM_FMTLINES leaves it intact.
+            if (i > first && x < wrap && x + step >= wrap && next < v->length &&
+                ((ch == 13 && v->value[next] > 32) || (ch == 10 && v->value[next] == 10))) {
+                i = edit_next(v, next);
+                retained = 1;
+                break;
+            }
+            if (trail || ch == '!' || ch == '?' || ch == '|')
                 word = next;
+            if (ch == '-' && v->value[next] != '-' && next < v->length) {
+                unsigned after = edit_next(v, next);
+                unsigned following = advance(tabs, v->value + next, after - next, x + step);
+                if (x + step + following <= wrap)
+                    word = next;
+            }
             x += step;
             i = next;
             if (((ch == 9 && x > wrap) || (ch == 10 && x >= wrap)) && i < v->length &&
@@ -61,7 +78,7 @@ static unsigned edit_build_rows(EditRows *out, const EditVersion *v, unsigned wr
                 break;
         }
         if (out)
-            out->rows[count] = (EditRow){first, i};
+            out->rows[count] = (EditRow){first, i, retained};
         // A lone LF is part of the line, including in EM_GETLINE.
         // At the very end of the text it also creates a final empty row.
         if (++count > limit || (i == v->length && (i == first || v->value[i - 1] != 10)))
@@ -91,6 +108,23 @@ static unsigned edit_unselected(const EditRows *lines, unsigned first, unsigned 
     // signed result can then be negative (returned through a DWORD).
     return first - a.first + b.end - last;
 }
+// Formatting affects the unchanged prefix and suffix on both sides of
+// Undo. Preserve the deleted span at its original numeric position.
+static void edit_format_history(EditLine *e) {
+    if (!e->history)
+        return;
+    EditVersion *v = edit_version(e), *prior = e->versions + !e->current;
+    unsigned at = v->at;
+    if (at > v->length || v->span > v->length - at || prior->at != at || at > prior->length ||
+        prior->span > prior->length - at || prior->span > EditCapacity - (v->length - v->span)) {
+        edit_forget(e);
+        return;
+    }
+    memcpy(prior->value, v->value, 2 * at);
+    memcpy(prior->value + at + prior->span, v->value + at + v->span,
+           2 * (v->length - at - v->span + 1));
+    prior->length = v->length - v->span + prior->span;
+}
 // The control exposes the break positions as UTF-16 indices. Materialize
 // them once at EM_FMTLINES, so subsequent changes can move or split a
 // break. A null map removes complete CR CR LF sequences. Preserve CR LF.
@@ -106,7 +140,8 @@ static int edit_format_lines(EditLine *e, const EditRows *map, u16 *work) {
                 return 0;
             memcpy(work + n, v->value + r.first, 2 * span);
             n += span;
-            if (r.end == next && next < v->length && next && v->value[next - 1] != 10) {
+            if (!r.retained && r.end == next && next < v->length && next &&
+                v->value[next - 1] != 10) {
                 if (EditCapacity - n < 3)
                     return 0;
                 work[n++] = 13;
@@ -135,8 +170,7 @@ static int edit_format_lines(EditLine *e, const EditRows *map, u16 *work) {
         e->caret = edit_min(e->caret, n);
         e->origin = edit_min(e->origin, n);
         e->merge = ESet;
-        if (e->history && (v->at > n || v->span > n - v->at))
-            edit_forget(e);
+        edit_format_history(e);
     }
     return 1;
 }

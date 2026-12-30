@@ -3408,3 +3408,11 @@ Windows 11 26H2 で比較する [EM_LINEINDEX](https://learn.microsoft.com/en-us
 - 長さ 0 のロックも 1 件として保持する。別のオープンの排他範囲がその位置をまたぐと競合し、始端・終端で接するときは通る。取得の競合判定と解除の完全一致判定を分け、他の所有者、別の位置、二重解除は 158 とする。
 - 即時の取得成功と競合は指定イベントとファイルの両方に通知する。解除はファイルに通知し、OVERLAPPED のイベントを変更しない。無効なイベントや権限不足で受理しない場合は要求を登録しない。
 - 同じ点への重複と、[ファイルの通知方式](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setfilecompletionnotificationmodes)を変えたときの完了パケット、イベント、ハンドル状態は別々の自作 PE で調べる。
+
+### 複数行 EDIT の文字幅と折り返し（2026-12-30）
+
+対象は日本語版 Windows 11 26H2 の標準 EDIT。公開仕様は [EM_POSFROMCHAR](https://learn.microsoft.com/en-us/windows/win32/controls/em-posfromchar)、[EM_CHARFROMPOS](https://learn.microsoft.com/en-us/windows/win32/controls/em-charfrompos)、[EM_FMTLINES](https://learn.microsoft.com/en-us/windows/win32/controls/em-fmtlines)。既定の配置は [補助 Server 2025 x64 上での自作 PE の測定](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52710784867/job/163132201046) で検証。DPI、選択したフォント、日本語版の既定値が異なる構成は追加の比較が必要。
+
+- `editchars` で隣接する文字の左端を測定した。印字可能な ASCII の送りを幅で分類し、ワーカー側の改行、選択、入力位置と仲介側の描画で共有する。字形は既存の IBF を使用。幅が変わるときは字形を中央に置き、入りきらないときだけ列を合わせて細線を残す。全角の字形、代替グリフ、単一行、通常の GDI 描画は従来どおり。
+- 内部の描画リストで多幅のテキストを識別し、従来の長さ・色・モード・画面境界検査と同じ制限を適用。長い行は UTF-16 のペアをまたがずに分割する。
+- 括弧や連続するハイフンの前後、行末の CR と LF によって改行候補が変わる。行に含めて返す制御文字の直後には、書式設定時に余分な区切りを入れない。行記録は 4 バイトのまま。書式変更で未編集箇所の内容が動くときは、取り消し履歴でも同じ接頭部と接尾部を使う。変更位置や長さが収まらない履歴は破棄する。
