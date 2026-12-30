@@ -68,6 +68,16 @@ static Surface *surface_by_id(u64 id) {
             return bitmaps + i;
     return 0;
 }
+// A private HICON owns its pixels independently of the caller's guest
+// arrays / HBITMAPs. Its live span shares the private pixel budget
+// without inheriting a guest DIB address or using a bitmap handle.
+enum { IconSlots = 16, IconEdge = 64, BadIcon = 1414 };
+typedef struct {
+    u64 id;
+    unsigned width, height, bits, alpha;
+    unsigned offset, committed;
+} PrivateIcon;
+static PrivateIcon private_icons[IconSlots];
 // Find an unused byte range at or beyond *base. Guest-visible bitmaps
 // start on pages. Short-lived transfers use private gaps in this same
 // pool, without allocating a guest handle or expanding the mapping.
@@ -83,6 +93,11 @@ static int pixel_range(unsigned *base, unsigned length) {
             const Surface *b = bitmaps + i;
             if (b->id && b->offset < offset + length && b->offset + b->committed > end)
                 end = b->offset + b->committed;
+        }
+        for (unsigned i = 0; i < IconSlots; i++) {
+            const PrivateIcon *icon = private_icons + i;
+            if (icon->id && icon->offset < offset + length && icon->offset + icon->committed > end)
+                end = icon->offset + icon->committed;
         }
         if (end == offset) {
             *base = offset;

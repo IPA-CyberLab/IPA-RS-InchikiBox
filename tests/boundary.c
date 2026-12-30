@@ -222,6 +222,24 @@ static void environment_case(void) {
     char first[] = "WORKER_EXAMPLE=sample", empty[] = "", last[] = "A=";
     u64 simulated[] = {2,         (u64)name, (u64)arg, 0,    (u64)first, (u64)empty,
                        (u64)last, 0,         6,        4096, 0,          0};
+    CHECK(initial_page_size(simulated) == 4096);
+    // Empty envp, an unrelated aux entry, and all supported page sizes.
+    u64 stack[] = {1, (u64)name, 0, 0, 12, 1, 6, 0, 0, 0};
+    CHECK(!initial_page_size(stack));
+    stack[7] = 8192;
+    CHECK(!initial_page_size(stack));
+    for (unsigned step = 4096; step <= 65536; step *= 4) {
+        stack[7] = step;
+        CHECK(initial_page_size(stack) == step);
+        u64 start = step - 1;
+        CHECK(covered_host_pages(&start, 3 * step + 1, step) == 2 * step && start == step);
+        start = step + 1;
+        CHECK(!covered_host_pages(&start, 3 * step - 1, step) && start == 2 * step);
+        start = 2 * step;
+        CHECK(covered_host_pages(&start, 3 * step, step) == step && start == 2 * step);
+    }
+    stack[6] = 0;
+    CHECK(!initial_page_size(stack));
     discard_host_environment(simulated);
     CHECK(simulated[0] == 2 && simulated[1] == (u64)name && simulated[2] == (u64)arg);
     CHECK(name[0] == 'p' && arg[0] == 'a');
@@ -251,6 +269,7 @@ static _Noreturn void live_environment(u64 *args) {
     while (b[lb])
         lb++;
     CHECK(la && lb);
+    CHECK(initial_page_size(args));
     u64 aux = env[3];
     discard_host_environment(args);
     CHECK(!env[0] && !env[1] && !env[2] && env[3] == aux);

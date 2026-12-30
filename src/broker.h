@@ -400,7 +400,9 @@ static void respond(Channel *c) {
         fail("IPC reply", 0);
     c->pending.op = 0;
 }
+#pragma clang section bss = "ib_station"
 #include "eventstore.h"
+#pragma clang section bss = ""
 #include "scm.h"
 #include "inspectstate.h"
 #include "dnsbroker.h"
@@ -418,7 +420,9 @@ static int separate_manifest(const Message *m) {
 #include "sharebroker.h"
 #include "accountbroker.h"
 #include "devbus.h"
+#pragma clang section bss = "ib_station"
 #include "desk.h"
+#pragma clang section bss = ""
 // Never share credits across pipes, processes, or repeated DLL loads.
 // Arm this schedule only after the installer's media read phase is sealed.
 // No desktop or installer credit can be spent by this worker. A program

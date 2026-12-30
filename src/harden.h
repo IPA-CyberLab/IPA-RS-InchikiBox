@@ -8,6 +8,26 @@ enum {
     HostPid = Audit == 0xc000003e ? 39 : 172,
     HostParent = Audit == 0xc000003e ? 110 : 173
 };
+// AT_PAGESZ is in the kernel-provided auxiliary vector, immediately
+// following the terminating NULL of envp. Read it before erasing envp.
+static inline unsigned initial_page_size(const u64 *initial) {
+    const u64 *aux = initial + initial[0] + 2;
+    while (*aux)
+        aux++;
+    for (aux++; aux[0]; aux += 2)
+        if (aux[0] == 6)
+            return aux[1] == 4096 || aux[1] == 16384 || aux[1] == 65536 ? aux[1] : 0;
+    return 0;
+}
+// Return only complete host pages inside the named role's ELF section.
+static inline u64 covered_host_pages(u64 *base, u64 limit, unsigned page_size) {
+    u64 mask = page_size - 1;
+    if (*base > ~mask)
+        return 0;
+    *base = (*base + mask) & ~mask;
+    u64 end = limit & ~mask;
+    return end > *base ? end - *base : 0;
+}
 // These freestanding Linux entry points receive argc, argv and envp on
 // the initial stack. No host environment variable belongs to the guest.
 // Clear the kernel-supplied string storage as well as the pointer array

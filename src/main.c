@@ -2,6 +2,10 @@
 #include "bytes.h"
 #define IB_SESSION_IN_BROKER
 #include "broker.h"
+#include "faultsite.h"
+// Only zero-initialized worker objects live here. The broker and its
+// helpers cannot refer to this range after prepare_broker_images().
+#pragma clang section bss = "ib_guest"
 #include "memory.h"
 #include "nt.h"
 #include "apis.h"
@@ -45,6 +49,18 @@
 #include "guestentropy.h"
 #include "bcrypt.h"
 #include "win32.h"
+#pragma clang section bss = ""
+
+extern u8 __start_ib_guest[], __stop_ib_guest[], __start_ib_station[], __stop_ib_station[];
+static unsigned linux_page;
+static void release_pages(const u8 *first, const u8 *last) {
+    // Trim inward. Padding in a page containing any other section stays
+    // mapped. The page size comes from Linux, never the input file.
+    u64 base = (u64)first;
+    u64 bytes = covered_host_pages(&base, (u64)last, linux_page);
+    if (bytes && call(UnmapHost, base, bytes, 0))
+        fail("release unused process pages", bytes);
+}
 
 static _Noreturn void fail(const char *s, u64 x) {
     diagnostic("inchiki: ", 1);
@@ -181,6 +197,7 @@ static void reserve_graphics(void) {
     control_storage = worker_arena(sizeof(ControlStorage));
 }
 static long allocate_worker(unsigned slot) {
+    release_pages(__start_ib_station, __stop_ib_station);
     long secret_status = slot == Clients ? 0 : prepare_process_random();
     if (secret_status)
         return secret_status;
@@ -546,6 +563,9 @@ static _Noreturn void inspect_program_metadata(long *files, long count) {
 void boot(long *args) {
     if (!prepare_process())
         fail("launch protection (no_new_privs, dump or core)", 0);
+    linux_page = initial_page_size((u64 *)args);
+    if (!linux_page)
+        fail("unsupported Linux page size", 0);
     discard_host_environment((u64 *)args);
     long count = args[0] - 1;
     long *files = args + 2;

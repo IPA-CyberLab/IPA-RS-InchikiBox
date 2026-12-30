@@ -1,7 +1,9 @@
 // File metadata stays at a stable address across changes to its contents.
 // The broker serializes edits. No worker or view retains a pointer into the
 // byte pool across an edit. Empty files occupy no space.
+#pragma clang section bss = "ib_station"
 static u8 default_volume[BaseVolume];
+#pragma clang section bss = ""
 static u8 *volume = default_volume;
 static unsigned volume_used;
 // The packed pool contains only logical bytes. An explicit reservation

@@ -7,7 +7,9 @@ typedef struct PoolWatch {
     u64 until, sequence;
     unsigned owner, slot, result;
 } PoolWatch;
+#pragma clang section bss = "ib_station"
 static PoolWatch pool_watches[Clients][PoolWaitSlots];
+#pragma clang section bss = ""
 static u32 pool_listening[Clients], pool_ready[Clients];
 static u64 pool_alarm[Clients], pool_sequence;
 static u64 (*watch_clock)(void);

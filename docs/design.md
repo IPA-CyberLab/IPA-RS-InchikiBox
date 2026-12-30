@@ -3782,3 +3782,11 @@ Windows 11 のデスクトップ API、x64 と ARM64 の 64 ビット構造体�
 [制限付き MsiOpenPackageExW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiopenpackageexw) の `MSIOPENPACKAGEFLAGS_IGNOREMACHINESTATE` を使う。Windows 11 用 Win32 API 資料を 2026-12-30 に確認した。[DeleteFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-deletefilew) の失敗と [エラー 32](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--0-499-) だけでは、どのハンドルが残ったかまでは分からない。
 
 比較用の 3 本は照会とハンドル終了までを担当し、Windows 側の親がプロセス終了後に専用の一時ディレクトリを検査する。残るものは埋め込んだ MSI 一つに限る。名前、通常ファイルであること、CPU 別の `PACKAGES.sha256` を照合し、削除と空の確認に失敗しても試験を落とす。Linux 側は実行ごとに破棄する専用ボリューム。パス解決とパッケージを開く処理を別々に記録する。`tools/author-msi --feature-table` は同じ機能名と属性を持つ小さな媒体を自作し、サービスとキャビネットを含む `--feature-labels` との切り分けに使う。
+
+### プロセスごとに使わない作業領域の解放
+
+2026-12-30 に [Clang 18.1.8 の section 指定](https://releases.llvm.org/18.1.8/tools/clang/docs/LanguageExtensions.html#specifying-section-names-for-global-objects-pragma-clang-section)、[LLD の区間記号](https://lld.llvm.org/ELF/start-stop-gc.html)、[Linux 6.8 の補助ベクトル](https://github.com/torvalds/linux/blob/v6.8/include/uapi/linux/auxvec.h)、[AT_PAGESZ](https://man7.org/linux/man-pages/man3/getauxval.3.html)、[munmap(2)](https://man7.org/linux/man-pages/man2/munmap.2.html) を確認。実際のビルドは Ubuntu Clang / LLD 18.1.3。
+
+- 仲介側のウィンドウ、イベント記録などのゼロ初期化領域を `ib_station`、命令実行や Win32 の作業領域を `ib_guest` に集める。プロセスを分けた後に、それぞれ相手専用の区間を解放する。共用する通信バッファ、起動情報、障害時に参照する命令位置と ISA は両方に残す。新しく静的領域を追加するときは初期化時と終了時を含め、参照する側を確認する。
+- 実行時のページサイズは環境変数の消去前に Linux から取得する。4、16、64 KiB に限り、開始位置を切り上げ、終端を切り下げる。区間の端にほかのデータを含むページがあれば残す。解放に失敗した場合は起動を止める。ゲストのページ幅、システムコールの許可範囲、アドレス空間と CPU の上限は変えない。
+- `HICON` の画像とマスクは生成時に既存のプロセス内の画素領域から確保する。使用中の DIB、アイコン、転送領域を重ねない。アイコン自体の画素へのゲストアドレスは発行しない。空きが足りなければ割り当てを拒否し、破棄した範囲は再利用する。

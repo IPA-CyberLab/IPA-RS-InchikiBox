@@ -139,4 +139,8 @@ for cpu in x86_64 aarch64; do
         echo "MSI $cpu full cached source and all CRC words match"
     fi
     echo "MSI $cpu five roles, deferred pages, $other peer and sealed large service passed"
+    # The next PE uses an independent snapshot. Keep at most one copy of
+    # the temporary media and its state after all byte comparisons.
+    unlink "$vol"
+    unlink "$file"
 done

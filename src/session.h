@@ -361,7 +361,9 @@ static u32 seek_position(Message *m, u64 base, u64 *position) {
     return 0;
 }
 #include "atomtable.h"
+#pragma clang section bss = "ib_station"
 #include "clipboard.h"
+#pragma clang section bss = ""
 typedef struct {
     u16 ch[NameUnits];
 } Name;
@@ -443,7 +445,9 @@ static unsigned archive_capacity;
 static unsigned entry_limit(void) {
     return archive_capacity ? PackageEntries : FileCount;
 }
+#pragma clang section bss = "ib_station"
 static MemoryFile files[PackageEntries];
+#pragma clang section bss = ""
 static MemoryFile volume_root_file = {.directory = 1, .identity = ~0ul};
 static Name working[Clients];
 static u64 disk_now;
@@ -456,7 +460,9 @@ static Handle (*handles)[OpenCount];
 #else
 static Handle handles[Clients][OpenCount];
 #endif
+#pragma clang section bss = "ib_station"
 static SyncObject objects[SyncCount];
+#pragma clang section bss = ""
 static unsigned guest_pid(unsigned index) {
     return (index + 1) * 4;
 }

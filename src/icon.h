@@ -1,13 +1,3 @@
-// A private HICON owns its pixels independently of the caller's guest
-// arrays / HBITMAPs and independently of the DIB pool. No shared icons.
-enum { IconSlots = 16, IconEdge = 64, BadIcon = 1414 };
-typedef struct {
-    u64 id;
-    unsigned width, height, bits, alpha;
-    u8 mask[IconEdge * IconEdge / 8];
-    u32 image[IconEdge * IconEdge];
-} PrivateIcon;
-static PrivateIcon private_icons[IconSlots];
 static unsigned icon_serial;
 
 static PrivateIcon *icon_by_id(u64 id) {
@@ -16,30 +6,48 @@ static PrivateIcon *icon_by_id(u64 id) {
             return private_icons + i;
     return 0;
 }
+static unsigned icon_bytes(unsigned count) {
+    return count * 4 + (count + 7) / 8;
+}
+static u8 *icon_image(const PrivateIcon *icon) {
+    return pixel_pool + icon->offset;
+}
+static u8 *icon_plane(const PrivateIcon *icon) {
+    return icon_image(icon) + 4 * icon->width * icon->height;
+}
+static u32 icon_sample(const PrivateIcon *icon, unsigned i) {
+    return decode(icon_image(icon) + 4 * i, 4);
+}
 static PrivateIcon *allocate_icon(unsigned w, unsigned h, unsigned bits) {
     for (unsigned i = 0; icon_serial < 0x100000 && i < IconSlots; i++) {
         PrivateIcon *icon = private_icons + i;
         if (icon->id)
             continue;
+        unsigned bytes = (icon_bytes(w * h) + Page - 1) & ~(Page - 1);
+        unsigned offset = 0;
+        if (!pixel_range(&offset, bytes))
+            return 0;
+        icon->offset = offset;
+        icon->committed = bytes;
         icon->id = 0x13b00000u + icon_serial++;
         icon->width = w;
         icon->height = h;
         icon->bits = bits;
         icon->alpha = 0;
-        memset(icon->mask, 0, (w * h + 7) / 8);
+        memset(icon_plane(icon), 0, (w * h + 7) / 8);
         return icon;
     }
     return 0;
 }
 static void icon_store(PrivateIcon *icon, unsigned pos, u32 mask, u32 image) {
     if (mask)
-        icon->mask[pos / 8] |= 1u << (pos % 8);
-    icon->image[pos] = image;
+        icon_plane(icon)[pos / 8] |= 1u << (pos % 8);
+    encode(icon_image(icon) + 4 * pos, 4, image);
     if (image >> 24)
         icon->alpha = 1;
 }
 static u32 icon_mask(const PrivateIcon *icon, unsigned pos) {
-    return icon->mask[pos / 8] & (1u << (pos % 8)) ? 0xffffff : 0;
+    return icon_plane(icon)[pos / 8] & (1u << (pos % 8)) ? 0xffffff : 0;
 }
 // CreateBitmap and CreateIcon take WORD-aligned scan lines, most
 // significant pixel first for monochrome. These are not packed DIBs.
@@ -139,7 +147,7 @@ static u64 describe_icon(const PrivateIcon *icon, u64 out) {
         for (unsigned x = 0; x < w; x++) {
             unsigned i = y * w + x;
             put_raw(mask, x, y, icon_mask(icon, i));
-            put_raw(mono ? mask : color, x, mono ? y + h : y, icon->image[i]);
+            put_raw(mono ? mask : color, x, mono ? y + h : y, icon_sample(icon, i));
         }
     encode(p, 4, 1);
     encode(p + 4, 4, w / 2);
@@ -165,18 +173,17 @@ static u64 icon_handle(unsigned id, const u64 *a) {
     if (!copy)
         return error(8);
     copy->alpha = icon->alpha;
-    memcpy(copy->mask, icon->mask, (count + 7) / 8);
-    memcpy(copy->image, icon->image, count * sizeof(u32));
+    memcpy(icon_image(copy), icon_image(icon), icon_bytes(count));
     return copy->id;
 }
 static u32 icon_pixel(const PrivateIcon *icon, unsigned i, unsigned mode, u32 background) {
     if (mode == 1)
         return icon_mask(icon, i);
     if (mode == 2)
-        return icon->image[i];
+        return icon_sample(icon, i);
     if (icon->alpha)
-        return blend_color(icon->image[i], background, 0x01ff0000);
-    return (background & icon_mask(icon, i)) ^ icon->image[i];
+        return blend_color(icon_sample(icon, i), background, 0x01ff0000);
+    return (background & icon_mask(icon, i)) ^ icon_sample(icon, i);
 }
 static u64 draw_icon(ContextDC *dc, const u64 *a, int extended) {
     long x = (int)a[1], y = (int)a[2];

@@ -151,6 +151,7 @@ static void trim_reference(const Blob *file) {
     }
 }
 static void prepare_broker_images(void) {
+    release_pages(__start_ib_guest, __stop_ib_guest);
     if (paged_exe)
         return;
     // Retain only the reference bytes needed to pin an installed image.

@@ -38,6 +38,31 @@ static u64 rpc(Message *m) {
 #include "../src/gdi.h"
 static ContextDC view;
 static ContextDC *from, *to;
+// Two pages already hold the source and destination. The same bounded
+// pool must fit the image, mask and a further guest-visible bitmap.
+static void icon_budget(void) {
+    pixel_capacity = 5 * Page;
+    PrivateIcon *icon = allocate_icon(32, 32, 32);
+    CHECK(icon && icon->offset == 2 * Page && icon->committed == 2 * Page);
+    icon_store(icon, 1023, 1, 0x40102030);
+    CHECK(!allocate_icon(32, 32, 32));
+    Surface *edge = allocate_bitmap(1, 1, 32, 1, 1);
+    CHECK(edge && edge->offset == 4 * Page);
+    CHECK(dib_range(dib_address(edge), Page, R) == pixel_pool + 4 * Page);
+    unsigned cursor = 0;
+    CHECK(!pixel_range(&cursor, 1));
+    CHECK(icon_mask(icon, 1023) == 0xffffff && icon_sample(icon, 1023) == 0x40102030);
+    u64 handle = icon->id;
+    CHECK(graphics_api(ApiDestroyIcon, &handle));
+    Surface *reuse = allocate_bitmap(32, 33, 32, 1, 1);
+    CHECK(reuse && reuse->offset == 2 * Page);
+    const u8 *data = dib_range(dib_address(reuse), 2 * Page, R);
+    CHECK(data);
+    for (unsigned i = 0; i < 2 * Page; i++)
+        CHECK(!data[i]);
+    CHECK(remove_gdi(edge->id) && remove_gdi(reuse->id));
+    pixel_capacity = PixelBytes;
+}
 static void screen_transfer(void) {
     init_dc(&view, 15, 9);
     view.width = 15;
@@ -301,6 +326,7 @@ void boot(void) {
     CHECK(from && to && a && b);
     CHECK(select_gdi(from, a->id) == MonoPixel && select_gdi(to, b->id) == MonoPixel);
     to->stretch = 3;
+    icon_budget();
     screen_transfer();
     guards();
     meshes();

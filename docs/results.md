@@ -4060,3 +4060,11 @@ Linux x86-64 の手元の環境で `tests/native-entrypoints --icons` 相当を�
 [1d2d41fc の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52798057081/job/163428133334) は失敗。`msifeaturetext` は照会 85 項目が一致したが、その後の `DeleteFileW` が 32 で失敗。`msiattrinfo` はパス解決と媒体を開く処理の段階で終了 2、出力なし。同ジョブでは `timerqueue` 40、`timercadence` 15、`regwait` 30、`msilevel` 62 項目が一致した。対象の日本語 Windows 11 での測定ではない。
 
 手元では描画修正後の `tools/unit` 69 本が通過。`tests/native-entrypoints --installer` に [msiattrbase](../tests/msiattrbase/SHA256SUMS) を追加し、`msilevel` 62、`msifeaturetext` 85、`msiattrbase` と `msiattrinfo` 各 86 項目を Linux x86-64 の `-O0` と `-O2` で両 PE とも照合した。
+
+### 大きなサービスと画像領域の同居（2026-12-30）
+
+[82012031 の Linux ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52800856646) は両 CPU で `tests/install-coupled` が失敗。自作アイコンの最大画素分を起動時から持っていた実装を廃止し、プロセスごとに使わない作業領域も解放した。手元の Linux x86-64 で `llvm-size build/inchiki` の BSS は `81825e4a` の 1,939,456 から 1,668,648 バイトに減少。これは ELF 上のサイズで、常駐量の差ではない。
+
+- `tools/host && tools/unit` 69 本が成功。`tests/install-coupled` と `tests/install-coupled --cache-start` はどちらも x64 と ARM64 の各 PE で 5 役が正常終了。反対側の ISA からの照会、164 MiB の MSI 保存時の全バイト、CRC、サービスの SHA-256 が一致。メモリと CPU の上限は維持した。初回の保存試験は 2 本目で空き容量不足になり、比較済みの作業用ファイルを各回で片付けて両方を再実行した。
+- `tests/runtime-values`、`tests/tenants`、`tests/state-scope`、`tests/isolation`、`tests/worklog-ui`、`tests/install-labels`、`tests/install-choice-dll`、`tests/native-entrypoints --icons` はローカルの期待値を通過。8 セッションへの 32 件の誤割当を拒否した。顧客向けの隔離、Windows との描画一致、第三者アプリの導入は未認定。
+- `tools/host aarch64` はクロスビルド。`llvm-readelf -S build/inchiki-{x86_64,aarch64}` で各 ELF に 2 個の NOBITS 区間を確認した。16 / 64 KiB のページ境界は計算の単体試験のみ。物理ホストでの確認は別途必要。

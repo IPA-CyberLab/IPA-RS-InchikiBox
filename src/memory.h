@@ -94,7 +94,8 @@ static Module *module_at(u64 ip) {
     return 0;
 }
 static u8 stack[StackSize];
-static u64 pc, fault_pc, reg[32];
+#include "faultsite.h"
+static u64 pc, reg[32];
 enum {
     GuestGuard = 0x80000001u,
     GuestBreakpoint = 0x80000003u,
@@ -109,7 +110,6 @@ static const char *access_reason;
 static u64 access_parameters[2];
 static unsigned handler_count, has_scopes;
 static u64 top_filter;
-static int arm;
 #include "processor.h"
 // KUSER_SHARED_DATA is a guest-only view. Enabling a field does not
 // expose adjacent offsets, a host page or any kernel alias.

@@ -41,7 +41,9 @@ typedef struct {
 } Child;
 // One creation per pre-isolated worker. Only the broker changes these
 // records. Slot zero is the parent and cannot be a launch target.
+#pragma clang section bss = "ib_station"
 static Child launched[Clients];
+#pragma clang section bss = ""
 static unsigned fold_path(unsigned c) {
     return c >= 'A' && c <= 'Z' ? c + 32 : c;
 }

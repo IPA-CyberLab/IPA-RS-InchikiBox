@@ -163,9 +163,11 @@ static u8 *area_pixel(unsigned owner, const PaintArea *p, unsigned x, unsigned y
 typedef struct {
     u32 message, wp, position, time;
 } InputEvent;
+#pragma clang section bss = "ib_station"
 static InputEvent inputs[Clients][QueueLength];
 static u32 cursor_position, buttons, capture_owner;
 #include "workspace.h"
+#pragma clang section bss = ""
 static unsigned key_head[Clients], key_count[Clients];
 enum { StrokeEvent = 0x10001 };
 static u8 stroke_phase[Clients];
