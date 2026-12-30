@@ -37,8 +37,18 @@ for arch in x86_64 aarch64; do
         --install-slices 8 --install-usage --install-catalog --retain-msi-dlls \
         --install-with-peers "tests/msisetup/$arch.exe" "guest/installer/$arch.exe" \
         "guest/network/$arch.exe" </dev/null >"$work/out" 2>"$work/err" || rc=$?
-    printf 'MsiInstallProduct=50' | cmp - "$work/out"
-    [[ $rc == 1 && $digest == "$(sha256sum "$work/$arch.vol")" ]]
-    grep -Fxq 'inchiki: MSI transaction stage=file-sequence' "$work/err"
+    printf 'MsiInstallProduct=50' >"$work/rejection"
+    unchanged=no
+    if [[ $digest == "$(sha256sum "$work/$arch.vol")" ]]; then unchanged=yes; fi
+    if [[ $rc != 1 || $unchanged != yes ]] || ! cmp -s "$work/rejection" "$work/out" ||
+        ! grep -Fxq 'inchiki: MSI transaction stage=file-sequence' "$work/err"; then
+        # Keep the diagnostics from this self-authored offline fixture even
+        # when the test fails before the first client write. The trap will
+        # remove the temporary files, including the broker's usage record.
+        printf 'MSI file-sequence host=%s guest=%s exit=%s stdout_bytes=%s volume_unchanged=%s\n' \
+            "$(uname -m)" "$arch" "$rc" "$(stat -c%s "$work/out")" "$unchanged" >&2
+        head -c 4096 "$work/err" >&2
+        exit 1
+    fi
     echo "MSI $arch unidentified file action, no publication"
 done

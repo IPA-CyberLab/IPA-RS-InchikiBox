@@ -1379,3 +1379,5 @@ MSI 読み出し時の長さ、DDB の形式判定、`tests/msilabels` と `test
 `CopyIcon` の変換と `tests/scaled.c` の追加例は自作 MIT。`icontransfer` は同じ自作 PE の数値記録のみ更新。追加の配布物や依存はない。
 
 システム DLL の索引と `tests/systems.c` の全公開先照合は自作 MIT。既存のサービス宣言から実行時に索引を作り、他社の DLL、関数本体、索引生成ツールを加えない。ホストの両構成とも依存と配布範囲は従来どおり。
+
+`tests/validate-product` の失敗時の記録は自作の MIT の試験コード。対象は自作の固定 MSI とそのテスト用 PE に限定し、配布物、実行時依存、ツールチェーンの変更はない。

@@ -4140,3 +4140,7 @@ Linux x86-64 の手元の環境で `tests/native-entrypoints --icons` 相当を�
 | nlsload | aarch64 | 62.13 | 60 | 10138 | 79.79 | 65 | 10540 |
 
 再測定するにはこの変更と上記旧版を別の作業ディレクトリでビルドする。各ディレクトリで `tools/host`、`tools/unit`、`tools/preflight build/measure build/inchiki`、`(cd tests/$probe && sha256sum -c SHA256SUMS)` を通し、上表の各 `probe` と `guest` について `timeout 8 build/measure build/inchiki tests/$probe/$guest.exe >raw 2>stat` を実行する。`stat` の 3 列は経過 ns、ピーク KiB、CPU µs の順。`od -An -v -tu4 raw | awk '{$1=$1; printf "%s%s", sep, $0; sep=" "}'` を `tests/$probe/expected.txt`（nlsload のみ `observed.txt`）と照合する。
+
+### 未対応の処理がある自作 MSI の試験診断
+
+[55b26df2 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52824926709) で Linux x64、ARM64 ともに `tests/validate-product` の x64 PE で出力 0 バイトを観測。手元の Linux x64 隔離環境で同じソースと自作 PE を使うと両 PE とも `MsiInstallProduct=50`、終了 1、`file-sequence`、保存先のハッシュ不変を確認した。当時の CI ログに終了コードと診断がないため、原因と保存先の状態はこの段階では未確定。テストの失敗時に標準出力の長さ、終了コード、保存前後のハッシュ一致の有無、診断の先頭 4 KiB を出すようにした。ランタイム、入力、合格条件は維持した。手元では検査側だけで期待値を一時的に 51 に変えると、詳細を残して失敗することも確認した。
