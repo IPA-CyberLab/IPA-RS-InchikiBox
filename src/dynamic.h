@@ -36,9 +36,9 @@ static void activate_tls(unsigned index, int active) {
             reset_slot(TEB_AT(i), e->slot, active);
 }
 static void sync_imports(void) {
-    unsigned required = active_imports();
+    u64 required = active_imports();
     for (unsigned i = 1; i < SystemLimit; i++) {
-        if (required & (1u << i)) {
+        if (required & (1ul << i)) {
             if (!systems[i].va) {
                 link_system(i, 0);
                 enable_exports(i, 1);

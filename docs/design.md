@@ -3185,3 +3185,11 @@ MS-CAB 1.3 と [MS-MCI](https://learn.microsoft.com/en-us/openspecs/exchange_ser
 2026-12-30。[ファイル仲介](../src/ucrtfile.h) は Windows のモードと共有指定を解釈し、通常の Win32 と同じセッション内のボリュームを開く。Linux のファイル名や記述子は受け取らない。通常のドライブ内だけを解決し、デバイス経路と UNC は対象外。x64、ARM64 とも long は 32 ビット、fpos_t と _lseeki64 のオフセットは 64 ビット。共有規則は既存ハンドルの要求と新しい要求の両方向を検査し、失敗時に切り詰めない。追記時は WriteAtDisk を使い、仲介要求単位で末尾を決定する。読み取り後の ftell と相対 fseek は先読みの未消費バイトを除き、位置の変更が成功してから EOF と先読みを破棄する。
 
 対象は MSVC 17.0 の [fopen と _wfopen](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/fopen-wfopen?view=msvc-170)、[fopen_s](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/fopen-s-wfopen-s?view=msvc-170)、[_open](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/open-wopen?view=msvc-170)、[_sopen](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/sopen-wsopen?view=msvc-170)、[fseek](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/fseek-fseeki64?view=msvc-170)、[ftell](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/ftell-ftelli64?view=msvc-170)、[_commit](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/commit?view=msvc-170) などの部分集合。先頭 3 枠を含む 32 記述子、1 バイトの押し戻し、512 バイトの先読みに制限した。Unicode ストリーム、追記モード a+ での末尾の CTRL+Z の特例、CRT 記述子の子プロセス継承、他スレッドが使用中の fclose、全エラー値の一致は未対応。複数の仲介要求にまたがる追記の不可分性は保証しない。
+
+### DLL ごとの関数入口と共通の実装番号
+
+2026-12-30。従来、各 DLL の位置は全 DLL 共通のサービス番号で決まり、1,435 番号の時点で残りが 101 件だった。この制約を解消するため、[DLL ごとの表](../src/sysimage.h) にその DLL が公開する番号だけを宣言順に並べる。16 バイトの入口を 1 DLL あたり最大 1,536 個置ける。公開名とアドレス表は別に 64 KiB のイメージ内に収める。DLL を最初に使う時に必要分だけ初期化し、番号から入口への逆引きは二分探索。ゲストがヘッダーや関数のコードを読まない場合はイメージの生成を省く。ネイティブなホストコードはマップしない。
+
+[PE/COFF のエクスポート表](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-edata-section-image-only) と [GetProcAddress](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) に従い、公開名の辞書順、序数表の添字、欠番の 0、呼び出す関数のアドレスを独立に扱う。番号の配置は選んだ DLL だけを実測済み。日本語版での全序数の一致は未検証。資料は Microsoft Learn Win32 オンライン版を同日参照。
+
+[間接呼び出し制御](https://learn.microsoft.com/en-us/windows/win32/secbp/control-flow-guard) と命令実行で同じ検証を使う。ロード済みの DLL に属し、入口の先頭に一致し、その DLL に対して解決済みの場合だけ許可する。共有関数を別の DLL から解放しても、他の DLL の有効な入口は残る。各サービスと各 PE の依存先を示すビット列を 64 ビットに広げ、上限をビルド時に検査する。ドライバーの直接のサービス番号とゲストの構造体の幅は変更していない。

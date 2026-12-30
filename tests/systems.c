@@ -30,7 +30,7 @@ static _Noreturn void fail(const char *s, u64 n) {
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
         if (!(x))                                                                                  \
-            quit(__LINE__);                                                                        \
+            fail("systems check at line ", __LINE__);                                              \
     } while (0)
 static u8 storage[SystemStorage];
 
@@ -43,15 +43,28 @@ static void check_table(unsigned index) {
     CHECK(query_pages(base + SystemText, STACK, 48) == 48 && load(STACK + 36, 4) == 32);
     CHECK(load(STACK + 8, 8) == base && load(STACK + 40, 4) == ImageState);
     CHECK(!m->bytes);
+    // Reconstruct the expected slot order from the declared exports
+    // independently of the loader's index, including shared entry points.
+    unsigned by_slot[SystemSlots], used = 0;
     for (unsigned i = 0; i < ApiCount; i++)
         if (module_exports(index, i)) {
+            CHECK(used < SystemSlots);
+            u64 unbound = base + SystemText + used * GateStride;
+            CHECK(!allowed_guard_target(unbound));
+            pc = unbound;
+            CHECK(!direct_service());
+            by_slot[used++] = i;
             pc = bind_service(index, i);
-            CHECK(allowed_guard_target(pc));
+            CHECK(pc == unbound && allowed_guard_target(pc));
             CHECK(!allowed_guard_target(pc + 1));
             CHECK(direct_service() && pc == GATE + i * GateStride);
             pc = bind_service(index, i) + 1;
             CHECK(!direct_service());
         }
+    pc = base + SystemText + used * GateStride;
+    CHECK(!direct_service() && !allowed_guard_target(pc));
+    pc = base + SystemText - GateStride;
+    CHECK(!direct_service() && !allowed_guard_target(pc));
     CHECK(load(base, 2) == 0x5a4d);
     u64 pe = base + load(base + 60, 4);
     CHECK(load(pe + 4, 2) == (arm ? 0xaa64u : 0x8664u));
@@ -116,7 +129,9 @@ static void check_table(unsigned index) {
                 CHECK(!API(GetProcAddress, base, n) && last_error == 127);
             } else {
                 CHECK(service_number(id) == n && services[id].module == index);
-                CHECK(address == SystemText + id * GateStride);
+                CHECK(address >= SystemText && address < SystemText + used * GateStride);
+                CHECK((address - SystemText) % GateStride == 0);
+                CHECK(by_slot[(address - SystemText) / GateStride] == id);
                 CHECK(API(GetProcAddress, base, n) == base + address);
             }
         }
@@ -130,7 +145,16 @@ static void check_table(unsigned index) {
         CHECK(API(GetProcAddress, base, name) == proc);
         CHECK(API(GetProcAddress, base, ordinal + 1) == proc);
         CHECK(proc >= base + SystemText && proc < base + SystemData);
-        unsigned id = (proc - base - SystemText) / GateStride;
+        unsigned slot = (proc - base - SystemText) / GateStride;
+        CHECK(slot < used && proc == base + SystemText + slot * GateStride);
+        unsigned id = by_slot[slot];
+        for (unsigned j = 0;; j++) {
+            u8 ch = services[id].name[j];
+            CHECK(load(name + j, 1) == ch);
+            if (!ch)
+                break;
+        }
+        CHECK(allowed_guard_target(proc) && !allowed_guard_target(proc + 8));
         CHECK(id < ApiCount && (!i || earlier_symbol(previous, id)));
         previous = id;
         pc = proc;
@@ -225,7 +249,7 @@ static void contract_lifetime(void) {
     CHECK(API(FreeLibrary, h) && !references[KernelBase] && !module_at(first));
     CHECK(imports[ApiWriteFile] == 1u << Kernel32);
     pc = first;
-    CHECK(!direct_service());
+    CHECK(!direct_service() && !allowed_guard_target(first) && allowed_guard_target(other));
     pc = other;
     CHECK(direct_service() && pc == GATE + GateStride * ApiWriteFile);
     CHECK(!API(FreeLibrary, h) && last_error == 6);

@@ -3284,3 +3284,7 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 | 保存領域の分離 | 別領域の同名ファイルは見つからない。異なるテナント名で元領域を開くと終了値 255、出力なし、領域の SHA-256 不変 |
 
 合格は自作の小さなコンソール PE の範囲。実機 Kubernetes の顧客分離、GUI での文書選択、対象日本語版との比較はこの試験で判定しない。
+
+### DLL の入口の配置
+
+2026-12-30。[systems](../tests/systems.c) で全ユーザーモード DLL を両ゲスト ISA の設定で走査。実装の表を経由せずに期待する入口順を組み立て、名前の全バイト、欠番を含む序数、実際の呼び出し先を照合した。未解決の入口、先頭の 1 バイト後と 8 バイト後、未使用範囲、解放済み DLL は間接呼び出しの対象外となった。手元の Linux x86-64 で `tools/unit` の対象。PE での回帰試験は `tools/host && tests/universal && tests/runtime-libs && tests/runtime-values && tests/negative`。

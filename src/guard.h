@@ -158,9 +158,7 @@ static int allowed_guard_target(u64 address) {
     if (address - SYSTEM_START < SystemSpan * SystemLimit) {
         // Admit only already-bound, exact guest service entry points.
         unsigned module = (address - SYSTEM_START) / SystemSpan;
-        u64 slot = offset - SystemText;
-        return slot < ApiCount * GateStride && !(slot % GateStride) &&
-               (imports[slot / GateStride] & (1u << module));
+        return bound_service(module, offset) != ApiCount;
     }
     if (!m->guard_count || !guard_code(m, offset))
         return 0;

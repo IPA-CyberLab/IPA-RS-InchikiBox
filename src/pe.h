@@ -51,8 +51,8 @@ static int matches(u64 at, const char *s, int fold) {
 }
 // Preserve each module's binding when another guest module exporting the
 // same service is unloaded. Module zero is the application, never a gate.
-_Static_assert(SystemLimit <= 32, "service module mask");
-static u32 imports[ApiCount];
+_Static_assert(SystemLimit <= 64, "service module mask");
+static u64 imports[ApiCount];
 static unsigned symbol(char *out, u64 offset, int fold) {
     for (unsigned i = 0; i < 128; i++) {
         int c = rva(offset + i, 1);
@@ -127,7 +127,7 @@ static void bind_imports(Module *image) {
             fail("user/kernel import mismatch", dll);
         if (module && !driver_worker) {
             link_system(module, !dynamic_set);
-            image->system_mask |= 1u << module;
+            image->system_mask |= 1ul << module;
         }
         ExportTable *app = 0;
         if (!module) {
@@ -571,9 +571,9 @@ static void load_set(Blob *main_image, Blob *dependencies) {
         prepare_functions(&libraries[i], libraries[i].dir[3], libraries[i].size[3], &budget);
     check_library_set();
     if (dynamic_set) {
-        unsigned required = active_imports();
+        u64 required = active_imports();
         for (unsigned i = 1; i < SystemLimit; i++) {
-            if (required & (1u << i))
+            if (required & (1ul << i))
                 permanent[i] = 1;
             else if (systems[i].va && !permanent[i]) {
                 systems[i].va = 0;

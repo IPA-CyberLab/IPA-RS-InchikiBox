@@ -71,7 +71,8 @@ typedef struct {
     u32 guard_table, guard_count, guard_dispatch, guard_flags;
     u32 loader_cookie, activated;
     u16 subsystem_version, subsystem, machine;
-    unsigned dependencies[LibraryLimit], dependency_count, system_mask;
+    unsigned dependencies[LibraryLimit], dependency_count;
+    u64 system_mask;
 } Module;
 static Module exe, libraries[LibraryLimit], *current = &exe;
 static unsigned library_count;

@@ -55,15 +55,62 @@ _Static_assert(Custom == 0 && NtKernel > 0 && NtKernel < SystemLimit, "system sl
 static u8 *system_bytes;
 static unsigned system_room = SystemStorage, system_used;
 static unsigned permanent[SystemLimit], references[SystemLimit];
-_Static_assert(SystemText + ApiCount * GateStride <= SystemData, "system thunk area exhausted");
-static void enable_exports(unsigned module, int enabled) {
-    for (unsigned i = 0; i < ApiCount; i++)
-        if (module_exports(module, i)) {
-            if (enabled)
-                imports[i] |= 1u << module;
-            else
-                imports[i] &= ~(1u << module);
+// Each DLL has its own PE .text and .edata sections. A new entry in
+// one DLL must not consume space in every other DLL. The worker keeps
+// a sorted service-ID list per DLL, built once on first use. The guest
+// cannot modify this index or activate a service by writing a PE table.
+enum { SystemSlots = (SystemData - SystemText) / GateStride };
+_Static_assert(ApiCount <= 65536 && SystemSlots <= 65536, "system export index size");
+typedef struct {
+    unsigned count;
+    u16 ids[SystemSlots];
+} SystemExports;
+static SystemExports system_exports[SystemLimit];
+static SystemExports *index_exports(unsigned module) {
+    SystemExports *t = system_exports + module;
+    if (!t->count)
+        for (unsigned id = 0; id < ApiCount; id++) {
+            if (!module_exports(module, id))
+                continue;
+            if (t->count == SystemSlots)
+                fail("system DLL thunk capacity", module);
+            t->ids[t->count++] = id;
         }
+    return t;
+}
+static unsigned export_slot(unsigned module, unsigned id) {
+    const SystemExports *t = index_exports(module);
+    unsigned lo = 0, hi = t->count;
+    while (lo < hi) {
+        unsigned mid = (lo + hi) / 2;
+        if (t->ids[mid] < id)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    if (lo >= t->count || t->ids[lo] != id)
+        fail("missing system DLL entry", id);
+    return lo;
+}
+static void enable_exports(unsigned module, int enabled) {
+    const SystemExports *t = index_exports(module);
+    for (unsigned i = 0; i < t->count; i++) {
+        unsigned id = t->ids[i];
+        if (enabled)
+            imports[id] |= 1ul << module;
+        else
+            imports[id] &= ~(1ul << module);
+    }
+}
+// Use the same validation for interpreted calls and indirect control
+// flow checks, including DLLs that expose the same service as an alias.
+static unsigned bound_service(unsigned module, u64 offset) {
+    const SystemExports *t = system_exports + module;
+    u64 slot = offset - SystemText;
+    if (!systems[module].va || slot >= t->count * GateStride || slot % GateStride)
+        return ApiCount;
+    unsigned id = t->ids[slot / GateStride];
+    return imports[id] & (1ul << module) ? id : ApiCount;
 }
 static void link_system(unsigned module, int pinned) {
     if (!module || module >= SystemLimit || module == NtKernel || driver_worker)
@@ -82,10 +129,10 @@ static void link_system(unsigned module, int pinned) {
 static u64 bind_service(unsigned module, unsigned id) {
     if (id >= ApiCount || module >= SystemLimit || !module_exports(module, id))
         fail("invalid service export", id);
-    imports[id] |= 1u << module;
+    imports[id] |= 1ul << module;
     if (module == NtKernel)
         return GATE + id * GateStride;
-    return systems[module].va + SystemText + id * GateStride;
+    return systems[module].va + SystemText + export_slot(module, id) * GateStride;
 }
 // For ordinary import calls avoid touching all the metadata pages. Once the
 // guest inspects this module, execute the actual read-only guest stub.
@@ -94,11 +141,10 @@ static int direct_service(void) {
         return 0;
     unsigned module = (pc - SYSTEM_START) / SystemSpan;
     Module *m = systems + module;
-    u64 offset = pc - m->va - SystemText;
-    if (m->bytes || offset >= ApiCount * GateStride || offset % GateStride)
+    if (m->bytes)
         return 0;
-    unsigned id = offset / GateStride;
-    if (!(imports[id] & (1u << module)))
+    unsigned id = bound_service(module, pc - m->va);
+    if (id == ApiCount)
         return 0;
     if (arm)
         reg[16] = GATE + id * GateStride;
@@ -175,22 +221,24 @@ static void populate_system(unsigned module) {
 
     // Ordinals follow declaration order within this module. The name pointer
     // table has its own lexicographic order, as required by PE/COFF.
-    unsigned ids[ApiCount], order[ApiCount], count = 0, span = 0;
-    for (unsigned i = 0; i < ApiCount; i++)
-        if (module_exports(module, i)) {
-            unsigned number = sparse_exports(module) ? service_number(i) : count + 1;
-            if (!number)
-                fail("missing system export number", i);
-            if (number > span)
-                span = number;
-            unsigned j = count;
-            while (j && earlier_symbol(i, ids[order[j - 1]])) {
-                order[j] = order[j - 1];
-                j--;
-            }
-            ids[count] = i;
-            order[j] = count++;
+    const SystemExports *t = index_exports(module);
+    const u16 *ids = t->ids;
+    u16 order[SystemSlots];
+    unsigned count = t->count, span = 0;
+    for (unsigned i = 0; i < count; i++) {
+        unsigned id = ids[i];
+        unsigned number = sparse_exports(module) ? service_number(id) : i + 1;
+        if (!number)
+            fail("missing system export number", id);
+        if (number > span)
+            span = number;
+        unsigned j = i;
+        while (j && earlier_symbol(id, ids[order[j - 1]])) {
+            order[j] = order[j - 1];
+            j--;
         }
+        order[j] = i;
+    }
     unsigned eat = SystemData + 40, names = eat + 4 * span, ords = names + 4 * count;
     unsigned pos = ords + 2 * count;
     if (pos >= SystemSpan)
@@ -206,7 +254,7 @@ static void populate_system(unsigned module) {
     encode(dir + 32, 4, names);
     encode(dir + 36, 4, ords);
     for (unsigned i = 0; i < count; i++) {
-        unsigned id = ids[order[i]], start = SystemText + id * GateStride;
+        unsigned id = ids[order[i]], start = SystemText + order[i] * GateStride;
         unsigned slot = sparse_exports(module) ? service_number(id) - 1 : order[i];
         encode(base + eat + 4 * slot, 4, start);
         encode(base + names + 4 * i, 4, pos);

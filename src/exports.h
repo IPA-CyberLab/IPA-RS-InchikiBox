@@ -159,7 +159,7 @@ static u64 follow_export(unsigned index, Export *e) {
                 (*name == '#' ? i != number : !same_ascii(name, services[i].name)))
                 continue;
             link_system(host, !dynamic_set);
-            libraries[index].system_mask |= 1u << host;
+            libraries[index].system_mask |= 1ul << host;
             e->visiting = 0;
             return e->address = bind_service(host, i);
         }
@@ -230,8 +230,8 @@ static void check_library_set(void) {
     }
     attached = discovered = initial;
 }
-static unsigned active_imports(void) {
-    unsigned mask = exe.system_mask;
+static u64 active_imports(void) {
+    u64 mask = exe.system_mask;
     for (unsigned i = 0; i < attached; i++)
         mask |= libraries[attach_order[i]].system_mask;
     return mask;
