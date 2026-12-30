@@ -340,3 +340,36 @@ done
 ### インストール済みのメモ帳を RDP で操作する
 
 [Linux の管理端末を経由する手順](rdp.md#pod-のデスクトップに接続する) で、1 組の入力と画面を `/seat --workspace export` に接続する。Pod のネットワークで待受を増やさない。管理者の `pods/exec` 権限を顧客に渡さない。RDP アダプターは管理端末でだけ動く。`tests/pod-inkpad --rdp --installed` の検証範囲は 2 つのローカルのセッションまで。
+
+### MSI から導入したメモ帳を 2 セッションで開く
+
+2026-12-30、Kubernetes v1.38 の core/v1 を対象にしたオフラインの定義。自作の 2 種類の PE を同じデスクトップで動かす。`east` は x64 の起動元と ARM64 のメモ帳、`west` は ARM64 の起動元と x64 のメモ帳。ホストを固定する試験は `any` を `x86_64` または `aarch64` に置き換える。アプリを選ぶ `cpu` は変更しない。
+
+```bash
+source tools/workspace-env
+tools/oci
+tools/author-msi --desktop-application
+image=registry.invalid/demo/desktop@sha256:$(sha256sum build/oci/index.json | cut -d' ' -f1)
+for tenant in east west; do
+    cpu=aarch64
+    if [[ $tenant == west ]]; then cpu=x86_64; fi
+    out="build/paper-$tenant"
+    mkdir -p "$out"
+    plan=(tools/tenant-plan "$tenant" desk)
+    "${plan[@]}" namespace >"$out/namespace.yaml"
+    "${plan[@]}" policy >"$out/policy.yaml"
+    "${plan[@]}" claim example-rwop >"$out/claim.yaml"
+    "${plan[@]}" fixtures paper >"$out/applications.yaml"
+    "${plan[@]}" paper-package "$cpu" >"$out/installer.yaml"
+    "${plan[@]}" pod "$image" any new "paper-setup-$cpu" >"$out/new.yaml"
+    "${plan[@]}" pod "$image" any resume "paper-installed-$cpu" >"$out/resume.yaml"
+done
+```
+
+- `registry.invalid` と `example-rwop` は生成試験用。実配置には審査したイメージ、専用の未使用名前空間、遮断を実施する CNI、ReadWriteOncePod 対応の保存先、ユーザー名前空間など前節の条件を確認する。上記のコードはクラスタを操作しない。通常の Pod で `/seat` と `/inchiki` を実行し、専用 CRI ハンドラーの登録は行わない。
+- 新規と再開は別の起動。新規はアプリ用と導入用の [immutable ConfigMap](https://kubernetes.io/docs/concepts/configuration/configmap/) を分ける。各 ConfigMap は 1 MiB 以内。導入用の `Files.msi` は [subPath](https://kubernetes.io/docs/concepts/storage/volumes/#using-subpath) で 1 ファイルだけ初期化処理に渡す。ホストのコンテナランタイムがファイルのマウントを実行する部分は実機で要確認。`deploy/prepare-msi.yaml.in` は生成時の部分テンプレート。
+- 最初に [init コンテナ](https://kubernetes.io/docs/concepts/workloads/pods/init-containers/) がソケット用ディレクトリを準備。続く `prepare-media` が 1 MiB 以下の媒体を読み、定義内の SHA-256 と照合して [emptyDir](https://kubernetes.io/docs/concepts/storage/volumes/#emptydir) に私有コピーを作る。[fsGroup](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#configure-volume-permission-and-ownership-change-policy-for-pods) のある共有マウントと所有者専用の媒体を分ける。コピーの親は 0700、媒体は 0400。既存領域への上書きとリンク経由の指定を拒否する。コピー元に書き込まない。
+- `provision-state` が 4 MiB のパッケージ枠を持つ状態を作り、`install-paper` が読み取り専用の私有コピーと対象 ISA のセットアップ、サービス処理用の自作 PE を使う。実行コンテナに導入用媒体、セットアップ PE と中間コピーはマウントしない。保存済み PE と管理側の照合用 PE の一致が必要。アプリを開き Ctrl+S で保存してから終了する。
+- 再開は旧 Pod の削除とアンマウントを確認し、同じスコープ・保存先・アプリの `resume.yaml` を使用する。初回の導入処理と媒体は使わない。上記の `new.yaml` と同時に適用しない。RDP は前節と同じく `/seat --workspace export /exchange/private` を介して管理側から接続する。
+
+ローカル試験は `tools/host && tools/unit && tools/oci && tests/prepare-media && tests/pod-paper`、RDP の追加試験は `tools/rdp-node fetch && tests/pod-paper --rdp`。初期化・起動の引数を定義から読み、パスを一時ディレクトリに対応させる。起動の完了通知用に `--notify` を加える。生成した 2 組の ConfigMap を展開して照合する。Pod のマウント、CNI、実ストレージ、ノード間の移動やカーネルの資源制限は検査対象外。

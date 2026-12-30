@@ -1421,3 +1421,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-30。メモ帳の配置試験は既存の自作 [notedesk](../tests/notedesk/SHA256SUMS) をそのまま使用。[起動ウィンドウ](../tests/msipaper)、自作の DLL インポート定義、CP932 の表示データ、ARM64 で 112 バイトの構造体コピーに使う [copy.c](../tests/msipaper/copy.c) は自作 MIT。既確認の Ubuntu LLVM 18.1.3 を使用し、生成した PE は x64 / ARM64 とも 6 DLL・45 インポート。CRT は含まない。変更した容量パーサーと中継オプションも自作。既存のフォントとライセンスは従来どおり。
 
 2026-12-30。RDP 用 `paper` に選択した [起動元](../tests/msipaper)、[メモ帳](../tests/notedesk)、[セットアップ](../tests/msisetup)、[システム試験 PE](../guest/system)、2 個の MSI は既審査の自作 MIT。Linux 配布物には対応する両 ISA のバイナリと照合値を収録。Windows 接続用には既存の自作 PowerShell の選択肢を追加した。新しい外部パッケージ、OS ファイル、クライアント本体の同梱はない。既存の Node.js、IB16、ホストツールの扱いは不変。
+
+2026-12-30。`/seat prepare-msi`、[パスを開く処理](../src/privatefd.h)、Pod 定義、[投影の試験](../tests/pod-paper) は自作 MIT。SHA-256 は [既存の自作実装](../src/sha256.h) を再利用。自作の PE、MSI はテスト時の ConfigMap で提供し、通常用 OCI には含めない。ホスト側の YAML 生成と検査には既存の Bash、awk、GNU coreutils、RDP 検査には既審査の Node.js を使用。Kubernetes のソース、SDK、追加パッケージは取り込んでいない。

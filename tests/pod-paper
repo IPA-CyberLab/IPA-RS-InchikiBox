@@ -1,0 +1,245 @@
+#!/bin/bash
+# Reconstruct both tenants' projections and run the rendered argument arrays.
+# No cluster, shell interpreter in the OCI, external address or customer PE.
+set -euo pipefail
+source tools/workspace-env
+umask 077
+export LC_ALL=C.UTF-8
+rdp=0
+if [[ $# == 1 && $1 == --rdp ]]; then rdp=1; tools/rdp-node verify
+elif (($#)); then exit 2; fi
+tools/preflight build/inchiki build/seat build/web-test
+(cd tests/installstate && sha256sum --strict --quiet -c SHA256SUMS)
+if [[ ! -f build/msipaper/PACKAGES.sha256 ]]; then tools/author-msi --desktop-application; fi
+cmp tests/msipaper/PACKAGES.sha256 build/msipaper/PACKAGES.sha256
+image=registry.invalid/paper@sha256:$(sha256sum build/oci/index.json | cut -d' ' -f1)
+base=$(mktemp -d build/tmp/ppr.XXXXXXXX)
+stop_jobs() {
+    local pid
+    for pid in $(jobs -pr); do kill "$pid" 2>/dev/null || :; done
+}
+trap 'stop_jobs; find "$base" -depth -delete' EXIT
+layout=--workspace
+source tests/remote-helper.sh
+source tests/pod-command.sh
+source tests/peer-control.sh
+declare -A expected
+while read -r sha key; do expected[$key]=$sha; done <tests/msipaper/pod.sha256
+plan() { tools/tenant-plan "$1" desk "${@:2}"; }
+for bad in 'new paper-installed-aarch64' 'resume paper-setup-x86_64' 'ephemeral paper-installed-x86_64' \
+           'new paper-setup-arm64ec' 'new paper' 'new paper-setup-arm64x'; do
+    read -r phase profile <<<"$bad"
+    if plan east pod "$image" any "$phase" "$profile" >"$base/bad" 2>/dev/null; then exit 1; fi
+    [[ ! -s $base/bad ]]
+done
+project_key() {
+    local src=$1 key=$2 out=$3
+    [[ $(grep -Fc "  $key: " "$src") == 1 ]]
+    grep -F "  $key: " "$src" | cut -d'"' -f2 | base64 -d >"$out"
+    chmod 0444 "$out"
+}
+step() {
+    read_command "$1" "$2"
+    shift 2
+    cmp <(printf '%s\0' "${command[@]}") <(printf '%s\0' "$@")
+    timeout 15 "${command[@]}" </dev/null
+}
+verify() {
+    local answer
+    answer=$(timeout 12 build/inchiki --state-scope "$tenant/desk" --package-mib 4 --inspect-state "$state" \
+        --args '"メモ帳" IBoxTest-F64A19D5 "GuestApp\机のメモ.txt"' "tests/installstate/$parent.exe" </dev/null)
+    [[ $answer == "matches=1 installed=1 service-error=1060 bytes=42 sha256=$digest" ]]
+}
+check_plan() {
+    local owner=$1 phase=$2 profile=paper-setup-$child rule containers=5 bindings=3
+    if [[ $phase == resume ]]; then
+        profile=paper-installed-$child containers=2 bindings=1
+    fi
+    plan "$owner" pod "$image" any "$phase" "$profile" >"$dir/pod"
+    grep -Fxq "  namespace: ib-4-$owner-desk" "$dir/pod"
+    grep -Fxq "        name: \"$fixtures\"" "$dir/pod"
+    grep -Fxq "          - {key: msipaper-$parent.exe, path: Home.exe}" "$dir/pod"
+    grep -Fxq "          - {key: notedesk-$child.exe, path: メモ帳.exe}" "$dir/pod"
+    [[ $(grep -Fc '"--state-scope"' "$dir/pod") == "$bindings" ]]
+    [[ $(grep -Fc "\"--state-scope\", \"$owner/desk\"" "$dir/pod") == "$bindings" ]]
+    [[ $(grep -Fc '"--package-mib", "4"' "$dir/pod") == "$bindings" ]]
+    for rule in 'allowPrivilegeEscalation: false' 'readOnlyRootFilesystem: true' 'drop: ["ALL"]' 'limits: {cpu:'; do
+        [[ $(grep -Fc "$rule" "$dir/pod") == "$containers" ]]
+    done
+    for rule in 'automountServiceAccountToken: false' 'hostUsers: false' 'type: RuntimeDefault'; do
+        grep -Fq "$rule" "$dir/pod"
+    done
+    if grep -Eq 'kubernetes.io/arch:|privileged:|host(Path|Network|PID|IPC):|--installed' "$dir/pod"; then exit 1; fi
+    if [[ $phase == ephemeral ]]; then
+        grep -Fq 'emptyDir: {sizeLimit: 8Mi}' "$dir/pod"
+    else
+        grep -Fq 'persistentVolumeClaim: {claimName: inchiki-state-desk}' "$dir/pod"
+    fi
+    if [[ $phase == resume ]]; then
+        if grep -Eq "prepare-media|--msi-|Files.msi|install-|installer|stage|setup|--create-state" "$dir/pod"; then exit 1; fi
+    else
+        grep -Fxq "        name: \"$package\"" "$dir/pod"
+        grep -Fxq '        - {name: installer, subPath: Files.msi, mountPath: /input.msi, readOnly: true}' "$dir/pod"
+        grep -Fxq '        - {name: stage, mountPath: /stage, readOnly: true}' "$dir/pod"
+        for key in setup.exe system.exe; do
+            grep -Fxq "        - {name: installer, subPath: $key, mountPath: /setup/$key, readOnly: true}" "$dir/pod"
+        done
+        cmp <(awk '/^    - name: / {print $3} /^  volumes:/{exit}' "$dir/pod") \
+            <(printf '%s\n' private-socket prepare-media provision-state install-paper runtime)
+        if sed -n '/^  containers:/,/^  volumes:/p' "$dir/pod" | grep -E 'installer|stage|setup'; then exit 1; fi
+    fi
+    read_command runtime seat
+    cmp <(printf '%s\0' "${command[@]}") <(printf '%s\0' build/seat --state-scope "$owner/desk" \
+        --workspace --interactive --package-mib 4 --application-child --peer-image-dir GuestApp \
+        serve "$dir/exchange/private" build/inchiki "$dir/pe/Home.exe" "$dir/pe/メモ帳.exe" \
+        fonts/IB16.ibf --state "$dir/data/desktop.ibs")
+}
+exercise() {
+    local dir="$root/exchange/private" seat server viewer ready mode=msipaper
+    mkfifo "$root/ready"
+    build/seat --notify "${command[@]:1}" >"$root/ready" &
+    seat=$!
+    read -r -t 12 ready <"$root/ready"
+    unlink "$root/ready"
+    [[ $ready == R && -S $dir/display ]]
+    build/seat --workspace ready "$dir"
+    if ((rdp)); then
+        local link exporter
+        link=$(tools/rdp-link prepare)
+        printf '%s\n' "$link" >"$root/link"
+        build/seat --workspace export "$dir" <"$link/keys" >"$link/pixels" &
+        exporter=$!
+        barrier P
+        if [[ $tenant == east ]]; then
+            timeout 85 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
+                build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/pair.cjs "$base" "$1" paper
+        fi
+        wait "$exporter"
+        wait "$seat"
+        barrier G
+        [[ ! -e $link ]]
+    else
+        mkfifo "$dir/stop" "$dir/credentials"
+        start_viewer "$peer/exchange/private"
+        expect_frame "${tenant}start"
+        send 0 13
+        if [[ $1 == new ]]; then
+            expect_frame "${tenant}open"
+            text 0 "$first"
+            send 0 13
+            text 0 "$second"
+            expect_frame "${tenant}written"
+            control 0 A
+            control 0 C
+            text 0 X
+            barrier C
+            deny_other
+            barrier D
+            control 0 A
+            control 0 V
+            control 0 S
+            expect_frame "${tenant}save"
+            postcard_disconnect
+            expect_frame "${tenant}save"
+        else
+            expect_frame "${tenant}reopened"
+            barrier R
+            deny_other
+        fi
+        barrier F
+        stop
+        unlink "$dir/frame"
+    fi
+    rmdir "$dir"
+}
+run_pair() {
+    trap stop_jobs EXIT
+    trap 'exit 143' TERM HUP INT
+    local tenant=$1 other=$2 root=$base/$1 peer=$base/$2 mode=$1
+    local dir=$root frame_dir=$root/frames state=$root/data/desktop.ibs
+    local parent=x86_64 child=aarch64 first=一日の予定 second=九時に集合
+    local guid='{25E56541-C76B-47E4-B0EA-C4F52C79EDBC}'
+    local digest=752a8b846ec3ef63b2a83b239ee111923e0d016f81901b11a02fd9f68c47df20
+    if [[ $tenant == west ]]; then
+        parent=aarch64 child=x86_64 first=十時の予定 second=西口に集合
+        guid='{FE6DDD9B-B9F2-4550-B5E0-2459700947F1}'
+        digest=b50a42644c83413ce693c742688459be65652fce158c018151673fbc53f645e3
+    fi
+    mkdir -m700 "$dir"/{setup,pe,data,frames}
+    mkdir -m2770 "$dir"/{stage,exchange}
+    plan "$tenant" fixtures paper >"$dir/apps"
+    plan "$tenant" paper-package "$child" >"$dir/media"
+    local key f fixtures package media_hash target arch rc
+    for f in apps media; do
+        grep -Fxq 'immutable: true' "$dir/$f"
+        grep -Fxq "  namespace: ib-4-$tenant-desk" "$dir/$f"
+    done
+    [[ $(grep -c '^  .*\.exe: ' "$dir/apps") == 4 ]]
+    [[ $(grep -Ec '^  .*\.(exe|msi): ' "$dir/media") == 3 ]]
+    fixtures=$(awk '$1=="name:"{print $2}' "$dir/apps")
+    package=$(awk '$1=="name:"{print $2}' "$dir/media")
+    project_key "$dir/media" Files.msi "$dir/input.msi"
+    project_key "$dir/media" setup.exe "$dir/setup/setup.exe"
+    project_key "$dir/media" system.exe "$dir/setup/system.exe"
+    cmp "$dir/input.msi" "build/msipaper/$child/Files.msi"
+    cmp "$dir/setup/setup.exe" "tests/msisetup/$child.exe"
+    cmp "$dir/setup/system.exe" "guest/system/$child.exe"
+    media_hash=$(sha256sum "$dir/input.msi" | cut -d' ' -f1)
+    project_key "$dir/apps" msipaper-$parent.exe "$dir/pe/Home.exe"
+    project_key "$dir/apps" notedesk-$child.exe "$dir/pe/メモ帳.exe"
+    cmp "tests/msipaper/$parent.exe" "$dir/pe/Home.exe"
+    cmp "tests/notedesk/$child.exe" "$dir/pe/メモ帳.exe"
+    check_plan "$tenant" ephemeral
+    check_plan "$tenant" new
+    for target in x86_64 aarch64; do
+        arch=amd64
+        if [[ $target == aarch64 ]]; then arch=arm64; fi
+        plan "$tenant" pod "$image" "$target" new "paper-setup-$child" >"$dir/fixed"
+        grep -Fxq "    kubernetes.io/arch: $arch" "$dir/fixed"
+        sed '/kubernetes.io\/arch:/d' "$dir/fixed" | cmp "$dir/pod" -
+    done
+    exec 4<>"$root.sync" 5<>"$peer.sync"
+    step private-socket seat build/seat prepare "$dir/exchange"
+    step prepare-media seat build/seat prepare-msi "$dir/input.msi" "$dir/stage" "$media_hash"
+    cmp "$dir/input.msi" "$dir/stage/private/Files.msi"
+    unlink "$dir/input.msi"
+    step provision-state inchiki build/inchiki --state-scope "$tenant/desk" --package-mib 4 --create-state "$state"
+    step install-paper inchiki build/inchiki --state-scope "$tenant/desk" --package-mib 4 --state "$state" \
+        --assign-msi "$guid" --msi-media "$dir/stage/private/Files.msi" --install-application \
+        "$dir/setup/setup.exe" "$dir/setup/system.exe" >"$dir/installed"
+    printf MsiInstallProduct=0 | cmp - "$dir/installed"
+    # None of the installation staging directories is mounted by the desktop.
+    mv "$dir/stage" "$base/$tenant-removed"
+    mv "$dir/setup" "$base/$tenant-setup"
+    read_command runtime seat
+    exercise new
+    verify
+    sha256sum "$state" >"$dir/before"
+    check_plan "$other" resume
+    step private-socket seat build/seat prepare "$dir/exchange"
+    read_command runtime seat
+    rc=0
+    timeout 10 "${command[@]}" >"$dir/leak" 2>"$dir/reason" || rc=$?
+    [[ $rc == 255 && ! -s $dir/leak ]]
+    grep -Fq 'state scope mismatch' "$dir/reason"
+    sha256sum -c --quiet "$dir/before"
+    rmdir "$dir/exchange/private"
+    check_plan "$tenant" resume
+    step private-socket seat build/seat prepare "$dir/exchange"
+    read_command runtime seat
+    exercise resume
+    verify
+    sha256sum -c --quiet "$dir/before"
+    echo "$tenant installed $child from reviewed media, $parent launched, saved, reopened, peer scope denied"
+}
+mkdir "$base/east" "$base/west"
+mkfifo "$base/east.sync" "$base/west.sync"
+run_pair east west &
+east=$!
+run_pair west east &
+west=$!
+status=0
+wait "$east" || status=$?
+wait "$west" || status=$?
+if ((status)); then exit "$status"; fi
+echo "Two concurrent MSI desktops (RDP=$rdp), separate files, clipboards and sessions verified"

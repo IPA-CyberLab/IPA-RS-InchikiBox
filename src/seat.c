@@ -21,13 +21,32 @@ static int allow_dynamic;
 static char *extra[ClientLimit - 2], *suffix[ClientLimit];
 static unsigned extra_count;
 _Static_assert(ClientLimit == 4, "single-digit launch indices");
+static _Noreturn void path_close_error(void) {
+    die("close private directory");
+}
+#include "privatefd.h"
+// Require the named mount and the open descriptor to denote the same
+// direct object. Keep using the descriptor after this check.
+static int direct_mount(int fd, const char *path, u32 kind) {
+    u32 named[64], opened[64];
+    unsigned mode = Audit == 0xc000003e ? 6 : 4;
+    int stat_at = Audit == 0xc000003e ? 262 : 79;
+    if (fd < 3 || !*path || path[length(path) - 1] == '/' ||
+        sys(stat_at, -100, (long)path, (long)named, 0x100, 0) || call(StatFd, fd, opened, 0) ||
+        (named[mode] & 0170000) != kind || (opened[mode] & 0170000) != kind)
+        return 0;
+    for (unsigned i = 0; i < 4; i++)
+        if (opened[i] != named[i])
+            return 0;
+    return 1;
+}
 // Called by a trusted init container on its own emptyDir. Operate only on
 // the subdirectory we just created. Do not repair an existing socket path.
-static _Noreturn void prepare_directory(const char *path) {
+static int prepare_directory(const char *path) {
     enum { MkdirAt = Audit == 0xc000003e ? 258 : 34, ChmodFd = Audit == 0xc000003e ? 91 : 52 };
     int flags = Directory | Cloexec | NoFollow;
-    int base = call(OpenAt, -100, path, flags);
-    if (base < 3 || !*path || path[length(path) - 1] == '/' || call(MkdirAt, base, "private", 0700))
+    int base = open_private_fd(path, flags);
+    if (!direct_mount(base, path, 0040000) || call(MkdirAt, base, "private", 0700))
         die("need a new private directory under the volume");
     int fd = call(OpenAt, base, "private", flags);
     u32 st[64];
@@ -37,8 +56,9 @@ static _Noreturn void prepare_directory(const char *path) {
         (st[mode] & 0175777) != 0040700 || call(ChmodFd, fd, 0700, 0) || call(StatFd, fd, st, 0) ||
         (st[mode] & 0177777) != 0040700)
         die("unsafe private directory");
-    quit(0);
+    return fd;
 }
+#include "seatmedia.h"
 static long start(char **args, int *keys, int *pixels) {
     int in[2], out[2];
     if (call(Pipe2, in, Cloexec, 0) || call(Pipe2, out, Cloexec, 0))
@@ -494,6 +514,8 @@ void boot(long *a) {
     if (argc == 4 && equal(argv[1], "rdp-host"))
         rdp_host(argv[2], argv[3], argv + argc + 1);
     discard_host_environment((u64 *)a);
+    if (argc == 5 && equal(argv[1], "prepare-msi"))
+        prepare_msi(argv[2], argv[3], argv[4]);
     int notify = 0;
     while (argc > 1) {
         if (!wide_screen && equal(argv[1], "--wide"))
@@ -632,13 +654,16 @@ void boot(long *a) {
             "[--state FILE] "
             "| seat [--wide|--workspace|--workspace-720] "
             "terminal|ready|snapshot|attach|import|export "
-            "DIR | seat [--wide|--workspace] web DIR LOCAL_PORT | seat prepare VOLUME");
+            "DIR | seat [--wide|--workspace] web DIR LOCAL_PORT | seat prepare VOLUME | seat "
+            "prepare-msi FILE VOLUME SHA256");
     if (!prepare_process() || !close_extra_files() || call(Umask, 077, 0, 0) < 0)
         die("launch protection or umask");
     if (interactive && (!cap_resource(0, 30) || !cap_resource(9, 32ul << 20)))
         die("interactive relay limits");
-    if (prepare)
+    if (prepare) {
         prepare_directory(argv[2]);
+        quit(0);
+    }
     // In web mode, the previous frame and encoded packet are only touched
     // when the client requests a compressed stream.
     unsigned count = serve || browser || remote || packed_output ? 3 : ascii ? 2 : 1;

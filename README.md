@@ -617,3 +617,5 @@ tools/class-probe windirs winprofile winphysical winlabels tempdir tempnames tem
 ウィンドウから操作する場合の自動試験は `tools/host && tools/unit && tests/install-application-ui` です。自作 MSI の登録内容を起動元の画面で読み、別プロセスの [メモ帳](docs/design.md#インストール済みメモ帳の起動) で日本語を入力します。保存と再起動を含む画面と、終了後のファイル内容を別々に検査します。
 
 RDP の [導入済みのメモ帳](docs/rdp.md#導入済みのメモ帳) は Linux 配布物で `tools/rdp-start new paper`、Windows 接続用スクリプトで `-Desktop paper` を選びます。保存して終了した後は表示された `resume` コマンドで再開できます。
+
+[MSI から導入したメモ帳を 2 セッションで開く](docs/deploy.md#msi-から導入したメモ帳を-2-セッションで開く) には `tests/pod-paper` と `tests/pod-paper --rdp` を使用します。Pod の定義から生成された起動引数と、セッションごとのファイルと画面をローカルで検査します。

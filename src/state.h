@@ -9,7 +9,6 @@ enum {
     DataSync = Audit == 0xc000003e ? 75 : 83,
     FileLock = Audit == 0xc000003e ? 73 : 32,
     Owner = Audit == 0xc000003e ? 107 : 175,
-    StateNoFollow = Audit == 0xc000003e ? 0x20000 : 0x8000,
     StateOverhead = 64 * 1024,
     PrefixBytes = 32
 };
@@ -46,53 +45,10 @@ static int state_fd = -1;
 static u8 *snapshot;
 static u64 generation;
 #include "pkgstore.h"
-// Keep parent resolution inside the launcher's chosen directory chain.
-// Only the trusted launch path is used. No component comes from guest I/O.
-// Legacy volumes keep their existing handling of intermediate symlinks.
-static long open_private_fd(const char *path, int flags) {
-    enum { StateDirectory = Audit == 0xc000003e ? 0x10000 : 0x4000 };
-    const int search = 0x200000 | 0x80000 | StateNoFollow | StateDirectory;
-    int base = -100;
-    if (*path == '/') {
-        base = call(OpenAt, -100, "/", search);
-        if (base < 3)
-            return base;
-    }
-    long result = -22;
-    unsigned at = 0;
-    while (at < 4096) {
-        while (at < 4096 && path[at] == '/')
-            at++;
-        char component[256];
-        unsigned length = 0;
-        while (at < 4096 && path[at] && path[at] != '/') {
-            if (length == sizeof component - 1)
-                goto finish;
-            component[length++] = path[at++];
-        }
-        if (!length || at == 4096 || (length == 2 && component[0] == '.' && component[1] == '.'))
-            break;
-        component[length] = 0;
-        if (!path[at]) {
-            result = sys(OpenAt, base, (long)component, flags, 0600, 0);
-            break;
-        }
-        if (length == 1 && component[0] == '.')
-            continue;
-        long next = call(OpenAt, base, component, search);
-        if (next < 3) {
-            result = next;
-            break;
-        }
-        if (base >= 3 && call(Close, base, 0, 0))
-            fail("close state directory", 0);
-        base = next;
-    }
-finish:
-    if (base >= 3 && call(Close, base, 0, 0))
-        fail("close state directory", 0);
-    return result;
+static _Noreturn void path_close_error(void) {
+    fail("close state directory", 0);
 }
+#include "privatefd.h"
 // The same file can be opened twice with different descriptor numbers.
 // Compare st_dev and st_ino on the open files, not textual host paths.
 static void reject_state_stdio(const u8 *state) {

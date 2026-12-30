@@ -4,7 +4,7 @@
 set -euo pipefail
 export LC_ALL=C
 usage() {
-    echo 'usage: tools/tenant-plan TENANT SESSION namespace|policy|claim CLASS|fixtures [APP]|package|tray-package|kanban-package|inkpad-package ARCH|pod IMAGE ARCH MODE [APP]' >&2
+    echo 'usage: tools/tenant-plan TENANT SESSION namespace|policy|claim CLASS|fixtures [APP]|package|tray-package|kanban-package|inkpad-package|paper-package ARCH|pod IMAGE ARCH MODE [APP]' >&2
     exit 2
 }
 [[ $# -ge 3 ]] || usage
@@ -61,7 +61,7 @@ YAML
     fixtures)
         [[ $# -le 1 ]] || usage
         plan=(fixtures "$@") ;;
-    package|tray-package|kanban-package|inkpad-package)
+    package|tray-package|kanban-package|inkpad-package|paper-package)
         [[ $# == 1 ]] || usage
         plan=("$action" "$1") ;;
     pod)

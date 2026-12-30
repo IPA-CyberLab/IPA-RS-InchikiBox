@@ -3,7 +3,7 @@
 set -euo pipefail
 export LC_ALL=C
 usage() {
-    echo 'usage: tools/desktop-plan fixtures [inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|desk|desk720|indexcards|cardkeys|cardpopup|sticky|kanban|tray] | package|tray-package|kanban-package|inkpad-package x86_64|aarch64 | claim SESSION STORAGECLASS | IMAGE@sha256:... x86_64|aarch64|any SESSION ephemeral|new|resume [inkpad|inkpad-reverse|inkpad[-reverse]-setup-{x86_64,aarch64}|inkpad[-reverse]-installed|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|diary-reverse|desk|desk-reverse|desk720|desk720-reverse|indexcards|cardkeys|cardpopup|sticky|kanban|kanban-setup-x86_64|kanban-setup-aarch64|kanban-installed|setup-x86_64|setup-aarch64|installed|tray-setup-x86_64|tray-setup-aarch64|tray-installed]' >&2
+    echo 'usage: tools/desktop-plan fixtures [paper|inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|desk|desk720|indexcards|cardkeys|cardpopup|sticky|kanban|tray] | package|tray-package|kanban-package|inkpad-package|paper-package x86_64|aarch64 | claim SESSION STORAGECLASS | IMAGE@sha256:... x86_64|aarch64|any SESSION ephemeral|new|resume [paper-{setup,installed}-{x86_64,aarch64}|inkpad|inkpad-reverse|inkpad[-reverse]-setup-{x86_64,aarch64}|inkpad[-reverse]-installed|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|diary-reverse|desk|desk-reverse|desk720|desk720-reverse|indexcards|cardkeys|cardpopup|sticky|kanban|kanban-setup-x86_64|kanban-setup-aarch64|kanban-installed|setup-x86_64|setup-aarch64|installed|tray-setup-x86_64|tray-setup-aarch64|tray-installed]' >&2
     exit 2
 }
 session() {
@@ -12,6 +12,17 @@ session() {
 package() {
     local directory=tests/package
     case $1 in x86_64|aarch64) ;; *) usage ;; esac
+    if [[ ${2:-} == paper-package ]]; then
+        (cd tests/msisetup && sha256sum -c --quiet --strict SHA256SUMS)
+        (cd guest/system && sha256sum -c --quiet --strict SHA256SUMS)
+        (cd build/msipaper && sha256sum -c --quiet --strict -) <tests/msipaper/PACKAGES.sha256
+        setup=tests/msisetup/$1.exe
+        system=guest/system/$1.exe
+        medium=build/msipaper/$1/Files.msi
+        media_hash=$(sha256sum "$medium" | cut -d' ' -f1)
+        installer=inchiki-paper-$(sha256sum "$setup" "$system" "$medium" | sha256sum | cut -c1-24)
+        return
+    fi
     if [[ ${2:-} == tray-package ]]; then directory=tests/traysetup; fi
     if [[ ${2:-} == kanban-package ]]; then directory=tests/deskpack; fi
     if [[ ${2:-} == inkpad-package ]]; then directory=tests/inksetup; fi
@@ -19,7 +30,7 @@ package() {
     setup=$directory/$1.exe
     installer=inchiki-setup-$(sha256sum "$setup" | cut -c1-24)
 }
-if [[ $# == 2 && ( $1 == package || $1 == tray-package || $1 == kanban-package || $1 == inkpad-package ) ]]; then
+if [[ $# == 2 && ( $1 == package || $1 == tray-package || $1 == kanban-package || $1 == inkpad-package || $1 == paper-package ) ]]; then
     package "$2" "$1"
     cat <<CONFIG
 apiVersion: v1
@@ -32,6 +43,13 @@ CONFIG
     printf '  setup.exe: "'
     base64 -w0 "$setup"
     printf '"\n'
+    if [[ $1 == paper-package ]]; then
+        printf '  system.exe: "'
+        base64 -w0 "$system"
+        printf '"\n  Files.msi: "'
+        base64 -w0 "$medium"
+        printf '"\n'
+    fi
     exit
 fi
 if [[ $# == 3 && $1 == claim ]]; then
@@ -56,9 +74,11 @@ fi
 program=folio
 reverse=0
 if [[ $# == 2 && $1 == fixtures ]]; then
-    case "$2" in inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|desk|desk720|indexcards|cardkeys|cardpopup|sticky|kanban|tray) program=$2 ;; *) usage ;; esac
+    case "$2" in paper|inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|desk|desk720|indexcards|cardkeys|cardpopup|sticky|kanban|tray) program=$2 ;; *) usage ;; esac
 elif [[ $# == 5 ]]; then
     case "$5" in
+        paper-setup-x86_64|paper-setup-aarch64|paper-installed-x86_64|paper-installed-aarch64)
+            program=paper ;;
         diary-reverse|desk-reverse|desk720-reverse) program=${5%-reverse}; reverse=1 ;;
         inkpad-reverse|inkpad-reverse-setup-x86_64|inkpad-reverse-setup-aarch64|inkpad-reverse-installed)
             program=inkpad; reverse=1 ;;
@@ -74,6 +94,7 @@ workspace=--workspace
 if [[ $program == desk720 ]]; then program=desk; workspace=--workspace-720; fi
 # A placement change on restart must not change the immutable data.
 case "$program" in
+    paper) bundle=(msipaper notedesk) ;;
     inkpad) bundle=(letterbox inkpad) ;;
     diary) bundle=(almanac daybook) ;;
     desk) bundle=(appdesk monthgrid pocketcalc notedesk) ;;
@@ -119,6 +140,16 @@ fi
 installer=
 installed=0
 child=
+media_hash=
+if [[ $program == paper ]]; then
+    child=${5##*-}
+    if [[ $5 == paper-installed-* ]]; then
+        [[ $4 == resume ]] || usage
+    else
+        [[ $4 == new || $4 == ephemeral ]] || usage
+        package "$child" paper-package
+    fi
+fi
 if [[ $program == inkpad && $5 != inkpad && $5 != inkpad-reverse ]]; then
     installed=1
     if [[ $5 == *-installed ]]; then
@@ -170,7 +201,7 @@ case $2 in
     *) usage ;;
 esac
 case $4 in ephemeral|new|resume) ;; *) usage ;; esac
-awk -v workspace="$workspace" -v program="$program" -v reverse="$reverse" -v mode="$4" -v package="$installer" -v installed="$installed" -v child="$child" '
+awk -v workspace="$workspace" -v program="$program" -v reverse="$reverse" -v mode="$4" -v package="$installer" -v installed="$installed" -v child="$child" -v digest="$media_hash" '
     /- name: provision-state$/ && mode=="resume" {skip=1}
     /^    - name: install-folio$/ && package=="" {skip=1}
     /^    - name: installer$/ && package=="" {skip=1}
@@ -180,6 +211,53 @@ awk -v workspace="$workspace" -v program="$program" -v reverse="$reverse" -v mod
         if(program=="kanban") sub(/name: install-folio$/, "name: install-kanban")
         pair=(program=="almanac" || program=="indexcards" || program=="cardkeys" || program=="cardpopup")
         quartet=(program=="kanban" || program=="sticky")
+        if(program=="paper") {
+            arm=(child=="aarch64")
+            if(/- name: provision-state$/) {
+                while ((readline = (getline line < "deploy/prepare-msi.yaml.in")) > 0) {
+                    sub(/DIGEST/, digest, line)
+                    print line
+                }
+                if(readline<0 || close("deploy/prepare-msi.yaml.in")) exit 1
+            }
+            if(/"--create-state"/)
+                sub(/"--create-state"/, "\"--package-mib\", \"4\", \"--create-state\"")
+            sub(/name: install-folio$/, "name: install-paper")
+            if(/command: .*"\/pe\/setup.exe"/) {
+                guid=arm ? "{25E56541-C76B-47E4-B0EA-C4F52C79EDBC}" : "{FE6DDD9B-B9F2-4550-B5E0-2459700947F1}"
+                print "      command: [\"/inchiki\", \"--package-mib\", \"4\", \"--state\", \"/data/desktop.ibs\","
+                print "                \"--assign-msi\", \"" guid "\", \"--msi-media\", \"/stage/private/Files.msi\","
+                print "                \"--install-application\", \"/setup/setup.exe\", \"/setup/system.exe\"]"
+                next
+            }
+            if(/name: installer, mountPath: \/pe,/) {
+                print "        - {name: installer, subPath: setup.exe, mountPath: /setup/setup.exe, readOnly: true}"
+                print "        - {name: installer, subPath: system.exe, mountPath: /setup/system.exe, readOnly: true}"
+                print "        - {name: stage, mountPath: /stage, readOnly: true}"
+                next
+            }
+            if(/"--interactive", "serve"/) {
+                print "      command: [\"/seat\", \"--workspace\", \"--interactive\", \"--package-mib\", \"4\","
+                print "                \"--application-child\", \"--peer-image-dir\", \"GuestApp\", \"serve\", \"/exchange/private\","
+                next
+            }
+            if(/"\/inchiki", "\/pe\/x86_64.exe", "\/pe\/aarch64.exe"/) {
+                sub(/x86_64.exe/, "Home.exe")
+                sub(/aarch64.exe/, "メモ帳.exe")
+            }
+            if(/name: "FIXTURES"/) {
+                print
+                print "        items:"
+                print "          - {key: msipaper-" (arm ? "x86_64" : "aarch64") ".exe, path: Home.exe}"
+                print "          - {key: notedesk-" child ".exe, path: メモ帳.exe}"
+                next
+            }
+            if(/^    - name: installer$/) {
+                print "    - name: stage"
+                print "      emptyDir: {medium: Memory, sizeLimit: 2Mi}"
+            }
+            if(mode=="ephemeral") sub(/emptyDir: \{sizeLimit: 1Mi\}/, "emptyDir: {sizeLimit: 8Mi}")
+        }
         if(program=="desk") {
             left=(reverse ? "aarch64" : "x86_64")
             right=(reverse ? "x86_64" : "aarch64")

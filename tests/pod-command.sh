@@ -7,7 +7,7 @@ read_command() {
         case $field in
             /seat) field=build/seat ;;
             /inchiki) field=build/inchiki ;;
-            /pe/*|/setup/*|/data/*|/exchange|/exchange/private) field=$dir$field ;;
+            /pe/*|/setup/*|/input.msi|/stage|/stage/*|/data/*|/exchange|/exchange/private) field=$dir$field ;;
             /fonts/IB16.ibf) field=fonts/IB16.ibf ;;
             /*) exit 1 ;;
         esac

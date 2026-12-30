@@ -35,7 +35,10 @@ for (const line of fs.readFileSync(path, 'ascii').trim().split('\n')) {
     frames[name] = hash;
 }
 // Direct tests switch parent ISA after restart. RDP retains the x64 Home window.
-if (profile === 'paper') frames.reloaded = '91279c6adf911588d67a49f8b05647321f68b4d254074ea4d699f9414cb6a4a8';
+if (profile === 'paper') {
+    const rows = fs.readFileSync(root + '/tests/msipaper/pod.sha256', 'ascii');
+    frames.reloaded = rows.match(/^([a-f0-9]{64})  msipaper-eastreopened\.ppm$/m)[1];
+}
 if (profile === 'courier') assert.equal(frames.cleared, frames.editing);
 let volume, previous, fingerprint, selectedDay, computer, savedMemo;
 const ctrl = key => [scan(29), scan(key), scan(key, 0x8000), scan(29, 0x8000)];

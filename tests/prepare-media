@@ -1,0 +1,50 @@
+#!/bin/bash
+# A synthetic, non-executable blob is enough to test the init-stage copy.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+umask 077
+tools/preflight build/seat
+base=$(mktemp -d)
+trap 'find "$base" -depth -delete' EXIT
+mkdir "$base/mount" "$base/empty"
+chmod 2770 "$base/empty"
+input="$base/mount/Files.msi"
+output="$base/empty/private/Files.msi"
+dd if=/dev/zero of="$input" bs=512 count=3 status=none
+chmod 0444 "$input"
+sha=$(sha256sum <"$input" | cut -d' ' -f1)
+refuse() {
+    local why=$1
+    shift
+    if timeout 5 build/seat prepare-msi "$@" >"$base/out" 2>"$base/log"; then exit 1; fi
+    [[ ! -s $base/out ]]
+    grep -Fq "$why" "$base/log" || { cat "$base/log"; exit 1; }
+}
+refuse 'package SHA-256' "$input" "$base/empty" x
+refuse 'SHA-256 mismatch' "$input" "$base/empty" "${sha^^}"
+refuse 'SHA-256 mismatch' "$input" "$base/empty" "$(printf '%064d' 0)"
+ln -s mount "$base/redir"
+ln -s mount/Files.msi "$base/leaf"
+mkfifo "$base/pipe"
+for p in "$base/pipe" "$base/mount" "$base/leaf" "$base/redir/Files.msi" "$base/mount/../mount/Files.msi"; do
+    refuse 'must be a regular file' "$p" "$base/empty" "$sha"
+done
+for n in 1024 1537 1049088; do
+    truncate -s "$n" "$base/other"
+    refuse 'projected package size' "$base/other" "$base/empty" "$sha"
+done
+ln -s empty "$base/redirect"
+refuse 'need a new private directory' "$input" "$base/redirect" "$sha"
+[[ ! -e $base/empty/private ]]
+build/seat prepare-msi "$input" "$base/empty" "$sha"
+cmp "$input" "$output"
+[[ $(stat -c '%u %a' "$base/empty/private") == "$EUID 700" ]]
+[[ $(stat -c '%u %a %h' "$output") == "$EUID 400 1" ]]
+refuse 'need a new private directory' "$input" "$base/empty" "$sha"
+cmp "$input" "$output"
+truncate -s 1048576 "$base/other"
+mkdir "$base/large"
+build/seat prepare-msi "$base/other" "$base/large" "$(sha256sum <"$base/other" | cut -d' ' -f1)"
+cmp "$base/other" "$base/large/private/Files.msi"
+echo 'Pinned private copy, uid/mode, direct mount, size bounds and exclusive creation passed'

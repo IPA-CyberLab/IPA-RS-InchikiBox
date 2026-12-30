@@ -15,10 +15,11 @@ assert.ok(fresh || process.argv[3] === 'resume');
 const diary = process.argv[4] === 'diary';
 const tall = process.argv[4] === 'desk720';
 const apps = tall || process.argv[4] === 'desk';
-const bar = diary || apps;
+const paper = process.argv[4] === 'paper';
+const bar = diary || apps || paper;
 assert.equal(process.argv.length, bar ? 5 : 4);
-const suite = apps ? 'appdesk' : diary ? 'daybook' : 'inkpad';
-const basis = tall ? 'frames720' : 'frames';
+const suite = paper ? 'msipaper' : apps ? 'appdesk' : diary ? 'daybook' : 'inkpad';
+const basis = paper ? 'pod' : tall ? 'frames720' : 'frames';
 const frames = {};
 for (const line of fs.readFileSync('tests/' + suite + '/' + basis + '.sha256', 'ascii').trim().split('\n')) {
     const [, hash, app, name] = line.match(/^([a-f0-9]{64})  (\w+)-(\w+)\.ppm$/);
@@ -28,7 +29,10 @@ for (const line of fs.readFileSync('tests/' + suite + '/' + basis + '.sha256', '
 const hash = b => createHash('sha256').update(b).digest('hex');
 const ctrl = key => [scan(29), scan(key), scan(key, 0x8000), scan(29, 0x8000)];
 const next = [scan(56), scan(15), scan(15, 0x8000), scan(56, 0x8000)];
-const pair = apps ? [
+const pair = paper ? [
+    {name: 'east', first: '一日の予定', text: '九時に集合', saved: 'eastsave', restart: 'eaststart'},
+    {name: 'west', first: '十時の予定', text: '西口に集合', saved: 'westsave', restart: 'weststart'}
+] : apps ? [
     {name: 'east', text: '東の計算', math: '123+45=', saved: 'eastsaved', restart: 'restart'},
     {name: 'west', text: '西の計算', math: '777-10=', saved: 'westsaved', restart: 'restart'}
 ] : diary ? [
@@ -65,7 +69,7 @@ async function access(desk, i, resume) {
     const display = desk.display = new Display(stream, 24, height, apps && i === 0, extra);
     await display.full();
     if (bar) await display.expectStrip(false);
-    const first = bar ? 'start' : 'initial';
+    const first = paper ? desk.restart : bar ? 'start' : 'initial';
     const expected = frames[resume ? desk.saved : (fresh || diary) ? first : desk.restart];
     assert.match(expected, /^[0-9a-f]{64}$/);
     assert.notEqual(hash(display.frame), expected);
@@ -80,6 +84,11 @@ async function access(desk, i, resume) {
 }
 async function openDocument(desk) {
     const screen = desk.display;
+    if (paper) {
+        screen.input(scan(28), scan(28, 0x8000));
+        await screen.expect(frames[desk.name + (fresh ? 'open' : 'reopened')]);
+        return;
+    }
     if (apps) {
         if (fresh && tall) {
             screen.input(scan(2), scan(2, 0x8000));
@@ -111,6 +120,14 @@ async function openDocument(desk) {
     await screen.expect(frames[fresh ? 'open' : desk.reopen]);
 }
 async function copy(desk) {
+    if (paper) {
+        const text = s => [...s].map(c => unicode(c.charCodeAt(0)));
+        desk.display.input(...text(desk.first), scan(28), scan(28, 0x8000), ...text(desk.text));
+        await desk.display.expect(frames[desk.name + 'written']);
+        desk.display.input(...ctrl(30), ...ctrl(46), unicode(88));
+        await desk.display.update();
+        return;
+    }
     if (apps) {
         const text = s => [...s].map(c => unicode(c.charCodeAt(0)));
         desk.display.input(...text(desk.text), scan(28), scan(28, 0x8000));
