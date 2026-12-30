@@ -30,8 +30,11 @@ static void expire_pool_timers(void) {
                 continue;
             u64 period = timer->period;
             timer->due = period && period <= ~1ul - first ? first + period : 0;
-            if (!pool_post((PoolItem){
-                    .work = timer, .routine = timer->routine, .context = timer->context}))
+            if (!pool_post((PoolItem){.work = timer,
+                                      .routine = timer->routine,
+                                      .context = timer->context,
+                                      .legacy = timer->queue != 0,
+                                      .wait_result = timer->queue ? WaitTimedOut : 0}))
                 fail("thread pool timer submission", last_error);
         }
         refresh_pool_clock();

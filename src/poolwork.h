@@ -2,6 +2,11 @@
 // limits. No host callback, native guest code or Linux worker is created.
 enum { PoolWorkers = 2, PoolObjects = PoolWaitSlots, PoolQueue = 64 };
 typedef struct {
+    u64 handle, completion;
+    unsigned members, closing, waiter;
+} TimerQueue;
+typedef struct {
+    TimerQueue *queue;
     u64 handle, routine, context, due, period;
     unsigned timer, timer_set, watch;
     u64 source, completion;
@@ -24,27 +29,30 @@ static PoolRun pool_runs[ThreadLimit];
 static u64 pool_instances[ThreadLimit];
 static unsigned pool_size, pool_queued;
 
+static void timer_queue_drop(TimerQueue *queue);
 static void pool_release(PoolWork *work) {
     // Disassociate releases waiters early, but not the object itself.
     if (!work->associated) {
         for (unsigned bits = work->waiters; bits; bits &= bits - 1)
-            resume_wait(&threads[__builtin_ctz(bits)], work->registered);
+            resume_wait(&threads[__builtin_ctz(bits)], work->registered || work->queue);
         work->waiters = 0;
     }
     if (work->closing && !work->outstanding) {
         if (work->completion && !sync_api(ApiSetEvent, (u64[]){work->completion, 0, 0, 0}))
-            fail("registered wait completion", last_error);
+            fail("pool completion event", last_error);
         Block *storage = by_handle(work->handle);
         if (!storage || storage->kind != WorkAllocation)
             fail("lost thread pool work object", work->handle);
         discard(storage);
+        if (work->queue)
+            timer_queue_drop(work->queue);
         *work = (PoolWork){0};
     }
 }
 static PoolWork *pool_object(u64 handle) {
     for (unsigned i = 0; i < PoolObjects; i++)
         if (handle && pool_objects[i].handle == handle && !pool_objects[i].closing &&
-            !pool_objects[i].registered)
+            !pool_objects[i].registered && !pool_objects[i].queue)
             return pool_objects + i;
     fail("invalid or closed thread pool work", handle);
 }
@@ -202,7 +210,10 @@ static u64 pool_on_return(unsigned id, const u64 *a) {
 #include "pooltimer.h"
 #include "poolwaitapi.h"
 #include "regwait.h"
+#include "timerqueue.h"
 static u64 pool_api(unsigned id, const u64 *a) {
+    if (id >= ApiCreateTimerQueue && id <= ApiDeleteTimerQueueEx)
+        return timer_queue_api(id, a);
     if (id == ApiRegisterWaitForSingleObject || id == ApiRegisterWaitForSingleObjectEx)
         return register_pool_wait(id, a);
     if (id == ApiUnregisterWait || id == ApiUnregisterWaitEx)

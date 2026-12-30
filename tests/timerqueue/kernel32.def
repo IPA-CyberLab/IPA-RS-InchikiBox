@@ -1,0 +1,17 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetStdHandle
+WriteFile
+CloseHandle
+GetLastError
+GetCurrentThreadId
+WaitForSingleObject
+SetEvent
+CreateEventW
+CreateTimerQueue
+CreateTimerQueueTimer
+ChangeTimerQueueTimer
+DeleteTimerQueueTimer
+DeleteTimerQueue
+DeleteTimerQueueEx

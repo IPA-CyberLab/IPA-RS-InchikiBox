@@ -3754,3 +3754,11 @@ Windows 11 Win32 の [作成](https://learn.microsoft.com/en-us/windows/win32/ap
 `MsiOpenProduct` で開いた保存済み製品、またはパッケージのセッションで、同じハンドルが所有する検証済みの表を引く。外部媒体と大容量キャッシュの遅延読み出し先を分け、データベースや閉じたハンドルを拒否する。機能の有無は選択結果に依存しない。名前と説明は独立した長さを持ち、片方の領域が不足しても他方を確認する。長さは終端を除く UTF-16 の単位数、または CP932 のバイト数。バッファと長さの組を検査してから出力する。遅延実行する DLL には照会を許可しない。
 
 属性値の変換、短い領域への書き込みと選択計算前の振る舞いは自作 PE で個別に観測する。日本語以外の ANSI コードページ、外部の翻訳ファイル、変換パッケージの適用は対象外。
+
+### タイマーキューの寿命と削除完了
+
+2026-12-30 に Windows 11 向けの Win32 [CreateTimerQueue](https://learn.microsoft.com/en-us/windows/win32/api/threadpoollegacyapiset/nf-threadpoollegacyapiset-createtimerqueue)、[CreateTimerQueueTimer](https://learn.microsoft.com/en-us/windows/win32/api/threadpoollegacyapiset/nf-threadpoollegacyapiset-createtimerqueuetimer)、[ChangeTimerQueueTimer](https://learn.microsoft.com/en-us/windows/win32/api/threadpoollegacyapiset/nf-threadpoollegacyapiset-changetimerqueuetimer)、[DeleteTimerQueueTimer](https://learn.microsoft.com/en-us/windows/win32/api/threadpoollegacyapiset/nf-threadpoollegacyapiset-deletetimerqueuetimer)、[DeleteTimerQueue](https://learn.microsoft.com/en-us/windows/win32/api/threadpoollegacyapiset/nf-threadpoollegacyapiset-deletetimerqueue)、[DeleteTimerQueueEx](https://learn.microsoft.com/en-us/windows/win32/api/threadpoollegacyapiset/nf-threadpoollegacyapiset-deletetimerqueueex) を確認。
+
+- プロセスに既定のキュー 1 個、明示作成は最大 16 個。タイマーは作業・待機と共通の 16 枠を使う。最初の期限を仲介側に伝え、期限ごとにゲスト用スレッドを再利用して第 1 引数にコンテキスト、第 2 引数に TRUE を渡す。周期は相対ミリ秒で受け取り、前回の期限を基点に更新する。
+- キューとタイマーを組で照合する。通知先を指定した削除要求は、そのプロセスのイベントと変更権限を仲介側で検査する。完了通知までイベントを開いておく。個別削除が既に進んでいるタイマーも、最後のコールバックが返るまでキューへの参照を保つ。
+- 自身を待つ削除を拒否する。タイマースレッド上での APC、トークンの引継ぎ、独自のワーカー数指定は未対応。期限切れの単発タイマーを再設定する要求も 87 で拒否し、このエラー値の Windows との一致は未検証。

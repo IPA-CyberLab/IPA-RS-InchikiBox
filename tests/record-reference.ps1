@@ -60,7 +60,7 @@ $gyProbes = @('ghcolumn','ghrow','ghlevel','ghpair','ghfaint','ghsingle','ghtwic
 $gzProbes = @('gha23','gha34','gha56','gha68','gha78','gha810','gha710','gha47','gha49','gha36','gha69','gha58','ghshiftx','ghshifty','ghwhite','ghleft','ghtop','ghright','ghcorner','ghaxis')
 $gnProbes = @('ghb412','ghb411','ghb410','ghb37','ghb59','ghb89','ghb79','ghb46','ghb38','ghb413','ghbend','ghbhalf','ghbsource','ghbbox','ghbsame','ghbmain','ghbanti','ghblow','ghbboard','ghbvalue')
 $gtProbes = @('ghc313','ghc416','ghc517','ghc518','ghcnear','ghcabove','ghcfar','ghcside','ghcring','ghcother','ghcblue','ghcgreen','ghcedge','ghcleft','ghcupper','ghclower')
-$apProbes = @('apcqueue','apcwait','apcmany','apcsignal','apcnested','apcthread','apcwake','apcdrop','apcnt','apclive','apcexit','apcrepeat','timerdispatch','poolwork','pooltimer','poolwait','poolcancel','regwait')
+$apProbes = @('apcqueue','apcwait','apcmany','apcsignal','apcnested','apcthread','apcwake','apcdrop','apcnt','apclive','apcexit','apcrepeat','timerdispatch','poolwork','pooltimer','poolwait','poolcancel','regwait','timerqueue','timercadence')
 $exProbes = @('exwrite','exevent','expair','exchain','exthreads','exresult','exsync','excursor','exerrors','exlarge','exdup','exnotify')
 $ioProbes = @('ioalign','iostate','ioevent','iohandle','ioapc','ioalert','ioeof','iontoff','iomode','iocreate','ioreopen','iopair','ioend','iosend','iopoll','iobad','iosync','iozero')
 $qcProbes = @('qcpost','qcempty','qcbatch','qccycle','qcalert','qcthread','qcsecond','qccopy','qcevent','qcfile','qcrebind','qcsync','qccall','qceof','qcmode','qcnosig','qcdenied','qclarge','qcpair')
@@ -504,7 +504,7 @@ function Invoke-RecordProbe {
                     $basis = 'signaled'
                     Write-Host "$Guest iostate initial file was signaled"
                 }
-                if ($Opt -in 'handlelife','msilevel','msifeaturetext','msiattrinfo','timerdispatch','poolwork','pooltimer','poolwait','poolcancel','regwait') { $basis = 'expected' }
+                if ($Opt -in 'handlelife','msilevel','msifeaturetext','msiattrinfo','timerdispatch','poolwork','pooltimer','poolwait','poolcancel','regwait','timerqueue','timercadence') { $basis = 'expected' }
                 if ($Opt -eq 'startwide' -and (Get-WinSystemLocale).TextInfo.ANSICodePage -eq 932) {
                     $basis = 'expected'
                 }

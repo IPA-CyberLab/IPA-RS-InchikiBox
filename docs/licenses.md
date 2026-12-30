@@ -1351,3 +1351,5 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 選択用の即時実行 DLL、`tests/msicacheguard` と改訂した `tests/msirank`、MSI の表と試験用データは本体と同じ自作 MIT。既存の Ubuntu LLVM 18.1.3 の clang、llvm-dlltool、lld-link で CRT なしの x64、ARM64 を作成。各 7、14、17 件のインポートを自作 DEF と照合した。`tools/author-msi --selection-dll` が組み込むのは自作 DLL と既存の自作サービス PE、メモの文字列だけ。追加の第三者部品はない。試験用の配布範囲はリポジトリと試験環境。
 
 機能情報の照会と `tests/msifeaturetext`、`tests/msiattrinfo`、`tests/msilabels` は自作 MIT。既存の Ubuntu LLVM 18.1.3 で CRT なしの PE を生成し、両 CPU で各 16、13、12 インポートが自作 DEF と合うことを確認した。前 2 件は既存の自作媒体と新しい機能名入りの自作媒体をそれぞれ埋め込み、Windows 比較では照会だけを行う。登録と再読込は Linux 用。第三者の実行ファイルや新しい依存はない。
+
+タイマーキューと `tests/timerqueue`、`tests/timerqueuelife`、`tests/timercadence` は自作 MIT。既存の Ubuntu LLVM 18.1.3 で CRT なしの x64 と ARM64 を作成。各 15、18、12 件のインポートを自作 DEF と照合した。主に自作の無名イベントとセマフォを利用する。実装固有の枠数と拒否条件を含む `timerqueuelife` は Linux 限定。新規依存なし。

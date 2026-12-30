@@ -1,0 +1,14 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetStdHandle
+WriteFile
+CloseHandle
+WaitForSingleObject
+CreateSemaphoreW
+ReleaseSemaphore
+CreateTimerQueue
+CreateTimerQueueTimer
+ChangeTimerQueueTimer
+DeleteTimerQueueTimer
+DeleteTimerQueueEx

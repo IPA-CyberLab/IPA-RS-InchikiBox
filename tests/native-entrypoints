@@ -63,7 +63,7 @@ observe() {
         case $suite in
             txleft|txmiddle|txright|txclear|txclip|txclipr|txclipfree|txwide)
                 tests/check-draw "$suite" "$raw" ;;
-            txsqueeze|txblankwrap|txtailwrap|txleadwrap|txpadwrap|txmaxwrap|ioeofstate|timerdispatch|poolwork|pooltimer|poolwait|poolcancel|regwait|msilevel|msifeaturetext|msiattrinfo)
+            txsqueeze|txblankwrap|txtailwrap|txleadwrap|txpadwrap|txmaxwrap|ioeofstate|timerdispatch|poolwork|pooltimer|poolwait|poolcancel|regwait|timerqueue|timercadence|msilevel|msifeaturetext|msiattrinfo)
                 expected=expected ;;
             txwrap|txwords)
                 # The measured width differs for the two word breaks.
@@ -123,7 +123,7 @@ usage() {
 case ${1:-} in
     --installer) observe msilevel 96; observe msifeaturetext 96; observe msiattrinfo 96; exit 0 ;;
     --timers) observe timerdispatch 96; exit 0 ;;
-    --pool) observe poolwork 96; observe pooltimer 96; observe poolwait 96; observe poolcancel 96; observe regwait 96; exit 0 ;;
+    --pool) observe poolwork 96; observe pooltimer 96; observe poolwait 96; observe poolcancel 96; observe regwait 96; observe timerqueue 96; observe timercadence 96; exit 0 ;;
     --binary|--images|--arguments|--shell|--topology|--profile|--temporary|--contracts|'') ;;
     *) usage ;;
 esac
@@ -276,7 +276,7 @@ done
 observe msilevel 96
 observe msifeaturetext 96
 observe msiattrinfo 96
-for name in apcqueue apcwait apcmany apcsignal apcnested apcthread apcwake apcdrop apcnt apclive apcexit apcrepeat timerdispatch poolwork pooltimer poolwait poolcancel regwait; do
+for name in apcqueue apcwait apcmany apcsignal apcnested apcthread apcwake apcdrop apcnt apclive apcexit apcrepeat timerdispatch poolwork pooltimer poolwait poolcancel regwait timerqueue timercadence; do
     observe "$name" 96
 done
 for name in exwrite exevent expair exchain exthreads exresult exsync excursor exerrors exlarge exdup exnotify; do

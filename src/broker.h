@@ -1067,7 +1067,7 @@ static void handle_request(unsigned i) {
         return;
     }
     if (m->op == PoolWatchBind || m->op == PoolWatchTake || m->op == PoolDeadline ||
-        m->op == PoolWatchDrop) {
+        m->op == PoolWatchDrop || m->op == PoolCheckEvent) {
         u32 status = pool_watch_request(i, m, monotonic);
         if (status)
             m->error = status;

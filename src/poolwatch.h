@@ -89,7 +89,7 @@ static u32 pool_watch_request(unsigned owner, Message *m, u64 (*clock)(void)) {
         m->value = 1;
         return 0;
     }
-    if (m->op == PoolWatchDrop) {
+    if (m->op == PoolWatchDrop || m->op == PoolCheckEvent) {
         // Validate the optional completion event on this channel before
         // touching the registration. Its owner keeps it open until signalled.
         if (m->a >= PoolWaitSlots || m->b || m->c)
@@ -100,6 +100,12 @@ static u32 pool_watch_request(unsigned owner, Message *m, u64 (*clock)(void)) {
                 return 6;
             if (!(notify->rights & CanChange))
                 return 5;
+        }
+        if (m->op == PoolCheckEvent) {
+            if (m->a || !h)
+                return 87;
+            m->value = 1;
+            return 0;
         }
         h = 0;
     } else if (m->op == PoolWatchBind) {

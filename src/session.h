@@ -310,7 +310,8 @@ enum {
     PoolWatchTake,
     PoolDeadline,
     PoolWatchDrop,
-    LastRequest = PoolWatchDrop,
+    PoolCheckEvent,
+    LastRequest = PoolCheckEvent,
     Chunk = 256
 };
 enum {

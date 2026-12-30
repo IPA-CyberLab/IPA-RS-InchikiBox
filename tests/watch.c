@@ -495,6 +495,12 @@ static void test_pool_watch(void) {
         registration(1, PoolWatchBind, 2, restricted, ~0ul, 5);
         registration(0, PoolWatchBind, PoolWaitSlots, first, 0, 87);
         registration(0, PoolWatchBind, 2, 0, 1, 87);
+        registration(1, PoolCheckEvent, 0, restricted, 0, 0);
+        registration(1, PoolCheckEvent, 0, other, 0, 5);
+        registration(1, PoolCheckEvent, 1, restricted, 0, 87);
+        registration(1, PoolCheckEvent, 0, restricted, 1, 87);
+        registration(0, PoolCheckEvent, 0, 0, 0, 87);
+        CHECK(!o->signaled && o->refs == 5);
         registration(1, PoolWatchDrop, 2, other, 0, 5);
         registration(0, PoolWatchDrop, 2, first, 1, 87);
         registration(1, PoolWatchTake, 0, other, 0, 87);
@@ -534,6 +540,7 @@ static void test_pool_watch(void) {
     u64 mutex = run(0, (Message){.op = OpenMutex}).value;
     CHECK(mutex);
     registration(0, PoolWatchBind, 0, mutex, 0, 50);
+    registration(0, PoolCheckEvent, 0, mutex, 0, 6);
     registration(0, PoolWatchDrop, 0, mutex, 0, 6);
     close_number(0, mutex);
     registration(0, PoolWatchBind, 0, mutex, 0, 6);

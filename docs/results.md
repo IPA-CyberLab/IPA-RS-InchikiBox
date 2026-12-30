@@ -4023,3 +4023,13 @@ Linux x86-64 の試験。`tools/host && tests/native-entrypoints --installer && 
 - [日本語の試験 PE](../tests/msilabels/SHA256SUMS) では、[同一の各媒体](../tests/msilabels/PACKAGES.sha256) を x64 と ARM64 の両方で読み取り、さらに導入後に媒体を外して登録情報から照会。計 8 回で「メモ」が 2 単位と 4 バイト、「日本語メモ」が 5 単位と 10 バイト。CP932 の 2 バイト文字を分断せず、短い出力先、未選択の追加機能、欠けたサイズ引数を検査。保存領域のハッシュは照会前後で一致した。
 
 [Windows 11 ARM64 のスレッドプール試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52777030930/job/163356047941) では `poolwork` の 18 項目が一致。[タイマー試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52779337276/job/163363930521) は旧期待値で失敗し、取得した 28 項目は Server 2025 x64 の測定に基づいて修正した期待値と一致した。
+
+### タイマーキューの期限変更と削除
+
+2026-12-30。Linux x86-64 上で `tools/host && tests/native-entrypoints --pool && tests/runtime-values`。x64 と ARM64 の自作 PE を実行した。
+
+- [timerqueue](../tests/timerqueue/SHA256SUMS) の 40 項目は既定と明示作成したキュー、引数、期限変更、実行中の個別・一括削除、通知前後と別キューの継続を記録。[timercadence](../tests/timercadence/SHA256SUMS) の 15 項目は各 3 回以上の周期通知、完了待ちと通知消費後の無通知、既定キューの独立性を検査した。Windows との比較は未検証。
+- [timerqueuelife](../tests/timerqueuelife/SHA256SUMS) は両 PE で `JCR`、終了 0。異なるキューや不正な完了イベントを拒否し、2 本のコールバックの終了待ち、コールバック内での変更と自己待ち拒否、全 16 枠の 3 周分の再利用を確認。
+- `-O0` で timerqueue、timerqueuelife、regwait、pooltimer、poolwait、poolcancel を各 PE 16 回ずつ計 192 回、`-O2` で timerqueue、timerqueuelife、timercadence を各 PE 12 回ずつ計 72 回照合した。
+
+[自作の導入試験 f5c427cf](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52791535650) は [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52791535650/job/163405762124) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52791535650/job/163405761342) の両 CI で通過。各ホストで DLL の機能選択 4 通りを確認。[Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52791535650/job/163405761800) でも msilevel の修正後の 62 項目が一致した。
