@@ -380,6 +380,9 @@ typedef struct {
     // Shared by duplicated handles. A separate open learns its own
     // sequence of extending writes, even on the same data stream.
     u32 extensions;
+    // Remember successful data transfers on this open. A second
+    // CreateFile has independent completion and cursor state.
+    u32 cached_io;
     DirectoryCursor scan;
 } FileCursor;
 enum { ListProcesses = 2, ListThreads = 4 };
@@ -781,7 +784,9 @@ static void disk_io(unsigned owner, Handle *o, Message *msg) {
         msg->error = 33;
         return;
     }
-    int seek_read = reading && n && msg->c == 1 && msg->op != ReadDisk;
+    int within = reading || pos + n <= f->length;
+    int cached = n && within && o->cursor->cached_io;
+    int seek_read = reading && n && !cached && msg->c == 1 && msg->op != ReadDisk;
     if (reading) {
         unsigned remaining = pos < f->length ? f->length - pos : 0;
         if (n > remaining)
@@ -821,10 +826,18 @@ static void disk_io(unsigned owner, Handle *o, Message *msg) {
     }
     if ((n || seek_read) && !o->cursor->overlapped)
         o->cursor->offset = pos + n;
-    // An explicit event on an asynchronous open carries the notification
-    // in place of the file object's signal.
-    o->cursor->completed =
-        !(o->cursor->modes & FileSkipSignal) && (!msg->completion_event || !o->cursor->overlapped);
+    if (n && !f->archive && !o->cursor->overlapped)
+        o->cursor->cached_io = 1;
+    if (cached) {
+        // A cached transfer preserves the file object's previous signal.
+        // disk_request still signals the supplied event independently.
+        if (msg->op != ReadDisk && msg->op != WriteDisk)
+            msg->c = DiskCached;
+    } else {
+        // An asynchronous open with an explicit event signals only the event.
+        o->cursor->completed = !(o->cursor->modes & FileSkipSignal) &&
+                               (!msg->completion_event || !o->cursor->overlapped);
+    }
     msg->n = n;
     msg->value = 1;
 }

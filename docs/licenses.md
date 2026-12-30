@@ -1281,3 +1281,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### 正規化・通知の追加試験（2026-12-30）
 
 `normastral`、`normreorder`、`clipnotice` の自作 C・DEF と PE は MIT。`tools/abi-probe` で審査済み LLVM 18.1.3 を使用。各 7、7、21 関数のインポートを宣言と照合した。SDK・CRT・外部素材なし。通常の OCI と接続端末向け配布物には含めない。参照機と Linux の測定 TSV は本プロジェクトの自作試験の出力である。
+
+### 同期転送の追加試験（2026-12-30）
+
+`ntcoldclose`、`ntzerofast`、`ntgrow`、`ntmode`、`ntduppos` の C、API 宣言、DEF と生成 PE は自作の MIT。審査済み LLVM 18.1.3 のビルド専用構成を継続使用した。インポートは順に 13、14、14、15、16 関数で、両 ISA とも手書きの一覧と一致。Windows のヘッダー、DLL や CRT の取り込みなし。リポジトリ内の自作試験に限定し、通常用 OCI と接続クライアントに追加しない。

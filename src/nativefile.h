@@ -208,7 +208,10 @@ static u32 native_transfer(int read, const u64 *a) {
         return read && m.error == 33 ? native_result(a[4], status, 0) : status;
     }
     u32 status = read && length && !m.n ? NtEof : 0;
-    native_result(a[4], status, m.n);
+    // Cached synchronous replies replace the entire status/pointer union.
+    // In other cases only its NTSTATUS member is written.
+    save(a[4], m.c == DiskCached ? 8 : 4, status);
+    save(a[4] + 8, 8, m.n);
     // PIO_APC_ROUTINE takes context, IO_STATUS_BLOCK pointer and a
     // reserved argument. Win32's completion routine has a different ABI.
     if (a[2])

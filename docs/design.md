@@ -3541,3 +3541,12 @@ Windows 11 向けの [NormalizeString](https://learn.microsoft.com/en-us/windows
 - Unicode 17 の変換表は維持する。Win32 入口では U+FDD0～U+FDEF と各面末尾 2 個の非文字を拒否し、補助面でのエラー位置には下位サロゲートの位置を用いる。
 - 容量が不足した場合、後続の結合文字が書き込み済みの内容を変えないようにする。D と KD では分解列の書き込める部分を並べ替える。C と KC では並べ替えを含む容量超過時に限り、検査済みの UTF-16 の文字境界を二分して合成し直す。既存の固定長作業領域を再利用する。途中のサロゲートや展開が収まらない場合の全パターンは未検証。
 - 同じセッションの同じ実行スロット・スレッド・ウィンドウに限って再オープンを認める。1 回閉じれば解放する。形式列挙では終端の正常な 0 と失敗を最終エラーで区別する。ホストのクリップボードは開かない。
+
+### 同期転送と再オープン（2026-12-30）
+
+WDK の [ZwReadFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwreadfile)、[ZwWriteFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwwritefile)、[IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_io_status_block)、Win32 の [SetFilePointerEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfilepointerex) と [ファイルキャッシュ](https://learn.microsoft.com/en-us/windows/win32/fileio/file-caching) を参照した。以下は Server 2025 x64 26100.34034 での外部観測から得た近似であり、カーネルの内部方式は仮定しない。
+
+- `FileCursor` で、通常ファイルの同期転送で 1 バイト以上移動したかを記録する。複製先とは共有し、開き直したハンドルには引き継がない。元データの複製やディスクへの永続化は行わない。
+- その後の 0 バイト以外の読み取りと既存長内の書き込みでは、ファイルのシグナル状態を保持する。明示イベントは別に通知する。読み取りで EOF までに 1 バイトも得られなかった場合は位置を維持し、転送できた場合は実際のバイト数を反映する。
+- `IO_STATUS_BLOCK` は先頭の共用体全体を置き換える場合と 32 ビットの状態だけを更新する場合を区別する。上位 32 ビットへの依存は推奨しない。判定は権限・範囲ロック検査の後で行い、仲介側から応答で通知する。要求に応答専用のビットを付けると拒否する。
+- 非同期、アーカイブ、パイプの経路は分離している。対象の日本語版 Windows 11 では未検証。Windows 11 ARM64 25H2 の書き込み競合時の通知には別の観測値があり、ISA だけで振り分ける根拠はない。

@@ -3723,3 +3723,11 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 [Server 2025 x64 での記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52737260615/job/163221367466) と [別実行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52736421583/job/163218574385) の 13 試験 1,180 項目に、修正後の手元の x86-64 Linux 上の両 PE の記録が一致した。`tests/normalization` のうち先行 9 試験 818 項目は [Windows 11 ARM64 25H2](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52730660983/job/163199085196) とも一致した。
 
 `tests/clipboard-formats` に再オープンと複数形式を追加。64 + 91 項目で Server 2025 x64 と一致した。`cliplisten` は同じ形式を 2 度書いた後の通知の検査に相違があり、追加の `clipnotice` でメッセージの各欄を分離して観測する。`normastral`、`normreorder` も観測用。これら 3 本の結果は一致件数に含めていない。
+
+### ハンドルの複製と同期完了（2026-12-30）
+
+`tools/host && tests/file-ranges`。手元の Linux x86-64 の両 PE で単独試験 23 本の 1,903 項目が [Server 2025 x64 の初回](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52737260615/job/163221367466) と [再測定](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52738944188/job/163227003176) に一致した。`ntconflict` と `ntcompletion` の既知の差を修正。ファイル全体で履歴を共用すると `rangefast` で 9 項目ずれたため、同じオープンを参照するハンドルの間だけで共有した。`tests/handletable.c` で拒否後の状態、応答用フラグ、複製と 4,096 回のスロット再利用を確認した。
+
+`tools/abi-probe ntcoldclose ntzerofast ntgrow ntmode ntduppos` は再オープン、ゼロ長、伸長、通知モードの拒否、複製の追加観測。各 92 項目で手元の x64 と ARM64 が一致した。参照機との一致件数には加えていない。
+
+同じ最適化ビルドで `tests/file-identity`、`tests/file-positions`、`tests/native-dequeue`、`tests/dirwalk`、`tests/stream-io`、`tests/file-hints` が通った。`tests/native-entrypoints` の exwrite ～ anapcevent の 109 本、2 形式の計 218 記録でも回帰を認めなかった。

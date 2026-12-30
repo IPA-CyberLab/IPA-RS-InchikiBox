@@ -14,7 +14,8 @@ enum {
     DiskWaitStatus = 16,
     PipeNative = 32,
     DiskPortWarning = 64,
-    DiskReadConflict = 128 // reply only, synchronous read completed without data
+    DiskReadConflict = 128, // reply only, synchronous read completed without data
+    DiskCached = 256        // reply only, synchronous cached transfer
 };
 #define PORT_WAIT_BASE 0xfffffffff2000000ul
 _Static_assert(PortEntrySize *PortPackets <= FileBytes, "port reply fits one message");

@@ -56,6 +56,24 @@ static void table(void) {
     CHECK(saved->refs == 2 && saved->offset == 1);
     close_ok(0, allocated[0]);
     CHECK(saved->refs == 1);
+    // A reply flag cannot be supplied by the worker. An invalid request
+    // neither seeks nor initializes another open's data transfer state.
+    FileCursor *other = lookup(0, allocated[1])->cursor;
+    Message probe = {.op = ReadAtDisk, .value = allocated[1], .n = 1, .a = 9};
+    probe.c = DiskCached | 1;
+    CHECK(run(0, probe).error == 87 && !other->cached_io && !other->offset);
+    probe.c = 1;
+    CHECK(!run(0, probe).n && !other->cached_io && other->offset == 9);
+    probe.a = 0;
+    m = run(0, probe);
+    CHECK(m.value && m.n == 1 && m.data[0] == 23 && m.c != DiskCached && other->cached_io);
+    probe.a = 9;
+    m = run(0, probe);
+    CHECK(m.value && !m.n && m.c == DiskCached && other->offset == 1);
+    probe.value = dup.value;
+    probe.a = 0;
+    m = run(0, probe);
+    CHECK(m.value && m.n == 1 && m.data[0] == 23 && m.c == DiskCached);
     u32 previous = allocated[0];
     for (unsigned i = 0; i < 4096; i++) {
         CHECK(file(0, 1).error == 80 && !lookup(0, previous));
@@ -65,6 +83,8 @@ static void table(void) {
         Handle *h = lookup(0, m.value);
         CHECK(h && h->cursor != saved && !h->cursor->offset && !h->flags && !h->pipe);
         CHECK(saved->refs == 1 && saved->offset == 1);
+        CHECK(!h->cursor->cached_io);
+        h->cursor->cached_io = 1;
         h->cursor->offset = 19;
         previous = m.value;
         close_ok(0, previous);
