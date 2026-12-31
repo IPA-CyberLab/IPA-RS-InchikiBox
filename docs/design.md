@@ -4227,3 +4227,9 @@ Windows 11 26H2 日本語の Win64 ABI を対象に、2026-12-31 に以下を確
 2026-12-31。Windows 8 以降の [IoSetDeviceInterfacePropertyData](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-iosetdeviceinterfacepropertydata) に、自作のキーで中立ロケールの一時的な値を設定する。最初は [DEVPROP_TYPE_UINT32](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/devprop-type-uint32) と [DEVPROP_TYPE_STRING](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/devprop-type-string) を扱う。データをコピーし、NULL 指定では該当するキーだけを削除する。標準インターフェイス属性の名前空間を保護する。設定上限は 4 件、値は 128 バイトまで。永続化、ロケール別の設定、他の型はエラーにする。
 
 `DeviceReady` で初回の値を渡し、以後は同じドライバー専用の通信路で入出力要求の処理中に更新する。アプリは情報セットを作り直さず、照会ごとに現在の値を取得する。仲介側が送信元と処理段階を識別し、個数、重複、長さ、型と終端を一括検査する。キーと値の有効バイトだけを送信し、受信失敗時は直前の集合を保持する。デバイスやホストの実レジストリへの反映は行わない。
+
+### 仮想デバイスの操作画面
+
+`--pnp-device --workspace アプリ.exe ドライバー.sys` ではウィンドウを持つアプリを先頭に、仮想 SYS を 2 番目に固定した。後者は既存のドライバー専用ワーカーとして実行し、仲介側は要求元の通信路で処理を分ける。`seat` は起動引数を直接組み立て、追加アプリ、子プロセスの遅延起動、サービス、SYS への DLL 指定と組み合わせない。保存時にはセッションを指定する。画面転送の接続が切れてもプロセスは存続する。再起動ではドライバーの初期値を採用し、アプリが明示的に保存値を復元するまで区別して表示する。
+
+2026-12-31。既存の Win32 の [CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)、[ReadFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile)、[WriteFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-writefile) に加え、前節の WDM、SetupAPI、Configuration Manager を使う。操作用の自作プログラムはデバイスに書いた値を読み戻し、別々の API で得た属性と比較する。保存時は一時ファイルを閉じてから [MoveFileExW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw) の置換を指定し、再読込で 8 バイトのレコードを照合する。電源断時の永続性は未検証。

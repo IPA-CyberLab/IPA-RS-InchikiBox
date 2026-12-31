@@ -4821,3 +4821,20 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 ### 画面転送用の符号化時間
 
 `3c9e6022` の [手元と両 Linux CI の計測](encoder-3c9e6022.tsv) は `tests/encoder-records` で検算できる。`tests/encoder-profile` の 9 入力、2 解像度の各 18 組で、旧処理の時間を新処理の時間で割ると、手元 x64 は 1.185〜13.273、[CI x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52904450273/job/163786778296) は 1.146〜6.547、[CI ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52904450273/job/163786777953) は 1.011〜8.421 だった。各行は 8 フレームの処理を 7 回測った中央値。出力バイト列の照合は各実行ファイルの中で行い、集計時には実行ファイルのハッシュと同じ設定での符号化後のサイズを照合した。実ネットワーク経由の遅延やデスクトップ全体の速度はこの計測から算出できない。
+
+### 仮想デバイスの操作画面
+
+2026-12-31。手元 Linux x64 で `tools/host && tools/unit && tests/device-meter`。自作 [devmeter](../tests/devmeter/SHA256SUMS) と [livedriver](../tests/livedriver/SHA256SUMS) を専用ワーカーに分離し、既存のループバックの画面接続を使用した。[16 枚の照合値](../tests/devmeter/frames.sha256) と終了状態を検査した。
+
+| 試験 | x64 アプリ・ARM64 SYS | ARM64 アプリ・x64 SYS |
+|---|---|---|
+| 起動 | 現在値 17、未保存 | 現在値 17、未保存 |
+| 操作 | 右キーで 18、ボタンで 17 | 同左 |
+| 保存と再読込 | 18 を保存して F3 で復元 | 同左 |
+| 切断と再接続 | 現在値と保存値は 18 | 同左 |
+| 再起動 | 現在値 17、保存値 18、復元後 18 | 同左 |
+| 同時利用と顧客間の隔離 | 画面試験では未検証 | 画面試験では未検証 |
+
+未保存時と保存後の読み取りを分けた。既存のサービス操作画面、ドライバーサービス、仮想 I/O と PnP の回帰試験も通過した。この結果はローカルの表示試験。Kubernetes、外部回線、実デバイスは未検証。
+
+別の測定として `e9a14871` の [仮想装置のコンソール 60 件](devices-e9a14871.tsv) を収録した。[CI x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52905419444/job/163789932049)、[CI ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52905419444/job/163789931663)、手元 x64 の各 20 件でアプリと SYS のハッシュを `tests/device-records` で照合する。両者ともインタープリターを使い、標準出力は空、終了値は 0。起動から終了までの経過時間、wait4 の CPU 時間と最大 RSS を収録し、取得できない値は空欄にした。このコミットに操作画面は含まない。

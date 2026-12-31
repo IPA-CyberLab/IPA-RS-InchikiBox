@@ -1,0 +1,85 @@
+#!/bin/bash
+# One visible app, one interpreted driver. No host device is opened.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C.UTF-8
+tools/preflight build/inchiki build/seat build/web-test
+for suite in devmeter livedriver;do
+    (cd tests/"$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+dir=$(mktemp -d)
+cleanup() {
+    local child
+    for child in $(jobs -pr); do kill "$child" 2>/dev/null || true; done
+    wait || :
+    find "$dir" -depth -delete
+}
+trap cleanup EXIT
+layout=--workspace
+host=$dir
+frame_dir=build/device-meter
+mkdir -p "$frame_dir"
+source tests/remote-helper.sh
+declare -A expected
+while read -r digest path; do expected[$path]=$digest; done <tests/devmeter/frames.sha256
+open_meter() {
+    mkfifo "$dir/stop" "$dir/credentials" "$dir/ready"
+    build/seat "$layout" --interactive --notify --state-scope "$scope" --pnp-device \
+        serve "$dir" build/inchiki "tests/devmeter/$left.exe" "tests/livedriver/$right.sys" \
+        fonts/IB16.ibf --state "$volume" >"$dir/ready" &
+    seat=$!
+    local ready
+    read -r ready <"$dir/ready"
+    unlink "$dir/ready"
+    [[ $ready == R && -S $dir/display ]]
+    start_viewer
+}
+refuse() {
+    local message=$1 rc=0
+    shift
+    timeout 6 "$@" </dev/null >"$dir/out" 2>"$dir/err" || rc=$?
+    if [[ $rc == 0 || -s $dir/out ]] || ! grep -Fq "$message" "$dir/err"; then
+        tail -c300 "$dir/err" >&2
+        return 1
+    fi
+}
+for left in x86_64 aarch64;do
+    right=x86_64
+    if [[ $left == x86_64 ]]; then right=aarch64;fi
+    mode=devmeter-$left
+    volume=$dir/$left.vol
+    scope=fixture/meter
+    build/inchiki --state-scope "$scope" --create-state "$volume"
+    app=tests/devmeter/$left.exe
+    sys=tests/livedriver/$right.sys
+    refuse 'expected a PnP workspace' build/inchiki --pnp-device --session "$app" "$sys"
+    refuse 'expected a PnP workspace' build/inchiki --state "$volume" --pnp-device "$layout" "$app" "$sys"
+    refuse 'PnP desktop needs' build/seat --pnp-device serve "$dir" build/inchiki "$app" "$sys"
+    refuse 'PnP desktop needs' build/seat "$layout" --defer-child --pnp-device serve "$dir" build/inchiki "$app" "$sys"
+    open_meter
+    expect_frame start
+    send 0 114
+    expect_frame absent
+    send 0 39
+    expect_frame changed
+    click 0 453 292
+    expect_frame saved
+    postcard_disconnect
+    expect_frame saved
+    click 0 245 292
+    expect_frame lower
+    send 0 114
+    expect_frame restored
+    click 1 218 292
+    expect_frame checked
+    stop
+    open_meter
+    expect_frame resumed
+    click 1 65 292
+    expect_frame restored
+    send 0 116
+    expect_frame checked
+    stop
+    echo "PnP UI app=$left SYS=$right save, reconnect, restart, restore and re-query passed"
+done
+(cd "$frame_dir" && sha256sum --strict -c ../../tests/devmeter/frames.sha256)

@@ -14,6 +14,7 @@
 static u8 *latest, *incoming, *sending;
 static char *state_file, *volume_kib, *package_mib, *scope;
 static char *service_package;
+static int pnp_display;
 static int interactive, installed, workspace, defer_child, application_child;
 static char *dll_files[ClientLimit][LibraryLimit];
 static char *image_dirs[ClientLimit];
@@ -125,6 +126,8 @@ static long start(char **args, int *keys, int *pixels) {
         }
         if (allow_dynamic)
             argv[at++] = "--dynamic";
+        if (pnp_display)
+            argv[at++] = "--pnp-device";
         if (service_package) {
             argv[at++] = "--boot-service-client";
             argv[at++] = service_package;
@@ -529,6 +532,8 @@ void boot(long *a) {
             workspace = wide_screen = 1;
         else if (!wide_screen && equal(argv[1], "--workspace-720"))
             tall_screen = workspace = wide_screen = 1;
+        else if (!pnp_display && equal(argv[1], "--pnp-device"))
+            pnp_display = 1;
         else if (!defer_child && equal(argv[1], "--application-child"))
             application_child = defer_child = 1;
         else if (!defer_child && equal(argv[1], "--defer-child"))
@@ -625,6 +630,10 @@ void boot(long *a) {
     int packed_output = passed == 3 && equal(argv[1], "export");
     int attach = passed == 3 && equal(argv[1], "attach");
     unsigned libraries = 0;
+    if (pnp_display &&
+        (!serve || !workspace || (state_file && !scope) || service_package || defer_child ||
+         installed || extra_count || suffix[1] || image_dirs[1] || dll_count[1]))
+        die("PnP desktop needs an application, a driver and optional scoped storage");
     if (service_package && (!serve || !workspace || tall_screen || !scope || !state_file ||
                             !package_mib || defer_child || installed || extra_count || suffix[1] ||
                             !image_dirs[0] || !image_dirs[1] || dll_count[0] || dll_count[1]))
@@ -655,7 +664,7 @@ void boot(long *a) {
         !(prepare || serve || browser || ascii || once || attach || remote || packed_output))
         die("usage: seat [--wide|--workspace|--workspace-720 "
             "[--defer-child|--defer-children|--application-child --package-mib N|"
-            "--boot-service-client GUID --package-mib N]] "
+            "--boot-service-client GUID --package-mib N|--pnp-device]] "
             "[--notify] "
             "[--interactive] "
             "[--volume-kib N] "

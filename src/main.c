@@ -877,7 +877,24 @@ void boot(long *args) {
     child_mode = volume_child || (count == 3 && same_option((char *)files[0], "--child"));
     int driver_service =
         (count == 3 || count == 4) && same_option((char *)files[0], "--driver-service");
-    pnp_mode = count == 3 && same_option((char *)files[0], "--pnp-device");
+    // The explicit workspace form composes only the application's
+    // window. Slot 1 retains the driver worker and its private IPC rules.
+    int pnp_display = count == 4 && same_option((char *)files[0], "--pnp-device");
+    if (pnp_display) {
+        if (installed || defer_child || media_path || inspect_state || inspect_action ||
+            large_exe || service_client_package[0] || programs[1].directory ||
+            (state_path && !state_scope[0]) ||
+            (!same_option((char *)files[1], "--workspace") &&
+             !same_option((char *)files[1], "--workspace-rows") &&
+             !same_option((char *)files[1], "--workspace-720") &&
+             !same_option((char *)files[1], "--workspace-720-rows")))
+            fail("expected a PnP workspace with an application, a driver and optional scoped "
+                 "storage",
+                 count);
+        files++;
+        count--;
+    }
+    pnp_mode = pnp_display || (count == 3 && same_option((char *)files[0], "--pnp-device"));
     device_mode =
         driver_service || pnp_mode || (count == 3 && same_option((char *)files[0], "--device"));
     int group = count >= 3 && count <= 1 + ClientLimit;
@@ -1012,7 +1029,8 @@ void boot(long *args) {
              "[--interactive] [--installed] --desktop[-wide|-rows] a.exe b.exe | "
              "--child|--volume-child a.exe b.exe | "
              "--application-child [--workspace[-720][-rows]] a.exe b.exe | "
-             "--device a.exe d.sys | --pnp-device a.exe d.sys | --driver-service [NAME] a.exe "
+             "--device a.exe d.sys | --pnp-device [--workspace[-720][-rows]] a.exe d.sys | "
+             "--driver-service [NAME] a.exe "
              "d.sys | "
              "--service [NAME] a.exe b.exe | --persistent-service a.exe b.exe | --boot-service "
              "a.exe b.exe | "

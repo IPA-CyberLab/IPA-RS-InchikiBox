@@ -1,0 +1,3 @@
+LIBRARY CFGMGR32.dll
+EXPORTS
+CM_Get_Device_Interface_PropertyW
