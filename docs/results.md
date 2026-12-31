@@ -4908,3 +4908,21 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 [Windows 11 ARM64 の待機試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52899120805/job/163769318659) は `wndwait` の出力が `8,25`。`4e1733c5`、`97f4cb0a` でも同じ。さらに [e9a14871 の ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52905419444/job/163789931989) で `ifacenone` の 6 組を [出力](../tests/ifacenone/runtime.txt) と照合し一致した。仮想デバイスが存在しない場合の検査に限る。
 
 [`e0d717c1` の Linux CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52911072551) は自作の `meter.cjs` を読める箇所を登録し忘れて `tools/rdp-audit` が両 CPU とも停止した。参照先と使用箇所 2 本を確認し固定の読取先だけを登録。ソース一覧のハッシュ検査とモジュール検査を個別に再実行した。
+
+### 部分描画の通信量
+
+2026-12-31。手元の Linux x64 で同じ SHA-256 の操作画面 7 枚を使用した。ARM64 の `devmeter` から得た連続する差分 6 回を RGB24、Fast-Path、短い圧縮ヘッダーで送信し、テストクライアントで全画素を検査。TLS と外部通信のヘッダーは含めない。
+
+| RDP の送信処理 | 矩形 | 転送画素 | 圧縮あり B | 圧縮なし B |
+| --- | ---: | ---: | ---: | ---: |
+| `4315ce1c` の 32 画素境界 | 79 | 46,592 | 24,077 | 141,318 |
+| 8 画素境界、左右端が一致する帯を結合 | 29 | 38,624 | 22,666 | 116,494 |
+
+`tools/host && tools/unit && tests/device-meter && tools/rdp-node verify` の後に実行する。試験用 Node.js は管理側で事前に `tools/rdp-node fetch` を行う。下 2 件は各 48 通り。RGB565 と RGB24、圧縮の有無、通常と Fast-Path、短縮ヘッダーの有無で、変化と取り消しと同一画像を照合する。転送バイト数は 1 台の仮想デバイス試験での実測であり、他の画面や外部回線での削減率は未測定。
+
+```bash
+for mode in '--meter' '--mode ephemeral' '--mode ephemeral720'; do
+    read -ra args <<<"$mode"
+    env -i PATH=/usr/bin:/bin build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/regions.cjs "${args[@]}"
+done
+```

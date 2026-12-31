@@ -173,8 +173,41 @@ function bitmap(rgb, depth, x, y, w, h, scratch, pixels, origin, compact) {
     }
     return cat(rect, words(0, data.length), data);
 }
-// Compare groups of four complete scan lines, trimming unchanged 32-pixel
-// columns on both sides. Each TS_UPDATE_BITMAP_DATA carries one or more
+// Compare four scan lines at once. For a changed band trim groups of 128,
+// 32, then 8 pixels. A nonempty interval of changed pixels remains after
+// each pass. Both ends are aligned to the next (smaller) group size.
+function differs(rgb, previous, from, end, column, count) {
+    const bytes = count * 3;
+    for (let p = from + column * 3; p < end; p += rowBytes)
+        if (rgb.compare(previous, p, p + bytes, p, p + bytes)) return true;
+    return false;
+}
+function* regions(rgb, previous, rows) {
+    let left = 0, right = 0, top = 0;
+    for (let y = 0; y < rows; y += 4) {
+        let x = 0, endX = width;
+        if (previous) {
+            const from = y * rowBytes, end = from + 4 * rowBytes;
+            if (!rgb.compare(previous, from, end, from, end)) {
+                endX = 0;
+            } else {
+                for (let group = 128; group >= 8; group /= 4) {
+                    while (endX - x > group && !differs(rgb, previous, from, end, x, group)) x += group;
+                    while (endX - x > group && !differs(rgb, previous, from, end, endX - group, group)) endX -= group;
+                }
+            }
+        }
+        // Only contiguous, equally wide spans with identical horizontal
+        // bounds may share a rectangle. 4096 BGR24 pixels fit in 12 KiB.
+        if (left === x && right === endX && (right - left) * (y + 4 - top) <= 4096) continue;
+        if (right > left) yield {x: left, y: top, w: right - left, h: y - top};
+        left = x;
+        right = endX;
+        top = y;
+    }
+    if (right > left) yield {x: left, y: top, w: right - left, h: rows - top};
+}
+// Each TS_UPDATE_BITMAP_DATA carries one or more
 // self-contained rectangles, with room for all outer headers under 16 KiB.
 // Never mix frames or retain references to the encoder's staging buffers.
 const maxPayload = 14 * 1024, maxRectangles = 96;
@@ -193,20 +226,8 @@ function* updates(rgb, previous, depth, scratch, pixels, origin = 0, output = {}
     const rows = origin === height ? stripHeight : height;
     check((origin === 0 || origin === height) && rgb.length === rows * rowBytes &&
         (!previous || previous.length === rgb.length), 'RGB buffer extent');
-    for (let y = 0; y < rows; y += 4) {
-        let x = 0, right = width;
-        if (previous) {
-            const from = y * rowBytes, end = from + 4 * rowBytes;
-            if (!rgb.compare(previous, from, end, from, end)) continue;
-            function changed(column) {
-                for (let p = from + 3 * column; p < end; p += rowBytes)
-                    if (rgb.compare(previous, p, p + 96, p, p + 96)) return true;
-                return false;
-            }
-            while (x < width && !changed(x)) x += 32;
-            while (right > x && !changed(right - 32)) right -= 32;
-        }
-        const rect = bitmap(rgb, depth, x, y, right - x, 4, scratch, pixels, origin, output.compact);
+    for (const {x, y, w, h} of regions(rgb, previous, rows)) {
+        const rect = bitmap(rgb, depth, x, y, w, h, scratch, pixels, origin, output.compact);
         if (rects.length === maxRectangles || length + rect.length > maxPayload) {
             yield pack();
             rects = [];

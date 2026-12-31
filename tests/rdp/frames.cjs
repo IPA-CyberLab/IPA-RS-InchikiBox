@@ -238,7 +238,7 @@ async function packets() {
     await screen.full();
     assert.deepEqual(screen.frame.subarray(16), first);
     wire.push(...updates(changed, first, 24, work, raw));
-    assert.deepEqual(await screen.update(), [{x: 0, y: 0, w: 32, h: 4}]);
+    assert.deepEqual(await screen.update(), [{x: 0, y: 0, w: 8, h: 4}]);
     assert.deepEqual(screen.frame.subarray(16), changed);
     // Compare application bytes including all RDP framing, excluding TLS.
     // Force the one-byte and two-byte length forms on a private station.
@@ -258,7 +258,7 @@ async function packets() {
         const display = new Display(stream, 24, 384, false, extra);
         await display.full();
         assert.deepEqual(display.frame.subarray(16), first);
-        assert.deepEqual(await display.update(), [{x: 0, y: 0, w: 32, h: 4}]);
+        assert.deepEqual(await display.update(), [{x: 0, y: 0, w: 8, h: 4}]);
         assert.deepEqual(display.frame.subarray(16), changed);
     }
     assert.equal(totals[0][0] - totals[2][0], 8 * 96);

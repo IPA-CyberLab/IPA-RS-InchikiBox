@@ -10,6 +10,10 @@ for verb in Open Start; do
     grep -Fxq "        '$digest') {" tests/rdp-windows.ps1
 done
 tools/preflight build/seat build/inchiki build/dirunit build/boundary
+for mode in ephemeral ephemeral720; do
+    timeout 15 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
+        build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/regions.cjs --mode "$mode"
+done
 timeout 15 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
     build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/frames.cjs
 timeout 15 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \

@@ -4249,3 +4249,9 @@ Windows 11 26H2 日本語の Win64 ABI を対象に、2026-12-31 に以下を確
 2026-12-31。試験の再現性のため、アプリとドライバーの両 ISA 版を同じ不変 ConfigMap に入れ、Pod の `items` で 1 組だけを公開する。`tools/desktop-plan` は対象の組とゲスト内の表示名を固定し、顧客名から作るセッション識別子を初期化と本体の両方に設定する。`tools/tenant-plan` で命令列と識別子を再検査する。`meter` ではスコープのない設定を生成しない。Kubernetes v1.38 core/v1 の [ConfigMap の投影](https://kubernetes.io/docs/concepts/configuration/configmap/) と [Pod の隔離要件](deploy.md) を適用する。
 
 プロセス終了で消えるデバイスの状態とアプリの保存値は別々に検査する。再開時に反対の ISA で保存値を読み、F3 の後にだけ現在値が戻ることを画面全体で確認する。RDP は専用ソケットを使う。Kubernetes のネットワークやボリュームの分離、Windows ドライバーの実機動作は別の評価が必要。
+
+### RDP の部分描画で転送する矩形
+
+2026-12-31。MS-RDPBCGR 63.0 の [TS_UPDATE_BITMAP_DATA](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/d681bb11-f3b5-4add-b092-19fe7075f9e3) と [TS_BITMAP_DATA](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/84a3d4d2-5523-4e49-9a48-33952c559485) に従い、終端を含む座標・幅・高さと下から上の画素列を矩形ごとに計算する。全画面は従来の 1024 × 4 のまま。差分時は 4 行ごとに左右を 128、32、8 画素の順で比較する。変更があるとき最後の 8 画素を残し、16・24 ビットのいずれでも各行のバイト数が 4 の倍数になる。
+
+隣接して左右端がそろう領域を 4096 画素まで縦に連結する。変更のない行のまとまりや転送待ちの別フレームを含めない。これで更新時の矩形ヘッダー数と色変換量を抑え、既存の変換領域 12 KiB、パケット内の 14 KiB・96 矩形の上限を保つ。受信側で全画素を再構成して照合するため、座標やパケット数だけで合格にしない。

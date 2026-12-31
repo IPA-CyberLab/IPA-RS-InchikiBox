@@ -51,7 +51,7 @@ async function check() {
             const changed = Buffer.from(image);
             changed.fill(255, bytes - 3);
             wire.push(...updates(changed, image, depth, work, raw, 0, output));
-            assert.deepEqual(await display.update(), [{x: 992, y: 716, w: 32, h: 4}]);
+            assert.deepEqual(await display.update(), [{x: 1016, y: 716, w: 8, h: 4}]);
             if (depth === 16) changed.set([248, 252, 248], bytes - 3);
             assert.deepEqual(display.frame.subarray(16), changed);
             assert.equal(wire.length, 0);
