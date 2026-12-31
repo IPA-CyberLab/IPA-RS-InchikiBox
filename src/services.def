@@ -1679,4 +1679,8 @@ SERVICE(PathCchAppend, KernelBase, 3, PathCchCall)
 SERVICE(PathCchAppendEx, KernelBase, 4, PathCchCall)
 SERVICE(PathAllocCanonicalize, KernelBase, 3, PathCchCall)
 SERVICE(PathAllocCombine, KernelBase, 4, PathCchCall)
+SERVICE(MsiConfigureProductW, Msi, 3, InstallerCall)
+SERVICE(MsiConfigureProductA, Msi, 3, InstallerCall)
+SERVICE(MsiConfigureProductExW, Msi, 4, InstallerCall)
+SERVICE(MsiConfigureProductExA, Msi, 4, InstallerCall)
 #undef SERVICE

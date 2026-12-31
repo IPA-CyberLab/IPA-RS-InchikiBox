@@ -175,7 +175,7 @@ enum {
     StoredArchive = StoredLong | StoredTimes | 1
 };
 _Static_assert(2 * (PrefixBytes + ScopeBytes) + IdentityHeader + 8 + ScRecordBytes + 8 +
-                       ProductBytes + LinkHeader + LinkLimit + ArpRecordBytes +
+                       ProductBytes + LinkHeader + LinkLimit + ArpRecordBytes + OwnershipBytes +
                        PackageEntries * (StoredFileMax + IdentityRow) + 8 + VolumeAclBytes +
                        KeyLimit * (4 + KeyExtraBytes + 2 * NameUnits) +
                        ValueLimit * (8 + 2 * NameUnits + ValueBytes) <=
@@ -443,6 +443,7 @@ static void state_load(void) {
         session_path_folder = folder;
     }
     load_identities(p, pos, used);
+    restore_application_files(pos);
     if (saved_service.bound) {
         MemoryFile *service = find_disk(&saved_service.image);
         if (!service || service->directory || !service->archive)

@@ -312,7 +312,8 @@ enum {
     PoolWatchDrop,
     PoolCheckEvent,
     TrayRequest,
-    LastRequest = TrayRequest,
+    RemoveApplication,
+    LastRequest = RemoveApplication,
     Chunk = 256
 };
 enum {

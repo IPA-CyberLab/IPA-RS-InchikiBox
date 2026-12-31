@@ -664,7 +664,7 @@ void boot(long *args) {
             continue;
         }
         if (same_option((char *)files[0], "--assign-msi")) {
-            if (!assign_package_code((const char *)files[1]))
+            if (!assign_package_code(assigned_package, (const char *)files[1]))
                 fail("--assign-msi needs one uppercase package GUID", 0);
             count -= 2;
             files += 2;
@@ -803,6 +803,16 @@ void boot(long *args) {
             break;
         count -= 2;
         files += 2;
+    }
+    if (count && same_option((char *)files[0], "--remove-application")) {
+        if (count != 3 || !state_path || !state_scope[0] || !archive_capacity || inspect_state ||
+            inspect_action || assigned_package[0] || media_path || interactive || large_exe ||
+            permit || action_count || install_slices || programs[0].count ||
+            programs[0].directory || ((char *)files[2])[0] == '-' ||
+            !assign_package_code(removal_package, (const char *)files[1]))
+            fail("--remove-application needs a scoped package volume, package GUID and one PE", 0);
+        files += 2;
+        count -= 2;
     }
     if (count && same_option((char *)files[0], "--paged-exe")) {
         if (count != 2 || large_exe || programs[0].count || media_path || state_path ||
@@ -985,7 +995,9 @@ void boot(long *args) {
              "service.exe | "
              "--service-group NAME[,NAME...] a.exe b.exe | "
              "--network-services a.exe host.exe|--system-services a.exe host.exe|"
-             "--install-service|--install-application a.exe host.exe|--install-with-peers a.exe "
+             "--install-service|--install-application a.exe host.exe|--remove-application GUID "
+             "a.exe|"
+             "--install-with-peers a.exe "
              "installer.exe network.exe|"
              "--install-start-service a.exe host.exe job.exe|"
              "--install-start-with-peers a.exe installer.exe job.exe network.exe}",

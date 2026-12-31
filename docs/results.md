@@ -4508,3 +4508,48 @@ tools/console-summary fd6fb11e540711dc1df0744e32941b229a4bf572 docs/console-fd6f
 2026-12-31。[7d74f4c0 の参照試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52869636201/job/163671536147) は shltext 29、shljoin 34、shldirs 16 項目が同一ハッシュの x64 PE で一致した。[a3b72601 の参照試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52870145170/job/163673268439) は cchroot の全 37 項目が一致し、cchfile の 34 項目中 3 項目が不一致だった。
 
 321 単位の相対名では拡張子追加と削除がともに `0x80070057`、検索は成功して終端を指す。編集時の長さの扱いと [比較値](../tests/cchfile/expected.txt) を修正した。長さ別の [cchrange](../tests/cchrange/SHA256SUMS) と MSI の構成変更用 [msimaint](../tests/msimaint/SHA256SUMS) は先に両 PE で記録の形式と同一性を確認した。対象の日本語版 Windows 11 上の測定は未検証。
+
+### fb45e886 のコンソール試験と OCI
+
+[GitHub Actions 52860974200](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52860974200) で Linux の [352 件](console-fb45e886-linux.tsv) と Windows の [104 件](console-fb45e886-windows.tsv) を記録した。各 Windows 記録と同じ PE、同じ入力で走らせた Linux の両ホストを比較し、208 組で標準出力と終了値が一致した。集計は 2026-12-31。各行の SHA-256、コミット、入力、実測値はリンク先の TSV にある。
+
+| Linux 環境 | Windows PE | 試行 | 経過中央値 ns | CPU 中央値 µs | 最大 RSS KiB |
+|---|---|---:|---:|---:|---:|
+| CI x64 AMD EPYC 7763 | x64 | 88 | 1096982.5 | 1215.5 | 1496 |
+| CI x64 AMD EPYC 7763 | ARM64 | 88 | 1090390.5 | 1210 | 1496 |
+| CI ARM64 0x41 / 0xd84 | x64 | 88 | 707860.5 | 770 | 1356 |
+| CI ARM64 0x41 / 0xd84 | ARM64 | 88 | 718605.5 | 781 | 1336 |
+| [手元の x64、gVisor](console-fb45e886-local.tsv) | x64 | 88 | 18859987.5 | 30000 | 11616 |
+| 手元の x64、gVisor | ARM64 | 88 | 17347689 | 20000 | 11800 |
+
+| 英語版の補助参照環境 | Windows PE | 試行 | 経過中央値 ns | ピークワーキングセット最大 B |
+|---|---|---:|---:|---:|
+| Windows Server 2025 26100.34034 AMD EPYC 7763 | x64 | 52 | 3989000 | 3416064 |
+| Windows 11 25H2 26200.10251 Cobalt 100 | ARM64 | 52 | 5955600 | 4308992 |
+
+両 Linux 上では自作インタープリターを使用。ホスト名はランナーが報告した CPU。物理機での 4 セル、日本語版 Windows 11 26H2、Kubernetes での経過時間は未検証。計測値はコマンド全体が対象。RDP の遅延と切断中の負荷は含まない。リポジトリで各 CPU の `tools/cell` を対応するホストで実行できる。
+
+```bash
+tools/cell x86_64 x86_64
+tools/cell x86_64 aarch64
+tools/cell aarch64 x86_64
+tools/cell aarch64 aarch64
+tests/console-records
+tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45e886-{linux,windows}.tsv
+```
+
+### MSI による削除、文書の保持、同じ製品の再導入
+
+2026-12-31。手元の Linux x64（gVisor）、両ゲストとも自作インタープリター。`tools/host && tests/remove-application` を実行した。[自作 MSI](../tests/msimaintapp/PACKAGES.sha256) は各 13,312 バイト。[導入対象](../tests/msilinkapp/SHA256SUMS) は両 ISA とも既存の 3,584 バイトの PE を使用した。[削除元](../tests/msiremove/SHA256SUMS) は両ゲストで 16 個のインポートを照合。
+
+| MSI 内のアプリ | 削除元 | 成功した API | 文書の保存 | 削除後に別プロセスで製品の消失を確認 | 同じ MSI を再導入し再読込 |
+|---|---|---|---|---|---|
+| x64 | x64 | MsiConfigureProductW | 成功 | 成功 | 22 B 一致 |
+| x64 | ARM64 | MsiConfigureProductA | 成功 | 成功 | 22 B 一致 |
+| ARM64 | x64 | MsiConfigureProductExW | 成功 | 成功 | 22 B 一致 |
+| ARM64 | ARM64 | MsiConfigureProductExA | 成功 | 成功 | 22 B 一致 |
+
+- 削除後は実行ファイル、MSI キャッシュ、メニューとスタートアップのリンクが開けず、登録済みアプリとしての起動も拒否された。2 度目の要求は 1605。空のフォルダーについて、導入時に作ったものと既存のものを分けて確認した。
+- スコープ不一致、PackageCode 不一致、対象外の製品、通常のディレクトリ変更、無効な引数、部分削除、開いたままの EXE またはキャッシュを含む拒否試験の前後でボリュームの SHA-256 は一致した。削除アクションのない従来の製品も変更されなかった。
+- [単体試験](../tests/removeunit.c) で 32 ビットを超える ID、配列の順序、ディレクトリの再作成、保持対象と所有情報の不一致、個数と整数の上限を確認した。`tools/host aarch64` はクロスビルド。物理機、対象 Windows での実際の削除、顧客間隔離は未検証。
+- [Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52872120763/job/163679907987) の同一 PE では [公開番号](../tests/msimaint/server.txt) を確認した。MsiConfigureProduct は A が 15、W が 16。Ex は A が 189、W が 190。同じジョブでパス関数の cchfile、cchroot、cchjoin、cchalloc の計 145 項目も一致した。

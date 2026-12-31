@@ -93,13 +93,16 @@ static int panel_decode(ProductRecord *r, const u8 *in, const MemoryFile *cache,
     r->installed = time;
     return 1;
 }
+#include "applicationowners.h"
 static unsigned save_product_record(u8 *p, unsigned pos) {
     if (!saved_product.fields[ProductId].ch[0])
         return pos;
     unsigned extra = product_link_size(&saved_product.links);
     unsigned panel = saved_product.panel ? ArpRecordBytes : 0;
-    if (extra > LinkLimit + LinkHeader || pos > state_room() - 8 - ProductBytes - extra - panel ||
-        !archive_capacity || !state_scope[0] || !product_valid_cache(find_disk(&product_cache)))
+    unsigned owned = application_files.count ? OwnershipBytes : 0;
+    if (extra > LinkLimit + LinkHeader ||
+        pos > state_room() - 8 - ProductBytes - extra - panel - owned || !archive_capacity ||
+        !state_scope[0] || !product_valid_cache(find_disk(&product_cache)))
         fail("product requires scoped package cache", pos);
     memcpy(p + pos, product_marker, 8);
     product_encode(p + pos + 8, &saved_product);
@@ -107,8 +110,15 @@ static unsigned save_product_record(u8 *p, unsigned pos) {
         p[pos + 7] = 2;
         panel_encode(p + pos + 8 + ProductBytes, &saved_product);
     }
-    product_link_encode(p + pos + 8 + ProductBytes + panel, &saved_product.links);
-    return pos + 8 + ProductBytes + panel + extra;
+    if (owned)
+        p[pos + 7] += 2;
+    pos += 8 + ProductBytes + panel;
+    if (owned) {
+        save_application_files(p + pos);
+        pos += owned;
+    }
+    product_link_encode(p + pos, &saved_product.links);
+    return pos + extra;
 }
 static unsigned load_product_record(const u8 *p, unsigned pos, unsigned used) {
     if (pos > used)
@@ -116,19 +126,25 @@ static unsigned load_product_record(const u8 *p, unsigned pos, unsigned used) {
     if (used - pos < 8 || decode(p + pos, 7) != decode(product_marker, 7))
         return pos;
     unsigned revision = p[pos + 7];
-    if (revision != 1 && revision != 2)
+    if (revision < 1 || revision > 4)
         fail("invalid product revision", revision);
     if (!archive_capacity || !state_scope[0] || used - pos < 8 + ProductBytes + IdentityHeader ||
         !product_valid_cache(find_disk(&product_cache)) ||
         !product_decode(&saved_product, p + pos + 8, ProductBytes))
         fail("invalid product registration", pos);
     pos += 8 + ProductBytes;
-    if (revision == 2) {
+    if (revision == 2 || revision == 4) {
         const MemoryFile *cache = find_disk(&product_cache);
         if (used - pos < ArpRecordBytes + IdentityHeader ||
             !panel_decode(&saved_product, p + pos, cache, 0, cache->created))
             fail("invalid installed app record", pos);
         pos += ArpRecordBytes;
+    }
+    if (revision >= 3) {
+        if (used - pos < OwnershipBytes + IdentityHeader)
+            fail("short application file ownership", pos);
+        load_application_files(p + pos);
+        pos += OwnershipBytes;
     }
     if (used - pos >= LinkHeader && decode(p + pos, 8) == decode(links_marker, 8)) {
         unsigned n = decode(p + pos + 8, 2) + LinkHeader;

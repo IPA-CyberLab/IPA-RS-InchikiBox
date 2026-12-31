@@ -159,6 +159,10 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #define PACKAGE_X64 "{FE6DDD9B-B9F2-4550-B5E0-2459700947F1}"
 #define PACKAGE_A64 "{25E56541-C76B-47E4-B0EA-C4F52C79EDBC}"
 #define APP_LONG_NAME PRODUCT_NAME ".exe"
+#elif defined(MAINTAIN_APPLICATION)
+#define PACKAGE_X64 "{DE6C4901-7475-46FA-ACE2-BAB66876B687}"
+#define PACKAGE_A64 "{7E78570D-4EF7-46BB-B74A-73956EE19AFB}"
+#define APP_LONG_NAME "\x95\x5c \x83\x5c.exe"
 #elif defined(LINK_APPLICATION)
 #define PACKAGE_X64 "{D1B961BA-D9AF-4C35-95DC-87D122BBA6EC}"
 #define PACKAGE_A64 "{7A6CEC82-77DC-4073-A3A2-C3182F0A1998}"
@@ -939,6 +943,11 @@ static void rows(int arm) {
 #endif
         "InstallInitialize", 0, "1500",
 #ifdef CLIENT_LINKS
+#ifdef MAINTAIN_APPLICATION
+        "RemoveShortcuts", 0, "3200",
+        "RemoveFiles", 0, "3500",
+        "RemoveFolders", 0, "3600",
+#endif
 #ifdef FRESH_FOLDERS
         "RemoveRegistryValues", 0, "2600",
         "RemoveShortcuts", 0, "3200",

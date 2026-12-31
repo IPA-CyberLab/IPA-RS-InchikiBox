@@ -261,9 +261,17 @@ static u32 msi_service_script(MsiPlan *p) {
                         p->publish_features = 1;
                 } else if (files_planned)
                     status = 50;
-                else if (msi_fresh_step(name))
+                else if (msi_fresh_step(name)) {
                     status = msi_fresh_effects(p, name);
-                else if (msi_same(name, MSI_LITERAL("ProcessComponents"))) {
+                    if (!status && install_application && !msi_raw(t, row, 1)) {
+                        if (msi_same(name, MSI_LITERAL("RemoveShortcuts")))
+                            p->removal_steps |= 1;
+                        if (msi_same(name, MSI_LITERAL("RemoveFiles")))
+                            p->removal_steps |= 2;
+                        if (msi_same(name, MSI_LITERAL("RemoveFolders")) && (p->removal_steps & 2))
+                            p->removal_steps |= 4;
+                    }
+                } else if (msi_same(name, MSI_LITERAL("ProcessComponents"))) {
                     if (p->clients)
                         status = 50;
                     else

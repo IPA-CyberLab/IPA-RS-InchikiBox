@@ -5,6 +5,7 @@
 #include "msipackage.h"
 #include "msiaction.h"
 #include "msiui.h"
+#include "msiconfigure.h"
 #include "msifeatureinfo.h"
 #include "msilink.h"
 static u32 msi_file_version(const u64 *a, int wide);
@@ -45,6 +46,11 @@ static u64 installer_api(unsigned id, const u64 *a) {
         }
     }
     switch (id) {
+    case ApiMsiConfigureProductW:
+    case ApiMsiConfigureProductA:
+    case ApiMsiConfigureProductExW:
+    case ApiMsiConfigureProductExA:
+        return msi_configure(id, a);
     case ApiMsiVerifyPackageA:
     case ApiMsiVerifyPackageW:
         return msi_verify_package(a[0], id == ApiMsiVerifyPackageW);

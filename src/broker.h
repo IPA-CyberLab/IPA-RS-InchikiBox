@@ -203,6 +203,8 @@ static int packet(int op, int fd, Message *m, int reply) {
                      : !m->n;
     if (m->op == ScLookup)
         return m->n < NameUnits * 2 && !(m->n & 1) && exact(op, fd, m->data, m->n);
+    if (m->op == RemoveApplication)
+        return reply ? !m->n : m->n == 2 * 38 && exact(op, fd, m->data, m->n);
     if (m->op == SessionAtom || m->op == ClipFormatName)
         return m->n <= AtomBytes && exact(op, fd, m->data, m->n);
     int payload =
@@ -418,6 +420,7 @@ static int separate_manifest(const Message *m) {
            m->service_bytes < m->n && m->n - m->service_bytes <= FileBytes;
 }
 #include "deployfiles.h"
+#include "appremove.h"
 #include "family.h"
 #include "tasklist.h"
 #include "policybroker.h"
@@ -759,6 +762,8 @@ static void handle_request(unsigned i) {
         fail("IPC request budget exhausted for operation", m->op);
     if (inspect_action && !action_inspection_allowed(i, m->op))
         fail("operation outside PE inspection", m->op);
+    if (removal_package[0] && m->op != RemoveApplication && !inspect_allowed(m))
+        fail("operation outside application maintenance", m->op);
     if (inspect_state && !inspect_allowed(m))
         fail("operation outside read-only inspection", m->op);
     if (grant.owner == i + 1 && m->op != FinishView && m->op != Diagnostic)
@@ -881,6 +886,12 @@ static void handle_request(unsigned i) {
         c->thread_mask &= ~(1u << m->a);
         if (child_mode && i && !m->a)
             launched[i].primary = (Completion){.done = 1, .status = m->b};
+    }
+    if (m->op == RemoveApplication) {
+        m->value = remove_application(i, m);
+        m->n = 0;
+        respond(c);
+        return;
     }
     if (m->op == QueryProduct) {
         product_request(m);

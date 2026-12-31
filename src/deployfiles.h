@@ -164,6 +164,16 @@ static u32 validate_start_volume(const Message *m, unsigned *cache_bytes, ScArgV
     if (machine_install()) {
         if (install_service)
             saved_service = registration;
+        if (install_application) {
+            const u8 *manifest = m->n > FileBytes ? service_manifest : m->data + bytes_used;
+            if (decode(manifest, 4) == AppRemovable) {
+                application_files =
+                    (ApplicationFiles){.first = last_file_index + 1, .count = file_count - old};
+                for (unsigned i = old; i < file_count; ++i)
+                    if (files[i].directory)
+                        application_files.folders |= 1u << (i - old);
+            }
+        }
         saved_product = product;
         deploy_reg_commit(&draft);
     }

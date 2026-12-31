@@ -25,6 +25,7 @@ typedef struct {
         unsigned units, number, completed, skipped;
         u16 data[MsiStringMax];
     } scheduled;
+    unsigned removal_steps;
     unsigned remove_files, remove_registry, create_folders, write_registry, write_environment;
     RegBatch reg_batch;
     u16 reg_client[64]; // offset plus one, indexed by costed component

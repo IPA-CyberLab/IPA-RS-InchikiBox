@@ -137,8 +137,8 @@ static int msi_guid(MsiText t) {
     }
     return 1;
 }
-static int assign_package_code(const char *text) {
-    if (assigned_package[0])
+static int assign_package_code(u16 *target, const char *text) {
+    if (target[0])
         return 0;
     u16 key[38];
     for (unsigned i = 0; i < 38; i++) {
@@ -148,7 +148,7 @@ static int assign_package_code(const char *text) {
     }
     if (text[38] || !msi_guid((MsiText){key, 38}))
         return 0;
-    memcpy(assigned_package, key, sizeof key);
+    memcpy(target, key, sizeof key);
     return 1;
 }
 static int msi_decimal(MsiText text, u32 *value) {

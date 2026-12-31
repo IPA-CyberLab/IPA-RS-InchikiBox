@@ -31,7 +31,7 @@ static u32 deploy_product(ProductRecord *product, RegDraft *draft, const Message
         return 13;
     return 0;
 }
-enum { AppManifest = 0x31505041 }; // APP1, private IPC only
+enum { AppManifest = 0x31505041, AppRemovable = 0x32505041 }; // APP1 and APP2, private IPC
 static u32 deploy_registration(ScRecord *r, ProductRecord *product, RegDraft *draft,
                                const Message *m, unsigned old, ScArgView *launch) {
     unsigned n = m->service_bytes;
@@ -42,11 +42,20 @@ static u32 deploy_registration(ScRecord *r, ProductRecord *product, RegDraft *dr
         return 87;
     const u8 *p = m->n > FileBytes ? service_manifest : m->data + (m->n - n);
     if (install_application) {
-        unsigned flags = decode(p + 6, 2);
+        unsigned kind = decode(p, 4), flags = decode(p + 6, 2);
         if (install_service || start_installed || !assigned_package[0] ||
-            decode(p, 4) != AppManifest || decode(p + 4, 2) || (flags & ~ScPanel))
+            (kind != AppManifest && kind != AppRemovable) || decode(p + 4, 2) || (flags & ~ScPanel))
             return 5;
-        return deploy_product(product, draft, m, old, 0, p, n, 8, flags ? ArpRecordBytes : 0);
+        u32 status = deploy_product(product, draft, m, old, 0, p, n, 8, flags ? ArpRecordBytes : 0);
+        if (status || kind != AppRemovable)
+            return status;
+        if (draft->bytes || saved_service.bound || !product->links.n || old >= file_count ||
+            find_disk(&product_cache) != files + file_count - 1)
+            return 50;
+        for (unsigned i = old; i < file_count; ++i)
+            if (!files[i].directory && !files[i].archive)
+                return 50;
+        return 0;
     }
     unsigned a = decode(p, 2), b = decode(p + 2, 2), c = decode(p + 4, 2);
     unsigned base = a + b + c + 8;

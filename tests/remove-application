@@ -1,0 +1,126 @@
+#!/bin/bash
+# Only self-authored installer media and private disposable volumes.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msisetup,msilinkapp,msiremove,msimaint} guest/system; do
+    (cd "$d" && sha256sum -c --strict --quiet SHA256SUMS)
+done
+for suite in msimaintapp msilinkapp; do
+    option=--maintenance-application
+    if [[ $suite == msilinkapp ]]; then option=--link-application; fi
+    if [[ ! -e build/$suite/PACKAGES.sha256 ]]; then tools/author-msi "$option"; fi
+    cmp build/"$suite"/PACKAGES.sha256 tests/"$suite"/PACKAGES.sha256
+    (cd build/"$suite" && sha256sum -c --strict --quiet PACKAGES.sha256)
+done
+work=$(mktemp -d)
+trap 'find "$work" -depth -delete' EXIT
+expect() {
+    local status=$1 text=$2 rc=0
+    shift 2
+    timeout 15 build/inchiki "$@" </dev/null >"$work/out" 2>"$work/log" || rc=$?
+    if [[ $status != "$rc" || ($status == 0 && -s $work/log) ]] ||
+        ! printf %s "$text" | cmp -s - "$work/out"; then
+        echo "Maintenance $cpu/$caller failed, expected $status [$text], exit $rc" >&2
+        cat "$work/log" "$work/out" >&2
+        exit 1
+    fi
+}
+same() {
+    [[ $(sha256sum <"$disk") == "$before" ]]
+}
+remove() {
+    expect 0 "$1" "${state[@]}" --args "$2" --remove-application "${3:-$guid}" "$client"
+}
+setup() {
+    expect 0 MsiInstallProduct=0 "${state[@]}" --assign-msi "$1" --msi-media "$2" \
+        --install-application tests/msisetup/"$cpu".exe guest/system/"$cpu".exe
+}
+args=(--state-scope fixture/maintenance --package-mib 4)
+declare -a calls=(W A X Y)
+i=0
+for cpu in x86_64 aarch64; do
+    caller=$cpu
+    expect 0 "$(cat tests/msimaint/expected.txt)" "tests/msimaint/$cpu.exe"
+    guid='{DE6C4901-7475-46FA-ACE2-BAB66876B687}'
+    other='{7E78570D-4EF7-46BB-B74A-73956EE19AFB}'
+    old='{D1B961BA-D9AF-4C35-95DC-87D122BBA6EC}'
+    if [[ $cpu == aarch64 ]]; then
+        swap=$guid; guid=$other; other=$swap
+        old='{7A6CEC82-77DC-4073-A3A2-C3182F0A1998}'
+    fi
+    media=$work/$cpu.msi
+    exe="$work/表 ソ.exe"
+    install -m400 build/msimaintapp/"$cpu"/Files.msi "$media"
+    cp tests/msilinkapp/"$cpu".exe "$exe"
+    for caller in x86_64 aarch64; do
+        client=tests/msiremove/$caller.exe
+        how=${calls[i++]}
+        disk="$work/$cpu-$caller.ibs"
+        state=("${args[@]}" --state "$disk")
+        pair=(--application-child tests/msilinkapp/"$caller".exe "$exe")
+        run=("${state[@]}" --peer-image-dir GuestApp)
+        expect 0 '' "${args[@]}" --create-state "$disk"
+        before=$(sha256sum <"$disk")
+        remove 1605 N
+        same
+        setup "$guid" "$media"
+        expect 0 SAVE "${run[@]}" --args save "${pair[@]}"
+        before=$(sha256sum <"$disk")
+        expect 0 1625 "${state[@]}" --args "$how" "$client"
+        remove 1625 "$how" "$other"
+        remove 87 I
+        remove 50 R
+        remove 50 U
+        remove 1605 M
+        expect 255 '' "${state[@]}" --args P --remove-application "$guid" "$client"
+        grep -q 'operation outside application maintenance' "$work/log"
+        remove 1603 B
+        remove 1603 C
+        expect 255 '' "${state[@]}" --remove-application malformed "$client"
+        grep -q 'needs a scoped package' "$work/log"
+        expect 255 '' "${args[@]}" --inspect-state "$disk" --remove-application "$guid" "$client"
+        grep -q 'inspect-state' "$work/log"
+        expect 255 '' --state-scope other/maintenance --package-mib 4 --state "$disk" \
+            --args "$how" --remove-application "$guid" "$client"
+        grep -q 'scope' "$work/log"
+        same
+        expect 0 OPEN "${run[@]}" --args open "${pair[@]}"
+        same
+        remove 0 "$how"
+        [[ $(sha256sum <"$disk") != "$before" ]]
+        before=$(sha256sum <"$disk")
+        expect 0 '' "${state[@]}" --args D "$client"
+        remove 1605 N
+        expect 255 '' "${run[@]}" --args open "${pair[@]}"
+        grep -q 'requires a registered component file' "$work/log"
+        same
+        # Same PackageCode and identical payload. The pre-existing user file
+        # must be read by the reinstalled PE without another save.
+        setup "$guid" "$media"
+        expect 0 OPEN "${run[@]}" --args open "${pair[@]}"
+        remove 0 "$how"
+        expect 0 '' "${state[@]}" --args D "$client"
+        echo "maintenance MSI=$cpu caller=$caller call=$how save, refusal, removal, reinstall, reopen passed"
+    done
+    # Existing empty directory and a fresh-only registration.
+    for kind in E K F; do
+        disk="$work/$cpu-$kind.ibs"
+        state=("${args[@]}" --state "$disk")
+        expect 0 '' "${args[@]}" --create-state "$disk"
+        if [[ $kind == F ]]; then
+            install -m400 "build/msilinkapp/$cpu/Files.msi" "$work/$cpu-old.msi"
+            setup "$old" "$work/$cpu-old.msi"
+            before=$(sha256sum <"$disk")
+            remove 50 W "$old"
+            same
+            continue
+        fi
+        if [[ $kind == K ]]; then expect 0 '' "${state[@]}" --args P "$client"; fi
+        setup "$guid" "$media"
+        remove 0 W
+        expect 0 '' "${state[@]}" --args "$kind" "$client"
+    done
+    echo "maintenance MSI=$cpu owned and existing folders, fresh-only product passed"
+done
