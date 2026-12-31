@@ -2,14 +2,24 @@
 set -euo pipefail
 tools/preflight build/inchiki
 (cd fonts && sha256sum --strict --quiet -c SHA256SUMS)
-for p in imlinks imcontexts imroutes reading imwrite imappend imlimit imcharacter imansi imclause imfull imform impaint; do
+for p in imenum imthread imdisable imactive imlinks imcontexts imroutes reading imwrite imappend imlimit imcharacter imansi imclause imfull imform impaint; do
     (cd tests/"$p" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 # Type the same romaji phrase, change the first and last clauses, commit.
 # Switch to katakana, commit A, then cancel an incomplete reading.
 for first in x86_64 aarch64; do
-    timeout 10 build/inchiki "tests/imlinks/$first.exe" </dev/null |
-        cmp - <(printf '%s' "$(cat tests/imlinks/runtime.txt)")
+    for p in imlinks imenum imactive; do
+        record=runtime
+        if [[ $p == imlinks ]]; then record=observed; fi
+        timeout 10 build/inchiki "tests/$p/$first.exe" </dev/null |
+            cmp - <(printf '%s' "$(cat "tests/$p/$record.txt")")
+    done
+    timeout 12 build/inchiki "tests/imthread/$first.exe" </dev/null
+    # Explicit thread, current thread, whole process, busy, NCCREATE, CREATE.
+    for mode in i t p b n c; do
+        timeout 10 build/inchiki --args "$mode" "tests/imdisable/$first.exe" </dev/null
+    done
+    echo "$first: context enumeration, callbacks, thread scope and IME disable timing passed"
     timeout 12 build/inchiki "tests/imcontexts/$first.exe" </dev/null
     echo "$first: input context sharing, detachment, live references and separate compositions passed"
     timeout 10 build/inchiki --keyboard 106 --font fonts/IB16.ibf "tests/imwrite/$first.exe" </dev/null

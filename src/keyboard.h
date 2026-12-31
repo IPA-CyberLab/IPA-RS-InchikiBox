@@ -116,6 +116,10 @@ static unsigned key_from_scan(u32 code, int sides) {
 #include "keyname.h"
 static unsigned map_key(unsigned code, unsigned kind) {
     if (kind == 0 || kind == 4) {
+        // Print Screen maps to the legacy SysRq position on the
+        // observed 101-key layout. Actual key input still uses E0 37.
+        if (code == 0x2c && keyboard_model == 101)
+            return 0x54;
         unsigned scan = scan_code(code);
         // On both comparison systems the navigation VKs produce the
         // low scan byte in this direction, even with VK_TO_VSC_EX.

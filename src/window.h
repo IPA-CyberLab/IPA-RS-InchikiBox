@@ -476,6 +476,9 @@ static u64 create_window(const u64 *a, int from_dialog) {
             free_menu_tree(app_menu(a[9]));
         return 0;
     }
+    // A default input context is available to the first WM_NCCREATE.
+    // The application may still disable it before WM_CREATE.
+    ime_for_window(&window);
     klass->windows++;
     u64 handle = window.hwnd;
     if (a[9] && !publish_bar(a[9])) {
@@ -517,6 +520,7 @@ static u64 create_window(const u64 *a, int from_dialog) {
     }
     if (window.hwnd == handle) {
         save(p + 56, 8, a[2] ? p + 208 : 0);
+        ime_started |= 1u << running;
         if ((u32)call_window(WmCreate, 0, p) == 0xffffffffu && window.hwnd == handle)
             window_api(ApiDestroyWindow, (u64[]){handle});
     }

@@ -22,7 +22,7 @@ static void move_focus(u64 hwnd) {
         // Do not redirect it to the new target, even when both share an HIMC.
         for (unsigned slot = 0; slot <= ImeLimit; ++slot) {
             ImeState *ic = ime_slot(window.owner, slot);
-            if (ic->raw && ic->owner == window.owner && ic->target != hwnd &&
+            if (ic && ic->raw && ic->owner == window.owner && ic->target != hwnd &&
                 !held_message(ic->target) && !ime_end(ic, 0))
                 fail("IME focus change queue full", hwnd);
         }

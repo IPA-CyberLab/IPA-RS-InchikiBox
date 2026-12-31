@@ -35,7 +35,7 @@ typedef struct {
     int x, y, left, top, right, bottom;
 } ImeForm;
 typedef struct {
-    unsigned owner, slot, attached;
+    unsigned owner, slot, attached, enumerating;
     u32 handle;
     ImeForm form, candidate;
     unsigned refs, key, raw, prefix, variant, delta, mode;
@@ -251,6 +251,10 @@ static u64 ime_api(unsigned id, const u64 *a) {
     if (id == ApiImmIsIME || id == ApiImmGetDescriptionA || id == ApiImmGetDescriptionW ||
         id == ApiImmGetProperty)
         return ime_information(id, a);
+    if (id == ApiImmEnumInputContext)
+        return ime_enumerate(a[0], a[1], a[2]);
+    if (id == ApiImmDisableIME)
+        return ime_disable(a[0]);
     if (id == ApiImmCreateContext)
         return ime_create();
     if (id == ApiImmDestroyContext)
@@ -259,7 +263,7 @@ static u64 ime_api(unsigned id, const u64 *a) {
         id == ApiImmAssociateContext || id == ApiImmAssociateContextEx)
         return ime_binding(id, a);
     ImeState *ic = ime_lookup(a[0]);
-    if (!ic || (!ic->slot && !ic->refs) || ime_suspended(ic)) {
+    if (!ic || (!ic->slot && !ic->refs && !ic->enumerating) || ime_suspended(ic)) {
         error(InvalidHandle);
         return id == ApiImmGetCompositionStringW || id == ApiImmGetCompositionStringA ? 0xfffffffeu
                                                                                       : 0;

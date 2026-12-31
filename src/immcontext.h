@@ -3,6 +3,7 @@
 // release that (HWND,HIMC) pair, even if the window is later reassigned.
 enum { ImeChildren = 1, ImeDefault = 16, ImeIgnoreDetached = 32 };
 static ImeState thread_ime[ThreadLimit], custom_ime[ImeLimit];
+static u32 ime_disabled, ime_started;
 static u32 next_ime_handle = InputContext + 0x100;
 
 static void new_ime(ImeState *ic, unsigned owner, unsigned slot, u32 handle) {
@@ -13,7 +14,7 @@ static void new_ime(ImeState *ic, unsigned owner, unsigned slot, u32 handle) {
     ic->mode = ModeHiragana;
 }
 static ImeState *ime_slot(unsigned owner, unsigned slot) {
-    if (slot == ImeDetached)
+    if (slot == ImeDetached || (ime_disabled & (1u << owner)))
         return 0;
     if (slot)
         return &custom_ime[slot - 1];
@@ -34,6 +35,8 @@ static ImeState *ime_lookup(u64 handle) {
     return 0;
 }
 static u64 ime_create(void) {
+    if (ime_disabled & (1u << running))
+        return error(50);
     for (unsigned i = 0; i < ImeLimit; ++i) {
         ImeState *ic = custom_ime + i;
         if (ic->handle && (ic->attached || ic->refs || (thread_memory & (1u << ic->owner))))
@@ -107,6 +110,8 @@ static void release_ime(GuestWindow *w) {
     w->ime_slot = 0;
 }
 static u64 ime_associate(GuestWindow *w, u64 handle, u32 flags, int extended) {
+    if (ime_disabled & (1u << running))
+        return error(50);
     if (flags & ~(ImeDefault | ImeChildren | ImeIgnoreDetached))
         return error(87);
     ImeState *next = flags & ImeDefault ? ime_slot(running, 0) : ime_lookup(handle);
@@ -117,14 +122,15 @@ static u64 ime_associate(GuestWindow *w, u64 handle, u32 flags, int extended) {
     // making any change. No guest callback occurs between the two passes.
     GuestWindow *list[ChildLimit + 1];
     unsigned count = 0;
+    // The observed IACE_CHILDREN behavior includes hWnd itself.
+    list[count++] = w;
     if (flags & ImeChildren) {
         for (unsigned i = 0; i < child_count; ++i) {
             GuestWindow *c = ordered_child(i);
             if (c->owner == running && child_of(w->hwnd, c->hwnd))
                 list[count++] = c;
         }
-    } else
-        list[count++] = w;
+    }
     for (unsigned i = 0; i < count; i++) {
         GuestWindow *c = list[i];
         ImeState *old = ime_for_window(c);
@@ -172,4 +178,76 @@ static u64 ime_binding(unsigned id, const u64 *a) {
     w->ime_refs[ic->slot]++;
     ic->refs++;
     return ic->handle;
+}
+
+// Only threads belonging to this process have a local context table.
+// The selectors differ: process enumeration uses 1, disabling uses -1.
+static u32 ime_thread_mask(u32 tid, u32 all) {
+    if (tid == all)
+        return (1u << ThreadLimit) - 1;
+    if (!tid)
+        return 1u << running;
+    for (unsigned i = 0; i < thread_count; ++i)
+        if ((thread_memory & (1u << i)) && thread_id(i) == tid)
+            return 1u << i;
+    return error(87);
+}
+static u64 ime_disable(u32 tid) {
+    u32 mask = ime_thread_mask(tid, ~0u);
+    if (!mask)
+        return 0;
+    u32 selected = mask & thread_memory & ~ime_disabled;
+    if (ime_started & selected)
+        return error(170);
+    for (unsigned i = 0; i < ThreadLimit; ++i) {
+        const ImeState *ic = thread_ime + i;
+        if ((selected & (1u << i)) && (ic->refs || ic->enumerating || ic->raw || ic->key))
+            return error(170);
+    }
+    for (unsigned i = 0; i < ImeLimit; ++i)
+        if (custom_ime[i].handle && (selected & (1u << custom_ime[i].owner)))
+            return error(170);
+    // Include not-yet-created thread slots for the process-wide request.
+    for (unsigned i = 0; i < ThreadLimit; ++i)
+        if (selected & (1u << i))
+            memset(thread_ime + i, 0, sizeof *thread_ime);
+    ime_disabled |= mask;
+    return 1;
+}
+static u64 ime_enumerate(u32 tid, u64 proc, u64 param) {
+    u32 mask = ime_thread_mask(tid, 1);
+    if (!mask || !window_callback(proc))
+        return 0;
+    mask &= thread_memory & ~ime_disabled;
+    // The fixed arrays never move. Pair each slot with its original
+    // identity so a callback cannot substitute a newly allocated HIMC.
+    enum { Slots = ThreadLimit + ImeLimit };
+    struct {
+        ImeState *ic;
+        u32 handle;
+    } list[Slots];
+    unsigned count = 0;
+    for (unsigned i = 0; i < Slots; ++i) {
+        ImeState *ic = i < ThreadLimit ? thread_ime + i : custom_ime + (i - ThreadLimit);
+        if (!ic->handle || !(mask & (1u << ic->owner)))
+            continue;
+        list[count].ic = ic;
+        list[count++].handle = ic->handle;
+    }
+    for (unsigned i = 0; i < count; ++i) {
+        ImeState *ic = list[i].ic;
+        if (ic->handle != list[i].handle || !(thread_memory & (1u << ic->owner)))
+            continue;
+        // Allow queries of the default context during this callback
+        // without inventing an ImmGetContext reference on a window.
+        int shared = !ic->slot;
+        if (shared)
+            ic->enumerating++;
+        u32 more = call_guest4(proc, ic->handle, param, 0, 0);
+        if (shared)
+            ic->enumerating--;
+        if (!more)
+            return 0;
+    }
+    return 1;
 }
