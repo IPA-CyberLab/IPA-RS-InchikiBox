@@ -14,7 +14,8 @@ if [[ $# == 1 && ($1 == --desk720 || $1 == --notebook || $1 == --panel || $1 == 
         --panel|--panelarm) ref=97f4cb0a05b9e2eab5b51d0521d1d1fe640e6d5a ;;
         --meter|--meterarm) ref=919e12febb10012c0ce2dfcf90ee5d8a774dafbf ;;
         --inventory|--inventoryarm) ref=ded7a159d7bd29d2f24bbe690d55117e49985073 ;;
-        --desk720|--traffic) ref= ;;
+        --desk720) ref= ;;
+        --traffic) ref=f5e56e2cd59051bc9ff25288802e5aa74285d707 ;;
     esac
     if [[ -n $ref ]]; then
         for source in local ci; do

@@ -384,6 +384,14 @@ static long allocate_worker(unsigned slot) {
     // optional catalog storage last, without displacing a stack or PE.
     if (msi_books && archive_capacity)
         msi_cached = worker_arena(MsiBooks * sizeof(*msi_cached));
+    // Reserve after PE images and stacks. Only selected DuplicateFile
+    // source bytes touch these pages. No guest address maps this area.
+    if (archive_service && install_page && install_cabinet)
+        for (unsigned n = MsiCopyLimit; n >= 4096; n >>= 1)
+            if ((install_copies = worker_arena(n))) {
+                install_copy_capacity = n;
+                break;
+            }
     return 0;
 }
 // A headless session has no viewer to advertise the monitor geometry.

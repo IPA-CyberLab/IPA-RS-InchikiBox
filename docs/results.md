@@ -5259,3 +5259,13 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 2026-12-31。手元の Linux x64 で `tools/host && tests/network-services && tests/system-services && tests/traffic-sessions` が通過。各自作 PE を単独起動し、ネットワークサービスのホスト PE と組み合わせて照合した。`udpstate` は受信 8、宛先なし 1、受信キュー満杯 1、送信 10 の IPv4 と、長さゼロを 1 件送受信した IPv6 を区別した。表はサイズ不足、バッファ末尾、並べ替え、TCP の除外、接続後と終了後を検査。`udpfields` は書き込み範囲と戻り値を記録する。ホストの実際の待受先やカウンター値は出力しない。
 
 [Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52948429132/job/163931761414) の `dibedge` は重ならない帯の 2 例で両 PE の戻り値が異なった。修正後に 24 例すべての戻り値と画素が一致。`tests/bitmap-paint && tests/bitmap-rows && tests/display-modes` は手元の両 PE で通過。`dibgap` は追加の 48 例を記録。[Windows 11 ARM64 25H2 26200.10251 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52939678707/job/163902466028) の `modeshape`、`modebytes`、`dibrows`、`dibscale` も現在の期待値と一致。Linux ARM64 版は手元ではクロスビルド。日本語版 26H2、実機は未検証。
+
+### 通信モニターの自動測定
+
+`f5e56e2c` の [Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52950345144/job/163938179655) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52950345144/job/163938179988) から [30 行](traffic-f5e56e2c-ci.tsv) を採録。各ホストで 1・2・4 セッションを同時に起動し、入力から検査済みの画面まで 32・64・128 件を計測。x64 の中央値は順に 3.51・5.43・9.30 ms、ARM64 は 3.66・5.38・7.90 ms。4 セッションの 95 パーセンタイルは 11.74 / 10.31 ms、操作中の RSS 合計は 391820 / 376748 KiB。両ホストで接続待機・切断中の約 0.5 秒ずつは 100 Hz の CPU 時計で増分 0。共有分を含む RSS で、PSS は未測定。仮想ホスト内のループバック接続であり、物理機や外部回線の値は未検証。`tests/rdp-records --traffic` は採録時の完全なコミット ID とホストに対して手元と CI の両記録を検査する。
+
+### 自作 MSI のファイル複製と削除
+
+2026-12-31。手元の Linux x64 で `tools/host x86_64 && tests/install-duplicates` を実行。初回は最適化なしでは通ったが通常ビルドで固定長の作業領域が収まらず中断。32 MiB の上限を変えず、必要な PE・スタック・カタログの確保後に 1 MiB から 4 KiB まで半減して再試行するよう修正した。元ファイル合計が確保量を越えれば `duplicate-workspace` で中断する。修正後は通常の -O2 と診断用 -O0 で、自作の x64 / ARM64 の媒体・呼出元と x64 / ARM64 のインストーラーサービスを組み合わせた各 4 通りが通過。
+
+`tests/msicopies/PACKAGES.sha256` と `tests/msiclash/PACKAGES.sha256` で媒体を固定。宛先が衝突した場合は 1603、保存領域全体の SHA-256 は不変。正常時は元と別名と別フォルダーの計 3 ファイルを独立プロセスから再読込し、元の PE とバイト数・SHA-256 が一致。保存・開き直し後に製品を削除し、複製が消え、利用者の文書が残ることを確認した。`tests/{remove-application,install-application,install-shortcuts,install-fresh,install-selected-client}` の既存試験も通過。`tools/host aarch64` はクロスビルドのみ。物理 ARM64 と対象の日本語版 Windows での照合は未検証。

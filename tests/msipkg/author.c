@@ -166,6 +166,15 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #define PACKAGE_X64 "{FE6DDD9B-B9F2-4550-B5E0-2459700947F1}"
 #define PACKAGE_A64 "{25E56541-C76B-47E4-B0EA-C4F52C79EDBC}"
 #define APP_LONG_NAME PRODUCT_NAME ".exe"
+#elif defined(DUPLICATE_FILES)
+#ifdef DUPLICATE_CONFLICT
+#define PACKAGE_X64 "{E485B39A-635D-4FA9-8601-3F51156610C6}"
+#define PACKAGE_A64 "{BE53EEAF-B324-41D5-BC89-F7664A9ABABF}"
+#else
+#define PACKAGE_X64 "{83C62E2D-AB75-4536-AE2E-19F2A252810D}"
+#define PACKAGE_A64 "{D44E24F5-E1FE-4E77-8FD7-E63095312AD8}"
+#endif
+#define APP_LONG_NAME "\x95\x5c \x83\x5c.exe"
 #elif defined(MAINTAIN_APPLICATION)
 #define PACKAGE_X64 "{DE6C4901-7475-46FA-ACE2-BAB66876B687}"
 #define PACKAGE_A64 "{7E78570D-4EF7-46BB-B74A-73956EE19AFB}"
@@ -580,6 +589,9 @@ static void rows(int arm) {
 #endif
                                           "APPDIR",    "TARGETDIR", "GuestApp:."};
     TABLE(Directory, folders);
+#ifdef DUPLICATE_FILES
+#include "../msicopies/tables.h"
+#endif
 #ifdef REGISTRY_WRITE
 #include "../msiregwrite/tables.h"
 #endif
@@ -995,6 +1007,10 @@ static void rows(int arm) {
 #ifdef CLIENT_LINKS
 #ifdef MAINTAIN_APPLICATION
         "RemoveShortcuts", 0, "3200",
+#ifdef DUPLICATE_FILES
+        "RemoveDuplicateFiles", 0, "3400",
+        "DuplicateFiles", 0, "4210",
+#endif
         "RemoveFiles", 0, "3500",
         "RemoveFolders", 0, "3600",
 #endif

@@ -4,11 +4,17 @@ typedef struct {
     Name target, source;
     unsigned resolving, resolved, include;
 } MsiFolder;
-// Each attachment is either a range of serialized bytes in content or
-// a checked Icon stream from the same immutable catalog.
+// Attachments are serialized links, checked Icon streams, or copies of
+// selected cabinet members. The latter share one private source buffer.
+enum { MsiCopyLimit = 1024 * 1024 };
+static u8 *install_copies;
+static unsigned install_copy_capacity;
+typedef struct {
+    unsigned start, size, captured;
+} MsiCopy;
 typedef struct {
     Name name;
-    unsigned start, size, stream, key;
+    unsigned start, size, stream, key, copy;
 } MsiAttachment;
 typedef struct {
     MsiSession *session;
@@ -25,7 +31,8 @@ typedef struct {
         unsigned units, number, completed, skipped;
         u16 data[MsiStringMax];
     } scheduled;
-    unsigned removal_steps;
+    unsigned removal_steps, duplicate_files, copy_bytes;
+    MsiCopy copies[FileCount]; // indexed by File.Sequence - 1
     unsigned remove_files, remove_registry, create_folders, write_registry, write_environment;
     RegBatch reg_batch;
     u16 reg_client[64]; // offset plus one, indexed by costed component
@@ -432,6 +439,7 @@ static int msi_file_cost(MsiPlan *p) {
     return 1;
 }
 #include "msicabinet.h"
+#include "msiduplicate.h"
 static int msi_plan_files(MsiPlan *p) {
     p->action_stop = "files-directories";
     for (unsigned d = 0; d < p->dirs->rows; d++)
@@ -487,6 +495,8 @@ static int msi_plan_files(MsiPlan *p) {
         p->write_mask = mask == (1u << files->rows) - 1 ? 0 : mask;
         p->bytes = retained;
     }
+    if (p->duplicate_files && !msi_plan_duplicates(p, mask))
+        return 0;
     p->action_stop = "files-attachments";
     if (p->additions && (!p->archive || !p->costed || !p->registration))
         return 0;

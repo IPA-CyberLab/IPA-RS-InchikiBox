@@ -1563,3 +1563,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。通信試験の 32 枚の画面ハッシュは自作の `tests/traffic` と IB16 によるもの。計測と照合は既存の Node.js 組み込みモジュールと自作の RDP 試験クライアント、シェルで行う。新規の外部コードはない。
 
 2026-12-31。UDP 状態の仲介・変換と `tests/{udpstate,udpfields,dibgap}` は自作 MIT。既存の LLVM 18.1.3 で両 ISA の試験 PE を作り、各定義ファイルと実際のインポートの全件を照合した。比較用 Windows への追加試験は統計 API による書き込みの範囲と自作画像の転送に限る。追加の依存、Windows 由来のコードや素材はない。
+
+2026-12-31。`src/msiduplicate.h`、複製用の展開処理、`tests/install-duplicates` と `tests/msicopies/tables.h` は自作 MIT。既存の自作 MSI 作成器と LLVM 18.1.3 を用い、検証済みの自作 `msilinkapp` PE をそのまま格納した。`tests/{msicopies,msiclash}/PACKAGES.sha256` に両 ISA の試験専用媒体を固定。生成器、MSI、計測用 TSV はランタイムへの組み込みなし。Microsoft Learn は仕様参照のみ。新規依存、生成コード断片、外部素材、追加の配布条件なし。

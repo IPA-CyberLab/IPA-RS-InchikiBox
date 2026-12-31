@@ -185,6 +185,7 @@ static u32 msi_archive_block(void *arg, unsigned offset, const u8 *data, unsigne
 // bytes. Only retained data advances the broker's compact output cursor.
 typedef struct {
     MsiProgress output;
+    MsiPlan *plan;
     unsigned read, member, mask;
 } MsiSelection;
 static u32 msi_selection_block(void *arg, unsigned offset, const u8 *data, unsigned n) {
@@ -205,6 +206,19 @@ static u32 msi_selection_block(void *arg, unsigned offset, const u8 *data, unsig
         }
         unsigned take = n < left ? n : left;
         if (s->mask & (1u << s->member)) {
+            if (s->plan && s->plan->copy_bytes) {
+                MsiCopy *copy = &s->plan->copies[s->member];
+                if (copy->size) {
+                    if (!install_copies || copy->size != member->length ||
+                        copy->captured != s->read - member->offset ||
+                        copy->start > install_copy_capacity ||
+                        copy->size > install_copy_capacity - copy->start ||
+                        take > copy->size - copy->captured)
+                        return MsiInvalid;
+                    memcpy(install_copies + copy->start + copy->captured, data, take);
+                    copy->captured += take;
+                }
+            }
             u32 status = msi_archive_block(&s->output, s->output.offset, data, take);
             if (status)
                 return status;
@@ -243,7 +257,17 @@ static u32 msi_write_attachments(MsiPlan *p, MsiProgress *progress) {
     for (unsigned i = 0; i < p->additions; i++) {
         const MsiAttachment *f = p->extra + i;
         u32 error;
-        if (f->stream)
+        if (f->copy) {
+            if (!install_copies || f->copy > FileCount)
+                return MsiInvalid;
+            const MsiCopy *copy = &p->copies[f->copy - 1];
+            if (copy->size != f->size || copy->captured != copy->size ||
+                copy->start > install_copy_capacity ||
+                copy->size > install_copy_capacity - copy->start)
+                return MsiInvalid;
+            error = msi_archive_block(progress, progress->offset, install_copies + copy->start,
+                                      copy->size);
+        } else if (f->stream)
             error = msi_write_icon(f, progress);
         else {
             if (f->start > p->content_bytes || f->size > p->content_bytes - f->start)
@@ -295,8 +319,10 @@ static u32 msi_write_archive(MsiPlan *plan, unsigned mask) {
     if (error)
         return msi_archive_error("prepare", error, 1603);
     MsiProgress progress = {.total = payload};
-    if (mask) {
-        MsiSelection choice = {.output = progress, .mask = mask};
+    if (mask || plan->copy_bytes) {
+        // With no selection filter, visit every original member. Extra
+        // files are written only after the whole cabinet has validated.
+        MsiSelection choice = {.output = progress, .plan = plan, .mask = mask ? mask : ~0u};
         error = msi_extract_payload(msi_selection_block, &choice);
         if (error || choice.read != install_cabinet->unpacked || choice.output.offset != plan->bytes)
             return msi_archive_error("selection", error ? error : 13, 1603);

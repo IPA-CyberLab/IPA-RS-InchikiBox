@@ -1,0 +1,78 @@
+#!/bin/bash
+# Fresh, self-authored media only. Inspect the committed volume in a new
+# process, including after a name conflict and after product removal.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C.UTF-8
+tools/preflight build/inchiki
+for d in tests/{msisetup,msilinkapp,msiremove,installstate} guest/system; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+for suite in msicopies msiclash; do
+    option=--duplicate-application
+    if [[ $suite == msiclash ]]; then option=--duplicate-conflict; fi
+    if [[ ! -e build/$suite/PACKAGES.sha256 ]]; then tools/author-msi "$option"; fi
+    cmp "build/$suite/PACKAGES.sha256" "tests/$suite/PACKAGES.sha256"
+    (cd build/"$suite" && sha256sum -c --strict --quiet PACKAGES.sha256)
+done
+work=$(mktemp -d)
+trap 'find "$work" -depth -delete' EXIT
+expect() {
+    local want=$1 text=$2 rc=0
+    shift 2
+    timeout 18 build/inchiki "${scope[@]}" "$@" </dev/null >"$work/out" 2>"$work/log" || rc=$?
+    if [[ $rc != "$want" || ($rc == 0 && -s $work/log) ]] ||
+        ! printf %s "$text" | cmp -s - "$work/out"; then
+        echo "DuplicateFiles $cpu/$peer expected [$text] exit $want, received $rc" >&2
+        cat "$work/log" "$work/out" >&2
+        exit 1
+    fi
+}
+inspect() {
+    local path=$1 label='"InchikiBox Maintenance" IBoxTest-F64A19D5'
+    expect 0 "$2" --inspect-state "$disk" --args "$label \"$path\"" tests/installstate/"$peer".exe
+}
+setup() {
+    expect "$1" "MsiInstallProduct=$2" --state "$disk" --assign-msi "$3" \
+        --msi-media "$work/$4.msi" --install-application tests/msisetup/"$cpu".exe guest/system/"$peer".exe
+}
+scope=(--state-scope fixture/duplicates --package-mib 4)
+for cpu in x86_64 aarch64; do
+    guid='{83C62E2D-AB75-4536-AE2E-19F2A252810D}'
+    conflict='{E485B39A-635D-4FA9-8601-3F51156610C6}'
+    if [[ $cpu == aarch64 ]]; then
+        guid='{D44E24F5-E1FE-4E77-8FD7-E63095312AD8}'
+        conflict='{BE53EEAF-B324-41D5-BC89-F7664A9ABABF}'
+    fi
+    for suite in msicopies msiclash; do
+        install -m400 "build/$suite/$cpu/Files.msi" "$work/$suite.msi"
+    done
+    exe="tests/msilinkapp/$cpu.exe"
+    cp "$exe" "$work/表 ソ.exe"
+    read -r digest _ < <(sha256sum "$exe")
+    present="matches=1 installed=1 service-error=1060 bytes=$(stat -c%s "$exe") sha256=$digest"
+    absent='matches=0 installed=0 service-error=1060 file-error='
+    for peer in x86_64 aarch64; do
+        disk="$work/$cpu-$peer.ibs"
+        expect 0 '' --create-state "$disk"
+        before=$(sha256sum <"$disk")
+        setup 1 1603 "$conflict" msiclash
+        [[ $(sha256sum <"$disk") == "$before" ]]
+        inspect 'Programs\表 ソ.exe' "${absent}3"
+        setup 0 0 "$guid" msicopies
+        before=$(sha256sum <"$disk")
+        for path in 'GuestApp\表 ソ.exe' 'Programs\表 ソ.exe' 'GuestApp\Second copy.exe'; do
+            inspect "$path" "$present"
+        done
+        [[ $(sha256sum <"$disk") == "$before" ]]
+        launch=(--state "$disk" --peer-image-dir GuestApp)
+        pair=(--application-child "tests/msilinkapp/$peer.exe" "$work/表 ソ.exe")
+        expect 0 SAVE "${launch[@]}" --args save "${pair[@]}"
+        expect 0 OPEN "${launch[@]}" --args open "${pair[@]}"
+        expect 0 0 --state "$disk" --args W --remove-application "$guid" "tests/msiremove/$peer.exe"
+        expect 0 '' --state "$disk" --args D "tests/msiremove/$peer.exe"
+        inspect 'Programs\表 ソ.exe' "${absent}3"
+        inspect 'GuestApp\Second copy.exe' "${absent}2"
+        echo "DuplicateFiles $cpu service=$peer matched both copies, rollback, restart, removal and preserved document"
+    done
+done

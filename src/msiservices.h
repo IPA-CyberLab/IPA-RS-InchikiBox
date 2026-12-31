@@ -266,9 +266,10 @@ static u32 msi_install_application(MsiPlan *p) {
         return 1603;
     // Retain the ordinary fresh-only format for partial or conditional
     // removal, registry changes, scripts and extra deletion instructions.
-    int reversible = p->removal_steps == (p->shortcuts ? 7u : 6u) && p->clients &&
-                     p->publish_features && !p->write_registry && !p->write_environment &&
-                     !p->scheduled.number && !p->program && !p->session->choices.absent &&
+    unsigned removals = 6u | (p->shortcuts ? 1u : 0) | (p->duplicate_files ? 8u : 0);
+    int reversible = p->removal_steps == removals && p->clients && p->publish_features &&
+                     !p->write_registry && !p->write_environment && !p->scheduled.number &&
+                     !p->program && !p->session->choices.absent &&
                      !msi_table(p->db, MSI_LITERAL("RemoveFile")) &&
                      !msi_table(p->db, MSI_LITERAL("RemoveRegistry"));
     encode(service_manifest, 8, reversible ? AppRemovable : AppManifest);

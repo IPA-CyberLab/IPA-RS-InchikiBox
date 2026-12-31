@@ -4437,3 +4437,9 @@ Kubernetes v1.38 向けに、通信モニターは 1 個の不変 [ConfigMap](ht
 ### 重ならないビットマップの部分転送
 
 [SetDIBitsToDevice](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-setdibitstodevice) で画像の帯が描画要求に重ならない場合、26100.34034 の `dibedge` では上下どちらの格納方向でも渡した 3 行が戻り、画素は不変だった。入力の行数と実際に更新された画素数を別に扱う。上側と下側の離れた帯を含む `dibgap` で条件をさらに分ける。
+
+### Windows Installer 5.0 の複製ファイル
+
+2026-12-31、Windows 11 26H2 日本語版を目標に [DuplicateFile 表](https://learn.microsoft.com/en-us/windows/win32/msi/duplicatefile-table)、[InstallFiles](https://learn.microsoft.com/en-us/windows/win32/msi/installfiles-action)、[DuplicateFiles](https://learn.microsoft.com/en-us/windows/win32/msi/duplicatefiles-action)、[RemoveDuplicateFiles](https://learn.microsoft.com/en-us/windows/win32/msi/removeduplicatefiles-action) を参照。新規導入で InstallFiles 後の DuplicateFiles に限る。選択された Component_ について同じ CAB 内の File_ を検査し、費用計算済みの Directory 行から複製先を決める。DestName が空なら元の長い名前を使う。元と同じファイル名・ディレクトリは処理しない。AppSearch や任意のプロパティによるパス、元ファイルの外部参照、既存製品の上書き・修復は対象外。未解決の宛先は診断して中断するため Windows のスキップ動作とは異なる。
+
+各宛先の容量を個別に計上する。アーカイブの展開を繰り返さず、必要な元ファイルを一度だけサービスの非公開領域に保持し、全長と順序を確認してから各複製を仲介プロセスに送る。同一トランザクションの衝突検査、公開、破棄を共用する。アプリの削除には無条件の RemoveDuplicateFiles を含む削除手順と、導入時に保存した所有物の照合が必要。削除時の任意パス指定は受け取らない。

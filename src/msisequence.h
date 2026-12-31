@@ -275,6 +275,7 @@ static int msi_table_set(MsiPlan *plan) {
             (install_service && plan->costed && msi_same(name, MSI_LITERAL("MsiLockPermissionsEx"))) ||
             (plan->costed && (msi_same(name, MSI_LITERAL("Condition")) ||
                               msi_same(name, MSI_LITERAL("MsiFileHash")))) ||
+            (plan->duplicate_files && msi_same(name, MSI_LITERAL("DuplicateFile"))) ||
             (plan->remove_files && msi_same(name, MSI_LITERAL("RemoveFile"))) ||
             (plan->write_environment && msi_same(name, MSI_LITERAL("Environment"))) ||
             (plan->write_registry && msi_same(name, MSI_LITERAL("Registry"))) ||

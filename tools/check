@@ -281,6 +281,7 @@ timeout 120 tests/install-application-ui --icon
 timeout 120 tests/install-application-dll
 timeout 120 tests/install-application-path
 timeout 150 tests/remove-application
+timeout 150 tests/install-duplicates
 timeout 120 tests/install-registry
 timeout 135 tests/install-environment
 timeout 180 tools/msi-profile | tee build/msi-profile.tsv

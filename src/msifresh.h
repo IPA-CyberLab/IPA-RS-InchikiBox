@@ -2,10 +2,13 @@
 // volume has no registered product. Author-directed removals still
 // require an independent check, even on first install.
 static int msi_fresh_step(MsiText name) {
-    static const MsiText steps[] = {
-        MSI_LITERAL("RemoveRegistryValues"), MSI_LITERAL("RemoveShortcuts"),
-        MSI_LITERAL("RemoveEnvironmentStrings"), MSI_LITERAL("RemoveFiles"),
-        MSI_LITERAL("RemoveFolders"), MSI_LITERAL("CreateFolders")};
+    static const MsiText steps[] = {MSI_LITERAL("RemoveRegistryValues"),
+                                    MSI_LITERAL("RemoveShortcuts"),
+                                    MSI_LITERAL("RemoveEnvironmentStrings"),
+                                    MSI_LITERAL("RemoveFiles"),
+                                    MSI_LITERAL("RemoveFolders"),
+                                    MSI_LITERAL("CreateFolders"),
+                                    MSI_LITERAL("RemoveDuplicateFiles")};
     return msi_table_named(name, steps, sizeof steps / sizeof(*steps));
 }
 static u32 msi_selected_row(MsiPlan *p, unsigned owner, int *local) {
@@ -119,6 +122,13 @@ static u32 msi_fresh_effects(MsiPlan *p, MsiText name) {
         return 50;
     if (msi_same(name, MSI_LITERAL("RemoveRegistryValues")))
         return msi_new_removals(p, 0);
+    if (msi_same(name, MSI_LITERAL("RemoveDuplicateFiles"))) {
+        // This path is only entered after checking that no product is
+        // installed. Never infer permission to delete unrelated data.
+        if (p->session->choices.absent || !msi_table(p->db, MSI_LITERAL("DuplicateFile")))
+            return 50;
+        return 0;
+    }
     if (msi_same(name, MSI_LITERAL("RemoveFiles")))
         return msi_new_removals(p, 1);
     if (msi_same(name, MSI_LITERAL("CreateFolders")))

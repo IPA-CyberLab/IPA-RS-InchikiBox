@@ -222,6 +222,12 @@ static u32 msi_service_script(MsiPlan *p) {
                 status = msi_empty_removal(p);
                 removed = !status;
             }
+        } else if (msi_same(name, MSI_LITERAL("DuplicateFiles"))) {
+            if (!initialized || !files_planned || registered || !fresh || p->duplicate_files ||
+                !msi_table(p->db, MSI_LITERAL("DuplicateFile")))
+                status = 50;
+            else
+                p->duplicate_files = 1;
         } else if (msi_same(name, MSI_LITERAL("WriteEnvironmentStrings"))) {
             if (!initialized || !files_planned || registered || !fresh || p->write_environment)
                 status = 50;
@@ -266,6 +272,8 @@ static u32 msi_service_script(MsiPlan *p) {
                     if (!status && install_application && !msi_raw(t, row, 1)) {
                         if (msi_same(name, MSI_LITERAL("RemoveShortcuts")))
                             p->removal_steps |= 1;
+                        if (msi_same(name, MSI_LITERAL("RemoveDuplicateFiles")))
+                            p->removal_steps |= 8;
                         if (msi_same(name, MSI_LITERAL("RemoveFiles")))
                             p->removal_steps |= 2;
                         if (msi_same(name, MSI_LITERAL("RemoveFolders")) && (p->removal_steps & 2))
