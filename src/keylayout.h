@@ -1,18 +1,32 @@
 // One input locale per virtual desktop. Its HKL is an opaque guest
-// handle, not a host layout or a handle to a keyboard driver. This
-// variant uses the 101/102-key physical arrangement in the published
-// Japanese layout chart. The IME handles composition separately.
+// handle. The IME handles composition separately.
 enum { JapaneseHkl = 0x04110411, NoKeyChar = -2, UnsupportedKeyChar = -1 };
 typedef struct {
     u8 vk, scan, plain, shifted;
 } SymbolKey;
-static const SymbolKey symbol_keys[] = {
+static const SymbolKey symbol_101[] = {
     {0xba, 0x27, ';', ':'}, {0xbb, 0x0d, '=', '+'},  {0xbc, 0x33, ',', '<'},
     {0xbd, 0x0c, '-', '_'}, {0xbe, 0x34, '.', '>'},  {0xbf, 0x35, '/', '?'},
     {0xc0, 0x29, 96, '~'},  {0xdb, 0x1a, '[', '{'},  {0xdc, 0x2b, '\\', '|'},
     {0xdd, 0x1b, ']', '}'}, {0xde, 0x28, '\'', '"'}, {0xe2, 0x56, '\\', '|'}};
+static const SymbolKey symbol_106[] = {
+    {0xba, 0x28, ':', '*'}, {0xbb, 0x27, ';', '+'}, {0xbc, 0x33, ',', '<'},
+    {0xbd, 0x0c, '-', '='}, {0xbe, 0x34, '.', '>'}, {0xbf, 0x35, '/', '?'},
+    {0xc0, 0x1a, '@', 96},  {0xdb, 0x1b, '[', '{'}, {0xdc, 0x7d, '\\', '|'},
+    {0xdd, 0x2b, ']', '}'}, {0xde, 0x0d, '^', '~'}, {0xe2, 0x73, '\\', '_'}};
+_Static_assert(sizeof symbol_101 == sizeof symbol_106, "same OEM key count");
+enum { SymbolCount = sizeof symbol_101 / sizeof *symbol_101 };
+static const SymbolKey *key_symbols(void) {
+    return keyboard_model == 106 ? symbol_106 : symbol_101;
+}
+static unsigned shifted_digit(unsigned index) {
+    // Index zero is Shift+0. No character on the 106-key arrangement.
+    const char *row = keyboard_model == 106 ? "\0!\"#$%&'()" : ")!@#$%^&*(";
+    return row[index];
+}
 static const SymbolKey *key_symbol(u32 key) {
-    for (unsigned i = 0; i < sizeof symbol_keys / sizeof *symbol_keys; ++i)
+    const SymbolKey *symbol_keys = key_symbols();
+    for (unsigned i = 0; i < SymbolCount; ++i)
         if (symbol_keys[i].vk == key)
             return &symbol_keys[i];
     return 0;
@@ -48,8 +62,12 @@ static int key_character(u32 key, const u8 *state) {
     }
     if (key == 8 || key == 9 || key == 13 || key == 27 || key == 32)
         return key;
-    if (key >= '0' && key <= '9')
-        return shift ? ")!@#$%^&*("[key - '0'] : (int)key;
+    if (key >= '0' && key <= '9') {
+        if (!shift)
+            return key;
+        int ch = shifted_digit(key - '0');
+        return ch ? ch : NoKeyChar;
+    }
     const SymbolKey *k = key_symbol(key);
     if (k)
         return shift ? k->shifted : k->plain;
@@ -65,10 +83,13 @@ static u16 key_for_character(u16 c) {
     if (c && c <= 26)
         return 0x200 | ('A' + c - 1);
     for (unsigned i = 0; i < 10; ++i)
-        if (c == (u8) ")!@#$%^&*("[i])
+        if (c && c == shifted_digit(i))
             return 0x100 | ('0' + i);
-    for (unsigned i = 0; i < sizeof symbol_keys / sizeof *symbol_keys; ++i) {
-        const SymbolKey *k = symbol_keys + i;
+    // Both the Yen and Ro positions can yield U+005C. Prefer Yen
+    // for reverse lookup, but retain the actual scan on input.
+    const SymbolKey *symbols = key_symbols();
+    for (unsigned i = 0; i < SymbolCount; ++i) {
+        const SymbolKey *k = symbols + i;
         if (k->plain == c)
             return k->vk;
         if (k->shifted == c)
@@ -105,7 +126,7 @@ static u64 keyboard_layout(unsigned id, const u64 *a) {
     case ApiGetKeyboardType:
         switch ((u32)a[0]) {
         case 0:
-            return 4; // enhanced keyboard
+            return keyboard_model == 106 ? 7 : 4;
         case 1:
             return 0; // no hardware OEM subtype
         case 2:

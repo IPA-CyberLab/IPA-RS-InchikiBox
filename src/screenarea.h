@@ -159,6 +159,16 @@ static u32 screen_linear(TextScreen *s, const u64 *a, unsigned id) {
     encode(result, 4, consumed);
     return 1;
 }
+// Character reads clip to the caller's span of cells before conversion.
+// A visible half is a blank. A complete pair is returned once. Do not
+// change the cells or clip an attribute read, even for a single half.
+static int screen_char_in_span(ConsoleCell cell, unsigned offset, unsigned span) {
+    if (cell.attr & ScreenTail)
+        return offset ? -1 : ' ';
+    if ((cell.attr & ScreenLead) && offset + 1 == span)
+        return ' ';
+    return cell.ch;
+}
 // The requested extent counts screen cells. Convert the whole run
 // of non-continuation characters to the selected output code page.
 // A short ANSI destination receives zero bytes, not a partial prefix.
@@ -175,13 +185,14 @@ static u32 screen_read_bytes(TextScreen *s, const u64 *a) {
         span = capacity;
     for (unsigned i = start; i < start + span; ++i) {
         ConsoleCell cell = *screen_cell(s, i);
-        if (cell.attr & ScreenTail)
+        int ch = screen_char_in_span(cell, i - start, span);
+        if (ch < 0)
             continue;
-        if (cell.ch >= 0xd800 && cell.ch <= 0xdfff)
+        if (ch >= 0xd800 && ch <= 0xdfff)
             return error(50);
         u8 bytes[4];
         unsigned length =
-            console_output_page == UTF8 ? encode_utf8(cell.ch, bytes) : encode_sjis(cell.ch, bytes);
+            console_output_page == UTF8 ? encode_utf8(ch, bytes) : encode_sjis(ch, bytes);
         if (!length)
             return error(1113);
         if (length > capacity - n) {

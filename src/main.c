@@ -3,6 +3,9 @@
 #define IB_SESSION_IN_BROKER
 #include "broker.h"
 #include "faultsite.h"
+// Fixed before spawning the workers. A session can be reattached
+// without changing a running program's physical key arrangement.
+static unsigned keyboard_model;
 // Only zero-initialized worker objects live here. The broker and its
 // helpers cannot refer to this range after prepare_broker_images().
 #pragma clang section bss = "ib_guest"
@@ -750,7 +753,16 @@ void boot(long *args) {
             continue;
         } else if (count < 3)
             break;
-        else if (same_option((char *)files[0], "--monitor")) {
+        else if (same_option((char *)files[0], "--keyboard")) {
+            if (keyboard_model)
+                fail("duplicate keyboard model", 0);
+            if (same_option((char *)files[1], "106"))
+                keyboard_model = 106;
+            else if (same_option((char *)files[1], "101"))
+                keyboard_model = 101;
+            else
+                fail("expected keyboard model 101 or 106", 0);
+        } else if (same_option((char *)files[0], "--monitor")) {
             if (virtual_width ||
                 !monitor_extent((const char *)files[1], &virtual_width, &virtual_height))
                 fail("expected monitor size from 160x96 to 1920x1080", 0);
@@ -1021,9 +1033,9 @@ void boot(long *args) {
              "--create-state FILE | "
              "[--volume-kib N] [--package-mib SIZE] --state-scope TENANT/SESSION "
              "--inspect-state FILE [--args STRING] READER | "
-             "[--volume-kib N] [--state-scope TENANT/SESSION] [--large-exe] [--monitor "
-             "WxH [--work-area WxH]] [--no-foreground] [--long-names-only] [--state "
-             "FILE] [--startup-slices N] [--installer-only] [--install-slices N [--install-usage] "
+             "[--volume-kib N] [--state-scope TENANT/SESSION] [--large-exe] [--keyboard "
+             "101|106] [--monitor WxH [--work-area WxH]] [--no-foreground] [--long-names-only] "
+             "[--state FILE] [--startup-slices N] [--installer-only] [--install-slices N [--install-usage] "
              "[--retain-msi-dlls] [--install-catalog]] [--assign-msi PACKAGE_GUID] "
              "[--msi-service-pin SIZE SHA256] [--msi-program[-bare] TYPE ACTION GUEST_EXE SIZE "
              "SHA256 ARGS] [--msi-property NAME=0|1 [--msi-property NAME=0|1]] [--msi-action KEY "

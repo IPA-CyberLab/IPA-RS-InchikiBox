@@ -238,8 +238,9 @@ static u32 screen_read(TextScreen *s, const u64 *a, int attrs) {
         unsigned copied = 0;
         for (unsigned i = 0; i < n; i++) {
             ConsoleCell cell = *screen_cell(s, (unsigned)start + i);
-            if (attrs || !(cell.attr & ScreenTail)) {
-                encode(dest + 2 * copied, 2, attrs ? cell.attr : cell.ch);
+            int ch = attrs ? cell.attr : screen_char_in_span(cell, i, n);
+            if (ch >= 0) {
+                encode(dest + 2 * copied, 2, ch);
                 ++copied;
             }
         }

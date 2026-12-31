@@ -146,6 +146,32 @@ us.scan(0x100, 83); // never reinterpret Ctrl+Alt+Delete as an application short
 assert.deepEqual(records, [1, 2, 1, 2, 1, 6, 6].map(action => [224, action, 0, 0]));
 console.log('RDP raw, repeated, delta, retained, malformed, split updates and IME selectors passed');
 
+// Cross-check the complete set of digit and punctuation positions in
+// the self-authored PE records also checked by tests/key-input. The
+// remote protocol delivers unshifted digits as keys and symbols as text.
+for (const model of [101, 106]) {
+    const values = require('node:fs').readFileSync(
+        `tests/keypairs/runtime-${model}.txt`, 'utf8').trim().split(',').map(Number);
+    assert.equal(values.length, 98);
+    assert.deepEqual(values.slice(0, 2), [1041, model === 106 ? 7 : 4]);
+    const remote = new Input(model === 106 ? 0x411 : 0x409, sink);
+    for (let i = 2; i < values.length; i += 4) {
+        const [scan, vk, plain, shifted] = values.slice(i, i + 4);
+        if (!vk || (model === 101 && scan === 86)) continue;
+        for (const shift of [false, true]) {
+            records.length = 0;
+            if (shift) remote.scan(0, 42);
+            remote.scan(0, scan);
+            remote.scan(0x8000, scan);
+            if (shift) remote.scan(0x8000, 42);
+            const ch = shift ? shifted : plain;
+            const expected = !ch ? [] : scan <= 11 && !shift ? [[0, ch]] : [[192, 0, ch, 0]];
+            assert.deepEqual(records, expected, `model ${model} scan ${scan} shift ${shift}`);
+        }
+    }
+}
+console.log('RDP 101 and 106 digit and symbol positions matched the guest conversion records');
+
 // Cross-check independent decoding, order lengths and the raw fallback.
 const {encode, encodeRgb} = require('../../rdp/rle.cjs');
 const {unpack} = require('./client.cjs');

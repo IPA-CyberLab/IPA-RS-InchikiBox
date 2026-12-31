@@ -14,10 +14,8 @@ for a in x86_64 aarch64; do
     b=x86_64
     if [[ $a == x86_64 ]]; then b=aarch64; fi
     for suite in caret caretchild; do
-        record=runtime
-        if [[ $suite == caret ]]; then record=observed; fi
         timeout 15 build/inchiki tests/"$suite"/"$a".exe </dev/null |
-            cmp - <(printf '%s' "$(cat tests/"$suite"/"$record".txt)")
+            cmp - <(printf '%s' "$(cat tests/"$suite"/observed.txt)")
     done
     for layout in workspace workspace-rows workspace-720-rows; do
         case $layout in

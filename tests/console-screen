@@ -33,7 +33,9 @@ for guest in x86_64 aarch64; do
         timeout 15 build/inchiki "${args[@]}" "tests/screenrange/$guest.exe" \
             </dev/null >"$dir/range" 2>"$dir/errors"
         [[ ! -s $dir/errors ]]
-        printf '%s' "$(cat "tests/screenrange/runtime-$cp.txt")" | cmp - "$dir/range"
+        range=runtime
+        if [[ $cp == 65001 ]]; then range=observed; fi
+        printf '%s' "$(cat "tests/screenrange/$range-$cp.txt")" | cmp - "$dir/range"
     done
     echo "$guest CP932 and UTF-8 screen I/O checked"
     for suite in screenarea screenshift screenedge; do

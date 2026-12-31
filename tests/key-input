@@ -2,20 +2,34 @@
 set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
-for p in keyevents keyconvert keyround keywhere; do
+for p in keyevents keyconvert keyround keywhere keypairs; do
     (cd "tests/$p" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 tools/preflight build/inchiki
 for left in x86_64 aarch64; do
-    for p in keywhere keyconvert; do
-        timeout 10 build/inchiki "tests/$p/$left.exe" </dev/null |
-            cmp - <(printf '%s' "$(cat "tests/$p/runtime.txt")")
+    for model in 101 106; do
+        for p in keywhere keyconvert keypairs; do
+            record=runtime-$model
+            if [[ $model == 101 && $p != keypairs ]]; then record=runtime; fi
+            timeout 10 build/inchiki --keyboard "$model" "tests/$p/$left.exe" </dev/null |
+                cmp - <(printf '%s' "$(cat "tests/$p/$record.txt")")
+        done
+        timeout 12 build/inchiki --keyboard "$model" "tests/keyround/$left.exe" </dev/null |
+            cmp - <(printf '95,26,29')
+        echo "$left: $model keys, 95 printable and 26 control characters passed, keyboard and caret thread state checked"
     done
-    timeout 12 build/inchiki "tests/keyround/$left.exe" </dev/null | cmp - <(printf '95,26,29')
-    echo "$left: 95 printable and 26 control characters passed, keyboard and caret thread state checked"
+    timeout 10 build/inchiki "tests/keypairs/$left.exe" </dev/null |
+        cmp - <(printf '%s' "$(cat tests/keypairs/runtime-101.txt)")
     right=aarch64
     if [[ $left == aarch64 ]]; then right=x86_64; fi
     # Ctrl+Shift+C, Shift+A, Left, wheel up and down, once for each tile.
     printf '\320\003C\0\321\003C\0\320\1A\0\321\1A\0\320\0\045\0\321\0\045\0\200\010\014\027\201\010\014\027\200\011\014\027\201\011\014\027' |
         timeout 8 build/inchiki --desktop "tests/keyevents/$left.exe" "tests/keyevents/$right.exe" >/dev/null
+done
+for model in 104 0106 106x duplicate; do
+    arg=(--keyboard "$model")
+    if [[ $model == duplicate ]]; then arg=(--keyboard 106 --keyboard 101); fi
+    rc=0
+    err=$(timeout 8 build/inchiki "${arg[@]}" tests/keypairs/x86_64.exe </dev/null 2>&1) || rc=$?
+    [[ $rc == 255 && $err == *'keyboard model'* ]]
 done
