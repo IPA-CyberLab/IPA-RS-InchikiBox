@@ -2,7 +2,7 @@
 set -euo pipefail
 export LC_ALL=C
 tools/preflight build/inchiki
-for test in wtsself wtsnames; do
+for test in wtsself wtsnames wtsremote wtslist; do
     (cd tests/"$test" && sha256sum -c --quiet SHA256SUMS)
     for arch in x86_64 aarch64; do
         result=build/"$test-$arch.out"
@@ -29,4 +29,18 @@ for child in x86_64 aarch64;do
         printf 'child,live,73,retired' | cmp - "$dir/out"
         printf 'process session, parent %s and child %s OK\n' "$parent" "$child"
     done
+done
+# R expects a connected viewer, D the waiting remote station. Neither
+# program pumps window messages, so querying a live state needs no paint.
+for mode in D R;do
+    coproc observe { exec build/inchiki --seat-events --process-args 1 "$mode" \
+        --process-args 2 "$mode" --desktop-wide tests/wtslist/{x86_64,aarch64}.exe; }
+    host=$observe_PID
+    exec 5<&"${observe[0]}" 6>&"${observe[1]}"
+    if [[ $mode == R ]];then printf '\xf0\003\0\0' >&6;fi
+    cat <&5 >"$dir/out"
+    exec 5<&- 6>&-
+    wait "$host"
+    [[ ! -s "$dir/out" ]]
+    echo "x64 and ARM64 remote station $mode without a message loop OK"
 done

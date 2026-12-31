@@ -4351,3 +4351,11 @@ Windows 11 26H2 を対象に 2026-12-31 に確認した [SERVICE_STATUS](https:/
 自動起動する専用サービスを含む既存のインストール済みデスクトップで、拡張ハンドラーが SERVICE_ACCEPT_SESSIONCHANGE を設定したときだけ通知する。ブローカーは制御番号 14 と接続または切断の理由を内部の通知にまとめる。制御要求を発行できる一般のクライアントにも 14 や内部用の値を渡す権限はない。ホストのポインターやデスクトップ操作の権限はサービスに渡さない。ゲストのディスパッチャースレッドは自分のスタックに構造体を作り、サイズ 8 と対象の対話セッション番号を各 4 バイトで設定してコールバックを呼ぶ。登録時のコンテキストは同じゲスト内だけで保持する。
 
 未応答の通知は 1 件に制限する。次の状態遷移はパイプで待ち、同一セッション内のウィンドウとの配信順を守る。受理済みの通知が残る場合はその返答を待ってから停止要求を出す。起動前の通知の再送、共有プロセスサービス、ユーザー切替、サービスの応答異常からの復旧は未対応。通知に対する非ゼロの応答と 10 秒の制限超過は診断を出して試験を停止する。
+
+### 対話セッションの列挙とリモート判定
+
+Windows 11 26H2 を想定し 2026-12-31 に確認した資料は [WTSEnumerateSessionsW](https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/nf-wtsapi32-wtsenumeratesessionsw) と [A](https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/nf-wtsapi32-wtsenumeratesessionsa)、[WTS_SESSION_INFOW](https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/ns-wtsapi32-wts_session_infow)、[WTS_INFO_CLASS](https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/ne-wtsapi32-wts_info_class)、[WTSGetActiveConsoleSessionId](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-wtsgetactiveconsolesessionid)、[GetSystemMetrics](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getsystemmetrics)、[TOKEN_INFORMATION_CLASS](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ne-winnt-token_information_class) と [GetTokenInformation](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-gettokeninformation)。
+
+ローカルのサーバー、予約値 0、版 1 に限定し、呼び出し側から見える対話セッション 1 件を返す。番号、名前のゲストポインター、状態を 24 バイトの領域に書き、終端込みの名前を同じ割り当てに続ける。利用者名やコンピューター名と端末の名前は区別する。接続スナップショットの A と W は個別に解放できる。トークンの照会権限とサービスからの制限は維持する。
+
+仮想コンソールは Console、画面中継を有効にして起動したセッションは IB-Remote#1 とした。後者には物理コンソールが付いていないためアクティブコンソール番号を 0xffffffff とする。リモートセッションへの所属は切断中も維持する。WTSConnectState はブローカーが受け取った接続・切断に応じて変わる。WTSClientProtocolType はコンソールでは 2 バイトの 0。画面中継だけでは通信方式が確定しないので、リモートでは未対応エラー 50。WTSIsRemoteSession の返却幅は比較試験で確認する。

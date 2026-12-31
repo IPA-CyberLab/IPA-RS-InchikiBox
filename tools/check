@@ -98,7 +98,7 @@ tests/long-names
 timeout 45 tests/focus-queues
 timeout 45 tests/mouse-activation
 tests/versions
-tests/terminal-services
+timeout 40 tests/terminal-services
 timeout 20 tests/session-change
 timeout 90 tests/large-files
 timeout 30 tests/stream-io

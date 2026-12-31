@@ -1762,4 +1762,7 @@ SERVICE(WTSQuerySessionInformationA, WtsApi32, 5, SessionCall)
 SERVICE(WTSFreeMemory, WtsApi32, 1, SessionCall)
 SERVICE(WTSRegisterSessionNotification, WtsApi32, 2, SessionCall)
 SERVICE(WTSUnRegisterSessionNotification, WtsApi32, 1, SessionCall)
+SERVICE(WTSGetActiveConsoleSessionId, Kernel32, 0, SessionCall)
+SERVICE(WTSEnumerateSessionsW, WtsApi32, 5, SessionCall)
+SERVICE(WTSEnumerateSessionsA, WtsApi32, 5, SessionCall)
 #undef SERVICE

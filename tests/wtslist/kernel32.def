@@ -1,0 +1,13 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetCurrentProcessId
+GetLastError
+GetStdHandle
+ProcessIdToSessionId
+WriteFile
+WTSGetActiveConsoleSessionId
+GetCommandLineW
+GetCurrentProcess
+CloseHandle
+Sleep

@@ -202,7 +202,9 @@ static u64 token_information(const u64 *a) {
     case 11: // empty restricting SID array
         n = 8;
         break;
-    case 12: // only the interactive session has this profile
+    case 12: // TokenSessionId, after checking the worker-owned query handle
+        encode(out, 4, process_session);
+        break;
     case 18: // TokenElevationTypeDefault, no linked token
         encode(out, 4, 1);
         break;

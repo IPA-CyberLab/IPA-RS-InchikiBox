@@ -5099,3 +5099,9 @@ Windows Server 2025 x64 の参照試験で [丸め](https://github.com/IPA-Cyber
 | ARM64 | 1,130,980.5 ns、1,332 KiB | 1,152,276.5 ns、1,276 KiB |
 
 各組ともインタープリターで実行。対象の日本語版実機と Linux ベアメタルの実測は未検証。
+
+### 端末名、セッションの列挙、接続状態
+
+手元の x64 Linux で `tools/host x86_64 && timeout 40 tests/terminal-services`。[wtslist](../tests/wtslist/SHA256SUMS) は x64 と ARM64 の各 PE でローカル、リモート待機、リモート接続中を検査した。PID、トークンの照会、WTS の番号が一致し、構造体中の A/W の名前、状態、件数、解放単位、引数エラーを確認した。ウィンドウを作らない 2 プロセスでも接続状態の変化が見えた。Windows 側では他者のセッションを列挙しない。[wtsremote](../tests/wtsremote/SHA256SUMS) は自身について結果の整合性、エラー番号、数値フィールドのバイト数だけを出力する。再生成は `tools/abi-probe wtsremote wtslist`。
+
+[Windows 11 ARM64 25H2 26200.10251 en-US の 92b5f42f](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52927808734/job/163863016648) で wtsself が 4 通りとも 4 バイトを返し、番号が PEB と一致した。以後は参照試験でもこの出力を照合する。同じジョブで lanecrc と lanestring はそれぞれ 2,944 バイト一致、終了値 0。

@@ -118,6 +118,8 @@ static u64 system_metric(int index, unsigned dpi) {
         return 1;
     case 92:
         return metric_px(PaddedBorder, dpi);
+    case 0x1000: // SM_REMOTESESSION describes the session, not the current connection.
+        return process_session && seat_events;
     default:
         fail("unsupported system metric", (u32)index);
     }
