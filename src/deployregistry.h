@@ -66,7 +66,7 @@ static u32 deploy_reg_edit(RegDraft *draft, const RegEdit *edit) {
         if (!free && !v->key)
             free = v;
     }
-    if (!free)
+    if (!free || !value_room(&registry->node, draft->values, free, &edit->value, edit->size))
         return 8;
     *free = (RegistryValue){.key = parent, .name = edit->value,
                             .type = edit->type, .size = edit->size};

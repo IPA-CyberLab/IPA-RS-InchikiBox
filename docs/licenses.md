@@ -1501,3 +1501,7 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 - 2026-12-31。`e0d717c1` で分離した [試験用の画面ハッシュ読取処理](../tests/rdp/meter.cjs) は既存の自作試験に由来する MIT のコード。ファイル読取とアサーションは検査済みの Node.js 標準機能だけを使う。`tests/rdp/pair.cjs` と `tests/rdp/profile.cjs` からの固定パスのみを許可。配布物に入らない。計測結果は自作の試験で得た数値。外部部品の追加・更新なし。
 
 - 2026-12-31。RDP 矩形の切り出し、合成した色パターン、検査は自作 MIT。[MS-RDPBCGR の公開仕様](design.md#rdp-の部分描画で転送する矩形) を参照。サーバーに含む変更は `rdp/screen.cjs` のみ。画像比較は自作の試験用フレームを使い、開発環境でのみ実行する。新しいライブラリ、素材、生成コードの取り込みなし。
+
+### デバイスインスタンスの値と再起動（2026-12-31）
+
+[アプリ](../tests/nodefields)、[仮想ドライバー](../tests/nodedriver)、[保存形式](../src/pnpstate.h)、[試験](../tests/pnp-volume) は独自 C・DEF・シェル、MIT。設計書の Microsoft DDI と WDF 2.15 は仕様、定数の確認のみ。SDK、WDK、第三者のソースやオブジェクトは取り込まない。既確認の LLVM 18.1.3 で `tools/abi-probe nodefields` と `tools/propdriver-probe --node` が各 ISA 用に PE と SYS を 1 本ずつ生成。llvm-readobj で独自 DEF のインポートと照合。CRT なし。試験専用の 4 本と SHA-256 はリポジトリに置き、サーバー本体へのリンク、通常 OCI や顧客への同梱、ホスト OS への SYS 登録は行わない。追加依存なし。

@@ -16,14 +16,6 @@ enum {
     KeyInvalid = -2
 };
 static const u16 cm_root[] = u"HTREE\\ROOT\\0";
-static const ComGuid device_namespace = {{0x4e, 0x25, 0x5c, 0xa4, 0x1c, 0xdf, 0xfd, 0x4e, 0x80,
-                                          0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}};
-static const ComGuid instance_namespace = {{0xc8, 0x4f, 0xc3, 0x78, 0x4a, 0x10, 0xca, 0x4a, 0x9e,
-                                            0xa4, 0x52, 0x4d, 0x52, 0x99, 0x6e, 0x57}};
-static const ComGuid display_namespace = {{0x30, 0xf1, 0x25, 0xb7, 0xef, 0x47, 0x1a, 0x10, 0xa5,
-                                           0xf1, 0x02, 0x60, 0x8c, 0x9e, 0xeb, 0xac}};
-static const ComGuid tree_namespace = {{0xc5, 0xa6, 0x40, 0x43, 0xfa, 0x93, 0x06, 0x47, 0x97, 0x2c,
-                                        0x7b, 0x64, 0x80, 0x08, 0xa5, 0xa7}};
 typedef struct {
     const ComGuid *format;
     unsigned pid, property;
@@ -61,9 +53,9 @@ typedef struct {
     const ComGuid *interface_id;
     const PnpFields *fields;
 } BusProperties;
-static BusProperties node_properties(int root) {
+static BusProperties node_properties(int root, const PnpFields *fields) {
     unsigned n = root ? 1 : sizeof bus_keys / sizeof *bus_keys;
-    return (BusProperties){.keys = bus_keys, .count = n, .root = root};
+    return (BusProperties){.keys = bus_keys, .count = n, .root = root, .fields = root ? 0 : fields};
 }
 static BusProperties interface_properties(const ComGuid *id, int enabled, const PnpFields *fields) {
     return (BusProperties){.keys = interface_keys,

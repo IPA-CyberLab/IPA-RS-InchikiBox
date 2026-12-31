@@ -1,0 +1,117 @@
+#!/bin/bash
+# Private PDO properties survive a scoped restart. The interface sharing
+# one of the same keys is re-created by the SYS on each boot.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C.UTF-8
+umask 077
+measure=0
+if [[ $# == 1 && $1 == --measure ]]; then
+    measure=1
+    tools/preflight build/measure
+elif (($#)); then exit 2; fi
+tools/preflight build/inchiki build/dirunit
+for suite in nodefields nodedriver registry volume; do
+    (cd tests/"$suite" && sha256sum -c --strict --quiet SHA256SUMS)
+done
+dir=$(mktemp -d)
+cleanup() {
+    local child
+    for child in $(jobs -pr); do kill "$child" 2>/dev/null || :; done
+    wait || :
+    find "$dir" -depth -delete
+}
+trap cleanup EXIT
+visit() {
+    local c=$1 d=$2 before=$3 after=$4 bytes
+    printf -v bytes '\\%03o\\%03o' "$before" "$after"
+    if [[ $after == 255 ]]; then sha256sum "$file" >"$file.before"; fi
+    printf '%b' "$bytes" | timeout 10 "${cmd[@]}" --state "$file" --pnp-device \
+        "tests/nodefields/$c.exe" "tests/nodedriver/$d.sys" >"$file.out"
+    [[ ! -s $file.out ]]
+    if [[ $after == 255 ]]; then sha256sum --quiet -c "$file.before"; fi
+}
+refuse() {
+    local message=$1 volume=$2 rc=0
+    shift 2
+    sha256sum "$volume" >"$dir/ref"
+    timeout 10 build/inchiki "$@" --state "$volume" --pnp-device \
+        tests/nodefields/aarch64.exe tests/nodedriver/x86_64.sys </dev/null \
+        >"$dir/log" 2>"$dir/reason" || rc=$?
+    [[ $rc == 255 && ! -s $dir/log ]]
+    grep -Fq "$message" "$dir/reason"
+    sha256sum -c --quiet "$dir/ref"
+}
+file=$dir/device
+cmd=(build/inchiki --state-scope east/desk)
+"${cmd[@]}" --create-state "$file"
+build/dirunit --state-scope east/desk NodeEmpty "$file"
+visit aarch64 x86_64 0 42
+build/dirunit --state-scope east/desk Node42 "$file"
+refuse 'state scope mismatch' "$file" --state-scope west/desk
+refuse 'PnP storage requires a scope' "$file"
+for mode in Version Length Repeated Reserved Text; do
+    cp "$file" "$dir/$mode"
+    build/dirunit --state-scope east/desk "Node$mode" "$dir/$mode"
+    refuse 'invalid device property' "$dir/$mode" --state-scope east/desk
+done
+visit x86_64 aarch64 42 0
+build/dirunit --state-scope east/desk NodeEmpty "$file"
+visit aarch64 aarch64 0 255
+echo 'PnP volume old format, raw fields, five invalid records, scope, delete and reopen passed'
+run() {
+    local c=$1 d=$2 id=$3 owner=tenant$3/desk file=$dir/store$3
+    local cmd=(build/inchiki --state-scope "$owner")
+    if ((id % 2)); then cmd+=(--package-mib 4); fi
+    "${cmd[@]}" --create-state "$file"
+    local saved=$((42 + id)) next=$((81 + id))
+    visit "$c" "$d" 0 "$saved"
+    "${cmd[@]}" --state "$file" "tests/registry/$c-seed.exe" </dev/null
+    "${cmd[@]}" --state "$file" "tests/volume/$c.exe" </dev/null >"$file.counter"
+    [[ $(od -An -tu1 "$file.counter" | tr -d ' ') == 1 ]]
+    visit "$d" "$c" "$saved" 255
+    visit "$d" "$c" "$saved" "$next"
+    "${cmd[@]}" --state "$file" "tests/registry/$d-verify.exe" </dev/null
+    "${cmd[@]}" --state "$file" "tests/volume/$d.exe" </dev/null >"$file.counter"
+    [[ $(od -An -tu1 "$file.counter" | tr -d ' ') == 2 ]]
+    visit "$c" "$d" "$next" 255
+    visit "$c" "$d" "$next" 0
+    visit "$d" "$c" 0 255
+    echo "PnP $owner app=$c SYS=$d saved=$saved replaced=$next removed, registry and file preserved"
+}
+pids=()
+for app in x86_64 aarch64; do
+    for sys in x86_64 aarch64; do
+        run "$app" "$sys" "${#pids[@]}" &
+        pids+=("$!")
+    done
+done
+for pid in "${pids[@]}"; do wait "$pid"; done
+if ((!measure)); then exit; fi
+# One fresh volume per pair. Measure sequentially to separate these CLI
+# lifetimes from the simultaneous, interleaved launches above.
+host=$(uname -m)
+for app in x86_64 aarch64; do
+    client=tests/nodefields/$app.exe
+    exe_hash=$(sha256sum "$client" | cut -d' ' -f1)
+    for sys in x86_64 aarch64; do
+        driver=tests/nodedriver/$sys.sys
+        sys_hash=$(sha256sum "$driver" | cut -d' ' -f1)
+        file=$dir/$app-$sys
+        cmd=(build/inchiki --state-scope record/device)
+        "${cmd[@]}" --create-state "$file"
+        for step in 0-42 42-51 51-255 51-0 0-255; do
+            printf -v pair '\\%03o\\%03o' "${step%-*}" "${step#*-}"
+            printf -v hex '%02x%02x' "${step%-*}" "${step#*-}"
+            printf '%b' "$pair" | timeout 10 build/measure "${cmd[@]}" --state "$file" \
+                --pnp-device "$client" "$driver" >"$dir/out" 2>"$dir/usage" ||
+                { cat "$dir/usage" >&2; exit 1; }
+            [[ ! -s $dir/out && $(wc -l <"$dir/usage") == 1 ]]
+            grep -Exq '[1-9][0-9]* [0-9]+ [0-9]+' "$dir/usage"
+            read -r ns rss usec <"$dir/usage"
+            if [[ $rss == 0 ]]; then rss=; fi
+            printf 'pdo-record\t%s\t%s\t%s\t%s\t%s\t%s\t\t0\t%s\t%s\t%s\n' \
+                "$host" "$app" "$sys" "$exe_hash" "$sys_hash" "$hex" "$ns" "$rss" "$usec"
+        done
+    done
+done

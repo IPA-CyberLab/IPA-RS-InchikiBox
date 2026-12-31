@@ -895,6 +895,8 @@ void boot(long *args) {
         count--;
     }
     pnp_mode = pnp_display || (count == 3 && same_option((char *)files[0], "--pnp-device"));
+    if (pnp_mode && state_path && !state_scope[0])
+        fail("PnP storage requires a scope", 0);
     device_mode =
         driver_service || pnp_mode || (count == 3 && same_option((char *)files[0], "--device"));
     int group = count >= 3 && count <= 1 + ClientLimit;

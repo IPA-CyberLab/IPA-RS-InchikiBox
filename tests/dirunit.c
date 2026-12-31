@@ -21,6 +21,7 @@ static Message at(unsigned owner, unsigned op, const u16 *path) {
     return m;
 }
 #include "state-layout.h"
+#include "nodefields/state.h"
 static void handle_cases(void);
 static void name_cases(void);
 static void directory_cases(void) {
@@ -615,6 +616,20 @@ void boot(long *args) {
     }
     if (args[0] == 1)
         directory_cases();
+    else if (args[0] == 3 && argument((const char *)args[2], "NodeEmpty"))
+        verify_node_record((const char *)args[3], 0);
+    else if (args[0] == 3 && argument((const char *)args[2], "Node42"))
+        verify_node_record((const char *)args[3], 1);
+    else if (args[0] == 3 && argument((const char *)args[2], "NodeVersion"))
+        verify_node_record((const char *)args[3], 2);
+    else if (args[0] == 3 && argument((const char *)args[2], "NodeLength"))
+        verify_node_record((const char *)args[3], 3);
+    else if (args[0] == 3 && argument((const char *)args[2], "NodeRepeated"))
+        verify_node_record((const char *)args[3], 4);
+    else if (args[0] == 3 && argument((const char *)args[2], "NodeReserved"))
+        verify_node_record((const char *)args[3], 5);
+    else if (args[0] == 3 && argument((const char *)args[2], "NodeText"))
+        verify_node_record((const char *)args[3], 6);
     else if (args[0] == 3 && argument((const char *)args[2], "Meter18"))
         verify_meter((const char *)args[3], 18);
     else if (args[0] == 3 && argument((const char *)args[2], "Meter19"))

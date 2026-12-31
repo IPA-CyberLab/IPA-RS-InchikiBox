@@ -160,6 +160,7 @@ static unsigned state_room(void) {
 #include "diskstate.h"
 #include "scstate.h"
 #include "productstate.h"
+#include "pnpstate.h"
 // Preserve existing records up to 4096 bytes. A large file carries its
 // full 32-bit length between its flags and path, with no inline length.
 // Old readers reject that flag as a size exceeding the former capacity.
@@ -177,8 +178,7 @@ enum {
 _Static_assert(2 * (PrefixBytes + ScopeBytes) + IdentityHeader + 8 + ScRecordBytes + 8 +
                        ProductBytes + LinkHeader + LinkLimit + ArpRecordBytes + OwnershipBytes +
                        PackageEntries * (StoredFileMax + IdentityRow) + 8 + VolumeAclBytes +
-                       KeyLimit * (4 + KeyExtraBytes + 2 * NameUnits) +
-                       ValueLimit * (8 + 2 * NameUnits + ValueBytes) <=
+                       KeyLimit * (4 + KeyExtraBytes + 2 * NameUnits) + ValueWireBudget <=
                    StateOverhead,
                "all metadata fits beside a full volume and its retained prefix");
 typedef struct {
@@ -262,6 +262,7 @@ static void state_save(void) {
     used = reg_save(p, used);
     used = save_service_record(p, used);
     used = save_product_record(p, used);
+    used = save_node_record(p, used);
     used = save_identities(p, used);
     if (used > room || separate > SlotBytes - used)
         fail("state metadata length", used);
@@ -442,6 +443,7 @@ static void state_load(void) {
             fail("missing product environment directory", pos);
         session_path_folder = folder;
     }
+    pos = load_node_record(p, pos, used);
     load_identities(p, pos, used);
     restore_application_files(pos);
     if (saved_service.bound) {

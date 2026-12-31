@@ -1,4 +1,13 @@
 #pragma once
+#include "guidfmt.h"
+static const ComGuid device_namespace = {{0x4e, 0x25, 0x5c, 0xa4, 0x1c, 0xdf, 0xfd, 0x4e, 0x80,
+                                          0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}};
+static const ComGuid instance_namespace = {{0xc8, 0x4f, 0xc3, 0x78, 0x4a, 0x10, 0xca, 0x4a, 0x9e,
+                                            0xa4, 0x52, 0x4d, 0x52, 0x99, 0x6e, 0x57}};
+static const ComGuid display_namespace = {{0x30, 0xf1, 0x25, 0xb7, 0xef, 0x47, 0x1a, 0x10, 0xa5,
+                                           0xf1, 0x02, 0x60, 0x8c, 0x9e, 0xeb, 0xac}};
+static const ComGuid tree_namespace = {{0xc5, 0xa6, 0x40, 0x43, 0xfa, 0x93, 0x06, 0x47, 0x97, 0x2c,
+                                        0x7b, 0x64, 0x80, 0x08, 0xa5, 0xa7}};
 static const ComGuid interface_namespace = {{0x6e, 0x51, 0x6e, 0x02, 0x14, 0xb8, 0x4b, 0x41, 0x83,
                                              0xcd, 0x85, 0x6d, 0x6f, 0xef, 0x48, 0x22}};
 // Only the private bus uses this bounded representation. Property keys
@@ -36,7 +45,11 @@ static unsigned find_pnp_field(const PnpFields *set, const u8 *key) {
 static int custom_field_key(const u8 *key) {
     static const u8 null_format[16];
     return decode(key + 16, 4) >= 2 && !field_bytes_equal(key, null_format, 16) &&
-           !field_bytes_equal(key, interface_namespace.data, 16);
+           !field_bytes_equal(key, interface_namespace.data, 16) &&
+           !field_bytes_equal(key, device_namespace.data, 16) &&
+           !field_bytes_equal(key, instance_namespace.data, 16) &&
+           !field_bytes_equal(key, display_namespace.data, 16) &&
+           !field_bytes_equal(key, tree_namespace.data, 16);
 }
 static int valid_field_data(u32 type, const u8 *data, u32 n) {
     if (type == PnpFieldNumber)

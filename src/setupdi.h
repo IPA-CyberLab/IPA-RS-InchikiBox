@@ -173,8 +173,10 @@ static int setup_typed_property(const DeviceSet *set, const u64 *a, int list, in
         if (!interface_read(&id, &fields) || !interface_equal(&id, &set->interface_id))
             return error(1168);
         properties = interface_properties(&set->interface_id, set->interface, &fields);
-    } else
-        properties = node_properties(0);
+    } else {
+        fetch_node_fields(&fields);
+        properties = node_properties(0, &fields);
+    }
     if (list)
         return device_key_list(properties, dest, room, a[4]) || error(122);
     if (!a[2] || !a[3])

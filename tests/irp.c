@@ -9,7 +9,7 @@ static _Noreturn void fail(const char *s, u64 value) {
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
         if (!(x))                                                                                  \
-            quit(__LINE__);                                                                        \
+            quit(__LINE__ % 255 + 1);                                                              \
     } while (0)
 static void dispatch_budget(void) {
     Allowance limit = {.left = IrpHeader + Chunk};
@@ -124,6 +124,78 @@ static void interface_fields(void) {
     CHECK(copy.count == test.count && find_pnp_field(&copy, test.values[0].key) == 0);
     CHECK(unpack_pnp_fields(&copy, packet_bytes, 0) && !copy.count);
 }
+static void node_budget(void) {
+    // The receive buffer advertises room for four maximum-size values.
+    // A blank PDO still costs 17 units, irrespective of that capacity.
+    static Registry keys;
+    registry = &keys;
+    pnp_mode = device_mode = bus.ready = 1;
+    Channel *app = channels, *driver = channels + 1;
+    CHECK(!call(Pipe2, app->reply, 0, 0) && !call(Pipe2, driver->reply, 0, 0));
+    Message reply;
+    app->budget = (Allowance){.left = 17 * 120};
+    for (unsigned i = 0; i < 120; i++) {
+        app->pending = (Message){.op = QueryNodeFields, .n = PnpFieldBytes};
+        handle_request(0);
+        CHECK(packet(Read, app->reply[0], &reply, 1) && reply.value && !reply.n);
+    }
+    CHECK(!app->budget.left && app->budget.spent == 17 * 120);
+    // The largest 32 value names leave exactly 64 bytes of metadata.
+    // A 44-byte node record fits. A 76-byte replacement must be rejected.
+    for (unsigned i = 0; i < ValueLimit; i++) {
+        RegistryValue *v = keys.values + i;
+        v->key = 1;
+        v->size = ValueBytes;
+        for (unsigned j = 0; j < NameUnits - 1; j++)
+            v->name.ch[j] = 'A' + i;
+    }
+    PnpFields candidate = {.count = 1};
+    for (unsigned i = 0; i < 2; i++) {
+        PnpField *v = candidate.values + i;
+        v->key[0] = 1;
+        v->key[16] = i + 2;
+        v->type = PnpFieldNumber;
+        v->size = 4;
+        v->data[0] = 42 + i;
+    }
+    bus.sent = bus.busy = 1;
+    bus.major = IrpWrite;
+    for (unsigned step = 0; step < 3; step++) {
+        if (step == 1) {
+            candidate.count = 2;
+            candidate.values[0].data[0] = 93;
+        }
+        if (step == 2)
+            keys.values[0].size -= 12;
+        state_dirty = 0;
+        driver->pending = (Message){.op = PublishNodeFields};
+        unsigned bytes = pack_pnp_fields(driver->pending.data, &candidate);
+        driver->pending.n = bytes;
+        driver->budget = (Allowance){.left = bytes + 1};
+        handle_request(1);
+        CHECK(!driver->budget.left && packet(Read, driver->reply[0], &reply, 1) &&
+              reply.value == (step != 1) && state_dirty == (step != 1));
+        unsigned count = step == 2 ? 2 : 1;
+        app->budget = (Allowance){.left = 17 + 32 * count};
+        app->pending = (Message){.op = QueryNodeFields, .n = PnpFieldBytes};
+        handle_request(0);
+        PnpFields out;
+        CHECK(!app->budget.left && packet(Read, app->reply[0], &reply, 1) && reply.value &&
+              unpack_pnp_fields(&out, reply.data, reply.n));
+        CHECK(out.count == count && out.values[0].data[0] == (step == 2 ? 93 : 42));
+    }
+    RegistryValue *v = keys.values;
+    CHECK(value_room(&keys.node, v, v, &v->name, v->size));
+    CHECK(!value_room(&keys.node, v, v, &v->name, v->size + 1));
+    for (unsigned i = 0; i < 2; ++i) {
+        call(Close, channels[i].reply[0], 0, 0);
+        call(Close, channels[i].reply[1], 0, 0);
+        channels[i] = (Channel){0};
+    }
+    registry = 0;
+    state_dirty = device_mode = pnp_mode = 0;
+    memset(&bus, 0, sizeof bus);
+}
 static void interface_paths(Channel *app) {
     Message m = {.op = OpenDisk, .c = 3, .n = PnpBytes};
     Message nt = {.op = NativeDeviceOpen, .a = 0x100003, .c = 32, .n = PnpBytes - 8};
@@ -175,6 +247,7 @@ static void interface_paths(Channel *app) {
 void boot(void) {
     interface_fields();
     dispatch_budget();
+    node_budget();
     // The device has one open file object. Aliases have independent
     // attributes and share the same IRP queue and byte position.
     u64 h = add_device_handle(0);

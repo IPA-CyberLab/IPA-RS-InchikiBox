@@ -315,7 +315,9 @@ enum {
     RemoveApplication,
     QueryInterfaceClass,
     PublishInterfaceFields,
-    LastRequest = PublishInterfaceFields,
+    QueryNodeFields,
+    PublishNodeFields,
+    LastRequest = PublishNodeFields,
     Chunk = 256
 };
 enum {

@@ -11,7 +11,13 @@ enum {
     PnpStartDevice = 0,
     PnpRemoveDevice = 2
 };
+static void fetch_node_fields(PnpFields *out) {
+    Message m = {.op = QueryNodeFields, .n = PnpFieldBytes};
+    if (!rpc(&m) || !unpack_pnp_fields(out, m.data, m.n))
+        fail("PnP node property query", m.n);
+}
 static void pnp_entry(void) {
+    fetch_node_fields(&driver.node);
     save(KDRIVER + 48, 8, KDRVEXT);
     save(KDRVEXT, 8, KDRIVER);
     save(KPDO, 2, 3);
@@ -153,7 +159,7 @@ static u32 pnp_typed_property(const u64 *a, int interface) {
         return 0xc00000bb; // The bus has only neutral and Japanese data.
     BusProperties properties =
         interface ? interface_properties(&driver.interface_class, driver.enabled, &driver.fields)
-                  : node_properties(0);
+                  : node_properties(0, &driver.node);
     int prop = device_key(a[1], properties);
     if (prop < 0)
         return prop == KeyInvalid ? 0xc000000d : interface ? 0xc0000002 : 0xc0000034;
@@ -164,24 +170,28 @@ static u32 pnp_typed_property(const u64 *a, int interface) {
     save(a[7], 4, v.type);
     return 0;
 }
-// Only volatile, language-neutral custom properties are writable. The
-// initial set travels with DeviceReady. Later publications must precede
-// completion of the I/O request that changed the state.
-static u32 pnp_set_property(const u64 *a) {
+// Interface values are volatile. On Windows 8 and later both supported
+// flags persist PDO properties. Publish a complete candidate before changing
+// the driver's copy so that a rejected write leaves both views intact.
+static u32 pnp_set_property(const u64 *a, int interface) {
     if (!a[0] || !a[1] || driver.phase == PnpEntry || driver.phase == PnpRemoved)
         return 0xc000000d;
-    if (!pnp_owns_name(a[0]))
-        return 0xc0000034;
+    if (interface) {
+        if (!pnp_owns_name(a[0]))
+            return 0xc0000034;
+    } else if (a[0] != KPDO || driver.phase == PnpRemoving)
+        return 0xc000000d;
     if ((u32)a[2] == 0x400 || (u32)a[2] == 0x800)
         return 0xc0000001;
-    if ((u32)a[2] || (u32)a[3])
+    if ((u32)a[2] || (u32)a[3] > (interface ? 0u : 1u))
         return 0xc00000bb;
     if (driver.phase == PnpOnline && (!driver.active || driver.completed))
         return 0xc0000010;
     const u8 *key = access_at(a[1], PnpFieldKey, R);
     if (!custom_field_key(key))
         return 0xc0000002;
-    PnpFields *fields = &driver.fields;
+    PnpFields *target = interface ? &driver.fields : &driver.node;
+    PnpFields next = *target, *fields = &next;
     unsigned index = find_pnp_field(fields, key);
     u32 type = a[4], n = a[5];
     if (!a[6]) {
@@ -210,12 +220,16 @@ static u32 pnp_set_property(const u64 *a) {
         if (index == fields->count)
             fields->count++;
     }
-    if (driver.phase == PnpOnline) {
-        Message m = {.op = PublishInterfaceFields};
+    if (!interface || driver.phase == PnpOnline) {
+        Message m = {.op = interface ? PublishInterfaceFields : PublishNodeFields};
         m.n = pack_pnp_fields(m.data, fields);
-        if (!rpc(&m))
+        if (!rpc(&m)) {
+            if (!interface)
+                return 0xc000009a;
             fail("interface property update rejected", m.n);
+        }
     }
+    *target = next;
     return 0;
 }
 static u64 pnp_kernel(unsigned id, const u64 *a) {
@@ -240,8 +254,10 @@ static u64 pnp_kernel(unsigned id, const u64 *a) {
         return 0;
     case ApiIoGetDevicePropertyData:
         return pnp_typed_property(a, 0);
+    case ApiIoSetDevicePropertyData:
+        return pnp_set_property(a, 0);
     case ApiIoSetDeviceInterfacePropertyData:
-        return pnp_set_property(a);
+        return pnp_set_property(a, 1);
     case ApiIoGetDeviceInterfacePropertyData:
         return pnp_typed_property(a, 1);
     case ApiIoGetDeviceInterfaces:

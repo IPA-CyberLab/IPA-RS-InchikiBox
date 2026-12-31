@@ -22,7 +22,7 @@ static struct {
     u32 pool_tag[KernelSlots];
     Name device, link;
     ComGuid interface_class;
-    PnpFields fields;
+    PnpFields fields, node;
     unsigned phase, attached, registered, allocated, enabled, forwarded, pnp_irp;
     unsigned installed, linked, extension, active, buffer, completed;
     u32 status, requestor, creating;

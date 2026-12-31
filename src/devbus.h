@@ -191,8 +191,22 @@ static unsigned device_admit(Message *m) {
     bus.event = event;
     return 0;
 }
+// The driver reads the persisted PDO before AddDevice. Only the app may
+// query it after activation. Neither caller names a host or another node.
+static void read_node_fields(Channel *c) {
+    Message *m = &c->pending;
+    if (!pnp_mode || !registry || bus.done || m->n != PnpFieldBytes)
+        fail("invalid device property query", m->n);
+    m->n = pack_pnp_fields(m->data, &registry->node);
+    m->value = 1;
+    respond(c);
+}
 static int device_user(Channel *c) {
     Message *m = &c->pending;
+    if (m->op == QueryNodeFields && bus.ready) {
+        read_node_fields(c);
+        return 1;
+    }
     if (m->op == QueryInterfaceClass) {
         if (!pnp_mode || !bus.ready || bus.done ||
             (m->n != sizeof bus.interface_class && m->n != PnpFieldQuery))
@@ -350,7 +364,23 @@ static void complete_irp(const Message *m) {
 static void device_driver(Channel *driver) {
     Message *m = &driver->pending;
     unsigned reply = 1;
-    if (!bus.ready) {
+    if (m->op == QueryNodeFields && !bus.ready) {
+        read_node_fields(driver);
+        return;
+    }
+    if (m->op == PublishNodeFields) {
+        PnpFields next;
+        if (!pnp_mode || !registry || bus.done ||
+            (bus.ready && (!bus.busy || !bus.sent || bus.major == UnloadDriver)) ||
+            !unpack_pnp_fields(&next, m->data, m->n))
+            fail("invalid device property update", m->n);
+        if (!value_room(&next, registry->values, 0, 0, 0))
+            reply = 0;
+        else {
+            registry->node = next;
+            state_dirty = 1;
+        }
+    } else if (!bus.ready) {
         if (service_mode) {
             if (!scm.released || scm.status[1] != ServiceStarting ||
                 channels[0].pending.op != ScStart)

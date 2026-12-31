@@ -152,9 +152,12 @@ static u32 config_typed_property(const u64 *a, int list, int interface) {
         properties = interface_properties(&guid, active, &fields);
     } else {
         int root = (u32)a[0] == CmRoot;
-        if (!root && ((u32)a[0] != CmDevice || !interface_snapshot(&guid)))
-            return CmNoNode;
-        properties = node_properties(root);
+        if (!root) {
+            if ((u32)a[0] != CmDevice || !pnp_mode)
+                return CmNoNode;
+            fetch_node_fields(&fields);
+        }
+        properties = node_properties(root, &fields);
     }
     if (list)
         return device_key_list(properties, dest, room, bytes) ? 0 : CmSmall;

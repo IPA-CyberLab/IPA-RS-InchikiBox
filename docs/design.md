@@ -4255,3 +4255,13 @@ Windows 11 26H2 日本語の Win64 ABI を対象に、2026-12-31 に以下を確
 2026-12-31。MS-RDPBCGR 63.0 の [TS_UPDATE_BITMAP_DATA](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/d681bb11-f3b5-4add-b092-19fe7075f9e3) と [TS_BITMAP_DATA](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/84a3d4d2-5523-4e49-9a48-33952c559485) に従い、終端を含む座標・幅・高さと下から上の画素列を矩形ごとに計算する。全画面は従来の 1024 × 4 のまま。差分時は 4 行ごとに左右を 128、32、8 画素の順で比較する。変更があるとき最後の 8 画素を残し、16・24 ビットのいずれでも各行のバイト数が 4 の倍数になる。
 
 隣接して左右端がそろう領域を 4096 画素まで縦に連結する。変更のない行のまとまりや転送待ちの別フレームを含めない。これで更新時の矩形ヘッダー数と色変換量を抑え、既存の変換領域 12 KiB、パケット内の 14 KiB・96 矩形の上限を保つ。受信側で全画素を再構成して照合するため、座標やパケット数だけで合格にしない。
+
+### デバイスインスタンスのプロパティと保存範囲
+
+Windows 11 向けに [IoSetDevicePropertyData（2022-04-18）](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-iosetdevicepropertydata) の Windows 8 以降の扱いを採用し、フラグ 0 と PLUGPLAY_PROPERTY_PERSISTENT の両方を保存対象にした。値 1 は [Microsoft WDF UMDF 2.15 の宣言](https://github.com/microsoft/Windows-Driver-Frameworks/blob/main/src/publicinc/wdf/umdf/2.15/wudfwdm.h)、取得は [IoGetDevicePropertyData（2024-02-22）](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-iogetdevicepropertydata) を参照。[インターフェイス用の DDI（2022-04-21）](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-iosetdeviceinterfacepropertydata) と格納先を分け、後者の独自値はセッションで破棄する。
+
+対象は `ROOT\INCHIKI\0000` の PDO、言語中立、独自キー 4 個まで。UINT32 と終端を含め 128 バイト以内の UTF-16 文字列を扱い、NULL と長さ 0 の指定で削除する。AddDevice の前にドライバーが仲介側の値を取得する。書き込み時は全項目の候補を仲介側で検査し、承認後にドライバー側の値を更新する。オンライン時の変更は IRP 完了前に限る。アプリは SetupDiGetDevicePropertyW / Keys と CM_Get_DevNode_PropertyW / Keys で再照会できる。Linux の装置やカーネルには接続しない。
+
+永続化には `--state-scope TENANT/SESSION --state FILE --pnp-device EXE SYS` を使う。スコープなしの保存は認めず、ファイルなしの実行はメモリー内に限る。製品レコードと識別子レコードの間に IBPNP 版 1、長さ、値を格納する。値がないときは追加領域を書かず、従来形式を読み込める。値が残るボリュームの旧ランタイムでの読取は対象外。異常終了時の耐久性は未検証。
+
+保存領域を増やさずに従来のレジストリ上限を維持するため、値の格納枠 37,120 バイトを直列化後のサイズで共有した。通常の書き込み、MSI 登録案、PDO 更新、ロードと保存の各経路で合計を検査する。装置値は通常のキー列挙に公開しない。空の照会を繰り返すと応答バッファ全長の課金で通信枠を使い切ったため、固定ヘッダーと実際の符号化長だけを数える。通信上限は維持した。

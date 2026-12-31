@@ -212,7 +212,7 @@ static int packet(int op, int fd, Message *m, int reply) {
                  m->op == ReadTimes || m->op == InspectPopup || m->op == ReadCaption ||
                  m->op == ReceiveWindow || m->op == PipePeek || m->op == QueuePipeRead ||
                  m->op == QueueNetRead || m->op == QueueDirectory || m->op == CollectRequest || m->op == ReadPort ||
-                 m->op == QueryInterfaceClass || m->op == NextIrp || m->op == DeviceControl || m->op == NativeDevice ||
+                 m->op == QueryInterfaceClass || m->op == QueryNodeFields || m->op == NextIrp || m->op == DeviceControl || m->op == NativeDevice ||
                  m->op == CommandLine || m->op == AcquireView ||
                  m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == ClipFormats || m->op == ReadAtDisk ||
                  m->op == QueryValue || m->op == ReadValueInfo || m->op == IndexValue ||
@@ -229,7 +229,7 @@ static int packet(int op, int fd, Message *m, int reply) {
                  m->op == SetWindowBar || m->op == SetMenuPanel || m->op == SendWindow ||
                  m->op == PostWindow || m->op == NewPipe || m->op == QueuePipeWrite ||
                  m->op == PostPort || m->op == BindWaitPacket ||
-                 m->op == AwaitPipe || m->op == DeviceReady || m->op == PublishInterfaceFields ||
+                 m->op == AwaitPipe || m->op == DeviceReady || m->op == PublishInterfaceFields || m->op == PublishNodeFields ||
                  m->op == NativeDeviceOpen || m->op == CompleteIrp || m->op == DeviceControl ||
                  m->op == NativeDevice || m->op == Launch || m->op == Output ||
                  m->op == ErrorOutput || m->op == Diagnostic ||
@@ -747,6 +747,10 @@ static void handle_request(unsigned i) {
     if (background_service(i) && !background_request(m->op))
         fail("unsupported background service operation", m->op);
     unsigned cost = m->op == RenderList ? draw_cost(m) : m->n + 1;
+    // QueryNodeFields carries only a receive capacity. Charge the same
+    // fixed cost as a class query, then every byte of the broker's reply.
+    if (pnp_mode && registry && m->op == QueryNodeFields && m->n == PnpFieldBytes)
+        cost = 1 + sizeof bus.interface_class + node_data_bytes(&registry->node);
     if (m->op == WaitBatch)
         cost += system_wait_charge(m->inherit);
     if (m->op == ScReceive)
@@ -837,7 +841,8 @@ static void handle_request(unsigned i) {
         device_driver(c);
         return;
     }
-    if ((m->op >= DeviceReady && m->op <= DriverDone) || m->op == PublishInterfaceFields)
+    if ((m->op >= DeviceReady && m->op <= DriverDone) || m->op == PublishInterfaceFields ||
+        m->op == PublishNodeFields)
         fail("driver operation from application", m->op);
     if (m->op == DigestDisk) {
         m->value = inspect_digest(i, m);

@@ -1,10 +1,13 @@
 // User keys and product-owned machine keys stay private to the broker. No Linux
 // configuration files, Windows hive files or process pointers are used.
 #include "encoding.h"
+#include "pnpfields.h"
 enum {
     KeyLimit = 24,
     ValueLimit = 32,
     ValueBytes = 1024,
+    ValueWireBudget = ValueLimit * (8 + 2 * NameUnits + ValueBytes),
+    NodeRecordHeader = 12,
     KeyBase = 0x50000,
     KeyQuery = 1,
     KeySet = 2,
@@ -37,6 +40,7 @@ typedef struct {
     // Index zero is the virtual hive, used only as a parent.
     RegistryKey keys[KeyLimit + 1];
     RegistryValue values[ValueLimit];
+    PnpFields node;
     KeyHandle opened[Clients][OpenCount];
     unsigned count[Clients];
     u32 tags[Clients][OpenCount];
@@ -63,6 +67,29 @@ static unsigned units(const Name *n) {
     while (j < NameUnits && n->ch[j])
         j++;
     return j;
+}
+// The device node is private broker state. Charge actual serialized bytes
+// against the same metadata allowance without exposing a registry key or
+// reserving a value slot on an existing volume.
+static unsigned node_data_bytes(const PnpFields *node) {
+    unsigned n = 0;
+    for (unsigned i = 0; i < node->count; ++i)
+        n += PnpFieldHeader + node->values[i].size;
+    return n;
+}
+static int value_room(const PnpFields *node, const RegistryValue *values,
+                      const RegistryValue *replacing, const Name *name, unsigned size) {
+    if (!node->count)
+        return 1;
+    unsigned used = NodeRecordHeader + node_data_bytes(node);
+    for (unsigned i = 0; i < ValueLimit; i++) {
+        const RegistryValue *v = values + i;
+        if (v == replacing)
+            used += 8 + 2 * units(name) + size;
+        else if (v->key)
+            used += 8 + 2 * units(&v->name) + v->size;
+    }
+    return used <= ValueWireBudget;
 }
 static int registry_name(Name *name, const u8 *p, unsigned bytes, int path) {
     if ((bytes & 1) || bytes >= 2 * NameUnits || (path && !bytes))
@@ -495,6 +522,8 @@ static unsigned registry_operation(unsigned owner, Message *m) {
             if (i == v->size)
                 return 0;
         }
+        if (!value_room(&registry->node, registry->values, v, v->key ? &v->name : &name, n - m->b))
+            return 8;
         int created = !v->key;
         if (created)
             v->name = name;
