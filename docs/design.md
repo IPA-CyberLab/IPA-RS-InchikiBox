@@ -4427,3 +4427,13 @@ Kubernetes v1.38 向けに、通信モニターは 1 個の不変 [ConfigMap](ht
 ### 仮想ループバックの 2 プロセスを使った応答時間
 
 2026-12-31。`tests/traffic/rounds.sha256` は送信直後の途中画面を完了と数えないため、双方の描画が終わった自作アプリの P6 出力全体を 32 枚分記録した。`tests/folio-ui traffic` は両方の起動順で、`tools/rdp-profile --traffic` は RDP 経由で同じハッシュを照合する。応答時間の計測に使う接続は手元の専用ソケット。CPU と RSS はサーバー側のプロセス群のみを集計する。RSS 合計は共有ページを重複計上しうる。
+
+### セッション内の UDP 統計と待受一覧
+
+2026-12-31。Windows 11 26H2 向けに Microsoft Learn の [GetUdpStatistics](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getudpstatistics)、[Ex](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getudpstatisticsex)、[Ex2](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getudpstatisticsex2)、[MIB_UDPSTATS](https://learn.microsoft.com/en-us/windows/win32/api/udpmib/ns-udpmib-mib_udpstats)、[MIB_UDPSTATS2](https://learn.microsoft.com/en-us/windows/win32/api/udpmib/ns-udpmib-mib_udpstats2) を参照。IPv4 と IPv6 の送信数、受信数、待受なし、受信エラーを分ける。受信数はキューへの格納時に加算し、ゼロ長データグラムも含む。MSG_PEEK による読み取りや再試行では増やさない。宛先がない場合は NoPorts、キュー満杯または接続先と異なる送信元による破棄は InErrors とした。この分類の Windows での照合は未了。
+
+[GetUdpTable](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getudptable)、[GetUdp6Table](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getudp6table)、[IPv4 行](https://learn.microsoft.com/en-us/windows/win32/api/udpmib/ns-udpmib-mib_udprow)、[IPv6 行](https://learn.microsoft.com/en-us/windows/win32/api/udpmib/ns-udpmib-mib_udp6row) に基づき、仲介プロセスから集計値と最大 32 個の待受状態を 1 回で受け取る。送信元のホスト情報や他のセッションを調べない。サイズ照会後に件数が増えた場合は再び必要量を返す。並べ替えはアドレスと数値のポート順で行い、行への書き込み時にネットワークバイト順に直す。スコープ ID は仮想ループバックでゼロ。所有プロセスの照会や外部経路は対象外。
+
+### 重ならないビットマップの部分転送
+
+[SetDIBitsToDevice](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-setdibitstodevice) で画像の帯が描画要求に重ならない場合、26100.34034 の `dibedge` では上下どちらの格納方向でも渡した 3 行が戻り、画素は不変だった。入力の行数と実際に更新された画素数を別に扱う。上側と下側の離れた帯を含む `dibgap` で条件をさらに分ける。

@@ -192,6 +192,13 @@ static void ipv6_test(void) {
     m = (Message){.op = NetSend, .value = v6, .view = NetLocalAddress, .b = 41001, .n = 1};
     CHECK(!net_execute(0, &m) && m.value == 1);
     CHECK(net_lookup(0, v6)->count == 1 && !net_lookup(0, v4)->count);
+    net_udp_state(&m);
+    CHECK(m.n == UdpStateBytes && decode(m.data + UdpCounterBytes, 8) == 1 &&
+          decode(m.data + UdpCounterBytes + 8, 8) == 1);
+    CHECK(decode(m.data + UdpTableOffset, 2) == 41001 && m.data[UdpTableOffset + 2] == NetInet6 &&
+          decode(m.data + UdpTableOffset + 4, 2) == 41001 && m.data[UdpTableOffset + 6] == NetInet);
+    for (unsigned i = UdpTableOffset + 8; i < UdpStateBytes; ++i)
+        CHECK(!m.data[i]);
     net_release(0);
     m = (Message){.op = NetSocket, .a = 23, .b = 1, .c = 6};
     CHECK(!net_execute(0, &m));
@@ -465,6 +472,10 @@ void boot(void) {
           decode(m.data + 8, 8) == NetPackets + 1 &&
           decode(m.data + 16, 8) == 3 * (NetPackets + 3) &&
           decode(m.data + 24, 8) == NetPackets + 3 && west.rx_bytes == west_bytes);
+    net_udp_state(&m);
+    CHECK(!m.value && m.n == UdpStateBytes && decode(m.data, 8) == NetPackets + 1 &&
+          decode(m.data + 8, 8) == NetPackets + 3 && !decode(m.data + 16, 4) &&
+          decode(m.data + 20, 4) == 2);
     for (unsigned i = 0; i < NetPackets; i++) {
         m = in;
         CHECK(!net_execute(0, &m) && m.n == 3 && m.data[1] == i && m.data[2] == 7);

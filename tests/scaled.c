@@ -137,7 +137,7 @@ static void packed_transfer(void) {
     // The upper scanline is outside the requested lower rectangle.
     cut[3] = 2;
     cut[7] = 1;
-    CHECK(!graphics_api(ApiSetDIBitsToDevice, cut));
+    CHECK(graphics_api(ApiSetDIBitsToDevice, cut) == 1);
     CHECK(raw_pixel(to->bitmap, 0, 0) == decode(sample + 8, 3));
     cut[7] = 0;
     CHECK(graphics_api(ApiSetDIBitsToDevice, cut) == 1);

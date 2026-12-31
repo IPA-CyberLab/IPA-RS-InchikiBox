@@ -148,6 +148,8 @@ static int packet(int op, int fd, Message *m, int reply) {
                      : m->n == CodePage;
     if (m->op == CacheArchive)
         return !m->n;
+    if (m->op == ReadUdpState)
+        return reply ? m->n == UdpStateBytes && exact(op, fd, m->data, UdpStateBytes) : !m->n;
     if (m->op == ReadNetTotals)
         return reply ? m->n == NetTotalBytes && exact(op, fd, m->data, NetTotalBytes) : !m->n;
     if (m->op == DigestDisk)
@@ -1014,8 +1016,11 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
-    if (m->op == ReadNetTotals) {
-        net_totals(m);
+    if (m->op == ReadNetTotals || m->op == ReadUdpState) {
+        if (m->op == ReadNetTotals)
+            net_totals(m);
+        else
+            net_udp_state(m);
         respond(c);
         return;
     }

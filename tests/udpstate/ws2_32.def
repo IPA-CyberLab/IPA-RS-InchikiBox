@@ -1,0 +1,13 @@
+LIBRARY WS2_32.dll
+EXPORTS
+WSAStartup
+WSACleanup
+socket
+bind
+sendto
+recv
+closesocket
+htonl
+htons
+connect
+send

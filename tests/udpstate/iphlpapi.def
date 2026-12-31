@@ -1,0 +1,7 @@
+LIBRARY IPHLPAPI.dll
+EXPORTS
+GetUdpStatistics
+GetUdpStatisticsEx
+GetUdpStatisticsEx2
+GetUdpTable
+GetUdp6Table

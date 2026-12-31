@@ -5239,3 +5239,23 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 ### 通信モニターでの連続転送
 
 2026-12-31。手元の Linux x86-64 で [計測手順](rdp.md#通信モニターの応答時間と同時起動) を実施。`tests/folio-ui traffic` は x64 先行と ARM64 先行で 32 枚ずつ一致した。`tests/rdp-records --traffic` は RDP の計測 15 行と操作 224 回分の件数、応答時間の順序、受信量、プロセス数、再接続を検査した。初回計測は OCI ビルドと同時のため性能表には使わない。通信はセッション内に限る。
+
+### RDP 版、OCI 版と通信モニターの測定記録
+
+2026-12-31。`495fcfdb` は [Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52948429132/job/163931760987) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52948429132/job/163931761603) の CI が通過。手元で `tests/rdp-package` は 21 種の起動設定、MSI 6 本、両方の DLL、Linux 両 ELF、Windows 用設定と、手元のホストでの起動と再開を確認した。
+
+`6bf2a7d1` の `tools/oci` の索引は通常版 `58c11b7c8e7f6defc6da158c3aac9010a03c492665763a6b5011ac2586acb834`、試験版 `3b909f509636ad9c1097b6b2d49b3f117b0121065e2023b6f82627101211a8f3`。両ホスト向けレイヤーの LICENSE と THIRD_PARTY_NOTICES を照合した。両版から取り出した x64 の実行ファイルは一致。手元で `tests/pod-matrix` は x64 と ARM64 各 88 件が一致、`tests/pod-traffic` は直接接続と `--rdp` の両方式で通過。クラスタへの適用は未検証。
+
+`f5e56e2c` の [手元の 15 行](traffic-f5e56e2c-local.tsv) は上の OCI 検査終了後に [通信モニターの手順](rdp.md#通信モニターの応答時間と同時起動) で再計測。起動は全画面表示、再接続は最終画面復元まで。RSS は操作後の合計。手元の Linux x64 では PSS を取得できなかった。各 0.5 秒の待機と切断中に観測した CPU 差分はすべて 0 tick（100 Hz）。長時間の CPU 使用率は未測定。
+
+| 同時セッション | 起動 ms | 操作回数 | 中央値 ms | p95 ms | 再接続 ms | 操作中の CPU 合計秒 | RSS KiB |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 2699.6 | 32 | 37.57 | 42.21 | 211.9 | 1.59 | 195360 |
+| 2 | 3034.8 | 64 | 42.13 | 58.94 | 281.6 | 2.68 | 389896 |
+| 4 | 4931.3 | 128 | 71.76 | 117.80 | 489.0 | 3.88 | 791988 |
+
+### UDP 統計、待受表と画像の帯
+
+2026-12-31。手元の Linux x64 で `tools/host && tests/network-services && tests/system-services && tests/traffic-sessions` が通過。各自作 PE を単独起動し、ネットワークサービスのホスト PE と組み合わせて照合した。`udpstate` は受信 8、宛先なし 1、受信キュー満杯 1、送信 10 の IPv4 と、長さゼロを 1 件送受信した IPv6 を区別した。表はサイズ不足、バッファ末尾、並べ替え、TCP の除外、接続後と終了後を検査。`udpfields` は書き込み範囲と戻り値を記録する。ホストの実際の待受先やカウンター値は出力しない。
+
+[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52948429132/job/163931761414) の `dibedge` は重ならない帯の 2 例で両 PE の戻り値が異なった。修正後に 24 例すべての戻り値と画素が一致。`tests/bitmap-paint && tests/bitmap-rows && tests/display-modes` は手元の両 PE で通過。`dibgap` は追加の 48 例を記録。[Windows 11 ARM64 25H2 26200.10251 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52939678707/job/163902466028) の `modeshape`、`modebytes`、`dibrows`、`dibscale` も現在の期待値と一致。Linux ARM64 版は手元ではクロスビルド。日本語版 26H2、実機は未検証。

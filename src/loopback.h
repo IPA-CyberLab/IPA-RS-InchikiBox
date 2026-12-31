@@ -3,6 +3,9 @@
 enum {
     NetTotalBytes = 32,
     NetSlots = 32,
+    UdpCounterBytes = 24,
+    UdpTableOffset = 2 * UdpCounterBytes,
+    UdpStateBytes = UdpTableOffset + 4 * NetSlots,
     NetPackets = 8,
     NetOversize = 0x80000000u,
     NetLocalAddress = 0x7f000001u,
@@ -63,6 +66,10 @@ typedef struct {
 } DnsCache;
 typedef struct {
     DnsCache dns;
+    struct {
+        u64 input, output;
+        u32 no_port, errors;
+    } udp[2];
     u64 tx_bytes, tx_packets, rx_bytes, rx_packets;
     NetEndpoint endpoints[NetSlots];
     u32 next[2], ephemeral, subscriptions;
@@ -162,6 +169,30 @@ static void net_totals(Message *m) {
     m->n = NetTotalBytes;
     m->value = 0;
 }
+// Return one coherent snapshot from this broker. Do not expose endpoint
+// ids, owning processes, payloads or unbound slots to the caller.
+static void net_udp_state(Message *m) {
+    memset(m->data, 0, UdpStateBytes);
+    for (unsigned i = 0; i < 2; ++i) {
+        u8 *p = m->data + i * UdpCounterBytes;
+        encode(p, 8, loopback->udp[i].input);
+        encode(p + 8, 8, loopback->udp[i].output);
+        encode(p + 16, 4, loopback->udp[i].no_port);
+        encode(p + 20, 4, loopback->udp[i].errors);
+    }
+    u8 *row = m->data + UdpTableOffset;
+    for (unsigned i = 0; i < NetSlots; ++i) {
+        const NetEndpoint *e = &loopback->endpoints[i];
+        if (!e->id || e->stream || !e->port)
+            continue;
+        encode(row, 2, e->port);
+        row[2] = net_family(e->id);
+        row[3] = !!(e->remote || e->local);
+        row += 4;
+    }
+    m->n = UdpStateBytes;
+    m->value = 0;
+}
 #include "netstream.h"
 static u32 net_send(NetEndpoint *e, Message *m, u32 n) {
     if (m->a)
@@ -185,7 +216,14 @@ static u32 net_send(NetEndpoint *e, Message *m, u32 n) {
     int delivered = dst && (!dst->remote || dst->remote == e->port) && dst->count < NetPackets &&
                     n <= dst->capacity - dst->used;
     net_count(n, delivered);
+    unsigned family = net_family(e->id) == NetInet6;
+    ++loopback->udp[family].output;
+    if (!dst)
+        ++loopback->udp[family].no_port;
+    else if (!delivered)
+        ++loopback->udp[family].errors;
     if (delivered) {
+        ++loopback->udp[family].input;
         memcpy(dst->bytes + dst->used, m->data, n);
         dst->used += n;
         dst->packet[dst->count++] = (NetPacket){e->port, n};

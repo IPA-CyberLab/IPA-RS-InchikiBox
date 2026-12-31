@@ -5,11 +5,11 @@ source tools/workspace-env
 tools/preflight build/inchiki
 out=$(mktemp)
 trap 'unlink "$out"' EXIT
-for suite in dibpanel dibscale dibcut dibedge; do
+for suite in dibpanel dibscale dibcut dibedge dibgap; do
     (cd "tests/$suite"; sha256sum --strict --quiet -c SHA256SUMS)
 done
 for arch in x86_64 aarch64; do
-    for test in dibscale dibcut dibedge; do
+    for test in dibscale dibcut dibedge dibgap; do
         timeout 12 build/inchiki "tests/$test/$arch.exe" >"$out"
         printf '%s' "$(cat tests/$test/runtime.txt)" | cmp - "$out"
     done

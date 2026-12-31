@@ -231,10 +231,18 @@ static u32 ip_convert(unsigned id, const u64 *a) {
 }
 #include "iproutes.h"
 #include "ipinterface.h"
+#include "ipudp.h"
 static u64 iphelper_api(unsigned id, const u64 *a) {
     u8 *buf;
     unsigned code;
     switch (id) {
+    case ApiGetUdpStatistics:
+    case ApiGetUdpStatisticsEx:
+    case ApiGetUdpStatisticsEx2:
+        return udp_statistics(id, a);
+    case ApiGetUdpTable:
+    case ApiGetUdp6Table:
+        return udp_table(id, a);
     case Apiif_indextoname:
         if ((u32)a[0] != IpIndex || !a[1])
             return 0;
