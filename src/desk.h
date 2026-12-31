@@ -284,6 +284,8 @@ static int session_change(unsigned change, u32 time) {
             if (w->id && w->session_watches && w->count == PostedLimit)
                 return 0;
         }
+    if (!sc_session_change(change))
+        return 0;
     for (unsigned slot = 0; slot < clients; ++slot)
         for (unsigned hidden = 0; hidden < 2; ++hidden) {
             DeskWindow *w = (hidden ? suspended : desk) + slot;

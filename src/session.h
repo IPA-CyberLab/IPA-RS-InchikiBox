@@ -324,6 +324,7 @@ enum {
     Chunk = 256
 };
 enum {
+    InteractiveSessionId = 1,
     WindowLabelBytes = 126,
     WindowPayload = 1024,
     WindowNotice = 0x10000,

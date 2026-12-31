@@ -5075,3 +5075,27 @@ Windows Server 2025 x64 の参照試験で [丸め](https://github.com/IPA-Cyber
 ### 続報
 
 [45867b40 の 54 行](vectors-45867b40.tsv) を `tests/vector-records` で検査した。[Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52926052249/job/163857309344) の lanestring は 2,944 バイト一致、終了値 0。[Windows 11 ARM64 25H2 26200.10251 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52917540082/job/163829580374) では setupopen の 22 項目と cfgempty の 12 組が同じ PE の期待記録と一致した。対象の日本語版 26H2 は未検証。
+
+### サービスと対話アプリへの接続通知
+
+手元の Linux x64 で `tools/host x86_64`、`timeout 80 tests/service-sessions` を実行した。クリーンな作業領域では `tools/author-msi --session-service` を自動で行う。専用仮想ディスクごとに自作 MSI を 1 回導入し、媒体を外してから同じディスクを 2 回開く。`tools/rdp-node fetch` で試験用 Node を準備し、`timeout 80 tests/service-sessions --rdp` を実行すると、別の専用ディスクで RDP 経由の試験を行える。
+
+| サービス PE | 管理画面 PE | 導入 | 直接試験の各起動 | RDP による確認 |
+|---|---|---|---|---|
+| x64 | ARM64 | 0 | 接続 3、切断 2、応答 3、停止 | 3 接続、3 応答 |
+| ARM64 | x64 | 0 | 接続 3、切断 2、応答 3、停止 | 3 接続、3 応答 |
+
+[サービス](../tests/scstation/SHA256SUMS) は自身がセッション 0 で動作し、セッション 1 の通知を登録済みのスレッドで順に受けたことを検査した。画面からの各要求には、対応する接続通知を受け取ってから応答する。[MSI](../tests/msisession/PACKAGES.sha256) と従来の msipanel は再生成して一致した。切り替え中の初回試験は起動待ちの状態で終了した。直前の 08d340da でもこの新しい入力で同じ停止を再現した。変更後の ELF を SHA-256 で固定した 8 反復は計 32 起動、[128 画面](../tests/msisession/frames.sha256) が一致した。サービス内部のゲスト試験に加えて処理中に停止が重なる場合を `tests/scm.c` で検査した。顧客アプリ、実ホストのサービス登録、顧客間隔離の検証は含まない。
+
+08d340da のウィンドウ通知は [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52929663528/job/163869111610) と [Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52929663528/job/163869111633) の CI でも通った。手元の RDP 全試験は 180 秒制限では途中までで、`timeout 480 tests/rdp-check` で 211 秒で完了した。新しいサービスの RDP 試験は別に実行した。[Server 2025 x64 26100.34034](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52927808734/job/163863016655) でも wtsself が一致した。
+
+### d2f11cbf のコンソール再計測
+
+[CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52924126090) の [Linux 352 行](console-d2f11cbf-linux.tsv) と [Windows 104 行](console-d2f11cbf-windows.tsv) を `tools/compare` で照合した。同じ PE と入力の 208 組が一致した。`tools/console-summary "$(git rev-parse d2f11cbf)" docs/console-d2f11cbf-{linux,windows}.tsv` で再集計できる。Linux の各セルは 88 件。経過時間の中央値とピーク RSS の最大値を示す。
+
+| Linux CI | x64 PE | ARM64 PE |
+|---|---|---|
+| x64 | 851,237.5 ns、1,416 KiB | 837,411 ns、1,368 KiB |
+| ARM64 | 1,130,980.5 ns、1,332 KiB | 1,152,276.5 ns、1,276 KiB |
+
+各組ともインタープリターで実行。対象の日本語版実機と Linux ベアメタルの実測は未検証。

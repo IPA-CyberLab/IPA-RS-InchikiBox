@@ -4343,3 +4343,11 @@ WTS はローカルの現在のセッションに限定する。番号は ULONG�
 中継側が子を起動するときだけ `--seat-events` で非公開パイプの通知を有効にする。既存の入力と同じパイプにする理由は、操作の取り消し、切断、次の接続を順に渡すため。外部入力の検証では通知用バイト 0xf0 を許可しない。ブローカーは通常の入力を 1 件まで先読みでき、消費を要求されるまでフォーカスや実行予算を変えない。通知でも入力予算を与えない。セッション状態はブローカーが保持する。先行する通常入力や満杯の宛先キューがある場合は順序を守るため通知が遅れる。
 
 登録は生存中の自プロセスのトップレベル HWND に限定する。登録済みの再登録はフラグを無視して参照数を増やし、解除ごとに減らす。登録済みの各窓に 0x02b1 と接続 3 または切断 4、対話セッション番号を渡す。モーダル表示中は元の窓のキューを保存する。受信側すべての空きを先に確認し、満杯なら配信を保留する。全セッション指定でも対象はこのブローカーの対話セッションだけ。制限到達時の互換性と解除時のエラー値は対象版で要照合。
+
+### サービスのセッション通知
+
+Windows 11 26H2 を対象に 2026-12-31 に確認した [SERVICE_STATUS](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_status)、[登録](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-registerservicectrlhandlerexw)、[状態の報告](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-setservicestatus)、[HandlerEx](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nc-winsvc-lphandler_function_ex)、[WTSSESSION_NOTIFICATION](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-wtssession_notification) と [SDK 0a23c13](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/um/WinUser.h) を根拠にした。
+
+自動起動する専用サービスを含む既存のインストール済みデスクトップで、拡張ハンドラーが SERVICE_ACCEPT_SESSIONCHANGE を設定したときだけ通知する。ブローカーは制御番号 14 と接続または切断の理由を内部の通知にまとめる。制御要求を発行できる一般のクライアントにも 14 や内部用の値を渡す権限はない。ホストのポインターやデスクトップ操作の権限はサービスに渡さない。ゲストのディスパッチャースレッドは自分のスタックに構造体を作り、サイズ 8 と対象の対話セッション番号を各 4 バイトで設定してコールバックを呼ぶ。登録時のコンテキストは同じゲスト内だけで保持する。
+
+未応答の通知は 1 件に制限する。次の状態遷移はパイプで待ち、同一セッション内のウィンドウとの配信順を守る。受理済みの通知が残る場合はその返答を待ってから停止要求を出す。起動前の通知の再送、共有プロセスサービス、ユーザー切替、サービスの応答異常からの復旧は未対応。通知に対する非ゼロの応答と 10 秒の制限超過は診断を出して試験を停止する。

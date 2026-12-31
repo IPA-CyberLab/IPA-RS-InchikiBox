@@ -15,7 +15,9 @@ static int listed_process(unsigned slot) {
 // Each broker has its own private session namespace. No Linux session or
 // credential is exposed. Service hosts and driver workers have no desktop.
 static unsigned session_for_slot(unsigned slot) {
-    return !(job_worker(slot) || ((device_mode || service_mode) && group_channel(slot)));
+    if (job_worker(slot) || ((device_mode || service_mode) && group_channel(slot)))
+        return 0;
+    return InteractiveSessionId;
 }
 static u32 task_request(unsigned owner, Message *m) {
     unsigned n = m->n;

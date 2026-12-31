@@ -102,10 +102,24 @@ static void dispatch_command(void) {
         service_command = dispatcher.active = 0;
         return;
     }
-    if (!sc_control_right(service_command) || !dispatcher.handler)
+    int session = sc_session_command(service_command);
+    if (!dispatcher.handler || (session ? dispatcher.basic : !sc_control_right(service_command)))
         fail("unexpected service control", service_command);
-    u32 result =
-        service_invoke(dispatcher.handler, dispatcher.basic, service_command, dispatcher.context);
+    u32 result;
+    if (session) {
+        // WTSSESSION_NOTIFICATION lives in the dispatcher's guest stack
+        // above the nested callback frame. Both fields are DWORDs.
+        u64 notice = scratch_below(reg[arm ? 31 : 4], 8);
+        if (!notice)
+            fail("session notice stack", service_command);
+        save(notice, 4, 8);
+        save(notice + 4, 4, InteractiveSessionId);
+        unsigned reason = service_command == ScViewerUp ? RemoteConnect : RemoteDisconnect;
+        result =
+            call_guest4(dispatcher.handler, ScSessionChange, reason, notice, dispatcher.context);
+    } else
+        result = service_invoke(dispatcher.handler, dispatcher.basic, service_command,
+                                dispatcher.context);
     service_command = 0;
     Message reply = {.op = ScAcknowledge, .a = result};
     if (!rpc(&reply))
@@ -364,6 +378,8 @@ static u64 service_api(unsigned id, const u64 *a) {
             return error(1063);
         access_at(a[1], arm ? 4 : 1, X);
         m.op = ScRegister;
+        if (!service_group.count)
+            m.a = !basic;
         m.value = 0;
         if (!sc_text(&m, a[0], wide) || !rpc(&m))
             return 0;

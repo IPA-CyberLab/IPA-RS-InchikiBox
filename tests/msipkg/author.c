@@ -175,6 +175,9 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #define PACKAGE_A64 "{7A6CEC82-77DC-4073-A3A2-C3182F0A1998}"
 // CP932 for 表 ソ.exe. Both trail bytes are 0x5c.
 #define APP_LONG_NAME "\x95\x5c \x83\x5c.exe"
+#elif defined(SESSION_SERVICE)
+#define PACKAGE_X64 "{AC38DFAD-5FD3-48E7-AD1C-BA8FF71200BD}"
+#define PACKAGE_A64 "{30A8D9A2-A14A-4D6D-B2F3-3A877BC7C72B}"
 #elif defined(SERVICE_PANEL)
 #define PACKAGE_X64 "{530CC1D0-B2F4-4A41-9D80-A774F837BF16}"
 #define PACKAGE_A64 "{49CB06BA-16C5-450F-827C-CCF6BD202EC1}"
@@ -650,8 +653,13 @@ static void rows(int arm) {
                                     {"Condition", 0x1dff},  {"KeyPath", 0x1d48}};
     const char *components[] = {"Documents",
 #ifdef SERVICE_PANEL
+#ifdef SESSION_SERVICE
+                                arm ? "{7AAC77ED-25AE-4088-8669-2EF70A08AEAA}"
+                                    : "{5814E1CC-02BB-44BF-B7B0-8C1EA86DC618}",
+#else
                                 arm ? "{C41F64AD-DADB-4212-80D9-64372934FE20}"
                                     : "{BF3BD2C6-C00C-4E93-91EA-B1702D02EAC4}",
+#endif
                                 "APPDIR", "256", 0, "First",
                                 "Monitor",
                                 arm ? "{34BAF2CC-7A43-4073-9870-C60827F79BF0}"

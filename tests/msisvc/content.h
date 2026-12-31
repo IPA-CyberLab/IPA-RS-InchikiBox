@@ -5,7 +5,11 @@
 #undef PACKAGE_A64
 #undef PRODUCT_X64
 #undef PRODUCT_A64
-#ifdef SERVICE_PANEL
+#ifdef SESSION_SERVICE
+#define PRODUCT_NAME "InchikiBox Session Service"
+#define PRODUCT_X64 "{6C11DC17-15C4-4C56-ADBB-919E91500E84}"
+#define PRODUCT_A64 "{F9D13584-434D-425C-8834-670008E64BB9}"
+#elif defined(SERVICE_PANEL)
 #define PRODUCT_NAME "InchikiBox Service Panel"
 #define PRODUCT_X64 "{88376215-38F0-4550-BB8F-02CA3E95C270}"
 #define PRODUCT_A64 "{04C4E254-11FC-4B7A-AD30-E159FA871DC6}"
@@ -111,7 +115,9 @@
 #define FIXTURE_WORD 2
 #define FIXTURE_CABINET "#Job.cab"
 // One more byte distinguishes EOF from overflow.
-#ifdef SERVICE_PANEL
+#ifdef SESSION_SERVICE
+static u8 service_data[11264 + 1];
+#elif defined(SERVICE_PANEL)
 static u8 service_data[10752 + 1];
 #elif defined(NOTE_APPLICATION) || defined(SERVICE_CLIENT)
 static u8 service_data[8704 + 1];
@@ -140,8 +146,13 @@ static const char *read_service(int arm) {
     }
 #ifdef SERVICE_PANEL
     client_bytes = arm ? 6144 : 6656;
+#ifdef SESSION_SERVICE
+    REQUIRE(service_bytes == 4608 + client_bytes);
+    return "4608";
+#else
     REQUIRE(service_bytes == 4096 + client_bytes);
     return "4096";
+#endif
 #elif defined(SERVICE_CLIENT)
     client_bytes = 3072;
     REQUIRE(service_bytes == (arm ? 4608u : 4096u) + client_bytes);

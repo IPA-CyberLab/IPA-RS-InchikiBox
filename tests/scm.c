@@ -1342,7 +1342,45 @@ static void watch_deleted(u64 full) {
     CHECK(!issue(&m) && m.value == full && m.a == ScDeletePending && m.b == 1072 && !m.n);
     CHECK(issue(&(Message){.op = ScWatch, .value = full, .a = 8}) == 1072);
 }
+static void service_sessions(void) {
+    CHECK(!sc_control_right(ScSessionChange) && !sc_control_right(ScViewerUp) &&
+          !sc_control_right(ScViewerDown));
+    Message report = {.op = ScReport};
+    encode(report.data, 4, ServiceOwn);
+    encode(report.data + 4, 4, ServiceRunning);
+    encode(report.data + 8, 4, ScAcceptStop | ScAcceptSession);
+    scm.status[1] = ServiceStarting;
+    scm.connected = scm.registered = scm.released = 1;
+    CHECK(sc_session_change(RemoteConnect) && !scm.control);
+    CHECK(sc_report_status(scm.status, &report, ServiceOwn, 0) == 87);
+    boot_service = workspace = 1;
+    service_client_package[0] = '{';
+    CHECK(sc_report_status(scm.status, &report, ServiceOwn, 0) == 87);
+    scm.extended = 1;
+    CHECK(sc_report_status(installing.status, &report, ServiceOwn, 0) == 87);
+    CHECK(!sc_report_status(scm.status, &report, ServiceOwn, 0));
+    CHECK(sc_session_change(RemoteConnect) && !scm.control);
+    boot_phase = BootServing;
+    CHECK(sc_session_change(RemoteConnect) && scm.control == ScViewerUp && scm.deadline);
+    CHECK(!sc_session_change(RemoteDisconnect) && scm.control == ScViewerUp);
+    Message m = {.op = ScAcknowledge};
+    CHECK(own_worker(&scm, &m, 0) == 87 && scm.control == ScViewerUp);
+    scm.issued = 1;
+    CHECK(own_worker(&scm, &m, 1) == 87 && scm.issued);
+    CHECK(!own_worker(&scm, &m, 0) && m.value && !scm.issued && !scm.control && !scm.deadline);
+    CHECK(sc_session_change(RemoteDisconnect) && scm.control == ScViewerDown);
+    sc_boot_exit(0);
+    CHECK(boot_phase == BootDrain && scm.control == ScViewerDown);
+    CHECK(sc_session_change(RemoteConnect) && scm.control == ScViewerDown);
+    scm.issued = 1;
+    m = (Message){.op = ScAcknowledge};
+    CHECK(!own_worker(&scm, &m, 0) && m.value && !scm.issued && scm.control == 1 &&
+          boot_phase == BootStopping && scm.deadline);
+    memset(&scm, 0, sizeof scm);
+    service_client_package[0] = boot_service = workspace = boot_phase = 0;
+}
 void boot(void) {
+    service_sessions();
     configure();
     protected_records();
     records();

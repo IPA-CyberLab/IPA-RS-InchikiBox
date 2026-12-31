@@ -1,0 +1,95 @@
+#!/bin/bash
+# Two MSI packages with opposite-ISA service and controller. The probes
+# below cannot succeed before the ServiceMain callback receives each event.
+set -euo pipefail
+source tools/workspace-env
+umask 077
+rdp=0
+case "$#:${1:-}" in
+    0:) ;;
+    1:--rdp) rdp=1;tools/rdp-node verify ;;
+    *) exit 2 ;;
+esac
+tools/preflight build/inchiki build/seat
+for dir in tests/{scstation,scpanel,msisetup} guest/system;do
+    (cd "$dir" && sha256sum --strict -c --quiet SHA256SUMS)
+done
+if [[ ! -f build/msisession/PACKAGES.sha256 ]];then tools/author-msi --session-service;fi
+(cd build/msisession && sha256sum --strict -c --quiet "$OLDPWD/tests/msisession/PACKAGES.sha256")
+root=$(mktemp -d build/tmp/scsession.XXXXXXXX)
+cleanup() {
+    local pid
+    for pid in $(jobs -pr); do kill "$pid" 2>/dev/null || :; done
+    wait || :
+    find "$root" -depth -delete
+}
+trap cleanup EXIT
+exercise() {
+    local pid frame hash trial
+    coproc watch { exec build/inchiki "${state[@]}" --seat-events --font fonts/IB16.ibf \
+        --process-image-dir 1 GuestApp --process-image-dir 2 GuestApp \
+        --boot-service-client "$package" --workspace "$dir/monitor.exe" "$dir/job.exe"; }
+    pid=$watch_PID
+    exec 5<&"${watch[0]}" 6>&"${watch[1]}"
+    for frame in start first second third;do
+        # Send the next connect immediately after the disconnect. Both
+        # callbacks must run in order before the next probe can complete.
+        case $frame in
+            first) printf '\xf0\003\0\0\0\r' >&6 ;;
+            second|third) printf '\xf0\004\0\0\xf0\003\0\0\0\r' >&6 ;;
+        esac
+        hash=$(awk -v f="session-$service-$frame.ppm" '$2==f{print $1}' tests/msisession/frames.sha256)
+        [[ $hash =~ ^[a-f0-9]{64}$ ]]
+        for trial in {1..6}; do
+            dd iflag=fullblock bs=1179664 count=1 status=none <&5 >"$dir/test.ppm"
+            [[ $(stat -c%s "$dir/test.ppm") == 1179664 ]]
+            if printf '%s  %s\n' "$hash" "$dir/test.ppm" | sha256sum -c --status -; then
+                printf 'service %s monitor %s %s %s\n' "$service" "$client" "$frame" "$hash"
+                break
+            fi
+            [[ $trial -lt 6 ]]
+        done
+    done
+    printf '\0\033' >&6
+    cat <&5 >/dev/null
+    exec 5<&- 6>&-
+    wait "$pid"
+}
+remote() {
+    local pid ready
+    tools/rdp cert "$dir"
+    mkfifo "$dir/ready"
+    build/seat --notify "${quota[@]}" --workspace --interactive --boot-service-client "$package" \
+        --image-dir GuestApp --peer-image-dir GuestApp serve "$dir" build/inchiki \
+        "$dir/monitor.exe" "$dir/job.exe" fonts/IB16.ibf --state "$dir/session" >"$dir/ready" &
+    pid=$!
+    read -r ready <"$dir/ready"
+    [[ $ready == R && -S $dir/display ]]
+    timeout 30 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
+        build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/session.cjs "$dir" "$service"
+    wait "$pid"
+}
+for service in x86_64 aarch64;do
+    client=aarch64
+    package='{AC38DFAD-5FD3-48E7-AD1C-BA8FF71200BD}'
+    if [[ $service == aarch64 ]];then
+        client=x86_64
+        package='{30A8D9A2-A14A-4D6D-B2F3-3A877BC7C72B}'
+    fi
+    dir="$root/$service"
+    mkdir -m 700 "$dir"
+    scope=session/sc64
+    if [[ $service == aarch64 ]];then scope=session/arm64;fi
+    quota=(--package-mib 4 --state-scope "$scope")
+    state=("${quota[@]}" --state "$dir/session")
+    install -m400 "build/msisession/$service/Files.msi" "$dir/Files.msi"
+    cmp "build/msisession/$service/Files.msi" "$dir/Files.msi"
+    build/inchiki "${quota[@]}" --create-state "$dir/session"
+    build/inchiki "${state[@]}" --assign-msi "$package" --msi-media "$dir/Files.msi" --install-service \
+        "tests/msisetup/$service.exe" "guest/system/$client.exe" </dev/null >"$dir/install"
+    printf MsiInstallProduct=0 | cmp - "$dir/install"
+    unlink "$dir/Files.msi"
+    install -m400 "tests/scpanel/$client.exe" "$dir/monitor.exe"
+    install -m400 "tests/scstation/$service.exe" "$dir/job.exe"
+    if ((rdp));then remote;else exercise;exercise;fi
+done

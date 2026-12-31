@@ -1535,3 +1535,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。`src/terminal.h`、セッション識別・照会処理、`tests/{wtsself,wtsnames,wtschild}` は自作 MIT。公開仕様を参照して宣言と .def を自作した。既存の LLVM 18.1.3 で CRT をリンクせず、各 2 種の PE のインポート先とシンボルを .def と照合した。WTSAPI32.dll はランタイム内の自作 API 名で、純正 DLL・SDK コード・外部ライブラリの追加や同梱はない。
 
 2026-12-31。接続通知、`tests/wtswatch`、`tests/rdp/session.cjs` は自作 MIT。プロジェクト内の宣言とフォントを再利用し、両 PE で 27 個のインポートと .def を照合した。試験専用の Node は既存の監査済み 24.21.0 と標準組み込み機能のみ。配布範囲や第三者依存に変更はない。
+
+2026-12-31。サービス通知処理、`tests/scstation`、`tests/service-sessions`、MSI 生成の追加部分は自作 MIT。審査済みの LLVM 18.1.3 で CRT なしの 2 種のサービス PE を生成し、13 個のインポートを自作 .def と照合した。試験 MSI は自作サービス、反対の ISA の既存の自作 scpanel と自作の Badge.exe を既存の自作ツールで格納する。ローカル試験と CI 用で、通常の提供イメージへは追加しない。RDP 試験の依存に変更なし。

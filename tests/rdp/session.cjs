@@ -7,13 +7,21 @@ const {spawn} = require('node:child_process');
 const {createInterface} = require('node:readline');
 const assert = require('node:assert/strict');
 const {open, handshake, keyboard, scan, Display} = require('./client.cjs');
-const dir = process.argv[2];
+const dir = process.argv[2], service = process.argv[3];
+assert.ok(!service || ['aarch64', 'x86_64'].includes(service));
 const cert = fs.readFileSync(dir + '/transport/station.crt');
 const fixtures = Object.fromEntries(fs.readFileSync('tests/wtswatch/frames.sha256', 'ascii')
     .trim().split('\n').map(line => {
         const [, hash, step] = line.match(/^([a-f0-9]{64})  wts-([0-5])\.ppm$/);
         return [step, hash];
     }));
+const monitor = {};
+if (service) {
+    for (const line of fs.readFileSync('tests/msisession/frames.sha256', 'ascii').trim().split('\n')) {
+        const [, hash, arch, name] = line.match(/^([a-f0-9]{64})  session-(x86_64|aarch64)-(\w+)\.ppm$/);
+        if (arch === service) monitor[name] = hash;
+    }
+}
 const server = spawn('tools/rdp', ['serve', dir], {stdio: ['pipe', 'pipe', 'pipe']});
 const exit = once(server, 'close');
 let log = '';
@@ -30,8 +38,16 @@ async function run() {
         const display = new Display(stream, 24);
         await display.full();
         display.input(...keyboard(code), scan(28));
-        await display.expect(fixtures[phase]);
-        console.log('RDP session transition ' + phase + ' ' + fixtures[phase]);
+        if (service) {
+            const index = (phase - 1) / 2, stages = ['start', 'first', 'second', 'third'];
+            await display.expect(monitor[stages[index]]);
+            display.input(scan(63), scan(63, 0x8000));
+            await display.expect(monitor[stages[index + 1]]);
+            console.log('RDP service ' + service + ' acknowledged connection ' + (index + 1));
+        } else {
+            await display.expect(fixtures[phase]);
+            console.log('RDP session transition ' + phase + ' ' + fixtures[phase]);
+        }
         const closed = once(stream, 'close');
         if (phase === 5) display.input(scan(1));
         else stream.end();

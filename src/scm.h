@@ -16,6 +16,8 @@ enum {
     ScAcceptStop = 1,
     ScAcceptPause = 2,
     ScAcceptParam = 8,
+    ScAcceptSession = 0x80,
+    ScSessionChange = 14,
     ScStatusHandle = 0x80000
 };
 #define CONTROL_WAIT 0xfffffffffffff001ul
@@ -35,7 +37,7 @@ typedef struct {
     u32 tags[OpenCount];
     unsigned count, refs;
     Name name;
-    unsigned installed, deleted, released, connected, registered, control, issued;
+    unsigned installed, deleted, released, connected, registered, extended, control, issued;
     u32 status[7];
     u64 deadline;
 } ScManagerState;
@@ -136,6 +138,9 @@ static unsigned sc_report_status(u32 status[7], Message *m, unsigned type, int i
         next[i] = decode(m->data + 4 * i, 4);
     unsigned before = status[1], after = next[1];
     unsigned supported = ScAcceptStop | (interactive ? ScAcceptPause | ScAcceptParam : 0);
+    if (status == scm.status && type == ServiceOwn && boot_service && workspace &&
+        service_client_package[0] && scm.extended)
+        supported |= ScAcceptSession;
     if (next[0] != type || after < ServiceStopped ||
         after > (interactive ? ServicePaused : ServiceRunning) || (next[2] & ~supported) ||
         (after == ServiceStarting && before != ServiceStarting) ||
@@ -284,6 +289,9 @@ static unsigned own_worker(ScManagerState *server, Message *m, unsigned n) {
             return 1083;
         if (server->registered)
             return 1056;
+        if (m->a > 1)
+            return 87;
+        server->extended = m->a;
         server->registered = 1;
         m->value = ScStatusHandle;
         return 0;
@@ -293,6 +301,11 @@ static unsigned own_worker(ScManagerState *server, Message *m, unsigned n) {
     if (m->op == ScAcknowledge) {
         if (!server->issued || !server->control)
             return 87;
+        if (server == &scm && sc_session_command(server->control)) {
+            if (n || m->b || m->c || m->value)
+                return 87;
+            return sc_session_reply(m);
+        }
         server->control = server->issued = 0;
         if (server == &scm)
             sc_complete(m->a);

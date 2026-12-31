@@ -1,0 +1,12 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+CloseHandle
+CreateEventW
+GetLastError
+SetEvent
+WaitForMultipleObjects
+ExitProcess
+GetCurrentThreadId
+GetCurrentProcessId
+ProcessIdToSessionId
+WaitForSingleObject
