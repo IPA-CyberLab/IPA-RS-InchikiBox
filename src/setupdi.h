@@ -151,8 +151,8 @@ static int setup_property(const DeviceSet *set, const u64 *a, int wide) {
         return error(13); // ERROR_INVALID_DATA
     return copy_device_value(&v, a[3], a[4], a[5], a[6]) || error(122);
 }
-static int setup_typed_property(const DeviceSet *set, const u64 *a, int list) {
-    u32 status = setup_input(set, a[1], 0);
+static int setup_typed_property(const DeviceSet *set, const u64 *a, int list, int interface) {
+    u32 status = setup_input(set, a[1], interface);
     if (status)
         return error(status);
     if ((u32)a[list ? 5 : 7])
@@ -161,15 +161,17 @@ static int setup_typed_property(const DeviceSet *set, const u64 *a, int list) {
     unsigned room = a[list ? 3 : 5];
     if (!dest && room)
         return error(SetupBadBuffer);
+    BusProperties properties =
+        interface ? interface_properties(&set->interface_id, set->interface) : node_properties(0);
     if (list)
-        return device_key_list(0, dest, room, a[4]) || error(122);
+        return device_key_list(properties, dest, room, a[4]) || error(122);
     if (!a[2] || !a[3])
         return error(87);
-    int prop = device_key(a[2], 0);
+    int prop = device_key(a[2], properties);
     if (prop < 0)
         return error(prop == KeyInvalid ? 0xe0000209u : 1168);
     DeviceValue v;
-    typed_device_value(prop, 0, &v);
+    typed_device_value(prop, properties, &v);
     return copy_device_value(&v, a[3], dest, room, a[6]) || error(122);
 }
 static u64 setup_api(unsigned id, const u64 *a) {
@@ -198,7 +200,10 @@ static u64 setup_api(unsigned id, const u64 *a) {
         return setup_detail(set, a, id == ApiSetupDiGetDeviceInterfaceDetailW ? 2 : 1);
     case ApiSetupDiGetDevicePropertyW:
     case ApiSetupDiGetDevicePropertyKeys:
-        return setup_typed_property(set, a, id == ApiSetupDiGetDevicePropertyKeys);
+        return setup_typed_property(set, a, id == ApiSetupDiGetDevicePropertyKeys, 0);
+    case ApiSetupDiGetDeviceInterfacePropertyW:
+    case ApiSetupDiGetDeviceInterfacePropertyKeys:
+        return setup_typed_property(set, a, id == ApiSetupDiGetDeviceInterfacePropertyKeys, 1);
     case ApiSetupDiGetDeviceRegistryPropertyW:
     case ApiSetupDiGetDeviceRegistryPropertyA:
         return setup_property(set, a, id == ApiSetupDiGetDeviceRegistryPropertyW);

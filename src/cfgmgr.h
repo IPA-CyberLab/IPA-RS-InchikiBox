@@ -1,6 +1,6 @@
 // CFGMGR32 returns CONFIGRET, independent of the Win32 last-error slot.
 // A snapshot contains no guest pointer, host device or physical machine ID.
-enum { CmPointer = 3, CmFlags = 4, CmSmall = 26 };
+enum { CmPointer = 3, CmFlags = 4, CmSmall = 26, CmNoInterface = 55 };
 static int interface_snapshot(ComGuid *id) {
     if (!pnp_mode)
         return 0;
@@ -8,7 +8,7 @@ static int interface_snapshot(ComGuid *id) {
     if (!rpc(&m) || m.n != sizeof id->data)
         fail("PnP class query", m.n);
     memcpy(id->data, m.data, m.n);
-    return 1;
+    return !!m.value;
 }
 // Identifiers are session-local tokens for the virtual root and its one
 // child. No host hardware identifiers enter a PE or an RPC response.
@@ -117,10 +117,10 @@ static u32 config_property(const u64 *a, int wide) {
     unsigned room = load(a[4], 4);
     return copy_device_value(&v, a[2], a[3], room, a[4]) ? 0 : CmSmall;
 }
-static u32 config_typed_property(const u64 *a, int list) {
+static u32 config_typed_property(const u64 *a, int list, int interface) {
     u64 bytes = a[list ? 2 : 4];
     u64 dest = a[list ? 1 : 3];
-    if (!bytes || (!list && (!a[1] || !a[2])))
+    if (!bytes || (interface && !a[0]) || (!list && (!a[1] || !a[2])))
         return CmPointer;
     if ((u32)a[list ? 3 : 5])
         return CmFlags;
@@ -128,21 +128,39 @@ static u32 config_typed_property(const u64 *a, int list) {
     if (!dest && room)
         return CmPointer;
     ComGuid guid;
-    int root = (u32)a[0] == CmRoot;
-    if (!root && ((u32)a[0] != CmDevice || !interface_snapshot(&guid)))
-        return CmNoNode;
+    BusProperties properties;
+    if (interface) {
+        // Resolve only the exact user path issued by this session. No host
+        // device is involved and the private kernel alias is not a user name.
+        int active = interface_snapshot(&guid);
+        if (!active)
+            return CmNoInterface;
+        u16 path[PnpUnits + 1] = {0};
+        pnp_name(&guid, 0, path);
+        if (!config_text_is(a[0], 2, path))
+            return CmNoInterface;
+        properties = interface_properties(&guid, active);
+    } else {
+        int root = (u32)a[0] == CmRoot;
+        if (!root && ((u32)a[0] != CmDevice || !interface_snapshot(&guid)))
+            return CmNoNode;
+        properties = node_properties(root);
+    }
     if (list)
-        return device_key_list(root, dest, room, bytes) ? 0 : CmSmall;
-    int prop = device_key(a[1], root);
+        return device_key_list(properties, dest, room, bytes) ? 0 : CmSmall;
+    int prop = device_key(a[1], properties);
     if (prop < 0)
         return prop == KeyInvalid ? 53 : 37;
     DeviceValue v;
-    typed_device_value(prop, root, &v);
+    typed_device_value(prop, properties, &v);
     return copy_device_value(&v, a[2], dest, room, bytes) ? 0 : CmSmall;
 }
 static u32 config_manager(unsigned id, const u64 *a) {
     if (id == ApiCM_Get_DevNode_PropertyW || id == ApiCM_Get_DevNode_Property_Keys)
-        return config_typed_property(a, id == ApiCM_Get_DevNode_Property_Keys);
+        return config_typed_property(a, id == ApiCM_Get_DevNode_Property_Keys, 0);
+    if (id == ApiCM_Get_Device_Interface_PropertyW ||
+        id == ApiCM_Get_Device_Interface_Property_KeysW)
+        return config_typed_property(a, id == ApiCM_Get_Device_Interface_Property_KeysW, 1);
     if (id == ApiCM_Get_DevNode_Registry_PropertyW || id == ApiCM_Get_DevNode_Registry_PropertyA)
         return config_property(a, id == ApiCM_Get_DevNode_Registry_PropertyW);
     if (id >= ApiCM_Locate_DevNodeW && id <= ApiCM_Get_Sibling)

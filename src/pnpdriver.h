@@ -122,11 +122,12 @@ static u32 pnp_typed_property(const u64 *a) {
         return 0xc000000d;
     if ((u32)a[2] && (u32)a[2] != 0x411)
         return 0xc00000bb; // The bus has only neutral and Japanese data.
-    int prop = device_key(a[1], 0);
+    BusProperties properties = node_properties(0);
+    int prop = device_key(a[1], properties);
     if (prop < 0)
         return prop == KeyInvalid ? 0xc000000d : 0xc0000034;
     DeviceValue v;
-    typed_device_value(prop, 0, &v);
+    typed_device_value(prop, properties, &v);
     if (!copy_device_value(&v, 0, a[5], a[4], a[6]))
         return 0xc0000023;
     save(a[7], 4, v.type);

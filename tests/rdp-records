@@ -8,11 +8,12 @@ sample=build/rdp-profile.tsv
 if [[ $# == 1 && ($1 == --desk720 || $1 == --notebook || $1 == --panel || $1 == --panelarm) ]]; then
     reader+=("$1")
     sample="build/${1#--}-profile.tsv"
-    if [[ $1 == --notebook ]]; then
-        # Archives made with the same notebook payload and runtime commit.
-        ref=fb73f293aba8697310f21a7b2565785ca5c41b79
+    if [[ $1 != --desk720 ]]; then
+        # Check saved measurements from the release that produced them.
+        ref=97f4cb0a05b9e2eab5b51d0521d1d1fe640e6d5a
+        if [[ $1 == --notebook ]]; then ref=fb73f293aba8697310f21a7b2565785ca5c41b79; fi
         for source in local ci; do
-            file=docs/notebook-fb73f293-$source.tsv
+            file=docs/${1#--}-${ref:0:8}-$source.tsv
             "${reader[@]}" "saved-$source" "$ref" <"$file" | cmp - "$file"
         done
     fi

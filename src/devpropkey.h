@@ -9,6 +9,8 @@ enum {
     KeyStringList = 0x2012,
     KeyInstance = BusPropertyLimit,
     KeyParent,
+    KeyInterfaceEnabled,
+    KeyInterfaceClass,
     KeyMissing = -1,
     KeyInvalid = -2
 };
@@ -44,39 +46,69 @@ static const BusKey bus_keys[] = {
     {&device_namespace, 28, BusExclusive},
     {&device_namespace, 29, BusCharacteristics},
 };
-static unsigned bus_key_count(int root) {
-    return root ? 1 : sizeof bus_keys / sizeof *bus_keys;
+// The interface's class GUID belongs to the registered endpoint. It
+// differs from the setup class GUID on the device node. This virtual
+// driver registers no reference string or interface friendly name.
+static const ComGuid interface_namespace = {{0x6e, 0x51, 0x6e, 0x02, 0x14, 0xb8, 0x4b, 0x41, 0x83,
+                                             0xcd, 0x85, 0x6d, 0x6f, 0xef, 0x48, 0x22}};
+static const BusKey interface_keys[] = {
+    {&interface_namespace, 3, KeyInterfaceEnabled},
+    {&interface_namespace, 4, KeyInterfaceClass},
+};
+typedef struct {
+    const BusKey *keys;
+    unsigned count;
+    int root, enabled;
+    const ComGuid *interface_id;
+} BusProperties;
+static BusProperties node_properties(int root) {
+    unsigned n = root ? 1 : sizeof bus_keys / sizeof *bus_keys;
+    return (BusProperties){.keys = bus_keys, .count = n, .root = root};
 }
-static int device_key_list(int root, u64 dest, unsigned capacity, u64 count) {
-    unsigned n = bus_key_count(root);
+static BusProperties interface_properties(const ComGuid *id, int enabled) {
+    return (BusProperties){.keys = interface_keys,
+                           .count = sizeof interface_keys / sizeof *interface_keys,
+                           .interface_id = id,
+                           .enabled = enabled};
+}
+static int device_key_list(BusProperties set, u64 dest, unsigned capacity, u64 count) {
+    unsigned n = set.count;
     if (count)
         save(count, 4, n);
     if (!dest || capacity < n)
         return 0;
     u8 *out = access_at(dest, n * KeyStride, W);
     for (unsigned i = 0; i < n; ++i, out += KeyStride) {
-        memcpy(out, bus_keys[i].format->data, 16);
-        encode(out + 16, 4, bus_keys[i].pid);
+        memcpy(out, set.keys[i].format->data, 16);
+        encode(out + 16, 4, set.keys[i].pid);
     }
     return 1;
 }
-static int device_key(u64 key, int root) {
+static int device_key(u64 key, BusProperties set) {
     const u8 *in = access_at(key, KeyStride, R);
     ComGuid format;
     memcpy(format.data, in, 16);
     unsigned pid = decode(in + 16, 4);
     if (pid < 2)
         return KeyInvalid;
-    for (unsigned i = 0; i < bus_key_count(root); ++i) {
-        const BusKey *k = bus_keys + i;
+    for (unsigned i = 0; i < set.count; ++i) {
+        const BusKey *k = set.keys + i;
         if (k->pid == pid && interface_equal(&format, k->format))
             return k->property;
     }
     return KeyMissing;
 }
-static void typed_device_value(unsigned prop, int root, DeviceValue *v) {
-    if (prop == KeyInstance || prop == KeyParent) {
-        int parent = root || prop == KeyParent;
+static void typed_device_value(unsigned prop, BusProperties set, DeviceValue *v) {
+    if (prop == KeyInterfaceClass) {
+        v->type = KeyGuid;
+        v->size = 16;
+        memcpy(v->data, set.interface_id->data, 16);
+    } else if (prop == KeyInterfaceEnabled) {
+        v->type = KeyBoolean;
+        v->size = 1;
+        v->data[0] = set.enabled ? 0xff : 0;
+    } else if (prop == KeyInstance || prop == KeyParent) {
+        int parent = set.root || prop == KeyParent;
         const u16 *text = parent ? cm_root : pnp_instance;
         v->type = KeyString;
         v->size = parent ? sizeof cm_root : sizeof pnp_instance;

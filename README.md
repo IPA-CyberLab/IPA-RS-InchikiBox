@@ -324,7 +324,9 @@ build/inchiki --service-group S1,S3,S2,S0 tests/scgroup/x86_64/controller.exe te
 
 `build/inchiki --pnp-device tests/devprops/aarch64.exe tests/propdriver/x86_64.sys` では、自作 SYS が接続時に読む 9 項目と、自作アプリが起動後に読む 12 項目を検査します。日本語の装置名、複数の互換 ID、クラス GUID、バッファ不足、未登録の値を含みます。ホストには装置を登録しません。
 
-`tests/pnp-devices` で 3 種のアプリとそれぞれの SYS を両 ISA で組み合わせます。`--measure` を付けると前の 2 種の計 8 通りを個別に計測します。事前に `tools/unit` でホスト用の計測プログラムを生成してください。[3 環境の 24 件](docs/devices-91f9a158.tsv) は `tests/device-records` で照合できます。
+`build/inchiki --pnp-device tests/ifacekeys/x86_64.exe tests/pnp/aarch64/pad.sys` では [有効なデバイスインターフェイスの属性](docs/design.md#デバイスインターフェイスの属性) を SetupAPI と構成マネージャーの両方で調べます。
+
+`tests/pnp-devices` で 5 種の自作アプリをそれぞれ x64 と ARM64 にし、自作 SYS の 2 形式と組み合わせます。`--measure` を付けると各ホストで 20 通りを個別に計測します。事前に `tools/unit` でホスト用の計測プログラムを生成してください。[以前の 2 種、3 環境の 24 件](docs/devices-91f9a158.tsv) は `tests/device-records` で照合できます。
 
 `tests/driver-service` では仮想サービスを介して装置を 2 回起動・停止します。1 組の実行例です。
 

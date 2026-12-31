@@ -4200,3 +4200,12 @@ Windows 11 26H2 日本語の Win64 ABI を対象に、2026-12-31 に以下を確
 2026-12-31。配信前の [RGB24 エンコーダー](../src/updates.h) で、同一色と前フレームからのコピーを 16 画素ずつ比較する。同一色の探索では同じ列を 1 画素（3 バイト）ずらして照合する。差が出た場合は先頭の相違を含む画素の手前で打ち切る。リテラルは次の画素や前フレームと一致する成分がなければ 5 画素をまとめて進める。一成分でも一致すれば、そのグループを画素ごとに再判定する。いずれも先読みはレコードと画面の端までに制限した。
 
 既存の Ubuntu Clang 18.1.3 で [Clang 18.1 系のベクトル型](https://releases.llvm.org/18.1.8/tools/clang/docs/LanguageExtensions.html#vectors-and-extended-vectors) と同系統の [整数ベクトルの縮約](https://releases.llvm.org/18.1.8/tools/clang/docs/LanguageExtensions.html#reduction-builtins) を使う。アラインメントを仮定せず固定長のバイトコピーで読む。両ホスト向けの命令選択は既定のターゲット設定で行い、CPU 固有の追加オプションは付けない。ゲスト側のコードや処理方式、更新形式、受信側は変更しない。短い繰り返しでは比較の準備に時間がかかるため、既知の 2 画素と直後の変化を先に扱う。
+
+### デバイスインターフェイスの属性
+
+2026-12-31。公開されている Windows Vista 以降の規約を両 Win64 ABI に適用する。自作のバスが有効なインターフェイスを公開してから取り外しが始まるまでを対象にする。
+
+- [SetupDiGetDeviceInterfacePropertyKeys](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdigetdeviceinterfacepropertykeys) と [SetupDiGetDeviceInterfacePropertyW](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdigetdeviceinterfacepropertyw) は、デバイス情報セットとそのセットが列挙したインターフェイスの対応を検査する。失敗時は Win32 エラーを設定する。
+- [CM_Get_Device_Interface_Property_KeysW](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_get_device_interface_property_keysw) と [CM_Get_Device_Interface_PropertyW](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_get_device_interface_propertyw) は、セッションの仮想バスが公開したパスと照合する。セット破棄後も装置が有効な間は照会できる。CONFIGRET とスレッドの最終エラーは別に扱う。キー一覧の単位は 20 バイトの構造体の個数、値の単位はバイト数。
+- [有効状態](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/devpkey-deviceinterface-enabled) は 1 バイト、[インターフェイスのクラス GUID](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/devpkey-deviceinterface-classguid) は SYS が登録した 16 バイトで、装置本体のセットアップクラスとは異なる。[FriendlyName](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/devpkey-deviceinterface-friendlyname) はこの装置に登録していない。未登録の名前、無効期間中の照会、複数のインターフェイスを持つ実機への一般化は未検証。
+- キーと戻り値の数値は Microsoft win32metadata `0a23c13af1db90043d98f5824f42802332ff113e` の [devpkey.h](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/shared/devpkey.h) と [cfgmgr32.h](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/um/cfgmgr32.h) で確認した。ヘッダー自体の取り込みはない。
