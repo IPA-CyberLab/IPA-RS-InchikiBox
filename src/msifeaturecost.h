@@ -113,7 +113,7 @@ static u32 msi_component_cost(unsigned id, const u64 *a) {
     if (!components || !components->data || components->rows > ChoiceComponents)
         return MsiInvalid;
     unsigned row;
-    u32 status = msi_selection_index(db, components, a[1], wide, 1607, &row);
+    u32 status = msi_selection_index(db, components, a[1], wide, 1607, 0, &row);
     if (status)
         return status;
     if ((u32)a[2])
@@ -147,7 +147,8 @@ static u32 msi_feature_cost(unsigned id, const u64 *a) {
         components->rows > ChoiceComponents || files->rows > FileCount)
         return MsiInvalid;
     unsigned index;
-    u32 status = msi_selection_index(db, features, a[1], id == ApiMsiGetFeatureCostW, 1606, &index);
+    u32 status =
+        msi_selection_index(db, features, a[1], id == ApiMsiGetFeatureCostW, 1606, 2711, &index);
     if (status) {
         if (status == 1606)
             save(a[4], 4, 0);

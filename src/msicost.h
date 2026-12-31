@@ -101,14 +101,14 @@ static __attribute__((noinline)) u32 cost_query(unsigned id, const u64 *a) {
         int installed = -1, action = -1;
         if (s->cost_step == CostDone) {
             if (!cost_state(s, key, feature, &installed, &action))
-                return missing;
+                return msi_missing(missing, 2711, key);
         } else {
             status = cost_load(&plan);
             if (status)
                 return status;
             MsiTable *t = feature ? plan.features : plan.components;
             if (msi_find_named(&plan, t, key) == t->rows)
-                return missing;
+                return msi_missing(missing, 2711, key);
         }
         access_at(a[2], 4, W);
         access_at(a[3], 4, W);
@@ -141,6 +141,6 @@ static __attribute__((noinline)) u32 cost_query(unsigned id, const u64 *a) {
     }
     MsiText path = msi_cost_path(s, key, source_path);
     if (!path.n)
-        return 267;
+        return msi_missing(267, 2727, key);
     return msi_copy_text(path.s, path.n, wide, a[2], a[3]);
 }

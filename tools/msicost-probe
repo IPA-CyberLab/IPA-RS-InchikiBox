@@ -8,7 +8,8 @@ elif [[ $# == 1 && $1 == --attributes ]]; then suite=msiattrset
 elif [[ $# == 1 && $1 == --space ]]; then suite=msidiskreq
 elif [[ $# == 1 && $1 == --component-space ]]; then suite=msispaceapi
 elif [[ $# == 1 && $1 == --errors ]]; then suite=msifault
-elif (($#)); then echo 'usage: tools/msicost-probe [--targets|--components|--attributes|--space|--component-space|--errors]' >&2; exit 2; fi
+elif [[ $# == 1 && $1 == --error-state ]]; then suite=msifaultstate
+elif (($#)); then echo 'usage: tools/msicost-probe [--targets|--components|--attributes|--space|--component-space|--errors|--error-state]' >&2; exit 2; fi
 tools/toolchain
 mkdir -p build/$suite
 if [[ ! -e build/msipkg/PACKAGES.sha256 ]]; then tools/author-msi; fi

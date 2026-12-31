@@ -22,6 +22,8 @@ static u64 installer_api(unsigned id, const u64 *a) {
         case ApiMsiGetMode:
         case ApiMsiProcessMessage:
             break;
+        case ApiMsiGetLastErrorRecord:
+            return borrowed_package ? msi_last_record() : 0;
         case ApiMsiGetActiveDatabase:
             return 0;
         case ApiMsiEvaluateConditionA:
@@ -57,7 +59,10 @@ static u64 installer_api(unsigned id, const u64 *a) {
             fail("unsupported scheduled MSI API", id);
         }
     }
+    msi_error_begin(id);
     switch (id) {
+    case ApiMsiGetLastErrorRecord:
+        return msi_last_record();
     case ApiMsiConfigureProductW:
     case ApiMsiConfigureProductA:
     case ApiMsiConfigureProductExW:

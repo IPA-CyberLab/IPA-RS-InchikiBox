@@ -12,7 +12,7 @@ static u32 msi_set_feature_attributes(unsigned id, const u64 *a) {
         return MsiInvalid;
     unsigned i;
     u32 status =
-        msi_selection_index(db, features, a[1], id == ApiMsiSetFeatureAttributesW, 1606, &i);
+        msi_selection_index(db, features, a[1], id == ApiMsiSetFeatureAttributesW, 1606, 0, &i);
     if (status)
         return status;
     u32 attrs = a[2], preference = attrs & 7;

@@ -4513,3 +4513,9 @@ Windows 参照側の `msiattrset` は、試験用の親が空の専用ディレ�
 2026-12-31。Windows Installer 5.0 の [MsiEnumComponentCostsW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msienumcomponentcostsw) と [MsiVerifyDiskSpace](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiverifydiskspace) を上記の自作試験で補った。新規ファイルだけを置く既存の限定モデルで、`MsiVerifyDiskSpace` はその時点のゲスト容量に照らして計算する。結果の公開と選択の固定は `InstallValidate` で行う。再計算開始時に前回の公開を取り消す。機械状態を無視するセッションの `InstallValidate` は参照値 1626 で止め、ボリュームを照会しない。
 
 `MsiEnumComponentCostsW/A` は検証後の名前付き部品について仮想 C ドライブだけを列挙する。通常ファイルの割当を 512 バイト単位で返す。新規書き込みで作業ファイルをゲスト上に作らない構成に限定。文字数に終端は含めず、短いバッファでも容量を返す。未計算・列挙終了・未知の部品での出力引数は参照機での番兵値を維持する。仕様の説明と異なる部分は対象の日本語版でも確認が要る。機械側のキャッシュを含む全体の集計（空・NULL 名）は 50。複数ドライブ、置換・削除・修復、媒体から実行する部品は未対応。容量不足時の検証エラー 1603 と未選択の既定状態での容量は手元の仮仕様。
+
+## インストーラーの直前のエラー記録
+
+2026-12-31。Windows Installer 5.0 の [MsiGetLastErrorRecord](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetlasterrorrecord) と [エラー番号とフィールド](https://learn.microsoft.com/en-us/windows/win32/msi/windows-installer-error-messages) を参照した。Win32 の最終エラーとは別にプロセスが保持する。対象 API 呼び出しの開始時に古い記録を消し、対応済みの失敗では番号と文字列をコピーする。取り出すときに 1 回だけ通常のレコードを割り当て、容量が足りないときは途中のフィールドを解放する。パッケージを借りる自作 DLL は一時的に独立の記録を使用し、戻るときに破棄する。スレッドやセッションのアクセス制限は維持する。
+
+実装範囲は自作パッケージ内の機能・部品・フォルダー名、SELECT の列・テーブル名、FROM 欠落の一部。エラー 1607 と一緒に取得する番号は両参照環境の観測から照会時は 2711、設定時は 2709。未対応の SQL、引数異常、全種類のレコード生成、表示用のローカライズは未検証。更新対象の未対応な失敗では以前の記録を返さない。ハンドル枯渇、フィールド枯渇の上限はこの実装の値。

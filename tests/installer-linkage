@@ -92,10 +92,7 @@ cmp "$dir"/{x86_64,aarch64}.txt
 for cpu in x86_64 aarch64; do
     timeout 16 build/inchiki "tests/msiplanslots/$cpu.exe" </dev/null >"$dir/$cpu.txt" 2>"$dir/err"
     [[ ! -s $dir/err ]]
-    {
-        printf '%s' "$(cut -d, -f1-25 tests/msiplanslots/observed.txt)"
-        printf ',0,%s' "$(cut -d, -f27-32 tests/msiplanslots/observed.txt)"
-    } >"$dir/expected"
+    printf '%s' "$(cat tests/msiplanslots/observed.txt)" >"$dir/expected"
     cmp "$dir/expected" "$dir/$cpu.txt"
     echo "MSI feature export $cpu $(cat "$dir/$cpu.txt")"
 done

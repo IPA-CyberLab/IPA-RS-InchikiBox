@@ -1,7 +1,7 @@
 // Lookups are confined to the immutable tables that CostFinalize
 // validated. Neither a stale handle nor a missing key changes the plan.
 static u32 msi_selection_index(MsiData *db, MsiTable *t, u64 address, int wide, unsigned missing,
-                               unsigned *index) {
+                               unsigned code, unsigned *index) {
     if (!address)
         return 87;
     unsigned n;
@@ -15,7 +15,7 @@ static u32 msi_selection_index(MsiData *db, MsiTable *t, u64 address, int wide, 
             return 0;
         }
     }
-    return missing;
+    return msi_missing(missing, code, key);
 }
 static u32 msi_set_component(unsigned id, const u64 *a) {
     MsiSession *s = msi_session(a[0]);
@@ -32,7 +32,7 @@ static u32 msi_set_component(unsigned id, const u64 *a) {
         return MsiInvalid;
     unsigned row;
     u32 status =
-        msi_selection_index(db, components, a[1], id == ApiMsiSetComponentStateW, 1607, &row);
+        msi_selection_index(db, components, a[1], id == ApiMsiSetComponentStateW, 1607, 2709, &row);
     if (status)
         return status;
     u32 state = a[2];

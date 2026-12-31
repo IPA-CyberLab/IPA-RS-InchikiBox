@@ -1,0 +1,17 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiSetInternalUI
+MsiOpenPackageExW
+MsiCloseHandle
+MsiSetPropertyW
+MsiDoActionW
+MsiGetActiveDatabase
+MsiGetFeatureStateA
+MsiGetLastErrorRecord
+MsiDatabaseOpenViewA
+MsiRecordGetFieldCount
+MsiRecordGetInteger
+MsiRecordGetStringW
+MsiRecordSetInteger
+MsiRecordIsNull
+MsiCreateRecord

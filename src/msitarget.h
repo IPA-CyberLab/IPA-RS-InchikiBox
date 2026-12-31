@@ -48,7 +48,7 @@ static __attribute__((noinline)) u32 msi_set_target(unsigned id, const u64 *a) {
                                               (MsiText){msi.scratch, n}))
         row++;
     if (row == s->cost_folders)
-        return 267;
+        return msi_missing(267, 2727, (MsiText){msi.scratch, n});
     status = msi_read_text(a[2], wide, &n);
     if (status)
         return status;

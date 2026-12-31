@@ -4,7 +4,7 @@
 set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki
-for probe in msicomponent msiattrset msidiskreq msispacelimit msispaceapi msifault; do
+for probe in msicomponent msiattrset msidiskreq msispacelimit msispaceapi msifault msifaultstate; do
     (cd tests/"$probe" && sha256sum -c --strict --quiet SHA256SUMS)
 done
 work=$(mktemp -d)
@@ -19,12 +19,11 @@ for cpu in x86_64 aarch64; do
     for probe in msicomponent msiattrset; do
         check "$(cat tests/$probe/runtime.txt)" "tests/$probe/$cpu.exe"
     done
+    check '2,73,62,256,2235' "tests/msifaultstate/$cpu.exe"
     check "$(cat tests/msiattrset/runtime.txt)" --args parent "tests/msiattrset/$cpu.exe"
-    for probe in msidiskreq msispaceapi; do
+    for probe in msidiskreq msispaceapi msifault; do
         check "$(cat tests/$probe/observed.txt)" "tests/$probe/$cpu.exe"
     done
-    # Check GetLastError until the record API is implemented.
-    check '0,127' "tests/msifault/$cpu.exe"
 done
 unset_cost=0,2147483648
 for suite in msichoice msirank; do

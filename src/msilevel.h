@@ -31,7 +31,7 @@ static u32 msi_set_choice(unsigned id, const u64 *a) {
     } else {
         unsigned i;
         u32 status =
-            msi_selection_index(db, features, a[1], id == ApiMsiSetFeatureStateW, 1606, &i);
+            msi_selection_index(db, features, a[1], id == ApiMsiSetFeatureStateW, 1606, 2711, &i);
         if (status)
             return status;
         u32 state = a[2];

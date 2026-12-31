@@ -1,5 +1,6 @@
 #include "msistorage.h"
 #include "msiselect.h"
+#include "msierror.h"
 #include "msisummary.h"
 enum { MsiDatabase = 2, MsiView = 3, MsiSummary = 4, MsiPackage = 5, MsiProduct = 6, MsiBooks = 2 };
 static Name msi_paths[MsiBooks];
@@ -297,8 +298,9 @@ static u32 msi_database_api(unsigned id, const u64 *a) {
     if (id != ApiMsiDatabaseOpenViewW && id != ApiMsiDatabaseOpenViewA)
         fail("unsupported MSI database operation", id);
     MsiSelect select;
-    if (!sql_parse(&select, db, text) && !msi_select_stream(&select, db, text))
-        return MsiSyntax;
+    MsiSqlError problem = {0};
+    if (!sql_prepare(&select, db, text, &problem) && !msi_select_stream(&select, db, text))
+        return msi_failure(MsiSyntax, problem.code, problem.name, text);
     MsiCached *reader = msi_cache_reader(o->count);
     // A cached catalog supplies relational data. Its streams are not
     // handles on the original installation medium.

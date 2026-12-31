@@ -2,7 +2,6 @@
 // No action may be imported eagerly by the service or a sibling DLL.
 static Name action_keys[LibraryLimit];
 static unsigned action_count;
-static u32 borrowed_package;
 // A dedicated service has already started its dispatcher and main thread
 // before the first action. Thread slots are never recycled in this PE.
 static unsigned resident_first_helper;
@@ -144,11 +143,11 @@ static u32 msi_call_dll(MsiPlan *p, MsiText source, MsiText target) {
     unsigned first_worker = thread_count;
     if (resident_actions && !resident_first_helper)
         resident_first_helper = first_worker;
-    borrowed_package = p->session->token;
+    msi_borrow(p->session->token);
     if (!loaded && !activate_library(slot)) {
         if (thread_count != first_worker)
             fail("MSI DLL failed attach after thread creation", first_worker);
-        borrowed_package = 0;
+        msi_borrow(0);
         return msi_dll_stop(p, 1603, failed_attach);
     }
     // One process lifetime for every approved sibling. No worker can
@@ -172,7 +171,7 @@ static u32 msi_call_dll(MsiPlan *p, MsiText source, MsiText target) {
         if (thread_count != before_detach)
             fail("thread created during MSI DLL detach", before_detach);
     }
-    borrowed_package = 0;
+    msi_borrow(0);
     // A request to skip all remaining operations (259) is outside this
     // transaction profile. It must not allow an incomplete file commit.
     if (result == 259)

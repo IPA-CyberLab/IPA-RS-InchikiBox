@@ -73,7 +73,16 @@ static u32 sql_find_value(const MsiData *db, MsiText text) {
             return i;
     return ~0u;
 }
-static int sql_parse(MsiSelect *view, MsiData *db, MsiText text) {
+typedef struct {
+    unsigned code;
+    MsiText name;
+} MsiSqlError;
+static int sql_diagnose(MsiSqlError *problem, unsigned code, MsiText name) {
+    if (problem)
+        *problem = (MsiSqlError){code, name};
+    return 0;
+}
+static int sql_prepare(MsiSelect *view, MsiData *db, MsiText text, MsiSqlError *problem) {
     MsiSql q = {text.s, text.n, 0};
     MsiText names[MsiColumns];
     *view = (MsiSelect){.db = db};
@@ -83,23 +92,26 @@ static int sql_parse(MsiSelect *view, MsiData *db, MsiText text) {
     if (!star) {
         do {
             MsiText name = sql_identifier(&q);
+            if (!name.n && !view->count && q.pos == q.n)
+                return sql_diagnose(problem, 2238, (MsiText){0});
             if (!name.n || view->count == MsiColumns)
                 return 0;
             names[view->count++] = name;
         } while (sql_char(&q, ','));
     }
     if (!sql_keyword(&q, "FROM"))
-        return 0;
-    MsiTable *t = msi_query_table(db, sql_identifier(&q));
+        return sql_diagnose(problem, 2238, (MsiText){0});
+    MsiText name = sql_identifier(&q);
+    MsiTable *t = msi_query_table(db, name);
     if (!t)
-        return 0;
+        return name.n ? sql_diagnose(problem, 2228, name) : 0;
     view->table = t;
     if (star)
         view->count = t->count;
     for (unsigned i = 0; i < view->count; i++) {
         int k = star ? (int)i : msi_column(t, names[i]);
         if (k < 0)
-            return 0;
+            return sql_diagnose(problem, 2235, names[i]);
         view->columns[i] = k;
     }
     sql_space(&q);
@@ -136,6 +148,9 @@ static int sql_parse(MsiSelect *view, MsiData *db, MsiText text) {
     }
     sql_space(&q);
     return q.pos == q.n;
+}
+static int sql_parse(MsiSelect *view, MsiData *db, MsiText text) {
+    return sql_prepare(view, db, text, 0);
 }
 static u32 sql_execute(MsiSelect *v, MsiObject *params) {
     u32 value = v->literal;

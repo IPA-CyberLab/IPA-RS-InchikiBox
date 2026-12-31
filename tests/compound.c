@@ -13,6 +13,7 @@ static _Noreturn void fail(const char *s, u64 x) {
 #include "../src/msistorage.h"
 #include "../src/msisummary.h"
 #include "../src/msiselect.h"
+#include "../src/msierror.h"
 #include "../src/msimodify.h"
 #define B u8
 #define W u16
@@ -380,6 +381,32 @@ static void catalog_storage(void) {
     CHECK(!one_reference(2) && !remote.cf.limit);
     CHECK(remote.tail == begin && db.used == MsiUnits && !db.strings[2].n);
 }
+static void error_scopes(void) {
+    CHECK(!msi_last_record());
+    CHECK(msi_missing(1607, 2709, MSI_LITERAL("Parent")) == 1607);
+    msi_borrow(17);
+    CHECK(!msi_last_record());
+    CHECK(msi_missing(1606, 2711, MSI_LITERAL("Child")) == 1606);
+    msi_error_begin(ApiMsiGetPropertyA);
+    MsiObject *o = msi_lookup(msi_last_record());
+    CHECK(o && !msi_last_record() && msi_integer(msi_cell(o->token, 1)) == 2711);
+    msi_release(o);
+    CHECK(msi_missing(267, 2727, MSI_LITERAL("ChildDir")) == 267);
+    msi_borrow(0);
+    msi_borrow(18);
+    CHECK(!msi_last_record());
+    msi_error_begin(ApiMsiViewModify);
+    msi_borrow(0);
+    o = msi_lookup(msi_last_record());
+    CHECK(o && msi_integer(msi_cell(o->token, 1)) == 2709);
+    MsiCell *cell = msi_cell(o->token, 2);
+    CHECK(cell &&
+          msi_same((MsiText){msi.pool + cell->offset, cell->length}, MSI_LITERAL("Parent")));
+    msi_release(o);
+    CHECK(msi_missing(267, 2727, MSI_LITERAL("Old")) == 267);
+    msi_error_begin(ApiMsiGetSummaryInformationA);
+    CHECK(!msi_last_record());
+}
 static void localized_record(void) {
     // A half-width katakana occupies one byte. Only the middle four
     // UTF-16 units belong to the field. The next two are independent.
@@ -413,6 +440,7 @@ static void localized_record(void) {
     thread_memory = saved;
 }
 void boot(void) {
+    error_scopes();
     localized_record();
     catalog();
     info_set();
