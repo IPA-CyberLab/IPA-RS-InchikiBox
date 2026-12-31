@@ -10,7 +10,7 @@ elif (( $# )); then
     exit 2
 fi
 tools/preflight build/inchiki
-for suite in pnp device cfglists setupdev setupnone devprops propdriver devkeys keydriver keynone ifacekeys ifacenone; do
+for suite in pnp device cfglists setupdev setupnone devprops propdriver devkeys keydriver keynone ifacekeys ifacenone ifacedriver; do
     (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 tmp=$(mktemp -d)
@@ -42,6 +42,7 @@ for client in x86_64 aarch64; do
     timeout 6 build/inchiki "tests/cfglists/$client.exe" </dev/null >"$tmp/$client.list"
     check "typed-sys-$client" 255 'expected PE32+ executable' "tests/keydriver/$client.sys"
     check "typed-empty-$client" 1 '' "tests/devkeys/$client.exe"
+    check "interface-sys-$client" 255 'expected PE32+ executable' "tests/ifacedriver/$client.sys"
     check "interface-empty-$client" 1 '' "tests/ifacekeys/$client.exe"
     for reader in keynone ifacenone; do
         timeout 6 build/inchiki "tests/$reader/$client.exe" </dev/null >"$tmp/$client.keys" 2>"$tmp/$client.log"
@@ -60,6 +61,8 @@ for client in x86_64 aarch64; do
             check "typed-$client-$sys" 0 '' --pnp-device "tests/devkeys/$client.exe" "tests/keydriver/$sys.sys"
             echo "Typed properties app=$client SYS=$sys 15 keys, both lists and PDO checks passed"
             check "interface-$client-$sys" 0 '' --pnp-device "tests/ifacekeys/$client.exe" "tests/pnp/$sys/pad.sys"
+            check "interface-driver-$client-$sys" 0 '' --pnp-device "tests/ifacekeys/$client.exe" "tests/ifacedriver/$sys.sys"
+            echo "Driver interface app=$client SYS=$sys inactive and active lists, properties and free passed"
             echo "Interface properties app=$client SYS=$sys active flag, class ID, buffer sizes and set lifetime passed"
         ) &
         pids+=("$!")
@@ -83,6 +86,7 @@ for kind in pnp setupdev devprops devkeys ifacekeys; do
             driver="tests/pnp/$sys/pad.sys"
             if [[ $kind == devprops ]]; then driver="tests/propdriver/$sys.sys"; fi
             if [[ $kind == devkeys ]]; then driver="tests/keydriver/$sys.sys"; fi
+            if [[ $kind == ifacekeys ]]; then driver="tests/ifacedriver/$sys.sys"; fi
             driver_hash=$(sha256sum "$driver" | cut -d' ' -f1)
             timeout 8 build/measure build/inchiki --pnp-device "$app" "$driver" \
                 </dev/null >"$tmp/stdout" 2>"$tmp/usage" || { cat "$tmp/usage" >&2; exit 1; }

@@ -4209,3 +4209,11 @@ Windows 11 26H2 日本語の Win64 ABI を対象に、2026-12-31 に以下を確
 - [CM_Get_Device_Interface_Property_KeysW](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_get_device_interface_property_keysw) と [CM_Get_Device_Interface_PropertyW](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_get_device_interface_propertyw) は、セッションの仮想バスが公開したパスと照合する。セット破棄後も装置が有効な間は照会できる。CONFIGRET とスレッドの最終エラーは別に扱う。キー一覧の単位は 20 バイトの構造体の個数、値の単位はバイト数。
 - [有効状態](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/devpkey-deviceinterface-enabled) は 1 バイト、[インターフェイスのクラス GUID](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/devpkey-deviceinterface-classguid) は SYS が登録した 16 バイトで、装置本体のセットアップクラスとは異なる。[FriendlyName](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/devpkey-deviceinterface-friendlyname) はこの装置に登録していない。未登録の名前、無効期間中の照会、複数のインターフェイスを持つ実機への一般化は未検証。
 - キーと戻り値の数値は Microsoft win32metadata `0a23c13af1db90043d98f5824f42802332ff113e` の [devpkey.h](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/shared/devpkey.h) と [cfgmgr32.h](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/um/cfgmgr32.h) で確認した。ヘッダー自体の取り込みはない。
+
+### 仮想 SYS からのインターフェイス列挙
+
+2026-12-31。自作バス上の 1 個の登録とその有効状態を、同じ SYS の開始処理と取り外し処理から観測できるようにした。
+
+- [IoGetDeviceInterfaces](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-iogetdeviceinterfaces) のクラス、任意の PDO、非アクティブを含む指定で選ぶ。空なら UTF-16 の NUL 1 個、該当すれば名前の後に NUL 2 個を返す。結果は呼び出し単位のコピーで、後から有効状態が変わっても保持する。
+- [IoGetDeviceInterfacePropertyData](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-iogetdeviceinterfacepropertydata) は Windows 8 以降の 8 引数。登録済みの名前を照合し、有効状態とクラス GUID をアプリと同じ属性定義から返す。中立と日本語を扱う。既定ロケール、予約フラグ、未対応属性、短い領域を区別する。
+- [ExFreePool](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-exfreepool) はドライバーの仮想アドレス空間内で割り当てた先頭だけを受け取る。解放時に内容を消し、マッピングの参照範囲を閉じる。既存の非実行領域に 256 バイトずつ 8 枠を設け、要求サイズをゲスト外で管理する。枠が埋まれば資源不足、アンロード後に残れば診断する。実機のプール管理、IRQL の遷移やバスの並行列挙は未検証。

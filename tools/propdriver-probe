@@ -5,6 +5,7 @@ export LC_ALL=C
 tools/toolchain
 suite=propdriver
 if [[ $# == 1 && $1 == --typed ]]; then suite=keydriver
+elif [[ $# == 1 && $1 == --interface ]]; then suite=ifacedriver
 elif (($#)); then exit 2; fi
 dir=build/$suite
 mkdir -p "$dir"

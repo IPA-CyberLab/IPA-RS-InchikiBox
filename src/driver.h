@@ -11,9 +11,14 @@
 #define KEXTENSION (DRIVER_POOL + 0x1000)
 #define KIRP (DRIVER_POOL + 0x2000)
 #define KLOCATION (KIRP + 0xd0)
+#define KPOOL (DRIVER_POOL + 0x2200)
+enum { KernelSlots = 8, KernelSlotBytes = 256 };
+_Static_assert(0xd0 + 2 * 0x48 <= 0x200 && 0x2200 + KernelSlots * KernelSlotBytes <= 0x3000,
+               "private pool between IRP and buffered data");
 #define KBUFFER (DRIVER_POOL + 0x3000)
 static struct {
     u8 arena[0x4000];
+    unsigned pool_size[KernelSlots];
     Name device, link;
     ComGuid interface_class;
     unsigned phase, attached, registered, allocated, enabled, forwarded, pnp_irp;
@@ -31,6 +36,10 @@ static u8 *driver_address(u64 address, u64 n, int mode) {
     if (pnp_mode)
         valid |= inside(KPDO, 0x150, address, n) || inside(KDRVEXT, 16, address, n) ||
                  (driver.allocated && inside(KINTERFACE, PnpBytes + 2, address, n));
+    if (address - KPOOL < KernelSlots * KernelSlotBytes) {
+        unsigned index = (address - KPOOL) / KernelSlotBytes;
+        valid |= inside(KPOOL + index * KernelSlotBytes, driver.pool_size[index], address, n);
+    }
     if (driver.installed)
         valid |=
             inside(KDEVICE, 0x150, address, n) || inside(KEXTENSION, driver.extension, address, n);
@@ -42,6 +51,30 @@ static u8 *driver_address(u64 address, u64 n, int mode) {
     if (!valid)
         fail("driver object bounds or lifetime", address);
     return driver.arena + (address - DRIVER_POOL);
+}
+// Each allocation is a separate non-executable guest region. Keep its
+// extent outside guest memory, including for empty interface lists.
+static u64 kernel_allocate(unsigned n) {
+    if (!n || n > KernelSlotBytes)
+        return 0;
+    for (unsigned i = 0; i < KernelSlots; ++i)
+        if (!driver.pool_size[i]) {
+            u64 allocation = KPOOL + i * KernelSlotBytes;
+            driver.pool_size[i] = n;
+            memset(access_at(allocation, n, W), 0, n);
+            return allocation;
+        }
+    return 0;
+}
+static void kernel_release(u64 address) {
+    if (address - KPOOL >= KernelSlots * KernelSlotBytes || (address - KPOOL) % KernelSlotBytes)
+        fail("unknown kernel allocation", address);
+    unsigned i = (address - KPOOL) / KernelSlotBytes;
+    unsigned n = driver.pool_size[i];
+    if (!n)
+        fail("inactive kernel allocation", address);
+    memset(access_at(address, n, W), 0, n);
+    driver.pool_size[i] = 0;
 }
 static void init_string(u64 target, u64 source) {
     unsigned n = 0;
@@ -105,6 +138,9 @@ static u64 driver_api(unsigned id, const u64 *a) {
     switch (id) {
     case ApiRtlInitUnicodeString:
         init_string(a[0], a[1]);
+        return 0;
+    case ApiExFreePool:
+        kernel_release(a[0]);
         return 0;
     case ApiIoCreateDevice:
         return create_device(a);
@@ -302,6 +338,9 @@ static unsigned driver_cycle(void) {
     if (pnp_mode)
         pnp_dispatch(1);
     call_driver(load(KDRIVER + 104, 8), KDRIVER, 0);
+    for (unsigned i = 0; i < KernelSlots; ++i)
+        if (driver.pool_size[i])
+            fail("driver left pool allocation active", KPOOL + i * KernelSlotBytes);
     if (driver.installed || driver.linked)
         fail("driver left device or link active", KDEVICE);
     Message done = {.op = DriverDone};

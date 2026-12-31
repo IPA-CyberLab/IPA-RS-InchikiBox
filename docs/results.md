@@ -4801,3 +4801,9 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 ### 仮想デバイスインターフェイス
 
 手元 Linux x64 で `tests/pnp-devices --measure` の 5 種、計 20 組を検査。新しい [ifacekeys](../tests/ifacekeys/client.c) は、同じ形式と別形式のアプリと SYS の 4 組で 2 種のキーと値、領域不足、セットの寿命、異なるクラス、取り違えたセット、無効なフラグを確認した。ドライバーのない状態も別に検査する。参照 Windows に渡す [ifacenone](../tests/ifacenone/client.c) は空の情報セットと自作の未登録名の照会だけを行う。`runtime.txt` は独自実装の初期結果で、参照機の実測結果は別に扱う。実機への入出力、ドライバーのホストへの登録や配布は行っていない。
+
+### SYS 内の一覧と属性
+
+手元 Linux x64 で `tests/pnp-devices --measure`、`tests/devices`、`tests/driver-service` が通過。最適化前のホストビルドでも一覧と属性を検査した。[自作 SYS](../tests/ifacedriver/props.c) と `ifacekeys` の 4 組で、開始前は有効な名前がなく非アクティブを含めると 1 個、取り外し直前は有効な名前が 1 個だった。有効属性は 0 から 255 に変わり、初回取得した空の一覧は有効化後も空。未登録クラス、必要サイズ、同時に保持した別の領域、列挙した名前での再照会と解放も確認した。SYS の実行は専用インタープリター内のみ。
+
+別の比較として `5947f18d` の [Actions 52894802468](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52894802468) で [keynone](../tests/keynone/client.c) を実行した。Windows Server 2025 x64 のジョブ `163755276586` と Windows 11 ARM64 の `163755276184` で、空の情報セットに対するノード属性の 4 回の照会はいずれも `87,1,1` だった。エラー 87 かつサイズと種類の初期値が維持され、両 PE と独自実装で一致した。以降は参照試験もこの値を照合する。日本語版の対象ビルドは未検証。

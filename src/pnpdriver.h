@@ -116,16 +116,47 @@ static u32 pnp_property(const u64 *a) {
         return 0xc00000f0; // STATUS_INVALID_PARAMETER_2
     return copy_device_value(&v, 0, a[3], a[2], a[4]) ? 0 : 0xc0000023;
 }
-static u32 pnp_typed_property(const u64 *a) {
-    if (a[0] != KPDO || driver.phase == PnpEntry || driver.phase == PnpRemoved || !a[1] ||
-        (u32)a[3] || (!a[5] && (u32)a[4]) || !a[6] || !a[7])
+static u32 pnp_list(const u64 *a) {
+    if (!a[0] || (a[1] && a[1] != KPDO) || (u32)a[2] > 1 || !a[3])
+        return 0xc000000d;
+    ComGuid requested;
+    memcpy(requested.data, access_at(a[0], 16, R), 16);
+    access_at(a[3], 8, W);
+    int found = driver.registered && (driver.enabled || (u32)a[2]) &&
+                interface_equal(&requested, &driver.interface_class);
+    // A matching path has a terminator plus the list terminator. The
+    // documented empty result consists of just one UTF-16 NUL.
+    _Static_assert(PnpBytes + 4 <= KernelSlotBytes, "interface list capacity");
+    u64 result = kernel_allocate(found ? PnpBytes + 4 : 2);
+    if (!result)
+        return 0xc000009a;
+    if (found) {
+        u16 text[PnpUnits + 1];
+        pnp_name(&requested, 1, text);
+        memcpy(access_at(result, PnpBytes, W), text, PnpBytes);
+    }
+    save(a[3], 8, result);
+    return 0;
+}
+static u32 pnp_typed_property(const u64 *a, int interface) {
+    if (!a[0] || driver.phase == PnpEntry || driver.phase == PnpRemoved || !a[1] || (u32)a[3] ||
+        (!a[5] && (u32)a[4]) || !a[6] || !a[7])
+        return 0xc000000d;
+    if (interface) {
+        if (!pnp_owns_name(a[0]))
+            return 0xc0000034;
+        if ((u32)a[2] == 0x400 || (u32)a[2] == 0x800)
+            return 0xc0000001;
+    } else if (a[0] != KPDO)
         return 0xc000000d;
     if ((u32)a[2] && (u32)a[2] != 0x411)
         return 0xc00000bb; // The bus has only neutral and Japanese data.
-    BusProperties properties = node_properties(0);
+    BusProperties properties =
+        interface ? interface_properties(&driver.interface_class, driver.enabled)
+                  : node_properties(0);
     int prop = device_key(a[1], properties);
     if (prop < 0)
-        return prop == KeyInvalid ? 0xc000000d : 0xc0000034;
+        return prop == KeyInvalid ? 0xc000000d : interface ? 0xc0000002 : 0xc0000034;
     DeviceValue v;
     typed_device_value(prop, properties, &v);
     if (!copy_device_value(&v, 0, a[5], a[4], a[6]))
@@ -154,7 +185,11 @@ static u64 pnp_kernel(unsigned id, const u64 *a) {
         driver.attached = 0;
         return 0;
     case ApiIoGetDevicePropertyData:
-        return pnp_typed_property(a);
+        return pnp_typed_property(a, 0);
+    case ApiIoGetDeviceInterfacePropertyData:
+        return pnp_typed_property(a, 1);
+    case ApiIoGetDeviceInterfaces:
+        return pnp_list(a);
     case ApiIoGetDeviceProperty:
         return pnp_property(a);
     case ApiIoRegisterDeviceInterface:
