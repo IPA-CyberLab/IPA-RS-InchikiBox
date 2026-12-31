@@ -11,7 +11,7 @@ case "$*" in
         guids=('{F20F55E7-A744-44BC-BB27-DC32256A3206}' '{6731CFC5-122C-422F-87F2-CEB051DE1D0A}') ;;
     --components) suite=msipartdll; builder=--component-dll; action=ChooseNotes
         probes=(tests/msisplit tests/msipublished)
-        guids=('{39AE7C10-918A-48B7-9952-87FE2A0E95E0}' '{C3583BF7-2541-4327-9A91-32F07D84119B}') ;;
+        guids=('{53311232-0973-4EC6-B430-0D29F2D40F74}' '{D4C51C77-38BF-40C7-8CC7-32C7654A16A9}') ;;
     *) exit 2 ;;
 esac
 for dir in "tests/$suite" "${probes[@]}" tests/{services,msioption,scquery,installstate} guest/option; do

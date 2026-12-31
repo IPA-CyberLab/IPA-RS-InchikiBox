@@ -17,6 +17,7 @@ static u32 cost_action(MsiPlan *p, unsigned action) {
     if (action != CostStart && s->cost_step + 1 != action)
         return 1627;
     if (action == CostStart) {
+        s->space_checked = s->space_short = 0;
         memset(s->feature_attributes, 0, sizeof s->feature_attributes);
         s->cost_step = s->cost_size = s->cost_features = s->cost_enabled = s->cost_folders =
             s->changed_targets = 0;

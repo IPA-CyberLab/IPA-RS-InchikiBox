@@ -25,6 +25,7 @@ typedef struct {
     MsiChoices choices;
     // Zero preserves the authored flags. Edits belong to this session.
     u8 feature_attributes[ChoiceFeatures];
+    u32 space_checked, space_short, component_sectors[ChoiceComponents];
     MsiDirectoryCost cost_paths[FileCount];
     MsiProperty entries[MsiPropertyCount];
     u16 text[MsiPropertyUnits];
@@ -64,9 +65,11 @@ static MsiText msi_get(MsiSession *session, MsiText key) {
     }
     if (session->cost_step) {
         if (msi_same(key, MSI_LITERAL("CostingComplete")))
-            // CostFinalize resolves paths and components. No drive-wide
-            // free space or maintenance costing has been completed.
-            return MSI_LITERAL("0");
+            return session->cost_step == CostDone && session->space_checked ? MSI_LITERAL("1")
+                                                                            : MSI_LITERAL("0");
+        if (session->cost_step == CostDone && session->space_checked &&
+            msi_same(key, MSI_LITERAL("OutOfDiskSpace")))
+            return session->space_short ? MSI_LITERAL("1") : (MsiText){0};
         MsiText target = msi_cost_path(session, key, 0);
         if (target.n)
             return target;
@@ -399,9 +402,9 @@ static int cost_state(MsiSession *s, MsiText key, int feature, int *installed, i
                 return 1;
             }
             *installed = 2; // fresh package, INSTALLSTATE_ABSENT
-            // Deselecting an uninstalled feature explicitly requests ABSENT.
-            // Direct component requests are separate from feature selection.
-            u64 removed = feature ? s->choices.removed : s->choices.direct & s->choices.absent;
+            // A request to remove an absent component schedules no
+            // operation. Keep the request for resource ownership checks.
+            u64 removed = feature ? s->choices.removed : 0;
             *action = (choices & (1ull << i)) ? 3 : (removed & (1ull << i)) ? 2 : -1;
             return 1;
         }

@@ -1,10 +1,10 @@
 #!/bin/bash
-# Only database queries and requests in memory. For each CPU, read the
-# same PE in all three modes and both variants of the same two-file MSI.
+# Query only the mounted MSI. A temporary file on an ephemeral drive
+# sets the exact free space. No installation or service is started.
 set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki
-for probe in msicomponent msiattrset msidiskreq; do
+for probe in msicomponent msiattrset msidiskreq msispacelimit; do
     (cd tests/"$probe" && sha256sum -c --strict --quiet SHA256SUMS)
 done
 work=$(mktemp -d)
@@ -20,6 +20,7 @@ for cpu in x86_64 aarch64; do
         check "$(cat tests/$probe/runtime.txt)" "tests/$probe/$cpu.exe"
     done
 done
+unset_cost=0,2147483648
 for suite in msichoice msirank; do
     option=--choice
     # 512-byte sectors per local 4096-byte cluster. The child's
@@ -33,9 +34,13 @@ for suite in msichoice msirank; do
         media="$work/$suite-$cpu.msi"
         install -m400 "build/$suite/$cpu/Files.msi" "$media"
         for reader in x86_64 aarch64; do
-            check "0,8/0,16/0,$child/0,16/0,8/0,16/0,8/0,16/0,16/0,8" \
+            check "$unset_cost/$unset_cost/$unset_cost/$unset_cost/0,0/0,0/0,0/$unset_cost/0,0/$unset_cost" \
                 --query-msi-media "$media" --args private "tests/msicomponent/$reader.exe"
             check "0,1/0,1/0,1" --query-msi-media "$media" --args private "tests/msiattrset/$reader.exe"
+            for kib in 64 128 1024; do
+                check "1603/0,8,16,$child,16/1603/0,16/0/0,8" --volume-kib "$kib" \
+                    --query-msi-media "$media" "tests/msispacelimit/$reader.exe"
+            done
         done
         cmp "$media" "build/$suite/$cpu/Files.msi"
         echo "$suite media=$cpu both readers matched component selection and disk units"

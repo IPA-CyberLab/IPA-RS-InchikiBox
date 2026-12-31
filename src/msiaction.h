@@ -526,6 +526,8 @@ static __attribute__((noinline)) u32 msi_named_action(MsiSession *s, MsiText key
         return cost_action(&plan, CostFiles);
     if (msi_same(key, MSI_LITERAL("CostFinalize")))
         return cost_action(&plan, CostDone);
+    if (msi_same(key, MSI_LITERAL("InstallValidate")))
+        return msi_validate_space(s);
     return msi_session_action(&plan, key, &mode);
 }
 static u32 msi_action_api(unsigned id, const u64 *a) {

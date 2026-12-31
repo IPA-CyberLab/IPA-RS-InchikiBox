@@ -35,7 +35,12 @@ static void edit(void) {
     report(MsiSetFeatureAttributesW(h, L"Main", 1));
     int installed, action;
     CHECK(!MsiGetFeatureStateW(h, L"Main", &installed, &action), 27);
-    CHECK(installed == 2 && action == 3, 28);
+    // Preserve both signed outputs independently, including UNKNOWN.
+    // Offset by eight to keep the wire format unsigned.
+    append("/");
+    number(installed + 8);
+    append(",");
+    number(action + 8);
     CHECK(!MsiDoActionW(h, L"CostInitialize"), 29);
     report(0);
     report(MsiSetFeatureAttributesW(h, L"Main", 33));

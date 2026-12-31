@@ -40,7 +40,7 @@ __declspec(dllexport) D __stdcall SelectNotes(D h) {
         if (MsiSetComponentStateA(h, "Addendum", 3) || !selection(h, -1, 3))
             return 1603;
     } else if (MsiSetFeatureStateW(h, L"Extras", 3) || !selection(h, 3, 3) ||
-               MsiSetComponentStateW(h, L"Addendum", 2) || !selection(h, 3, 2))
+               MsiSetComponentStateW(h, L"Addendum", 2) || !selection(h, 3, -1))
         return 1603;
     n = 4;
     if (MsiGetPropertyW(h, L"CANCEL", value, &n))

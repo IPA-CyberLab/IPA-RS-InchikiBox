@@ -139,14 +139,10 @@ static u32 msi_fresh_effects(MsiPlan *p, MsiText name) {
         return 50;
     u64 absent = p->session->choices.absent;
     for (unsigned i = 0; i < p->components->rows; i++) {
-        u64 bit = 1ull << i;
-        // An explicit ABSENT action on a fresh component does not
-        // imply an existing resource. Check actual ownership below.
-        int excluded = p->session->choices.direct & bit ? 2 : -1;
         int installed, action;
         if (!cost_state(p->session, msi_field(p, p->components, i, 0), 0, &installed, &action) ||
-            installed != 2 ||
-            ((absent & bit) ? action != excluded : (action != 3 && action != -1)))
+            installed != 2 || (action != 3 && action != -1) ||
+            ((absent & (1ull << i)) && action != -1))
             return 50;
     }
     int folders = msi_same(name, MSI_LITERAL("RemoveFolders"));
