@@ -67,3 +67,4 @@ check_vectors lanes 256 2944 17
 check_vectors lanewidth 256 2944 17
 check_vectors lanemove 256 2944 17
 check_vectors laneround 256 2944 17
+check_vectors laneselect 256 2944 17

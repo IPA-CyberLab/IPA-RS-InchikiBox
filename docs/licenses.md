@@ -1523,3 +1523,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。`tools/tenant-plan` の inventory で、既に審査した自作 MIT の管理アプリと nodedriver を両 ISA ごとにサーバー側の試験用 ConfigMap に収録する。OCI 本体への組み込みはない。画面の照合値は自作の PE とフォントによる描画から生成。設定出力、検査と計測に使うシェル、awk、C、Node.js の追加コードも自作 MIT。実行・配布に新しい第三者部品はない。
 
 2026-12-31。ROUNDPS・ROUNDPD・ROUNDSS・ROUNDSD の実装、`tests/laneround` の両アセンブリ、awk の検査と固定データは自作 MIT。既存の `tests/lanes/client.c` と審査済みの LLVM 18.1.3 の clang、llvm-dlltool、lld-link で生成した。CRT なし。両 PE のインポートは KERNEL32 の ExitProcess、GetStdHandle、ReadFile、WriteFile だけ。試験用のリポジトリ成果物と CI で使用する。手引書や命令表のコードの取り込み、同梱物や依存の追加はない。
+
+2026-12-31。レーン選択、差の和、通常メモリの読み取りと `tests/laneselect` は自作 MIT。既存の自作 C エントリー、両 ISA 用の自作アセンブリ、審査済み LLVM 18.1.3 でビルドした。両 PE のインポートは KERNEL32 の ExitProcess、GetStdHandle、ReadFile、WriteFile の 4 件のみ。サーバー本体と接続キットへの試験 PE の追加なし。RDP の TSV は自作試験の実測値。第三者の配布物や追加の依存はない。

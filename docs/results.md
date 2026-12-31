@@ -5004,3 +5004,22 @@ RDP の inventory と inventoryarm は各 4 起動。初回の保存、削除の
 | Linux ARM64 | 1.306 ms (1560) | 1.294 ms (1532) |
 
 Windows は Server 2025 x64 と Windows 11 Enterprise ARM64 の補助比較。ベアメタル 4 セルと指定の日本語版の比較は未検証。再集計は `tools/console-summary "$(git rev-parse ec498265)" docs/console-ec498265-{linux,windows}.tsv`。
+
+### 2 種類の管理画面を 4 セッションずつ実行
+
+[ded7a159 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52920352789) で、各アプリの SYS はアプリと反対の ISA。各行で 4 セッション × 32 操作を測定。起動と再接続は全画面が揃うまで、操作は入力ごとに画面の全画素が一致するまでの所要時間。すべて同一ホスト内の接続。
+
+| Linux CI | アプリ | 起動 ms | 操作 p50 / p95 ms | 操作中の RSS 合計 KiB | 再接続 ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| x64 | ARM64 | 537.55 | 3.63 / 6.12 | 382072 | 86.97 |
+| ARM64 | ARM64 | 448.48 | 3.15 / 4.29 | 366128 | 76.69 |
+| x64 | x64 | 522.91 | 3.57 / 5.05 | 379812 | 82.49 |
+| ARM64 | x64 | 462.95 | 3.26 / 4.58 | 368768 | 81.92 |
+
+両 CI とも 4 セッションの接続中と切断中の約 500 ms の待機で CPU カウンターの増分は 0 tick。分解能は 10 ms。RSS にはプロセス間の共有分が重複する。1・2・4 セッションそれぞれの時間、CPU、メモリと転送量の記録は [ARM64 アプリの CI](inventory-ded7a159-ci.tsv)・[手元の x64](inventory-ded7a159-local.tsv)、[x64 アプリの CI](inventoryarm-ded7a159-ci.tsv)・[手元の x64](inventoryarm-ded7a159-local.tsv) の計 90 行。PSS は未取得。
+
+### レーンの選択と 4 バイト単位の比較
+
+手元の Linux x64 で `tests/laneselect` の [PE](../tests/laneselect/SHA256SUMS) を実行した。修正前の AMD64 は `0x14000113c` の MOVNTDQA で停止した。修正後、両 ISA とも `tests/pixels` の固定入力と未知の 16 入力を通過した。各入力は 256 バイト、出力は 2,944 バイト。固定出力の照合には [独立した計算](../tests/laneselect/expected.awk) を使用した。
+
+`tests/packed.c` で選択の即値 768 組、3 本のレジスターの組み合わせ 81 組、差の和の即値と同一レジスター使用の 512 組を検査した。絶対差の和 1020、末尾での整列読み取り、要素を選択しない場合の読み取り失敗、未整列メモリとレジスター指定の MOVNTDQA の拒否も通過した。ARM64 は UABDL と UABAL2 を連続して検査した。

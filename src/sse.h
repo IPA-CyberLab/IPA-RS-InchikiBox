@@ -18,7 +18,18 @@ static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex
     int load_v = 0, store_v = 0, aligned = 1, scalar = 0, shuffle = 0;
     int high = 0, unpack = 0, mask = 0;
     unsigned third = 0, operand_bytes = 16;
-    enum { Basic, Narrow, Product, Shift, Supplemental, Integer41, Round41 } special = Basic;
+    enum {
+        Basic,
+        Narrow,
+        Product,
+        Shift,
+        Supplemental,
+        Integer41,
+        Round41,
+        Blend41,
+        Sad41,
+        StreamLoad
+    } special = Basic;
     if ((!prefix || prefix == 0x66) && (op == 0xc6 || op == 0x50 || op == 0x14 || op == 0x15)) {
         width = prefix ? 8 : 4;
         shuffle = op == 0xc6;
@@ -42,6 +53,26 @@ static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex
         case 0x38:
         case 0x3a:
             third = FETCH(1);
+            if (op == 0x38 && third == 0x2a) {
+                // MOVNTDQA: ordinary guest RAM, no WC mapping or device access.
+                special = StreamLoad;
+                load_v = 1;
+                break;
+            }
+            if (op == 0x38 && (third == 0x10 || third == 0x14 || third == 0x15)) {
+                special = Blend41;
+                width = third == 0x10 ? 1 : third == 0x14 ? 4 : 8;
+                break;
+            }
+            if (op == 0x3a && third >= 12 && third <= 14) {
+                special = Blend41;
+                width = third == 12 ? 4 : third == 13 ? 8 : 2;
+                break;
+            }
+            if (op == 0x3a && third == 0x42) {
+                special = Sad41;
+                break;
+            }
             if (op == 0x3a && third >= 8 && third <= 11) {
                 special = Round41;
                 width = third & 1 ? 8 : 4;
@@ -195,13 +226,15 @@ static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex
     unsigned byte = FETCH(1);
     unsigned dst = ((byte >> 3) & 7) + 2 * (rex & 4);
     u8 *xmm = vectors[dst];
+    if (special == StreamLoad && byte >= 0xc0)
+        fail("x64 MOVNTDQA requires memory", byte);
     if (mask && byte < 0xc0)
         fail("x64 SIMD mask requires a register", byte);
     Operand other = {0};
     modrm(view, byte, rex, &other);
     if (pending_trap)
         return;
-    unsigned order = (shuffle || special == Round41) ? FETCH(1) : 0;
+    unsigned order = (shuffle || op == 0x3a) ? FETCH(1) : 0;
     if (other.rip)
         other.addr += pc;
     if (scalar) {
@@ -226,6 +259,10 @@ static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex
         return;
     if (special == Supplemental)
         ssse3(xmm, v, third, order);
+    else if (special == Blend41)
+        sse41_blend(xmm, v, width, op == 0x38, order);
+    else if (special == Sad41)
+        sse41_sad(xmm, v, order);
     else if (special == Round41) {
         unsigned mode = order & 4 ? fp_rounding() : order & 3;
         for (unsigned i = 0; i < operand_bytes; i += width) {

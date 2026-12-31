@@ -26,7 +26,7 @@ for name in "${units[@]}"; do
         shelllink) "$out" | cmp - tests/shelltarget.hex ;;
         packed)
             "$out"
-            for invalid in q p m s x r b h d v l i u o e f n c w a j g t; do "$out" "$invalid"; done ;;
+            for invalid in q p m s x r b h d v l i u o e f n c w a j g t k y; do "$out" "$invalid"; done ;;
         transient|groupdesk) "$out" >/dev/null ;;
         arena)
             "$out"

@@ -63,6 +63,31 @@ static void sse41_integer(u8 *dst, const u8 *src, unsigned op) {
         fail("unsupported x64 SIMD integer opcode", op);
 }
 
+// In the variable forms XMM0 may also be the destination. Sample each
+// lane's sign before writing that lane. No FP interpretation of NaN bits.
+static void sse41_blend(u8 *dst, const u8 *src, unsigned width, int variable, unsigned imm) {
+    for (unsigned i = 0; i < 16; i += width) {
+        unsigned select = variable ? vectors[0][i + width - 1] >> 7 : (imm >> (i / width)) & 1;
+        if (select)
+            move_vector(dst + i, src + i, width);
+    }
+}
+static void sse41_sad(u8 *dst, const u8 *src, unsigned imm) {
+    // Sliding 4-byte windows overlap, so defer all destination writes.
+    u8 out[16];
+    const u8 *window = dst + (imm & 4);
+    const u8 *block = src + 4 * (imm & 3);
+    for (unsigned i = 0; i < 8; i++) {
+        unsigned sum = 0;
+        for (unsigned j = 0; j < 4; j++) {
+            unsigned a = window[i + j], b = block[j];
+            sum += a > b ? a - b : b - a;
+        }
+        encode(out + i * 2, 2, sum);
+    }
+    move_vector(dst, out, 16);
+}
+
 // The legacy PEXTRW (0F C5) reverses the register roles of 0F 3A 15
 // and does not accept a memory destination. For all other forms ModRM.reg
 // names the vector. An immediate is part of the RIP-relative base.
