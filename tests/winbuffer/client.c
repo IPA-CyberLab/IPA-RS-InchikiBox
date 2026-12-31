@@ -196,11 +196,19 @@ static int local(void) {
 static void quota(Q make) {
     Q h = 0;
     CHECK(CALL(make, 6, Create)(make, 1u << 21, &h) == 0x8007000e && !h, 20);
-    static Q held[127];
-    for (D i = 0; i < 127; i++)
+    // The three factory interfaces are live. Each plain buffer takes
+    // one slot until byte access is first requested.
+    static Q held[253];
+    for (D i = 0; i < 253; i++)
         CHECK(!CALL(make, 6, Create)(make, i + 1, held + i), 21);
     CHECK(CALL(make, 6, Create)(make, 1, &h) == 0x8007000e && !h, 22);
-    for (D i = 0; i < 127; i++)
+    h = 1;
+    CHECK(CALL(held[0], 0, Query)(held[0], &bytes, &h) == 0x8007000e && !h, 28);
+    release(held[252]);
+    h = query(held[0], &bytes);
+    release(h);
+    CHECK(get(held[0], 6) == 1, 29);
+    for (D i = 0; i < 252; i++)
         release(held[i]);
     for (D i = 0; i < 300; i++) {
         CHECK(!CALL(make, 6, Create)(make, 8192, &h), 23);

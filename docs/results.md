@@ -5395,7 +5395,7 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 ## WinRT のバイトバッファ
 
-2026-12-31。手元 Linux x64、`tools/host x86_64 && tests/com-apartments`。`winbuffer` 両 PE で容量 19、論理長 6 のバッファを生成し、複数のインターフェイスで IUnknown が同一であることと、ゲストの別スレッドで更新したバイトを読み戻せることを確認。通常と `--args private` の 4 回とも終了 0、[記録](../tests/winbuffer/runtime.txt)は 27 項目一致。後者はランタイム専用で、初期化前、未知のクラス、2 MiB の容量要求、同時 127 個とファクトリで合計 256 インターフェイス、解放後の 8 KiB × 300 回の再利用を検査。再生成時は `tools/abi-probe winbuffer`。Windows 比較と ARM64 ホスト実行は結果待ち。
+2026-12-31。手元 Linux x64、`tools/host x86_64 && tests/com-apartments`。`winbuffer` 両 PE で容量 19、論理長 6 のバッファを生成し、複数のインターフェイスで IUnknown が同一であることと、ゲストの別スレッドで更新したバイトを読み戻せることを確認。通常と `--args private` の 4 回とも終了 0、[記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/blob/f93590b785a780f9d9ea39ed27e2134d53c376fe/tests/winbuffer/runtime.txt)は 27 項目一致。後者はランタイム専用で、初期化前、未知のクラス、2 MiB の容量要求、同時 127 個とファクトリで合計 256 インターフェイス、解放後の 8 KiB × 300 回の再利用を検査。再生成時は `tools/abi-probe winbuffer`。Windows 比較と ARM64 ホスト実行は結果待ち。
 
 同じ実装で `tests/ole-values`、`tests/shell-state`、`tests/stream-io`、`tests/install-shortcuts`、`tests/installer-components` が成功。日本語ファイルの再読込、同時読み取り、再起動後のショートカットの名前と CP932 を検査した。ARM64 用ランタイムはクロスビルド済み。
 
@@ -5416,7 +5416,7 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 2026-12-31。`a5dabdf0` の [Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52973495188/job/164014952534) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52973495188/job/164014953048) で `winbuffer` の両 PE が通った。[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52973495188/job/164014952871) で同一 SHA-256 の x64 PE が終了 0。公開インターフェイス一覧を示す 3 項目に差がある。ファクトリの件数と分類は Windows が 3 と 35、手元が 2 と 3。バッファの分類は 36 と 12。残る 24 項目は一致した。未識別の IID を憶測で追加せず、[winmeta](../tests/winmeta/client.c) で公開一覧をバイト順に出力し、列挙されたすべての IID を問い合わせ直す。
 
-手元の Linux x86-64 で `tools/host x86_64 && tests/com-apartments` を実行。両方の自作インタープリターで [winproperty](../tests/winproperty/SHA256SUMS) は 17 個の数値・構造体などと、埋め込み NUL のある文字列を元の型で取り出せた。引数の幅、後続バイト、呼び出し元の参照の解放も検査。空値、既存オブジェクト、異なる型の取得を含む [41 項目](../tests/winproperty/runtime.txt) は両 PE とも同じで終了 0。`winmeta` の [出力](../tests/winmeta/runtime.txt) も一致。ここでの比較対象は手元の両 PE。新規 2 件の Windows 参照、物理 ARM64、対象の日本語版は未検証。ARM64 ホスト向けはクロスビルドまで。`tests/guard-reload`、`tests/ole-values`、単体試験 systems、arena、nls も成功。
+手元の Linux x86-64 で `tools/host x86_64 && tests/com-apartments` を実行。両方の自作インタープリターで [winproperty](../tests/winproperty/SHA256SUMS) は 17 個の数値・構造体などと、埋め込み NUL のある文字列を元の型で取り出せた。引数の幅、後続バイト、呼び出し元の参照の解放も検査。空値、既存オブジェクト、異なる型の取得を含む [41 項目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/blob/2d59047c324b6e48082d77dbdf8bf91d610b3451/tests/winproperty/runtime.txt) は両 PE とも同じで終了 0。`winmeta` の [出力](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/blob/2d59047c324b6e48082d77dbdf8bf91d610b3451/tests/winmeta/runtime.txt) も一致。ここでの比較対象は手元の両 PE。新規 2 件の Windows 参照、物理 ARM64、対象の日本語版は未検証。ARM64 ホスト向けはクロスビルドまで。`tests/guard-reload`、`tests/ole-values`、単体試験 systems、arena、nls も成功。
 
 ## 文字列の再測定と配列の寿命
 
@@ -5438,3 +5438,19 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 手元の Linux x86-64 上では `tools/host x86_64 && tests/com-apartments`。追加の [winref](../tests/winref/SHA256SUMS) は両 PE とも終了 0。Int32、Rect、String と各配列について別の型を拒否し、IUnknown の同一性を維持して元の参照を解放後も取得できた。ゲストに書いた GUID は本体の定数表とは独立している。[winnum](../tests/winnum/client.c) は 9 種類を相互に取得する 81 組と、整数の境界、丸め、無限大、非数、Char16、Boolean、文字列など 29 件。1 件ごとに HRESULT、64 ビット出力領域の下位・上位 32 ビット、末尾に型判定の 6 項目を記録。両 PE は同じ 336 項目になり、初回の内訳は成功 10、未実装 94、型不一致 6。数値の変換に合格した扱いにはしない。ホスト ARM64 はクロスビルド。追加 2 件の Windows 参照と日本語ビルドは未検証。
 
 `96806a00` を別に展開して `tests/traffic-sessions`、`tests/pod-traffic` と `tests/pod-traffic --rdp` も成功した。2 つの作業領域で同じ名前のイベントとポートを使う自作 PE の組を同時に動かした。切断前後でカウンターは別々に変わり、保存領域は不変。相手の接続コードと保存領域を拒否し、保存領域の再開時に CPU の組を入れ替えても成功した。Pod 設定から取り出したコマンドを手元で実行した結果で、Kubernetes や外部からの隔離試験は残る。
+
+## WinRT の数値、クラス名とバッファの寿命
+
+2026-12-31。英語版 Windows Server 2025 x64 24H2、26100.34034 の [f93590b7](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52978495816/job/164031554513) と [b02da5e8](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52979973979/job/164036462699) で SHA-256 と終了 0 を確認した。手元の Linux x86-64 では `tools/host x86_64 && tests/com-apartments` で x64 と ARM64 の両 PE を解釈実行。各行で参照記録と一致した。ARM64 PE は別ハッシュで、ここで照合した Windows の記録は x64 版に限る。
+
+| 試験 | 比較した項目数 | 確認内容 |
+|---|---:|---|
+| [winproperty](../tests/winproperty/observed.txt) | 47 | 空の値、null の Inspectable、フラグの書き込み幅 |
+| [winarray](../tests/winarray/observed.txt) | 23 | 空の配列、値と文字列の複製 |
+| [winmeta](../tests/winmeta/observed.txt) | 32 | インターフェイスの順序、弱い参照の有無、クラス名の比較 |
+| [winref](../tests/winref/observed.txt) | 16 | Int32 の単体と配列の型名、異なる型の照会 |
+| [winnum](../tests/winnum/observed.txt) | 336 | 数値 9 型の相互取得と境界値。110 件の戻り値と出力 8 バイト、フラグ 6 項目 |
+
+`winnum` は成功 39 件、オーバーフロー 65 件、型不一致 6 件。初版の変換では 25 件の戻り値が異なり、失敗時の書き込みを含めると 71 件で相違した。精度を失う変換と失敗時の初期化を修正した。[単体試験](../tests/numberbox.c) は 8 ビット、16 ビットの全入力、32 ビット、64 ビットの境界付近の整数を 7 種の整数に変換し（重複を含め 930,048 回）、128 ビット演算で別に計算した結果と照合。浮動小数点の精度、非数、無限大とゲストの状態保存も両命令セットの設定で確認。
+
+[winmemory](../tests/winmemory/runtime.txt) の 28 項目と [winweak](../tests/winweak/runtime.txt) の 17 項目は手元の両 PE で一致。共有した内容の変更、独立したコピー、二重の Close、弱い参照が 600 回の再割り当て中に別の値を指さないことを確認。`winbuffer` は以前の x64 PE の Windows 記録 27 項目に一致し、実装固有の上限試験を更新した。新しい PE の Windows 実行、日本語の対象ビルドと物理機は未検証。`b02da5e8` の [Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52979973979/job/164036462780) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52979973979/job/164036462399) の CI は両方成功した。

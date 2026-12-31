@@ -16,6 +16,14 @@ enum {
     BufferFactoryKind,
     BufferKind,
     BufferBytesKind,
+    BufferStaticsKind,
+    MemoryFactoryKind,
+    MemoryKind,
+    MemoryReferenceKind,
+    MemoryBytesKind,
+    ClosableKind,
+    WeakSourceKind,
+    WeakKind,
     PropertyStaticsKind,
     PropertyKind,
     ValueReferenceKind,
@@ -67,11 +75,21 @@ static unsigned com_arity(unsigned method) {
     static const u8 bytes[] = {3, 1, 1, 2};
     if (kind == ActivationFactoryKind && slot < sizeof activation)
         return activation[slot];
-    if (kind == BufferFactoryKind && slot < sizeof create_buffer)
+    static const u8 statics[] = {3, 1, 1, 3, 2, 2, 3, 3};
+    static const u8 reference[] = {3, 1, 1, 3, 2, 2, 2, 3, 2};
+    if (kind == BufferStaticsKind && slot < sizeof statics)
+        return statics[slot];
+    if (kind == MemoryReferenceKind && slot < sizeof reference)
+        return reference[slot];
+    if ((kind == MemoryBytesKind || kind == WeakKind) && slot < 4)
+        return slot == 3 ? 3 : bytes[slot];
+    if ((kind == MemoryKind || kind == ClosableKind) && slot < 7)
+        return slot == 6 && kind == ClosableKind ? 1 : activation[slot];
+    if ((kind == BufferFactoryKind || kind == MemoryFactoryKind) && slot < sizeof create_buffer)
         return create_buffer[slot];
     if (kind == BufferKind && slot < sizeof buffer)
         return buffer[slot];
-    if (kind == BufferBytesKind && slot < sizeof bytes)
+    if ((kind == BufferBytesKind || kind == WeakSourceKind) && slot < sizeof bytes)
         return bytes[slot];
     if ((kind == ValueReferenceKind || kind == ArrayReferenceKind) && slot < 7)
         return slot < 6 ? activation[slot] : kind == ValueReferenceKind ? 2 : 3;

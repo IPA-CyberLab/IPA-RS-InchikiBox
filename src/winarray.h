@@ -94,17 +94,28 @@ static u32 pv_array_get(const RtObject *object, unsigned type, const u64 *a) {
         return ComPointer;
     save(a[1], 4, 0);
     save(a[2], 8, 0);
-    if (object->value.type != PvArray + type)
+    if (object->value.type < PvArray)
+        return PvMismatch;
+    unsigned have = object->value.type - PvArray;
+    if (have != type && (!pv_numeric(have) || !pv_numeric(type)))
         return PvMismatch;
     u32 count = object->value.count;
-    if (!count)
-        return 0;
     u64 bytes = (u64)count * pv_width[type];
     u64 output = task_alloc(bytes);
     if (!output)
         return ComNoMemory;
-    const u8 *src = pv_array_data(type, count, decode(object->value.data, 8));
-    u32 status = pv_array_copy(type, count, src, access_at(output, bytes, W));
+    if (!count) {
+        save(a[2], 8, output);
+        return 0;
+    }
+    const u8 *src = pv_array_data(have, count, decode(object->value.data, 8));
+    u8 *dst = access_at(output, bytes, W);
+    u32 status = 0;
+    if (have == type)
+        status = pv_array_copy(type, count, src, dst);
+    else
+        for (u32 i = 0; i < count && !status; i++)
+            status = pv_number(have, type, src + pv_width[have] * i, dst + pv_width[type] * i);
     if (status) {
         discard(by_handle(output));
         return status;

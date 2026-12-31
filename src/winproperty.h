@@ -1,35 +1,10 @@
-// PropertyType values come from the published Windows.Foundation ABI.
+#include "winnumber.h"
 // The order of the Guid and DateTime constructors differs from their
 // enumeration values. The scalar getter table also skips Inspectable.
-enum {
-    PvEmpty,
-    PvByte,
-    PvI16,
-    PvU16,
-    PvI32,
-    PvU32,
-    PvI64,
-    PvU64,
-    PvSingle,
-    PvDouble,
-    PvChar,
-    PvBoolean,
-    PvString,
-    PvInspectable,
-    PvDate,
-    PvSpan,
-    PvGuid,
-    PvPoint,
-    PvSize,
-    PvRect,
-    PvArray = 1024,
-    PvMismatch = 0x80028ca0u
-};
 static const u8 pv_order[] = {PvEmpty, PvByte,    PvI16,    PvU16,         PvI32,
                               PvU32,   PvI64,     PvU64,    PvSingle,      PvDouble,
                               PvChar,  PvBoolean, PvString, PvInspectable, PvGuid,
                               PvDate,  PvSpan,    PvPoint,  PvSize,        PvRect};
-static const u8 pv_width[] = {0, 1, 2, 2, 4, 4, 8, 8, 4, 8, 2, 1, 8, 8, 8, 8, 16, 8, 8, 16};
 // Parameterized IIDs depend on the complete element type, not its width.
 // The table contains ABI bytes only, derived by tools/winrt-iids.cjs.
 static const RtIid pv_ids[][2] = {
@@ -47,6 +22,52 @@ static unsigned pv_reference(const RtObject *object, RtIid *id) {
     *id = pv_ids[type][array];
     return array ? ArrayReferenceKind : ValueReferenceKind;
 }
+static u32 pv_name(const RtObject *object, u64 out) {
+    if (!out)
+        return ComPointer;
+    static const u16 *const names[] = {0,
+                                       u"UInt8",
+                                       u"Int16",
+                                       u"UInt16",
+                                       u"Int32",
+                                       u"UInt32",
+                                       u"Int64",
+                                       u"UInt64",
+                                       u"Single",
+                                       u"Double",
+                                       u"Char16",
+                                       u"Boolean",
+                                       u"String",
+                                       u"Object",
+                                       u"Windows.Foundation.DateTime",
+                                       u"Windows.Foundation.TimeSpan",
+                                       u"Guid",
+                                       u"Windows.Foundation.Point",
+                                       u"Windows.Foundation.Size",
+                                       u"Windows.Foundation.Rect"};
+    _Static_assert(sizeof names / sizeof *names == PvRect + 1, "WinRT type names");
+    unsigned type = object->value.type, array = type >= PvArray;
+    if (array)
+        type -= PvArray;
+    if (!type || type > PvRect)
+        return hstr_out(out, 0, ComNotImplemented);
+    const u16 *prefix =
+        array ? u"Windows.Foundation.IReferenceArray`1<" : u"Windows.Foundation.IReference`1<";
+    unsigned n = 0, m = 0;
+    while (prefix[n])
+        n++;
+    while (names[type][m])
+        m++;
+    Block *block;
+    u32 status = hstr_allocate(n + m + 1, 0, &block);
+    if (status)
+        return hstr_out(out, 0, status);
+    u8 *dst = pool + block->offset + HsPrefix;
+    memcpy(dst, prefix, n * 2);
+    memcpy(dst + n * 2, names[type], m * 2);
+    encode(dst + (n + m) * 2, 2, '>');
+    return hstr_out(out, address_of(block), 0);
+}
 static u32 pv_retain_object(u64 object) {
     // Only retain a live inspectable interface in this worker.
     if (!object)
@@ -54,11 +75,8 @@ static u32 pv_retain_object(u64 object) {
     u64 off = object - COM_OBJECTS;
     if ((off & 7) || off >= ComObjectCount * 8u)
         return ComNotImplemented;
-    ComObject *view = com_objects + off / 8;
-    if (!view->refs || view->kind < ActivationFactoryKind || view->kind == BufferBytesKind)
-        return ComNoInterface;
-    RtObject *source = rt_objects + view->principal;
-    if (!source->refs)
+    RtObject *source = rt_inspectable(object);
+    if (!source)
         return ComNoInterface;
     if (source->refs == ~0u)
         return ComNoMemory;
@@ -89,7 +107,11 @@ static u32 rt_value_create(unsigned slot, const u64 *a) {
     if (!out)
         return ComPointer;
     save(out, 8, 0);
+    if (type == PvEmpty)
+        return 0; // An empty value is represented by a null inspectable.
     if (type == PvInspectable) {
+        if (!a[1])
+            return ComArgument;
         u32 status = pv_retain_object(a[1]);
         if (!status)
             save(out, 8, a[1]);
@@ -119,14 +141,11 @@ static u32 rt_value_create(unsigned slot, const u64 *a) {
         encode(dst + 8, 8, a[2]);
     } else if (!arm && (type == PvGuid || type == PvRect)) {
         memcpy(dst, access_at(a[1], 16, R), 16);
-    } else if (type != PvEmpty) {
+    } else {
         encode(dst, pv_width[type], a[1]);
     }
     save(out, 8, rt_address(object, 0));
     return 0;
-}
-static int pv_numeric(unsigned type) {
-    return type >= PvByte && type <= PvDouble;
 }
 static u32 pv_exact(const RtObject *object, const u64 *a) {
     if (!a[1])
@@ -150,13 +169,24 @@ static u32 rt_value_get(const RtObject *object, unsigned slot, const u64 *a) {
         return 0;
     }
     if (slot == 7) {
-        save(a[1], 1, pv_numeric(type));
+        // Measured primitive and array boxes are typed references. None
+        // sets the flag, even when its numeric getters allow conversions.
+        RtIid id;
+        if (!pv_reference(object, &id))
+            return ComNotImplemented;
+        save(a[1], 1, 0);
         return 0;
     }
     if (slot >= 26)
         return pv_array_get(object, pv_order[slot - 25], a);
     unsigned want = pv_order[slot - (slot >= 20 ? 6 : 7)];
-    if (want != type)
-        return pv_numeric(type) && pv_numeric(want) ? ComNotImplemented : PvMismatch;
+    if (want != type) {
+        // Failed numeric getters clear just the requested output, which
+        // can be smaller than the source or followed by another variable.
+        u8 converted[16] = {0};
+        u32 hr = pv_number(type, want, object->value.data, converted);
+        memcpy(access_at(a[1], pv_width[want], W), converted, pv_width[want]);
+        return hr;
+    }
     return pv_exact(object, a);
 }

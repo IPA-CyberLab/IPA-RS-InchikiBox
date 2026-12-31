@@ -52,7 +52,7 @@ static u32 hstr_allocate(u64 units, int mutable, Block **out) {
         return HsMemory;
     // heap_allocate zeroes the payload, including the terminator.
     b->owned = !mutable;
-    b->string_refs = !mutable;
+    b->rt_refs = !mutable;
     *out = b;
     return 0;
 }
@@ -93,9 +93,9 @@ static u32 hstr_retain(HStringView text, u64 *out) {
     if (!text.count)
         return 0;
     if (text.owner) {
-        if (text.owner->string_refs == ~0u)
+        if (text.owner->rt_refs == ~0u)
             return HsMemory;
-        text.owner->string_refs++;
+        text.owner->rt_refs++;
         *out = address_of(text.owner);
         return 0;
     }
@@ -109,7 +109,7 @@ static u32 hstr_retain(HStringView text, u64 *out) {
     return 0;
 }
 static void hstr_release(HStringView text) {
-    if (text.owner && !--text.owner->string_refs)
+    if (text.owner && !--text.owner->rt_refs)
         discard(text.owner);
 }
 static u32 hstr_duplicate(HStringView text, u64 result) {
@@ -173,7 +173,7 @@ static u32 hstr_buffer(unsigned id, const u64 *a) {
     }
     b->kind = WinString;
     b->owned = 1;
-    b->string_refs = 1;
+    b->rt_refs = 1;
     return hstr_out(a[1], a[0], 0);
 }
 static u32 hstr_slice(HStringView s, u32 start, u32 n, u64 result) {
