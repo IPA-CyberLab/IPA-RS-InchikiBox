@@ -4938,3 +4938,32 @@ done
 手元の Linux x86_64 で `tests/pnp-devices --measure` を使用。自作 [setupedit](../tests/setupedit) と [pad.sys](../tests/pnp) の x64 / ARM64 全 4 組で、A/W の再オープン、ルートと子の選択、削除後の再追加、旧トークンと他の一覧への持ち込み拒否を確認。出力構造体の長さが不正でも一覧に追加された。最後の一覧を破棄した後も既存ハンドルから DeviceIoControl でオープン回数 1 を取得し、標準出力は空、終了値は 0。
 
 [setupopen](../tests/setupopen) は装置がない環境でクラス指定の有無それぞれ 11 項目を出力する。両 ISA で [ローカル期待値](../tests/setupopen/runtime.txt) に一致。Windows の比較対象はこの読み取り試験に限る。自作 SYS と仮想ルートの試験を Windows 実機と一致した件数に含めない。
+
+### 保存した装置プロパティの測定と照合
+
+[2b582fd5 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52915186879) と手元で `tools/host && tools/unit && tests/pnp-volume --measure` を実行した。[全 60 件](nodes-2b582fd5.tsv) の各 2 バイト入力、PE / SYS の SHA-256、実行順、標準出力、終了値、時間とピーク RSS を `tests/node-records` で検査する。アプリ・SYS ともにインタープリターを使い、ホスト間で同一の 4 ファイルを使った。
+
+| Linux 実行環境 | 起動数 | コマンド全体の最小～最大 ms | 最大 RSS KiB |
+| --- | ---: | ---: | ---: |
+| 手元 x64（gVisor） | 20 | 32.345～145.782 | 13124 |
+| Actions x64 | 20 | 1.385～2.751 | 1716 |
+| Actions ARM64 | 20 | 1.228～2.477 | 1820 |
+
+各環境でアプリと SYS の 4 組を 5 回ずつ起動した。CPU 時間は µs。起動、読み書き、終了を一緒に測った値であり、個々の DDI の遅延やセッション全体の合計メモリーとは区別する。実機 2 種と日本語版 Windows の実測は未検証。
+
+### 構成マネージャーからデバイスを開く
+
+`tests/pnp-devices --measure` で [cfgids](../tests/cfgids) が列挙した ID を SetupDiOpenDeviceInfoA に渡し、取得したクラスから同じ ID を検索した。続いて返されたインターフェイスのパスで装置を開き、DeviceIoControl の結果を確認した。手元 Linux x64 上で自作 PE と SYS の 4 組とも標準出力は空、終了 0。短いバッファ、複数文字列の終端、存在しない親、未対応のサービス検索も検査した。[cfgempty](../tests/cfgempty) は独自クラスと独自機種名の 12 ケースを対象にした参照用。実機名、装置の ID、他社ドライバーは試験に使わない。
+
+### コンソールと Windows の照合（d36505db）
+
+[比較ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52906975170) の [Linux 352 件](console-d36505db-linux.tsv) と [Windows 104 件](console-d36505db-windows.tsv) を `tools/compare` に渡した。同一 PE・同一入力の全 208 組で標準出力と終了値が一致した。Windows 側の補助環境は x64 が Server 2025、ARM64 が Windows 11 25H2。日本語版 26H2 との照合は未検証。別試験の `ifacesize` は [ARM64 ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52906975170/job/163795014678) も全 6 件で [記録](../tests/ifacesize/runtime.txt) に一致した。
+
+| Actions ホスト | PE | 実行数 | 実行時間中央値 ms | 最大 RSS KiB |
+| --- | --- | ---: | ---: | ---: |
+| Linux x64 | x64 | 88 | 0.839 | 1488 |
+| Linux x64 | ARM64 | 88 | 0.826 | 1464 |
+| Linux ARM64 | x64 | 88 | 1.208 | 1624 |
+| Linux ARM64 | ARM64 | 88 | 1.191 | 1596 |
+
+全行がインタープリター。物理機での 4 セルは未検証。集計は `tools/console-summary "$(git rev-parse d36505db)" docs/console-d36505db-{linux,windows}.tsv` で再実行する。

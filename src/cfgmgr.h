@@ -168,7 +168,14 @@ static u32 config_typed_property(const u64 *a, int list, int interface) {
     typed_device_value(prop, properties, &v);
     return copy_device_value(&v, a[2], dest, room, bytes) ? 0 : CmSmall;
 }
+#include "cmlists.h"
 static u32 config_manager(unsigned id, const u64 *a) {
+    if (id == ApiCM_Enumerate_Classes)
+        return cm_classes(a);
+    if (id == ApiCM_Enumerate_EnumeratorsW || id == ApiCM_Enumerate_EnumeratorsA)
+        return cm_enumerators(a, id == ApiCM_Enumerate_EnumeratorsW ? 2 : 1);
+    if (id >= ApiCM_Get_Device_ID_List_SizeW && id <= ApiCM_Get_Device_ID_ListA)
+        return cm_ids(id, a);
     if (id == ApiCM_Get_DevNode_PropertyW || id == ApiCM_Get_DevNode_Property_Keys)
         return config_typed_property(a, id == ApiCM_Get_DevNode_Property_Keys, 0);
     if (id == ApiCM_Get_Device_Interface_PropertyW ||

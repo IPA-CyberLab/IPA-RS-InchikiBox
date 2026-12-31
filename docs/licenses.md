@@ -1509,3 +1509,7 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 ### 一覧内のデバイスの操作（2026-12-31）
 
 [SetupAPI 実装](../src/setupdi.h)、[仮想バスの確認](../tests/setupedit)、[空の一覧の比較](../tests/setupopen) は独自 C と独自宣言・DEF、MIT。Microsoft Learn と win32metadata 0a23c13 は意味、定数、配置の参照のみ。既確認の LLVM 18.1.3 と `tools/abi-probe setupedit setupopen` で両 ISA の PE 各 2 本を生成し、インポート 22 / 15 件を独自 DEF と照合した。SDK、CRT、第三者の実装は含まない。生成物はリポジトリでの試験用。Windows で比較するのは setupopen のみ。通常の配布イメージと接続用キットには追加しない。新規依存なし。
+
+### 構成マネージャーの ID 一覧と記録（2026-12-31）
+
+[仮想ツリーの選択](../src/cmlists.h)、[ツリーの照合](../tests/cfgids)、[空の一覧](../tests/cfgempty)、[実測の検査](../tests/node-records) は独自 C、DEF、シェル、awk、MIT。[GUID の読取](../src/guidparse.h) は既存の独自 COM 実装から分離した。Microsoft Learn と win32metadata 0a23c13 は仕様と定数だけを参照した。`tools/abi-probe cfgids cfgempty` で既確認の LLVM 18.1.3 を使用。各 2 ISA の試験 PE のインポート 20 / 7 件を独自 DEF と照合した。CRT、SDK のコード、外部 CPU ライブラリ、配布用の別依存はない。試験 PE と試験記録はリポジトリだけに置く。

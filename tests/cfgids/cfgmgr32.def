@@ -1,0 +1,13 @@
+LIBRARY CFGMGR32.dll
+EXPORTS
+CM_Enumerate_Classes
+CM_Enumerate_EnumeratorsA
+CM_Enumerate_EnumeratorsW
+CM_Get_Device_ID_ListA
+CM_Get_Device_ID_ListW
+CM_Get_Device_ID_List_SizeA
+CM_Get_Device_ID_List_SizeW
+CM_Get_Device_Interface_ListA
+CM_Get_Device_Interface_List_SizeA
+CM_Get_Parent
+CM_Locate_DevNodeA

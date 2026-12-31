@@ -10,7 +10,7 @@ elif (( $# )); then
     exit 2
 fi
 tools/preflight build/inchiki
-for suite in pnp device cfglists setupdev setupedit setupopen setupnone devprops propdriver devkeys keydriver keynone ifacekeys ifacenone ifacedriver pooldriver ifacesize ifacelive livedriver; do
+for suite in pnp device cfglists cfgids cfgempty setupdev setupedit setupopen setupnone devprops propdriver devkeys keydriver keynone ifacekeys ifacenone ifacedriver pooldriver ifacesize ifacelive livedriver; do
     (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 tmp=$(mktemp -d)
@@ -48,7 +48,7 @@ for client in x86_64 aarch64; do
     check "pool-sys-$client" 255 'expected PE32+ executable' "tests/pooldriver/$client.sys"
     check "interface-sys-$client" 255 'expected PE32+ executable' "tests/ifacedriver/$client.sys"
     check "interface-empty-$client" 1 '' "tests/ifacekeys/$client.exe"
-    for reader in setupopen keynone ifacenone ifacesize; do
+    for reader in cfgempty setupopen keynone ifacenone ifacesize; do
         timeout 6 build/inchiki "tests/$reader/$client.exe" </dev/null >"$tmp/$client.keys" 2>"$tmp/$client.log"
         [[ ! -s $tmp/$client.log ]]
         printf %s "$(cat tests/$reader/runtime.txt)" | cmp - "$tmp/$client.keys"
@@ -62,6 +62,8 @@ for client in x86_64 aarch64; do
             echo "Pool app=$client SYS=$sys zero, capacity, reuse, tagged free and unload passed"
             check "setup-$client-$sys" 0 '' --pnp-device "tests/setupdev/$client.exe" "tests/pnp/$sys/pad.sys"
             echo "SetupAPI app=$client SYS=$sys detail, node tree, A/W opens, lifetime passed"
+            check "ids-$client-$sys" 0 '' --pnp-device "tests/cfgids/$client.exe" "tests/pnp/$sys/pad.sys"
+            echo "CM app=$client SYS=$sys enumerators, setup and interface classes, MULTI_SZ and IOCTL passed"
             check "edit-$client-$sys" 0 '' --pnp-device "tests/setupedit/$client.exe" "tests/pnp/$sys/pad.sys"
             echo "SetupAPI app=$client SYS=$sys add, select, delete, reopen and independent I/O passed"
             check "props-$client-$sys" 0 '' --pnp-device "tests/devprops/$client.exe" "tests/propdriver/$sys.sys"
@@ -103,7 +105,7 @@ if (( ! measure )); then exit 0; fi
 # Time fresh, serial instances separately from the concurrency tests. Use
 # the same immutable inputs. The measured interval includes broker teardown.
 host=$(uname -m)
-for kind in pnp setupdev setupedit devprops devkeys ifacekeys; do
+for kind in pnp setupdev setupedit cfgids devprops devkeys ifacekeys; do
     for client in x86_64 aarch64; do
         app="tests/pnp/$client/client.exe"
         if [[ $kind != pnp ]]; then app="tests/$kind/$client.exe"; fi

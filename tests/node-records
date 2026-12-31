@@ -1,0 +1,56 @@
+#!/bin/bash
+# Keep the ordering within a guest pair. Later inputs assert the values
+# saved by the previous command in the same scoped volume.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+awk -F '\t' '
+function fail(reason) {
+    print FILENAME ":" FNR ": " reason > "/dev/stderr"
+    bad=1
+    exit 1
+}
+BEGIN {
+    ref="2b582fd54fee150c3ac53088e6b324df3195d3d5"
+    jobs["local"]="gvisor:x86_64"
+    jobs["163821865177"]="actions:x86_64"
+    jobs["163821865141"]="actions:aarch64"
+    split("002a 2a33 33ff 3300 00ff",expected," ")
+}
+FILENAME~/\/SHA256SUMS$/ {
+    split($0,line,/  /)
+    if (line[2]~/\.exe$/) exe[line[2]]=line[1]
+    if (line[2]~/\.sys$/) sys[line[2]]=line[1]
+    next
+}
+FNR==1 {
+    if ($0!="commit\tenvironment\tjob\thost\tguest\tsys\tpe_sha256\tsys_sha256\tinput_hex\tstdout\trc\telapsed_ns\tmaxrss_kib\tcpu_us") fail("header")
+    next
+}
+{
+    if (NF!=14 || $1!=ref || !($3 in jobs) || jobs[$3]!=$2 ":" $4) fail("revision or runner")
+    if (!(($5 ".exe") in exe) || !(($6 ".sys") in sys) ||
+         exe[$5 ".exe"]!=$7 || sys[$6 ".sys"]!=$8) fail("guest or driver SHA-256")
+    k=$3 SUBSEP $5 SUBSEP $6
+    i=++n[k]
+    if(i>5 || $9!=expected[i] || length($9)!=4) fail("input order")
+    if($10!="" || $11!~/^0$/) fail("result")
+    if($12!~/^[1-9][0-9]*$/ || ($13!="" && $13!~/^[1-9][0-9]*$/) ||
+       $14!~/^[0-9]+$/) fail("measurement")
+    if(i==1 || $12+0<low[k])low[k]=$12+0
+    if($12+0>high[k])high[k]=$12+0
+    if($13!="" && $13+0>peak[k])peak[k]=$13+0
+    count++
+}
+END {
+    if(bad)exit 1
+    if(count!=60)fail("expected 60 scoped PDO invocations")
+    for(k in n){
+        if(n[k]!=5)fail("incomplete pair")
+        split(k,a,SUBSEP)
+        printf "%s app=%s SYS=%s %.3f..%.3f ms",jobs[a[1]],a[2],a[3],low[k]/1000000,high[k]/1000000
+        if(k in peak)printf " peak %d KiB",peak[k]
+        print ""
+    }
+}
+' tests/{nodefields,nodedriver}/SHA256SUMS docs/nodes-2b582fd5.tsv | sort

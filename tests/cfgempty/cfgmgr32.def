@@ -1,0 +1,6 @@
+LIBRARY CFGMGR32.dll
+EXPORTS
+CM_Get_Device_ID_ListA
+CM_Get_Device_ID_ListW
+CM_Get_Device_ID_List_SizeA
+CM_Get_Device_ID_List_SizeW

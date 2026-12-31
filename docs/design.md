@@ -4275,3 +4275,11 @@ Windows 11 向け。2026-12-31 に次の資料からローカルの情報セッ�
 - [SetupDiSetSelectedDevice](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdisetselecteddevice) と [SetupDiGetSelectedDevice](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdigetselecteddevice)（2024-02-22）、[SetupDiDeleteDeviceInfo](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdideletedeviceinfo) と [SetupDiDeleteDeviceInterfaceData](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdideletedeviceinterfacedata)（2021-10-13）。選択は一覧ごとに持つ。所有デバイスを一覧から削除すると同じ一覧内の対応するインターフェイスと選択を破棄する。削除後の再追加時は新しい通し番号を付ける。別の一覧と開いている入出力ハンドルには触れない。
 
 定数と配置の参照は [Microsoft win32metadata 0a23c13 の SetupAPI.h](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/um/SetupAPI.h)。仮想ルートのプロパティはインスタンス ID だけ。別マシン、対話式セットアップ、ドライバー一覧の継承、取り外しの取消は扱わない。Windows 参照用 PE は空の一覧と試験専用名を使い、実機のデバイスを列挙しない。
+
+### 構成マネージャーでデバイスを見つける
+
+2026-12-31。Windows 11 日本語版 26H2（[一般提供 26300.10253、KB5143899](https://learn.microsoft.com/ja-jp/windows/release-health/windows11-release-information)）を対象とする。試験では私有バスの列挙子、セットアップクラス、インターフェイスクラスを区別した。
+
+- [CM_Enumerate_Classes](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_enumerate_classes) と [CM_Enumerate_EnumeratorsW](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_enumerate_enumeratorsw)（ともに 2024-02-22）。先頭は 0、末尾は CR_NO_SUCH_VALUE。仮想ツリーの HTREE と、装置があるときの ROOT を返す。長さには終端を含める想定で、列挙子名の返却長は対象機との比較が必要。
+- [CM_Get_Device_ID_List_SizeW](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_get_device_id_list_sizew)（2024-11-20）、[CM_Get_Device_ID_ListW](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_get_device_id_listw)（2023-02-09）。A/W でサイズと取得に同じ選択条件を使う。各 ID の終端に加えて一覧の終端 1 文字を数える。サイズは文字数、W の書込先はその 2 倍のバイト数。足りなければ部分的な ID を書かない。現在の仮想ツリーはルートと子 1 台で、常に現在の構成だけを表示する。
+- [Microsoft win32metadata 0a23c13 の cfgmgr32.h](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/um/cfgmgr32.h) のフラグ値と CONFIGRET を確認。列挙子、列挙子と機種 ID、バス上の親子、セットアップクラス、現在接続中の条件に対応する。GUID は COM と共通のパーサーで検査する。サービス名による生成や電源、取り外し、トランスポートの関係は CR_CALL_NOT_IMPLEMENTED を返す。ホストでのデバイス探索やサービス登録は行わない。
