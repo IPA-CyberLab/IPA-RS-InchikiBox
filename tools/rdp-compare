@@ -1,0 +1,37 @@
+#!/bin/bash
+# Take the same 32 visible transitions as tools/rdp-profile --traffic. Keep
+# the compact records only. No sockets or synthetic events during replay.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C.UTF-8
+umask 077
+ulimit -c 0
+[[ $# == 0 ]]
+tools/rdp-node verify
+tools/preflight build/inchiki build/seat build/web-test
+(cd tests/traffic && sha256sum --strict --quiet -c SHA256SUMS)
+source tests/remote-helper.sh
+source tests/panels/exercise.sh
+source tests/traffic/exercise.sh
+dir=$(mktemp -d)
+cleanup() {
+    local child
+    for child in $(jobs -pr); do kill "$child" 2>/dev/null || true; done
+    wait || true
+    find "$dir" -depth -delete
+}
+trap cleanup EXIT
+layout=--workspace mode=traffic host=$dir program=tests/traffic
+left=x86_64 right=aarch64 volume=$dir/vol frame_dir=$dir
+options=()
+declare -A expected
+while read -r digest path; do expected[$path]=$digest; done <tests/traffic/frames.sha256
+build/inchiki --create-state "$volume"
+start
+expect_frame empty
+traffic_rounds --stream | build/web-test --updates-wide >"$dir/stream"
+stop
+env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TEMP="$TMPDIR" TMP="$TMPDIR" HOME="$TMPDIR" \
+    build/rdp-node/node --no-global-search-paths --no-addons --disable-proto=throw \
+    --disallow-code-generation-from-strings tests/rdp/compare.cjs \
+    "$(git rev-parse HEAD)" "$(uname -m)" <"$dir/stream"

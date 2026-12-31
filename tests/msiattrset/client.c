@@ -82,7 +82,19 @@ static void reference(void) {
     CHECK(!MsiOpenPackageExW(path, 1, &h), 10);
     CHECK(!MsiSetPropertyW(h, L"TARGETDIR", dir), 11);
     edit();
-    finish_probe(file, MsiCloseHandle(h));
+    D close = MsiCloseHandle(h);
+    h = 0;
+    // In the reference harness the parent owns the private directory,
+    // checks the file hash and deletes it after this process exits.
+    const W *cmd = GetCommandLineW();
+    unsigned end = 0;
+    while (cmd[end])
+        ++end;
+    if (end >= 7 && same(cmd + end - 7, L" parent")) {
+        CoUninitialize();
+        finish(close ? 10000 + close : 0);
+    }
+    finish_probe(file, close);
 }
 void start(void) {
     CHECK(!CoInitializeEx(0, 2), 8);

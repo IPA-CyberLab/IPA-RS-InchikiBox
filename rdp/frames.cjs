@@ -28,7 +28,8 @@ class Changes {
     }
 }
 class Frames {
-    constructor(retained) {
+    constructor(retained, trackChanges = true) {
+        this.trackChanges = trackChanges;
         this.retained = retained;
         this.pool = [];
         this.serial = 1;
@@ -52,7 +53,7 @@ class Frames {
             target = Buffer.alloc(rgbBytes);
             this.pool.push(target);
         }
-        const changes = this.kind === 2 ? new Changes(this.latest, target) : null;
+        const changes = this.trackChanges && this.kind === 2 ? new Changes(this.latest, target) : null;
         if (!this.kind) body.copy(target);
         else {
             let at = 0, out = 0;

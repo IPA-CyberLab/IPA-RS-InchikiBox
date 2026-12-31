@@ -4499,3 +4499,11 @@ Kubernetes v1.38 向けに、通信モニターは 1 個の不変 [ConfigMap](ht
 2026-12-31。Windows Installer 5.0 の [MsiVerifyDiskSpace](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiverifydiskspace)、[MsiEnumComponentCostsW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msienumcomponentcostsw)、[MsiGetLastErrorRecord](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetlasterrorrecord) を参照。自作パッケージだけを使い、検証中の値と確定後の値、最終容量と一時容量、バッファ不足、未知の部品、エラー記録の読出しと消去を比較する。公開名と番号は同一プロセス内で比較し、番号で関数を呼ばない。結果にはコード、個数、試験文字列との一致だけを含め、ドライブ名、パス、ハンドル、アドレス、エラー文字列は出力しない。
 
 属性照会の比較は 1 回の費用計算に限定した。再計算と開き直しの動作は両 ISA の専用ボリュームで別途検査する。比較用の 4 試験は別々のファイルで実行し、数値や終了値が異なる場合には全 4 件の終了時点で失敗させる。ハッシュ不一致やタイムアウトは直ちに停止する。後片付けではファイル共有とロック競合のみ 25 ms 間隔、最大 40 回まで再試行し、失敗時には結果を出力してから終了する。
+
+## RDP の復号と矩形作成を分けた比較
+
+`tools/rdp-compare` は既存の `traffic` の x64・ARM64 を同時起動し、同じ操作列を撮り直す。`tests/traffic/rounds.sha256` で固定したフレームを既存の `build/web-test --updates-wide` で圧縮し、セッションを閉じてから同じプロセス内で再生する。比較範囲を保持しない復号と通常の復号で、基準を含む 33 枚の PPM のハッシュと各 RDP パケットの長さ・内容を照合。復号だけ、24 ビット RLE への変換だけ、両方を連続実行の 3 種類。各組で順番を交替し、最初の 6 組を除き 24 組を記録する。`traffic_us` はコミット、ホスト、組番号、処理、比較範囲、1 更新あたりの経過・プロセス CPU 時間（µs、32 更新の平均）。CPU の計時粒度と GC の影響がある。CI の合否は画素・出力・構造の一致で決め、速度には閾値を置かない。入出力と TLS を含む測定には従来の `tools/rdp-profile --traffic` を使う。
+
+## 属性試験のファイル寿命
+
+Windows 参照側の `msiattrset` は、試験用の親が空の専用ディレクトリを作る。`parent` 指定時は PE 自身がハンドルを閉じて結果を返し、終了後に親が残った自作 MSI のハッシュを照合し、その 1 ファイルと空ディレクトリを削除する。失敗は比較不合格。通常起動の PE は従来どおり自分で削除する。

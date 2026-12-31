@@ -19,6 +19,7 @@ for cpu in x86_64 aarch64; do
     for probe in msicomponent msiattrset msidiskreq; do
         check "$(cat tests/$probe/runtime.txt)" "tests/$probe/$cpu.exe"
     done
+    check "$(cat tests/msiattrset/runtime.txt)" --args parent "tests/msiattrset/$cpu.exe"
     # Until the named exports are present check GetLastError, never
     # count an unresolved procedure as a successful cost or record call.
     check '0,0,0,127' "tests/msispaceapi/$cpu.exe"

@@ -239,11 +239,18 @@ foreach ($opt in $testOrder) {
         if ($opt -in 'msiver','msieight','msicurrent','fls','screenio','linkcheck','msitag','msitablelist','msimask','msiclientslots','msialertfield','msimaskfield','msifilepath','msialert','msislots','msiplanslots','msichoiceref','msipid','msistates','msinames','msiimport','msiview','msicost','msitarget','msicomponent','msidiskreq','msispaceapi','msifault','msiattrset','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','atomname','processview','messages','sidcheck','tokenview','sdcheck','trustee','syswide','sdstring','netlocal','policyview','popupview','serviceid','sdlength','assocslot','pathslots','shlparts','msimaint','cchrange','cchforms','cchsteps','cfglists','setupnone','keynone','ifacenone','ifacesize','setupopen','cfgempty','wtsself','wtsremote','modeshape','modebytes','modesize','dcself','ifshape','ipdefaults','ipinit','udpfields','udpaf','ifname','dibcut','dibedge','dibgap','dibjoin','dibrows','dibband','dibscale','wndwait','iconextract','iconslots','iconbatch','iconruns','netstation','entryback','sdlabels','classid','factory','comfolder','jumpback','fileacl','sdrights','shellclass','faultmode','unwindbuf','threadstate','ctrlsignal','waitalarm','crtmem','crtlock','crtwrite','crtprint','unwinddepth','threadrank','zeroimage','debugdir','gscookie','gsunused','cfguard','endwalk','callret','armframes','splitwalk','langcall','langentry','ctxclear','manyframes','gspreset','gsother','gsformat','latinclass','latindir','userlevel','threadspace','sharedcpu','sharedtime','widereserve','lazycommit','ntclock','threadcopy','packetaccess','rtladdress','rtlvectors','manywait','debugout','ntdequeue','randomapi','ntlookup','currentpeb','waitpacket','cpclass','singlejp','largeimage','ordstatus','serviceimage','appsettings','cfdispatch','cng','sspicatalog','cfslots','msiui','msitext','msiord','msishape','strprofile') {
             # Report bounded comparisons from our fixtures. Package tests
             # create their own MSI and never call an install action.
+            $attrDir = $null
             $p = [Diagnostics.Process]::new()
             try {
                 $p.StartInfo.FileName = $path
                 $p.StartInfo.UseShellExecute = $false
                 $p.StartInfo.RedirectStandardOutput = $true
+                if ($opt -eq 'msiattrset') {
+                    $attrDir = [IO.Directory]::CreateTempSubdirectory('inchiki-attr-')
+                    $attrFile = Join-Path $attrDir.FullName 'PrivateAttributes.msi'
+                    $p.StartInfo.WorkingDirectory = $attrDir.FullName
+                    $p.StartInfo.Arguments = 'parent'
+                }
                 if ($opt -in 'iconextract','iconslots','iconbatch','iconruns') {
                     # Only a hash-pinned, data-only image. Execute the probe,
                     # never the .exe named by its argument.
@@ -631,10 +638,23 @@ foreach ($opt in $testOrder) {
                     }
                     $installerFailures += $opt
                 }
+                if ($opt -eq 'msiattrset' -and !$p.ExitCode) {
+                    $packageHash = (Get-FileHash -LiteralPath $attrFile -Algorithm SHA256).Hash.ToLowerInvariant()
+                    if ((Get-Content 'tests/msipkg/PACKAGES.sha256') -cnotcontains "$packageHash  $guest/Files.msi") {
+                        throw 'Attribute probe package hash'
+                    }
+                    Write-Host "$guest attribute comparison package $packageHash"
+                }
                 if ($opt -eq 'msiattrset' -and $installerFailures.Count) {
                     throw "Installer comparisons failed for $($installerFailures -join ', ')"
                 }
-            } finally { $p.Dispose() }
+            } finally {
+                $p.Dispose()
+                if ($null -ne $attrDir) {
+                    [IO.File]::Delete($attrFile)
+                    $attrDir.Delete()
+                }
+            }
             continue
         }
         if ($opt -eq 'machinever') {

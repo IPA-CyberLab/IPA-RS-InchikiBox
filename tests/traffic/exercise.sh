@@ -21,9 +21,11 @@ traffic_rounds() {
     local frame_dir=$dir digest path i x
     while read -r digest path; do expected[$path]=$digest; done <tests/traffic/rounds.sha256
     prime_traffic
+    if [[ ${1:-} == --stream ]]; then cat "$dir/traffic-middle.ppm"; fi
     for ((i=1; i<=32; i++)); do
         if ((i % 2)); then x=258; else x=930; fi
         press_traffic "$x" "round$i"
+        if [[ ${1:-} == --stream ]]; then cat "$dir/traffic-round$i.ppm"; fi
         unlink "$dir/traffic-round$i.ppm"
     done
 }
