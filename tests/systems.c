@@ -388,7 +388,12 @@ static void stack_reservation_requests(void) {
     reg[sp] = edge + 128;
     save(out, 4, 3 * Page);
     CHECK(!PLATFORM(SetThreadStackGuarantee, out) && last_error == 87);
-    CHECK(load(out, 4) == 3 * Page && guarantees[0].bytes == 2 * Page);
+    CHECK(load(out, 4) == 2 * Page && guarantees[0].bytes == 2 * Page);
+    reg[sp] = top - 64;
+    save(out, 4, 0xffffffffu);
+    CHECK(!PLATFORM(SetThreadStackGuarantee, out) && last_error == 87);
+    CHECK(load(out, 8) == 0xeefedda900002000ul && load(MAIN_TEB + 16, 8) == edge);
+    save(out, 4, 3 * Page);
     reg[sp] = top + 16;
     CHECK(!PLATFORM(SetThreadStackGuarantee, out) && last_error == 50);
     reg[sp] = top - 64;

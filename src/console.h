@@ -20,6 +20,7 @@ typedef struct {
 } ConsoleCell;
 typedef struct {
     u32 handle, access, mode, x, y, attr, origin;
+    u32 cursor_size, cursor_visible;
     ConsoleCell cells[ConsoleCells];
 } TextScreen;
 static TextScreen screens[ConsoleBuffers];
@@ -63,6 +64,8 @@ static u64 create_screen(const u64 *a) {
         s->access = access;
         s->mode = ScreenProcess | ScreenWrap;
         s->attr = 7;
+        s->cursor_size = 25;
+        s->cursor_visible = 1;
         s->origin = s->x = s->y = 0;
         for (unsigned j = 0; j < ConsoleCells; j++)
             s->cells[j] = (ConsoleCell){' ', 7};
@@ -200,6 +203,7 @@ static u32 screen_write(u64 handle, u64 buf, u32 n, u64 written, u64 reserved, i
         encode(out, 4, n);
     return 1;
 }
+#include "screenarea.h"
 static u32 screen_read(TextScreen *s, const u64 *a, int attrs) {
     int start = screen_position(a[3]);
     unsigned n = a[2];
@@ -211,7 +215,7 @@ static u32 screen_read(TextScreen *s, const u64 *a, int attrs) {
     if (n) {
         u8 *dest = access_at(a[1], 2 * n, W);
         for (unsigned i = 0; i < n; i++) {
-            ConsoleCell cell = s->cells[(s->origin + (unsigned)start + i) % ConsoleCells];
+            ConsoleCell cell = *screen_cell(s, (unsigned)start + i);
             encode(dest + 2 * i, 2, attrs ? cell.attr : cell.ch);
         }
     }
@@ -225,10 +229,25 @@ static u64 console_api(unsigned id, const u64 *a) {
         return exe.subsystem == 3 ? profile.ansi : (u32)error(InvalidHandle);
     if (id == ApiWriteConsoleW || id == ApiWriteConsoleA)
         return screen_write(a[0], a[1], a[2], a[3], a[4], id == ApiWriteConsoleW);
-    TextScreen *s = lookup_screen(a[0], ScreenRead);
+    int linear = id == ApiWriteConsoleOutputCharacterW || id == ApiWriteConsoleOutputAttribute ||
+                 id == ApiFillConsoleOutputCharacterW || id == ApiFillConsoleOutputAttribute;
+    u32 rights = linear || id == ApiWriteConsoleOutputW ? ScreenWrite : ScreenRead;
+    TextScreen *s = lookup_screen(a[0], rights);
     if (!s)
         return 0;
+    if (linear)
+        return screen_linear(
+            s, a, id == ApiWriteConsoleOutputAttribute || id == ApiFillConsoleOutputAttribute,
+            id == ApiFillConsoleOutputCharacterW || id == ApiFillConsoleOutputAttribute);
     switch (id) {
+    case ApiScrollConsoleScreenBufferW:
+        return screen_scroll(s, a);
+    case ApiGetConsoleCursorInfo:
+    case ApiSetConsoleCursorInfo:
+        return screen_cursor(s, a[1], id == ApiSetConsoleCursorInfo);
+    case ApiReadConsoleOutputW:
+    case ApiWriteConsoleOutputW:
+        return screen_region(s, a, id == ApiWriteConsoleOutputW);
     case ApiGetConsoleMode:
         if (!a[1])
             return error(87);

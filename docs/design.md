@@ -4653,3 +4653,11 @@ WinRT 26100 の [GetDouble](https://learn.microsoft.com/en-us/uwp/api/windows.fo
 PE ごとに Linux の実行プロセスは 1 個。スレッド切り替えと取得時に仲介側の既存の自己プロセス計測値を読み、前回からの増分だけを実行中の仮想スレッドに足す。時刻の差を CPU 使用量にしない。解釈器とスケジューラーの処理時間を含み、Linux の計測の粒度にも依存する。取得中に値が一時的に下がったら前の最大値から増えるまで加算しない。別の PE や Linux のスレッド ID は照会できない。
 
 通常の PE が API を解決した時点から記録する。未使用なら切り替えごとの追加 IPC は発生しない。遅く動的解決したため過去の切り替えや作成時刻を取得できない場合は ERROR_NOT_SUPPORTED。制限付きのワーカーには新たな計測経路を許可しない。ハンドルの照会権限、複製、終了後の寿命は GetThreadId と共有する。
+
+## コンソールの文字、色、カーソルとスクロール
+
+2026-12-31。Microsoft Learn の Windows Console [矩形の書き込み](https://learn.microsoft.com/en-us/windows/console/writeconsoleoutput)・[読み出し](https://learn.microsoft.com/en-us/windows/console/readconsoleoutput)、[文字の書き込み](https://learn.microsoft.com/en-us/windows/console/writeconsoleoutputcharacter)・[属性の書き込み](https://learn.microsoft.com/en-us/windows/console/writeconsoleoutputattribute)、[文字の充填](https://learn.microsoft.com/en-us/windows/console/fillconsoleoutputcharacter)・[属性の充填](https://learn.microsoft.com/en-us/windows/console/fillconsoleoutputattribute)、[カーソルの設定](https://learn.microsoft.com/en-us/windows/console/setconsolecursorinfo)・[取得](https://learn.microsoft.com/en-us/windows/console/getconsolecursorinfo) は 2021-02-12 版。[スクロール](https://learn.microsoft.com/en-us/windows/console/scrollconsolescreenbuffer) は 2026-12-31 閲覧の公開版。試験用に作成した非アクティブな画面を使い、ホスト端末への出力は行わない。
+
+座標はゲストの符号付き 16 ビット、矩形の右端と下端も範囲に含む。画面と配列の両方で切り取り、返す範囲だけ更新する。配列の行幅は指定値を保つ。スクロールは移動元と先が重なるので、操作前の 80 列×25 行を既存の一時領域に退避してから、移動先と空いた部分を書き込む。行の物理位置が循環しても、座標は左上を原点とする。
+
+文字だけ、色だけの変更ではカーソルを進めない。全角文字の片方に上書きした場合は古いペアを解消し、隣の色を保つ。単独のサロゲート、全角文字での一括充填、行末の残り 1 セルへの全角書き込み、連続した属性の指定で先行・後続フラグを直接立てる要求は未対応。エラー 50 で書き込み前に停止する。ANSI 版の矩形操作とアクティブ画面の切り替えは未実装。

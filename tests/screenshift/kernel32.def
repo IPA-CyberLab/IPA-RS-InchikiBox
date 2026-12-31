@@ -1,0 +1,14 @@
+LIBRARY kernel32.dll
+EXPORTS
+CreateConsoleScreenBuffer
+GetConsoleScreenBufferInfo
+SetConsoleCursorPosition
+WriteConsoleOutputW
+ReadConsoleOutputW
+ScrollConsoleScreenBufferW
+GetLastError
+SetLastError
+CloseHandle
+GetStdHandle
+WriteFile
+ExitProcess

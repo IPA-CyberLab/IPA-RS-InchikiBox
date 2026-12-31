@@ -88,9 +88,119 @@ static void scroll(void) {
     CHECK(load(count, 4) == 1 && load(STACK, 2) == ' ');
     CHECK(screen_close(h));
 }
+static void clipping(void) {
+    // A cell-by-cell oracle for each axis. Include reversed rectangles,
+    // negative origins and clipping in the buffer and on the screen.
+    for (int start = -6; start <= 8; ++start)
+        for (int end = -6; end <= 8; ++end)
+            for (int dst = -6; dst <= 8; ++dst) {
+                int l = start, r = end, first = 5, last = -1;
+                for (int x = 0; x < 5; ++x)
+                    if (x >= start && x <= end && dst + x - start >= 0 && dst + x - start < 4) {
+                        if (first == 5)
+                            first = x;
+                        last = x;
+                    }
+                int ok = screen_clip(&l, &r, 5, dst - start, 4);
+                CHECK(ok == (last >= 0));
+                CHECK(!ok || (l == first && r == last));
+            }
+}
+static void areas(void) {
+    u64 h = make_screen(ScreenRead | ScreenWrite), r = STACK + 128, count = STACK + 144;
+    TextScreen *s = lookup_screen(h, 0);
+    CHECK(s);
+    // Force physical wrap between logical rows zero and one.
+    s->origin = ConsoleCells - ConsoleColumns;
+    for (unsigned i = 0; i < 12; i++)
+        save(STACK + 4 * i, 4, 0x1c0041 + i);
+    // (-1,-1)..(2,1) clips to (0,0)..(2,1) in a 4x3 source.
+    save(r, 8, 0x00010002fffffffful);
+    CHECK(SCREEN(WriteConsoleOutputW, h, STACK, 0x30004, 0, r));
+    CHECK(load(r, 8) == 0x0001000200000000ul);
+    CHECK(s->cells[s->origin].ch == 'F' && s->cells[s->origin + 2].ch == 'H');
+    CHECK(s->cells[0].ch == 'J' && s->cells[2].ch == 'L');
+    CHECK(s->cells[2].attr == 0x1c && s->cells[3].ch == ' ');
+    memset(stack, 0x7d, 48);
+    CHECK(SCREEN(ReadConsoleOutputW, h, STACK, 0x30004, 0x10001, r));
+    CHECK(load(STACK, 4) == 0x7d7d7d7d && load(STACK + 20, 4) == 0x1c0046);
+    CHECK(load(STACK + 32, 4) == 0x7d7d7d7d && load(STACK + 44, 4) == 0x1c004c);
+    CHECK(!SCREEN(ReadConsoleOutputW, h, STACK, 0x18000, 0, r) && last_error == 87);
+    CHECK(SCREEN(FillConsoleOutputAttribute, h, 0x4a, ~0u,
+                 ((ConsoleRows - 1) << 16) + ConsoleColumns - 2, count));
+    CHECK(load(count, 4) == 2);
+    CHECK(screen_cell(s, ConsoleCells - 1)->attr == 0x4a && screen_cell(s, 0)->attr == 0x1c);
+    save(STACK, 4, 0xd8000042);
+    CHECK(!SCREEN(WriteConsoleOutputCharacterW, h, STACK, 2, 0, count) && last_error == 50);
+    CHECK(screen_cell(s, 0)->ch == 'F');
+    save(STACK, 2, 0x65e5);
+    CHECK(SCREEN(WriteConsoleOutputCharacterW, h, STACK, 1, 0, count));
+    CHECK(screen_cell(s, 0)->attr == 0x11c && screen_cell(s, 1)->attr == 0x21c);
+    CHECK(SCREEN(FillConsoleOutputAttribute, h, 0x39, 1, 1, count));
+    CHECK(screen_cell(s, 1)->attr == 0x239);
+    CHECK(SCREEN(FillConsoleOutputCharacterW, h, 'Y', 1, 1, count));
+    CHECK(screen_cell(s, 0)->attr == 0x1c && screen_cell(s, 0)->ch == ' ');
+    CHECK(screen_cell(s, 1)->attr == 0x39 && screen_cell(s, 1)->ch == 'Y');
+    CHECK(!SCREEN(WriteConsoleOutputCharacterW, h, STACK, 1, ConsoleColumns - 1, count));
+    CHECK(last_error == 50 && !s->x && !s->y);
+    CHECK(screen_close(h));
+    u64 rd = make_screen(ScreenRead), wr = make_screen(ScreenWrite);
+    CHECK(!SCREEN(WriteConsoleOutputW, rd, STACK, 0x10001, 0, r) && last_error == 5);
+    CHECK(!SCREEN(ReadConsoleOutputW, wr, STACK, 0x10001, 0, r) && last_error == 5);
+    CHECK(!SCREEN(SetConsoleCursorInfo, wr, STACK) && last_error == 5);
+    save(STACK, 8, 19);
+    CHECK(SCREEN(SetConsoleCursorInfo, rd, STACK));
+    save(STACK, 8, 0x100000000ul);
+    CHECK(!SCREEN(SetConsoleCursorInfo, rd, STACK) && last_error == 87);
+    CHECK(SCREEN(GetConsoleCursorInfo, rd, STACK) && load(STACK, 8) == 19);
+    CHECK(screen_close(rd) && screen_close(wr));
+}
+// Construct the oracle by clearing the selected source cells, then
+// stamping the original characters onto their new destinations.
+static void shifts(void) {
+    u64 h = make_screen(ScreenRead), denied = make_screen(ScreenWrite);
+    TextScreen *s = lookup_screen(h, 0);
+    CHECK(s);
+    u64 source = STACK, clip = source + 8, fill = clip + 8;
+    save(source, 8, 0x0004000600010001ul); // x=1..6 y=1..4
+    save(clip, 8, 0x0004000700000002ul);   // x=2..7 y=0..4
+    save(fill, 4, 0x0034002e);
+    CHECK(!SCREEN(ScrollConsoleScreenBufferW, denied, source, clip, 0, fill) && last_error == 5);
+    CHECK(!SCREEN(ScrollConsoleScreenBufferW, h, source, 0, 0, 0) && last_error == 87);
+    CHECK(screen_close(denied));
+    s->origin = ConsoleCells - 2 * ConsoleColumns;
+    for (int dy = -5; dy <= 5; ++dy) {
+        for (int dx = -7; dx <= 7; ++dx) {
+            ConsoleCell expected[6][9];
+            for (int y = 0; y < 6; ++y) {
+                for (int x = 0; x < 9; ++x) {
+                    ConsoleCell c = {0x41 + x, 0x10 + y};
+                    *screen_cell(s, y * ConsoleColumns + x) = c;
+                    expected[y][x] =
+                        y >= 1 && y <= 4 && x >= 2 && x <= 6 ? (ConsoleCell){'.', 0x34} : c;
+                }
+            }
+            for (int y = 1; y <= 4; ++y)
+                for (int x = 1; x <= 6; ++x)
+                    if (x + dx >= 2 && x + dx <= 7 && y + dy >= 0 && y + dy <= 4)
+                        expected[y + dy][x + dx] = (ConsoleCell){0x41 + x, 0x10 + y};
+            u32 origin = ((u32)(dy + 1) << 16) | (u16)(dx + 1);
+            CHECK(SCREEN(ScrollConsoleScreenBufferW, h, source, clip, origin, fill));
+            for (int y = 0; y < 6; ++y)
+                for (int x = 0; x < 9; ++x) {
+                    ConsoleCell got = *screen_cell(s, y * ConsoleColumns + x);
+                    CHECK(got.ch == expected[y][x].ch && got.attr == expected[y][x].attr);
+                }
+        }
+    }
+    CHECK(screen_close(h));
+}
 void boot(void) {
     lifetimes();
     japanese();
     scroll();
+    clipping();
+    areas();
+    shifts();
     quit(0);
 }

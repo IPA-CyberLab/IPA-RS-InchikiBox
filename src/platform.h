@@ -68,10 +68,11 @@ static u64 set_stack_guarantee(u64 out) {
     u64 sp = reg[arm ? 31 : 4];
     if (sp < stack_floor(running) || sp > stack_top(running))
         return error(50);
-    if (wanted <= before) {
-        save(out, 4, before);
+    // The in/out parameter receives the old guarantee even when
+    // Windows rejects an oversized request with ERROR_INVALID_PARAMETER.
+    save(out, 4, before);
+    if (wanted <= before)
         return 1;
-    }
     // An active handler already occupies the reserve. It may query the
     // old value but cannot move the guard until the stack has unwound.
     if (g->tripped)
@@ -83,7 +84,6 @@ static u64 set_stack_guarantee(u64 out) {
         next = 2 * Page;
     if (!fits_stack_guarantee(next))
         return error(87);
-    save(out, 4, before);
     g->bytes = next;
     refresh_stack_limit(running);
     return 1;

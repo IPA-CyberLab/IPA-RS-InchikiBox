@@ -12,7 +12,10 @@ for arch in x86_64 aarch64; do
     for probe in winstring winempty winproperty winarray winbuffer winmeta winagain winclose winweak winmemory winref winnum winround; do
         case $probe in
             winstring|winempty|winproperty|winarray|winref|winmeta|winweak|winbuffer|winmemory|winclose|winagain) record=observed ;;
-            winround) record=runtime-$arch ;;
+            winround)
+                record=runtime-$arch
+                if [[ $arch == x86_64 ]]; then record=observed-$arch; fi
+                ;;
             winnum) record=observed-$arch ;;
             *) record=runtime ;;
         esac

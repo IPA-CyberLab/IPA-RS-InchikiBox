@@ -12,7 +12,7 @@ trap 'rm -rf -- "$work"' EXIT
 for arch in x86_64 aarch64; do
     timeout 15 build/inchiki "tests/stackrequest/$arch.exe" </dev/null >"$work/out" 2>"$work/err"
     [[ ! -s $work/err ]]
-    printf '%s' "$(cat tests/stackrequest/runtime.txt)" | cmp - "$work/out"
+    printf '%s' "$(cat tests/stackrequest/observed.txt)" | cmp - "$work/out"
     timeout 15 build/inchiki --args private "tests/stacktrap/$arch.exe" </dev/null >"$work/out" 2>"$work/err"
     [[ ! -s $work/out && ! -s $work/err ]]
     echo "$arch per-thread guarantee, repeated stack overflow, guard restoration passed"

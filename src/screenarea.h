@@ -1,0 +1,187 @@
+// CHAR_INFO is four guest bytes. Both endpoints of SMALL_RECT are
+// inclusive. Keep offsets signed during clipping, even for negative left
+// and top coordinates, then compute byte positions in the caller's stride.
+static int screen_short(u16 n) {
+    return (int)(n ^ 0x8000) - 0x8000;
+}
+static ConsoleCell *screen_cell(TextScreen *s, unsigned position) {
+    return s->cells + (s->origin + position) % ConsoleCells;
+}
+static int screen_clip(int *first, int *last, int size, int offset, int count) {
+    if (*first < 0)
+        *first = 0;
+    if (*first + offset < 0)
+        *first = -offset;
+    if (*last >= size)
+        *last = size - 1;
+    if (*last + offset >= count)
+        *last = count - offset - 1;
+    return *first <= *last;
+}
+static u32 screen_region(TextScreen *s, const u64 *a, int put) {
+    int w = screen_short(a[2]), h = screen_short(a[2] >> 16);
+    if (w <= 0 || h <= 0 || !a[1] || !a[4])
+        return error(87);
+    u8 *rect = access_at(a[4], 8, R | W);
+    int left = screen_short(decode(rect, 2)), top = screen_short(decode(rect + 2, 2));
+    int right = screen_short(decode(rect + 4, 2)), bottom = screen_short(decode(rect + 6, 2));
+    int dx = screen_short(a[3]) - left, dy = screen_short(a[3] >> 16) - top;
+    if (!screen_clip(&left, &right, ConsoleColumns, dx, w) ||
+        !screen_clip(&top, &bottom, ConsoleRows, dy, h)) {
+        encode(rect, 8, 0xffffffff00000000ul);
+        return 1;
+    }
+    // After clipping each buffer index is in [0, 32767 * 32767).
+    // Check the whole span before changing the first cell or output rect.
+    u64 end = (u64)(bottom + dy) * w + (right + dx) + 1;
+    u8 *data = access_at(a[1], end * 4, put ? R : W);
+    for (int y = top; y <= bottom; y++) {
+        u64 offset = (u64)(y + dy) * w + (left + dx);
+        for (int x = left; x <= right; x++, offset++) {
+            ConsoleCell *cell = screen_cell(s, y * ConsoleColumns + x);
+            u8 *p = data + 4 * offset;
+            if (put) {
+                cell->ch = decode(p, 2);
+                cell->attr = decode(p + 2, 2);
+            } else {
+                encode(p, 2, cell->ch);
+                encode(p + 2, 2, cell->attr);
+            }
+        }
+    }
+    encode(rect, 2, left);
+    encode(rect + 2, 2, top);
+    encode(rect + 4, 2, right);
+    encode(rect + 6, 2, bottom);
+    return 1;
+}
+// Writing character codes independently of their color preserves both
+// cells' colors and avoids leaving a stale half of an existing wide pair.
+static void break_screen_pair(TextScreen *s, unsigned pos) {
+    ConsoleCell *cell = screen_cell(s, pos);
+    unsigned column = pos % ConsoleColumns;
+    if ((cell->attr & ScreenLead) && column + 1 < ConsoleColumns) {
+        ConsoleCell *next = screen_cell(s, pos + 1);
+        if (next->attr & ScreenTail) {
+            next->ch = ' ';
+            next->attr &= ~ScreenTail;
+        }
+    }
+    if ((cell->attr & ScreenTail) && column) {
+        ConsoleCell *prev = screen_cell(s, pos - 1);
+        if (prev->attr & ScreenLead) {
+            prev->ch = ' ';
+            prev->attr &= ~ScreenLead;
+        }
+    }
+    cell->attr &= ~(ScreenLead | ScreenTail);
+}
+static u32 screen_linear(TextScreen *s, const u64 *a, int attribute, int fill) {
+    int start = screen_position(a[3]);
+    u32 n = a[2];
+    if (start < 0 || !a[4] || (n && !fill && !a[1]))
+        return error(87);
+    if (n > ConsoleCells - (unsigned)start)
+        n = ConsoleCells - start;
+    u8 *result = access_at(a[4], 4, W);
+    const u8 *src = fill || !n ? 0 : access_at(a[1], 2 * n, R);
+    unsigned count = 0, pos = start;
+    // Width and unsupported characters must be checked before any
+    // partial write. This also snapshots input aliased by the output.
+    _Static_assert(sizeof nls_work.bytes >= 2 * ConsoleCells, "screen scratch");
+    while (count < n && pos < ConsoleCells) {
+        u16 v = fill ? (u16)a[1] : decode(src + 2 * count, 2);
+        unsigned width = attribute ? 1 : screen_width(v);
+        if ((attribute && (v & (ScreenLead | ScreenTail))) || !width ||
+            (width == 2 && (fill || pos % ConsoleColumns == ConsoleColumns - 1)))
+            return error(50);
+        encode(nls_work.bytes + 2 * count, 2, v);
+        ++count;
+        pos += width;
+    }
+    pos = start;
+    for (unsigned i = 0; i < count; ++i) {
+        u16 v = decode(nls_work.bytes + i * 2, 2);
+        ConsoleCell *cell = screen_cell(s, pos);
+        if (attribute) {
+            cell->attr =
+                (cell->attr & (ScreenLead | ScreenTail)) | (v & ~(ScreenLead | ScreenTail));
+            ++pos;
+            continue;
+        }
+        break_screen_pair(s, pos);
+        cell->ch = v;
+        ++pos;
+        if (screen_width(v) == 2) {
+            break_screen_pair(s, pos);
+            ConsoleCell *second = screen_cell(s, pos++);
+            cell->attr |= ScreenLead;
+            second->ch = v;
+            second->attr |= ScreenTail;
+        }
+    }
+    encode(result, 4, count);
+    return 1;
+}
+static u32 screen_cursor(TextScreen *s, u64 data, int set) {
+    if (!data)
+        return error(87);
+    u8 *p = access_at(data, 8, set ? R : W);
+    if (set) {
+        u32 size = decode(p, 4);
+        if (!size || size > 100)
+            return error(87);
+        s->cursor_size = size;
+        s->cursor_visible = !!decode(p + 4, 4);
+    } else {
+        encode(p, 4, s->cursor_size);
+        encode(p + 4, 4, s->cursor_visible);
+    }
+    return 1;
+}
+// A scroll can copy between overlapping rows or columns and can also
+// move part of its source out of bounds. The clip restricts changes,
+// not the coordinates from which a visible destination obtains its data.
+typedef struct {
+    int left, top, right, bottom;
+} ScreenRect;
+static ScreenRect screen_rect(u64 addr) {
+    u8 *p = access_at(addr, 8, R);
+    return (ScreenRect){screen_short(decode(p, 2)), screen_short(decode(p + 2, 2)),
+                        screen_short(decode(p + 4, 2)), screen_short(decode(p + 6, 2))};
+}
+static int in_screen_rect(ScreenRect r, int x, int y) {
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+}
+static u32 screen_scroll(TextScreen *s, const u64 *a) {
+    if (!a[1] || !a[4])
+        return error(87);
+    ScreenRect r = screen_rect(a[1]);
+    ScreenRect clip =
+        a[2] ? screen_rect(a[2]) : (ScreenRect){0, 0, ConsoleColumns - 1, ConsoleRows - 1};
+    int dx = screen_short(a[3]) - r.left, dy = screen_short(a[3] >> 16) - r.top;
+    u8 *p = access_at(a[4], 4, R);
+    ConsoleCell fill = {decode(p, 2), decode(p + 2, 2)};
+    if (r.right < r.left || r.bottom < r.top)
+        return error(87);
+    if (!screen_clip(&clip.left, &clip.right, ConsoleColumns, 0, ConsoleColumns) ||
+        !screen_clip(&clip.top, &clip.bottom, ConsoleRows, 0, ConsoleRows))
+        return 1;
+    // Retain the previous contents in the worker's bounded scratch area.
+    // Touched cells are selected in logical coordinates, even on wrap.
+    _Static_assert(sizeof nls_work.bytes >= sizeof s->cells, "scroll scratch");
+    memcpy(nls_work.bytes, s->cells, sizeof s->cells);
+    for (int y = clip.top; y <= clip.bottom; ++y) {
+        for (int x = clip.left; x <= clip.right; ++x) {
+            ConsoleCell *dst = screen_cell(s, y * ConsoleColumns + x);
+            int sx = x - dx, sy = y - dy;
+            if (sx >= 0 && sy >= 0 && sx < ConsoleColumns && sy < ConsoleRows &&
+                in_screen_rect(r, sx, sy)) {
+                unsigned index = (s->origin + sy * ConsoleColumns + sx) % ConsoleCells;
+                memcpy(dst, nls_work.bytes + index * sizeof *dst, sizeof *dst);
+            } else if (in_screen_rect(r, x, y))
+                *dst = fill;
+        }
+    }
+    return 1;
+}
