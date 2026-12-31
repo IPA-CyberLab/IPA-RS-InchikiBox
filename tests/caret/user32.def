@@ -1,0 +1,15 @@
+LIBRARY USER32.dll
+EXPORTS
+RegisterClassW
+CreateWindowExW
+DefWindowProcW
+DestroyWindow
+ShowWindow
+GetGUIThreadInfo
+GetCaretPos
+CreateCaret
+SetCaretPos
+DestroyCaret
+ShowCaret
+HideCaret
+GetCaretBlinkTime

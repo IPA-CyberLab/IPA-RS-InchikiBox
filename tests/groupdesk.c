@@ -65,6 +65,42 @@ static unsigned color(unsigned i) {
 static unsigned pixel(int x, int y) {
     return decode(pixel_at(workspace_pixels, x, y), 3);
 }
+static void check_carets(void) {
+    // Slots 0 and 3 overlap exactly, 3 in front. No request can
+    // mutate a neighbour's plane or draw through its higher Z order.
+    Message box = {.op = UpdateCaret, .value = ids[0], .a = CaretShown, .n = CaretBytes};
+    pack_caret(box.data, &(CaretBox){-1, -1, 3, 2, 0});
+    CHECK(!request(3, box, 5));
+    CHECK(request(0, box, 0));
+    CHECK(pixel(50, 20) == color(3));
+    box.value = ids[3];
+    CHECK(request(3, box, 0));
+    CHECK(pixel(50, 20) == (color(3) ^ 0xffffff) && pixel(52, 21) == (color(3) ^ 0xffffff));
+    CHECK(pixel(53, 20) == color(3) && pixel(50, 22) == color(3));
+    CHECK(decode(surface_at(frames->visible, 3, 0, 0), 3) == color(3));
+    Message info = {.op = ReadGuiThread, .a = desk[3].thread, .c = 1};
+    int defer;
+    CHECK(!desk_request(1, &info, 100, &defer) && !defer && info.n == CaretBytes);
+    CHECK(info.value == ids[3] && info.c == 1 && decode(info.data, 4) == 0xffffffff &&
+          decode(info.data + 12, 4) == 2);
+    box.n--;
+    CHECK(!request(3, box, 87));
+    box.n++;
+    box.a = 4;
+    CHECK(!request(3, box, 87));
+    box.a = CaretShown;
+    pack_caret(box.data, &(CaretBox){5, 6, 4, 7, 0});
+    CHECK(!request(3, box, 87));
+    CHECK(pixel(50, 20) == (color(3) ^ 0xffffff));
+    pack_caret(box.data, &(CaretBox){0x7ffffffb, 0x7ffffffb, 0x7fffffff, 0x7fffffff, 0});
+    CHECK(request(3, box, 0) && pixel(50, 20) == color(3));
+    pack_caret(box.data, &(CaretBox){-2147483647 - 1, -2147483647 - 1, 0, 0, 0});
+    CHECK(request(3, box, 0) && pixel(50, 20) == color(3));
+    box.n = box.a = 0;
+    CHECK(request(3, box, 0));
+    box.value = ids[0];
+    CHECK(request(0, box, 0));
+}
 static void z_order(void) {
     for (unsigned i = 0; i < ClientLimit; i++) {
         create(i);
@@ -73,6 +109,7 @@ static void z_order(void) {
         publish_workspace(i);
     }
     check_order("3210");
+    check_carets();
     CHECK(pixel(50, 20) == color(3) && hit(50, 20) == ids[3]);
     CHECK(hit(285, 363) == ids[3] && hit(286, 363) == DesktopHandle && !hit(-1, 42));
     place(3, 50, 20, PopupVisible | LowerPopup);
@@ -613,6 +650,9 @@ static void owned_dialog(void) {
     solid_rect(0, &frames->views[0][0], 0, 0, 236, 344, color(3));
     publish_workspace(0);
     u64 root = ids[0];
+    Message caret = {.op = UpdateCaret, .value = root, .a = CaretShown, .n = CaretBytes};
+    pack_caret(caret.data, &(CaretBox){40, 60, 42, 70, 0});
+    CHECK(request(0, caret, 0) && pixel(70, 80) == (color(3) ^ 0xffffff));
     Message park = {.op = SuspendOwner, .value = root, .b = 1u | (1u << 31)};
     Message restore = park;
     restore.op = RestoreOwner;
@@ -624,7 +664,8 @@ static void owned_dialog(void) {
     frames->open_views[0] = 0;
     change_region(&frames->views[0][0].update, 2, 4, 20, 14, 1);
     change_region(&frames->views[0][32].update, 1, 3, 5, 6, 1);
-    CHECK(request(0, park, 0) && frames->saved_views[0] == (2ul | (1ul << 32)));
+    CHECK(request(0, park, 0) && !visible_carets[0].flags &&
+          frames->saved_views[0] == (2ul | (1ul << 32)));
     CHECK(!in_region(&frames->views[0][0].update, 3, 6));
     CHECK(hit(70, 80) == DesktopHandle && pixel(70, 80) == color(3));
     CHECK(!request(1, restore, 5));
@@ -648,7 +689,8 @@ static void owned_dialog(void) {
     CHECK(!request(0, (Message){.op = RestoreOwner, .value = root}, 5));
     CHECK(request(0, restore, 0) && popup_disabled[0] && !frames->saved_views[0]);
     CHECK(!related(root, 6) && related(root, 7) == root);
-    CHECK(pixel(136, 80) == color(3) && pixel(70, 80) == color(3));
+    CHECK(pixel(136, 80) == color(3) && pixel(70, 80) == (color(3) ^ 0xffffff));
+    CHECK(request(0, (Message){.op = UpdateCaret, .value = root}, 0) && pixel(70, 80) == color(3));
     CHECK(in_region(&frames->views[0][0].update, 3, 6));
     CHECK(in_region(&frames->views[0][32].update, 2, 4));
     CHECK(request(0, park, 0));

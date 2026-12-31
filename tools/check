@@ -96,6 +96,7 @@ timeout 180 tests/associations
 timeout 160 tests/startup-display
 tests/long-names
 timeout 45 tests/focus-queues
+timeout 70 tests/caret-screen
 timeout 45 tests/mouse-activation
 tests/versions
 timeout 40 tests/terminal-services

@@ -5514,3 +5514,11 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 手元の Linux x86-64 で `tools/host x86_64 && tests/console-screen && tests/thread-copies`。実装前は FillConsoleOutputCharacterA と GetConsoleOriginalTitleA の未解決で終了 255。実装後は両 PE が終了 0。[screenbytes](../tests/screenbytes/client.c) で「日本ｱZ」を [932](../tests/screenbytes/runtime-932.txt) と [65001](../tests/screenbytes/runtime-65001.txt) で読み書きし各 72 項目を検査した。`build/inchiki --process-args 1 inchiki-utf8 --session tests/screenbytes/{x86_64,aarch64}.exe` と指定を 2 に変えた場合の両方で、6 バイトと 10 バイトの結果を同時に取得。[consoletitle](../tests/consoletitle/client.c) は「受信箱」「発送先」、起動時の値、切り詰め、失敗後の値、参加者を入れ替えて検査した。Linux ARM64 向けはクロスビルドまで。追加試験の Windows での照合は未完了。
 
 `df76026a` の配布物を別の作業ツリーで作成。`tools/rdp-package`、`tools/oci` と `tests/traffic-sessions`、`tests/pod-traffic`、`tests/pod-traffic --rdp` を手元で検査した。同時 2 セッションの再接続と再起動、PE の入れ替え、別セッションの接続コードと保存領域の拒否は成功。Kubernetes 実機と顧客間の隔離全体は未検証。
+
+## キャレットと画面転送
+
+2026-12-31。手元の Linux x86-64 で `tools/host x86_64 && tests/caret-screen`。[caret](../tests/caret/client.c) の x64・ARM64 は実装前は CreateCaret 未解決で終了 255。実装後は両方が終了 0 となり [155 項目](../tests/caret/runtime.txt) が一致。新規 API の Windows 参照は未完了。
+
+[caretframe](../tests/caretframe/client.c) の x64 と ARM64 を同時に起動。指定順を交換し、`--workspace`、`--workspace-rows`、`--workspace-720-rows` で各 22 フレーム、計 132 フレームを [外部の検査プログラム](../tests/caret-rgb.c) で照合した。ウィンドウごとに 80 × 44 画素を検査。通常色、反転、上下左右の切り取り、非表示、置き換え、破棄後の表示を確認した。単体試験では別のウィンドウからの更新を拒否。親を停止したときの消し忘れを修正し、復帰後の再表示も確認した。
+
+[Windows 11 ARM64 25H2 26200.10251 英語版](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52986888323/job/164059499571) で winclose、winmemory、winweak、winbuffer、winnum、winarray、winref、winmeta、winproperty、winempty、winstring の 11 本のハッシュと終了 0 を確認。出力 606 項目は手元の試験記録に一致した。`df76026a` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52998135534/job/164097269697) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52998135534/job/164097269687) はともに成功。OCI の index.json は通常版 `fcde3f5bd1db34ffbfa68ecfad467faa32991818a2fec022e1c3762d159c2af7`、試験版 `8a52b37627d5051913c21eac38a2b6823502d110098b8d05df3bd3bef406c527` で手元と一致。これらの CI はすべて仮想環境で、日本語対象版と物理ホストは未検証。

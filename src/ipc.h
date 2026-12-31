@@ -58,6 +58,8 @@ static u64 rpc(Message *m) {
         n = m->b;
     if (op == InspectPopup && m->a == 1)
         n = PopupInfoBytes;
+    if (op == ReadGuiThread && m->c == 1)
+        n = CaretBytes;
     if (op == ReadCaption)
         n = WindowLabelBytes;
     if (op == IdentityCatalog)

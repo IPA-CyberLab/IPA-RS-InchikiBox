@@ -137,19 +137,31 @@ static u64 gui_thread(unsigned id, u64 out) {
     if (!out || load(out, 4) != 72)
         return error(87);
     unsigned flags = 0;
+    u8 box[CaretBytes];
+    u32 caret = 0, visible = 0;
     u64 hwnd = 0;
     if (initial_owner && id == thread_id(initial_owner->owner)) {
         hwnd = initial_owner->hwnd;
         flags = initial_owner->active | (!!initial_owner->focused << 1);
     } else if (id != thread_id(running) || (window.hwnd && running == window.owner)) {
-        Message m = {.op = ReadGuiThread, .a = id};
+        Message m = {.op = ReadGuiThread, .a = id, .c = 1};
         hwnd = rpc(&m);
         if (!hwnd)
             return 0;
         flags = m.b;
+        if (m.n == CaretBytes) {
+            caret = 1;
+            visible = m.c;
+            memcpy(box, m.data, CaretBytes);
+        }
     }
     u8 *p = access_at(out, 72, W);
     memset(p + 4, 0, 68);
+    if (caret) {
+        encode(p + 4, 4, visible);
+        encode(p + 48, 8, hwnd);
+        memcpy(p + 56, box, CaretBytes);
+    }
     if (flags & 1)
         encode(p + 8, 8, hwnd);
     if (flags & 2)

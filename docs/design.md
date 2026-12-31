@@ -4669,3 +4669,11 @@ PE ごとに Linux の実行プロセスは 1 個。スレッド切り替えと�
 セッション内の独立プロセスごとに仮想コンソールを持つ。入力と出力のコードページを別々に保持し、932 と 65001 に限定する。A 版の画面出力、文字の読み出し、タイトルは出力側を使う。全角の後続セルは二度出力せず、領域末尾で符号化した途中のバイトを返さない。パイプの ReadFile はバイト列のまま。コンソールのキー入力キューは未対応。
 
 起動時のタイトルをコピーし、後の変更から独立させた。変換できない設定は従来の値を残す。Linux 側の端末にタイトル変更は送らない。参加者一覧は単独の仮想コンソールに属する自プロセスの ID を返す。親子共有の一覧はエラー 50。Windows の参照試験では既存のコンソールのコードページとタイトルを変更しない。
+
+## GUI のキャレット
+
+2026-12-31。Microsoft Learn の Win32 USER32 [作成](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-createcaret) は 2024-05-07 版、[表示](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showcaret)・[非表示](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-hidecaret)・[破棄](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-destroycaret)・[位置取得](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getcaretpos)・[点滅間隔](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getcaretblinktime) は 2024-02-22 版。[移動](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setcaretpos)・[GUI スレッドの照会](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getguithreadinfo) は 2021-10-13 版。[描画](https://learn.microsoft.com/en-us/windows/win32/menurc/about-carets) は 2020-08-19 版。
+
+GUI キューごとの位置、形と非表示の深さを保持する。ウィンドウの作成元と操作するスレッドを確認し、更新時はブローカーがパイプに対応する所有者と矩形を再検査する。公開済みのクライアント画素だけを合成時に反転し、旧位置と新位置に関係する行を再描画する。重なった前面のウィンドウや装飾への描き込みを避け、GetPixel で読む元の色は保つ。所有者を一時停止中はダイアログと表示を分ける。
+
+試験デスクトップの設定は常時表示（点滅間隔 INFINITE）。アイドル中のタイマーは不要。単色と灰色、通常の最上位ウィンドウが対象。ビットマップ指定、固定タイル表示、子ウィンドウはエラー 50。点滅設定の変更、他のマッピングモードは未実装。

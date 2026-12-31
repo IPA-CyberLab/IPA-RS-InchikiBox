@@ -322,11 +322,15 @@ enum {
     WatchSession,
     ReadNetTotals,
     ReadUdpState,
-    LastRequest = ReadUdpState,
+    UpdateCaret,
+    LastRequest = UpdateCaret,
     Chunk = 256
 };
 enum {
     InteractiveSessionId = 1,
+    CaretBytes = 16,
+    CaretShown = 1,
+    CaretGray = 2,
     WindowLabelBytes = 126,
     WindowPayload = 1024,
     WindowNotice = 0x10000,

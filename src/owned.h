@@ -6,6 +6,7 @@ static struct {
     u64 focus, pending;
     unsigned depth;
     GuestWindow root;
+    QueueCaret caret;
     WindowMenu menu;
     MenuLabels bar;
     __typeof__(dialog_state) dialog;
@@ -89,6 +90,8 @@ static int begin_owned(u64 owner, int init_dialog) {
     repaint_depth = 0;
     pending_display = 0;
     owner_context.root = window;
+    owner_context.caret = queue_caret;
+    queue_caret = (QueueCaret){0};
     initial_owner = defer ? &owner_context.root : 0;
     refresh_controls = 0;
     owner_context.dialog = dialog_state;
@@ -121,6 +124,7 @@ static void finish_owned(u64 owner) {
     repaint_depth = owner_context.depth;
     pending_display = owner_context.pending;
     window = owner_context.root;
+    queue_caret = owner_context.caret;
     dialog_state = owner_context.dialog;
     ime = owner_context.language;
     window_menu = owner_context.menu;

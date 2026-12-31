@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+for p in caret caretframe; do
+    (cd tests/"$p" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+clang -O2 -std=gnu11 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-const-variable \
+    -ffreestanding -nostdinc -nostdlib -fno-stack-protector -static -fuse-ld=lld \
+    tests/caret-rgb.c -o build/caret-rgb
+tools/preflight build/inchiki build/caret-rgb
+tools/audit build/caret-rgb
+for a in x86_64 aarch64; do
+    b=x86_64
+    if [[ $a == x86_64 ]]; then b=aarch64; fi
+    timeout 15 build/inchiki tests/caret/"$a".exe </dev/null |
+        cmp - <(printf '%s' "$(cat tests/caret/runtime.txt)")
+    for layout in workspace workspace-rows workspace-720-rows; do
+        args=()
+        if [[ $layout != workspace ]]; then args+=(rows); fi
+        if [[ $layout == workspace-720-rows ]]; then args+=(tall); fi
+        timeout 15 build/inchiki --"$layout" "tests/caretframe/$a.exe" "tests/caretframe/$b.exe" \
+            </dev/null | timeout 16 build/caret-rgb "${args[@]}"
+        echo "$a + $b $layout 22 frames, independent caret position, clipping, hide and restore"
+    done
+done

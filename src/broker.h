@@ -148,6 +148,12 @@ static int packet(int op, int fd, Message *m, int reply) {
                      : m->n == CodePage;
     if (m->op == CacheArchive)
         return !m->n;
+    if (m->op == UpdateCaret || m->op == ReadGuiThread) {
+        if (!m->n)
+            return 1;
+        return (m->op == ReadGuiThread) == !!reply && m->n == CaretBytes &&
+               exact(op, fd, m->data, CaretBytes);
+    }
     if (m->op == ReadUdpState)
         return reply ? m->n == UdpStateBytes && exact(op, fd, m->data, UdpStateBytes) : !m->n;
     if (m->op == ReadNetTotals)
@@ -776,7 +782,8 @@ static void handle_request(unsigned i) {
     // An activation or caption change can also cause a complete
     // composite, even if the application never presents new pixels.
     if (workspace &&
-        (m->op == MovePopup || m->op == Present || m->op == PromotePopup || m->op == RetireWindow ||
+        (m->op == MovePopup || m->op == Present || m->op == UpdateCaret ||
+         m->op == PromotePopup || m->op == RetireWindow ||
          (m->op == TrayRequest && m->a != TrayRect) || m->op == SetWindowMenu ||
          m->op == SetWindowBar || m->op == SetMenuPanel ||
          ((m->op == RenameWindow || m->op == PublishFocus) && has_caption(popup_styles[i].style))))
@@ -1128,9 +1135,10 @@ static void handle_request(unsigned i) {
     }
     if (m->op == ClipWindowGone && !notification.issued)
         complete_notification(i);
-    if (!frames && (m->op == ListWindows || (m->op >= PublishWindow && m->op <= PointerState)))
+    if (!frames && (m->op == ListWindows || m->op == UpdateCaret ||
+                    (m->op >= PublishWindow && m->op <= PointerState)))
         fail("window request in console service session", m->op);
-    if (m->op == ListWindows || m->op == WatchSession ||
+    if (m->op == ListWindows || m->op == WatchSession || m->op == UpdateCaret ||
         (m->op >= PublishWindow && m->op <= AnswerWindow)) {
         int defer;
         u32 status = desk_request(i, m, monotonic(), &defer);

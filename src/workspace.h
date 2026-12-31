@@ -150,6 +150,7 @@ static unsigned draw_order(unsigned *out) {
 #include "menuview.h"
 #include "barview.h"
 #include "trayview.h"
+#include "caretview.h"
 // All backing memory and decorations remain private to the broker.
 // The saved pixels point into this owner's original visible bank.
 typedef struct {
@@ -159,6 +160,7 @@ typedef struct {
     u8 *pixels;
     TitleRun title;
     MenuLabels bar;
+    CaretBox caret;
 } OwnerSurface;
 static OwnerSurface backgrounds[Clients];
 static void overlay_surface(u8 *line, int row, unsigned owner, OwnerSurface *saved) {
@@ -210,6 +212,8 @@ static void overlay_surface(u8 *line, int row, unsigned owner, OwnerSurface *sav
         const u8 *src = saved ? saved->pixels + saved->stride * y + 3 * x
                               : surface_at(frames->visible, owner, x, y);
         memcpy(line + 3 * left, src, 3 * (right - left));
+        if (!saved)
+            overlay_caret(line, client, row, left, right, visible_carets + owner);
     }
 }
 static void overlay(u8 *line, int row, unsigned owner) {
@@ -319,4 +323,31 @@ static void output_workspace(unsigned size) {
 }
 static void send_workspace(void) {
     output_workspace(compose());
+}
+// The caller has already checked the desk owner against the pipe slot.
+static u32 update_caret(unsigned owner, Message *m, unsigned n) {
+    if ((n && n != CaretBytes) || m->a > (CaretShown | CaretGray) || (!n && m->a) || m->b || m->c ||
+        m->view)
+        return 87;
+    CaretBox next = {0};
+    if (n) {
+        next = (CaretBox){(int)decode(m->data, 4), (int)decode(m->data + 4, 4),
+                          (int)decode(m->data + 8, 4), (int)decode(m->data + 12, 4), m->a};
+        if (next.left >= next.right || next.top >= next.bottom)
+            return 87;
+    }
+    if (desktop && !workspace)
+        return 50;
+    CaretBox old = visible_carets[owner];
+    visible_carets[owner] = next;
+    if (workspace && presented[owner] && popup_shown[owner]) {
+        u8 dirty[TallHeight] = {0};
+        PopupBox client = popup_client(owner);
+        unsigned rows = caret_rows(dirty, client, &old);
+        rows += caret_rows(dirty, client, &next);
+        if (rows)
+            output_workspace(compose_rows(dirty));
+    }
+    m->value = 1;
+    return 0;
 }

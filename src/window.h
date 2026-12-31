@@ -148,6 +148,7 @@ static unsigned wide_name(u16 *s, u64 ptr) {
 #include "ime.h"
 #include "focus.h"
 #include "metrics.h"
+#include "caret.h"
 #include "placement.h"
 // The broker arbitrates capture across processes. The worker can only
 // choose a target in its own thread and reports the precise HWND locally.
@@ -414,6 +415,7 @@ static u64 window_api(unsigned id, const u64 *a);
 #include "windowansi.h"
 #include "classansi.h"
 static void clear_popup(void) {
+    queue_caret = (QueueCaret){0};
     capture_window = 0;
     tracking.hwnd = 0;
     menu_input.hwnd = 0;
@@ -560,6 +562,14 @@ static u64 window_api(unsigned id, const u64 *a) {
         Message m = {.op = ReadGuiThread};
         return rpc(&m);
     }
+    case ApiCreateCaret:
+    case ApiDestroyCaret:
+    case ApiShowCaret:
+    case ApiHideCaret:
+    case ApiSetCaretPos:
+    case ApiGetCaretPos:
+    case ApiGetCaretBlinkTime:
+        return caret_api(id, a);
     case ApiGetGUIThreadInfo:
         return gui_thread(a[0], a[1]);
     case ApiGetActiveWindow:
