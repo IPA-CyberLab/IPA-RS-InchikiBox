@@ -81,8 +81,6 @@ typedef struct {
         struct {
             u64 data;
             u32 capacity, length;
-            u16 parent;
-            u8 closing;
         } buffer;
         struct {
             u8 data[16];
@@ -270,7 +268,19 @@ static void rt_collect(RtPending *dead) {
         RtObject *object = rt_objects + dead->index[--dead->count];
         if (object->peer != ComObjectCount)
             rt_objects[object->peer].peer = ComObjectCount;
-        if (object->type == RtBuffer || object->type == RtMemory || object->type == RtMemRef)
+        if (object->type == RtMemRef) {
+            if (rt_close_thread(object))
+                fail("WinRT final release across callback threads", object->faces[0]);
+            // Permit the handler to query or retain its sender while the
+            // final reference triggers Close, without recursively dropping
+            // this worker-owned dispatch reference.
+            object->holds = object->refs = 1;
+            rt_buffer_destroy(object);
+            object->holds = 0;
+            if (--object->refs)
+                continue;
+            rt_forget_listeners(object);
+        } else if (object->type == RtBuffer || object->type == RtMemory)
             rt_buffer_destroy(object);
         else if (object->type == RtValue)
             rt_value_destroy(object, dead);

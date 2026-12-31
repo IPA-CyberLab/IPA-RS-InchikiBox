@@ -4,6 +4,7 @@
 typedef struct {
     u64 token, delegate;
     unsigned sender, thread;
+    int invoking, revoked;
 } RtListener;
 static RtListener rt_listeners[ComObjectCount];
 static u64 rt_last_token;
@@ -28,26 +29,41 @@ static void rt_unhold(RtObject *object) {
     object->holds--;
     rt_release(object);
 }
+// Without cross-apartment marshaling, each event has one dispatch thread.
+static u32 rt_close_thread(const RtObject *ref) {
+    if (ref->type != RtMemRef)
+        return 0;
+    for (unsigned i = 0; i < ComObjectCount; ++i) {
+        const RtListener *l = rt_listeners + i;
+        if (l->token && l->sender == ref->faces[0] && l->thread != running)
+            return ComSameThread;
+    }
+    return 0;
+}
 static u32 rt_subscribe(RtObject *ref, u64 handler, u64 out) {
     if (!out)
         return ComPointer;
     save(out, 8, 0);
     if (!handler)
         return ComPointer;
-    if (!ref->buffer.data || ref->buffer.closing || ref->buffer.parent == ComObjectCount ||
-        rt_objects[ref->buffer.parent].buffer.closing)
+    if (!ref->buffer.data)
         return RtClosed;
+    if (rt_close_thread(ref))
+        return ComSameThread;
     rt_hold(ref);
     rt_delegate(handler, 1, 0);
     u32 status = ComNoMemory;
-    if (!ref->buffer.data || ref->buffer.parent == ComObjectCount)
+    if (!ref->buffer.data)
         status = RtClosed;
     else if (rt_last_token < (~0ul >> 1)) {
         for (unsigned i = 0; i < ComObjectCount; ++i) {
             RtListener *l = rt_listeners + i;
             if (l->token)
                 continue;
-            *l = (RtListener){++rt_last_token, handler, ref->faces[0], running};
+            *l = (RtListener){.token = ++rt_last_token,
+                              .delegate = handler,
+                              .sender = ref->faces[0],
+                              .thread = running};
             save(out, 8, l->token);
             status = 0;
             break;
@@ -58,6 +74,15 @@ static u32 rt_subscribe(RtObject *ref, u64 handler, u64 out) {
     rt_unhold(ref);
     return status;
 }
+static void rt_detach(RtListener *l) {
+    if (l->invoking) {
+        l->revoked = 1;
+        return;
+    }
+    u64 handler = l->delegate;
+    *l = (RtListener){0};
+    rt_delegate(handler, 2, 0);
+}
 static u32 rt_unsubscribe(RtObject *ref, u64 token) {
     for (unsigned i = 0; i < ComObjectCount; ++i) {
         RtListener *l = rt_listeners + i;
@@ -65,64 +90,39 @@ static u32 rt_unsubscribe(RtObject *ref, u64 token) {
             continue;
         if (l->thread != running)
             return ComSameThread;
-        u64 handler = l->delegate;
-        *l = (RtListener){0};
         rt_hold(ref);
-        rt_delegate(handler, 2, 0);
+        rt_detach(l);
         rt_unhold(ref);
         break;
     }
     return 0;
 }
-// Check all affected subscriptions before changing state. This worker only
-// dispatches on the registering thread and cannot marshal across apartments.
-static u32 rt_close_thread(const RtObject *b) {
-    for (unsigned i = 0; i < ComObjectCount; ++i) {
-        const RtListener *l = rt_listeners + i;
-        if (l->token && l->thread != running &&
-            (l->sender == b->faces[0] ||
-             (b->type == RtMemory && rt_objects[l->sender].buffer.parent == b->faces[0])))
-            return ComSameThread;
-    }
-    return 0;
-}
-static void rt_drain(RtObject *b) {
-    // Do not keep a pointer into the table across a guest call. A callback
-    // can revoke a later registration or create a new unrelated buffer.
-    int notify = b->type == RtMemory;
-    // Release may reenter Close on the parent. Detach first, so that a
-    // reference being destroyed cannot become the sender of another event.
-    if (!notify)
-        b->buffer.parent = ComObjectCount;
+// The observed event belongs to the individual reference. Its capacity is
+// zero while Invoke runs. Delegates remain subscribed until removal or final
+// Release. A revoked in-flight delegate must live through its own callback.
+static void rt_notify_closed(RtObject *ref) {
+    u64 last = 0;
     for (;;) {
-        RtListener *first = 0;
+        RtListener *next = 0;
         for (unsigned i = 0; i < ComObjectCount; ++i) {
             RtListener *l = rt_listeners + i;
-            if (!l->token || (first && first->token < l->token))
-                continue;
-            const RtObject *candidate = rt_objects + l->sender;
-            if (notify ? candidate->refs && candidate->buffer.parent == b->faces[0]
-                       : l->sender == b->faces[0])
-                first = l;
+            if (l->token > last && l->sender == ref->faces[0] && (!next || l->token < next->token))
+                next = l;
         }
-        if (!first)
-            break;
-        RtObject *sender = rt_objects + first->sender;
-        u64 handler = first->delegate;
-        *first = (RtListener){0};
-        if (notify) {
-            rt_hold(sender);
-            rt_delegate(handler, 3, rt_address(sender, 0));
-        }
-        rt_delegate(handler, 2, 0);
-        if (notify)
-            rt_unhold(sender);
+        if (!next)
+            return;
+        last = next->token;
+        next->invoking = 1;
+        rt_delegate(next->delegate, 3, rt_address(ref, 0));
+        next->invoking = 0;
+        if (next->revoked)
+            rt_detach(next);
     }
-    if (notify) {
-        for (unsigned i = 0; i < ComObjectCount; ++i) {
-            RtObject *view = rt_objects + i;
-            if (view->type == RtMemRef && view->buffer.parent == b->faces[0])
-                view->buffer.parent = ComObjectCount;
-        }
+}
+static void rt_forget_listeners(const RtObject *ref) {
+    for (unsigned i = 0; i < ComObjectCount; ++i) {
+        RtListener *l = rt_listeners + i;
+        if (l->token && l->sender == ref->faces[0])
+            rt_detach(l);
     }
 }

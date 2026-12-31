@@ -11,17 +11,13 @@ static Block *rt_buffer_block(u64 handle) {
 static void rt_buffer_destroy(RtObject *object) {
     if (!object->buffer.data)
         return;
-    if (object->type == RtMemory || object->type == RtMemRef) {
-        if (rt_close_thread(object))
-            fail("WinRT final release across callback threads", object->faces[0]);
-        object->buffer.closing = 1;
-        rt_drain(object);
-    }
     Block *b = rt_buffer_block(object->buffer.data);
     if (!--b->rt_refs)
         discard(b);
     object->buffer.data = 0;
     object->buffer.capacity = object->buffer.length = 0;
+    if (object->type == RtMemRef)
+        rt_notify_closed(object);
 }
 static u32 rt_buffer_create(unsigned type, u32 capacity, u64 out, u64 copy) {
     if (!out)
@@ -53,7 +49,7 @@ static u32 rt_buffer_share(unsigned type, RtObject *source, u64 out) {
     if (!out)
         return ComPointer;
     save(out, 8, 0);
-    if (!source->buffer.data || source->buffer.closing) {
+    if (!source->buffer.data) {
         if (type != RtMemRef)
             return RtClosed;
         // A closed MemoryBuffer still produces a distinct empty reference.
@@ -61,7 +57,6 @@ static u32 rt_buffer_share(unsigned type, RtObject *source, u64 out) {
         RtObject *empty = rt_new(type);
         if (!empty)
             return ComNoMemory;
-        empty->buffer.parent = ComObjectCount;
         save(out, 8, rt_address(empty, 0));
         return 0;
     }
@@ -72,8 +67,6 @@ static u32 rt_buffer_share(unsigned type, RtObject *source, u64 out) {
     if (!object)
         return ComNoMemory;
     ++block->rt_refs;
-    if (type == RtMemRef)
-        object->buffer.parent = source->faces[0];
     object->buffer.data = source->buffer.data;
     object->buffer.capacity = source->buffer.capacity;
     save(out, 8, rt_address(object, 0));
@@ -90,11 +83,8 @@ static u32 rt_buffer_static(unsigned slot, u64 input, u64 out) {
         return ComNotImplemented;
     if (src->type != (slot == 6 ? RtMemory : RtBuffer))
         return ComNoInterface;
-    if (slot == 6) {
-        if (src->buffer.closing)
-            return rt_buffer_create(RtBuffer, 0, out, 0);
+    if (slot == 6)
         return rt_buffer_create(RtBuffer, src->buffer.capacity, out, src->buffer.data);
-    }
     return rt_buffer_share(RtMemory, src, out);
 }
 static u32 rt_buffer_method(RtObject *b, unsigned kind, unsigned slot, const u64 *a) {
@@ -105,7 +95,7 @@ static u32 rt_buffer_method(RtObject *b, unsigned kind, unsigned slot, const u64
     if (kind == MemoryKind)
         return rt_buffer_share(RtMemRef, b, a[1]);
     if (kind == ClosableKind) {
-        if (b->buffer.closing || !b->buffer.data)
+        if (!b->buffer.data)
             return 0;
         u32 status = rt_close_thread(b);
         if (status)

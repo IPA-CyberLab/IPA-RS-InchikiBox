@@ -1,6 +1,8 @@
 #pragma once
 enum {
     NtAccessDenied = 0xc0000022u,
+    NtNoMemory = 0xc0000017u,
+    NtTypeMismatch = 0xc0000024u,
     NtInsufficientResources = 0xc000009au,
     NtInternalError = 0xc00000e5u,
     NtTooManyHandles = 0xc000011fu,

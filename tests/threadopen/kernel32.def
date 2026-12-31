@@ -1,0 +1,22 @@
+LIBRARY kernel32.dll
+EXPORTS
+GetCurrentThreadId
+GetThreadId
+GetProcessIdOfThread
+GetCurrentProcessId
+GetCurrentThread
+OpenThread
+CreateThread
+ResumeThread
+WaitForSingleObject
+GetExitCodeThread
+GetHandleInformation
+GetThreadDescription
+SetThreadDescription
+CloseHandle
+LocalFree
+GetLastError
+SetLastError
+ExitProcess
+GetStdHandle
+WriteFile

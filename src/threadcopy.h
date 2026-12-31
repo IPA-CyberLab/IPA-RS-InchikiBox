@@ -47,6 +47,21 @@ static int thread_permits(u64 h, u32 mask) {
     ThreadCopy *copy = thread_copy(h);
     return copy && (copy->rights & mask) == mask;
 }
+#include "threadnames.h"
+static int thread_identifiable(unsigned slot) {
+    if (threads[slot].state != Terminated || threads[slot].open)
+        return 1;
+    for (unsigned i = 0; i < OpenCount; ++i)
+        if (thread_copies[i].slot == slot + 1)
+            return 1;
+    return 0;
+}
+static void release_thread_name(GuestThread *t) {
+    if (t->description && !thread_identifiable(t - threads)) {
+        discard(thread_name_block(t));
+        t->description = 0;
+    }
+}
 static u64 thread_attributes(const u64 *a, int set) {
     GuestThread *t = thread_object(a[0]);
     if (!t)
@@ -78,6 +93,7 @@ static u64 close_thread(u64 h) {
         copy->slot = 0;
     else
         t->open = 0;
+    release_thread_name(t);
     return 1;
 }
 static u32 issue_thread_copy(unsigned slot, u32 rights) {
@@ -94,6 +110,26 @@ static u32 issue_thread_copy(unsigned slot, u32 rights) {
     }
     return 0;
 }
+static u32 thread_access_mask(u32 rights) {
+    if (rights & ThreadQueryInfo)
+        rights |= ThreadQueryLimited;
+    if (rights & ThreadSetInfo)
+        rights |= ThreadSetLimited;
+    return rights;
+}
+static u64 open_thread(u32 rights, u32 inherit, u32 id) {
+    // Only IDs belonging to this worker can select a scheduler slot. A
+    // local handle cannot be inherited by a newly created PE process.
+    if (inherit || (rights & ~ThreadAllAccess))
+        return error(50);
+    for (unsigned i = 0; i < thread_count; ++i) {
+        if (thread_id(i) != id || !thread_identifiable(i))
+            continue;
+        u32 h = issue_thread_copy(i, thread_access_mask(rights));
+        return h ? h : error(4);
+    }
+    return error(87);
+}
 static u64 duplicate_thread(const u64 *a) {
     u64 h = a[1];
     GuestThread *t = h == ~1ul ? threads + running : thread_object(h);
@@ -104,10 +140,7 @@ static u64 duplicate_thread(const u64 *a) {
     ThreadCopy *src = thread_copy(h);
     u32 allowed = src ? src->rights : ThreadAllAccess;
     u32 rights = (a[6] & 2) ? allowed : (u32)a[4];
-    if (rights & ThreadQueryInfo)
-        rights |= ThreadQueryLimited;
-    if (rights & ThreadSetInfo)
-        rights |= ThreadSetLimited;
+    rights = thread_access_mask(rights);
     u32 result = 0;
     if (!(rights & ~allowed))
         result = issue_thread_copy(t - threads, rights);

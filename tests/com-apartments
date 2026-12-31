@@ -11,7 +11,7 @@ for arch in x86_64 aarch64; do
     timeout 12 build/inchiki "tests/winreplace/$arch.exe" </dev/null
     for probe in winstring winempty winproperty winarray winbuffer winmeta winagain winclose winweak winmemory winref winnum; do
         case $probe in
-            winstring|winempty|winproperty|winarray|winref|winmeta|winnum|winweak|winbuffer|winmemory) record=observed ;;
+            winstring|winempty|winproperty|winarray|winref|winmeta|winnum|winweak|winbuffer|winmemory|winclose|winagain) record=observed ;;
             *) record=runtime ;;
         esac
         trace=$(timeout 12 build/inchiki "tests/$probe/$arch.exe" </dev/null)

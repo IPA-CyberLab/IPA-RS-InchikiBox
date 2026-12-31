@@ -166,7 +166,6 @@ static u64 thread_priority(unsigned id, u64 handle, u32 value) {
     }
     return 1;
 }
-#include "threadnames.h"
 static u64 schedule_api(unsigned id, const u64 *a) {
     if (id == ApiGetThreadDescription || id == ApiSetThreadDescription)
         return thread_description(id, a[0], a[1]);
@@ -180,6 +179,8 @@ static u64 schedule_api(unsigned id, const u64 *a) {
         return request_yield(ReportSwitch);
     if (id == ApiQueueUserAPC)
         return queue_apc(a[0], a[1], a[2]);
+    if (id == ApiOpenThread)
+        return open_thread(a[0], a[1], a[2]);
     if (id == ApiCreateThread)
         return create_thread(a);
     if (id == ApiSleep || id == ApiSleepEx) {

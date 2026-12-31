@@ -11,7 +11,8 @@ static void revoke(Q ref, Token token) {
 }
 static D invoke(Listener *l, Q sender, Q args) {
     CHECK(!args && l->refs > 1 && l->tid == GetCurrentThreadId() && l->sender == sender, 34);
-    CHECK(data(sender, 17)[7] == 69, 35);
+    D n = ~0u;
+    CHECK(!CALL(sender, 6, Read)(sender, &n) && !n, 35);
     events++;
     if (mode && l->id == 0) {
         // Revoke a pending callback, then this in-flight callback.
@@ -21,7 +22,10 @@ static D invoke(Listener *l, Q sender, Q args) {
         if (mode == 2) {
             // Relinquish the last external reference from inside Invoke.
             release(sender);
-            CHECK(data(sender, 17)[7] == 69, 37);
+            CHECK(!CALL(sender, 6, Read)(sender, &n) && !n, 37);
+        } else if (mode == 3) {
+            // Retain the still-identifiable object from the final Release.
+            CALL(sender, 1, Unary)(sender);
         }
     }
     return 0;
@@ -63,8 +67,12 @@ static void cycle(Q mf, D which) {
         for (D j = 1; j < Slots; j += 2)
             revoke(sender, tokens[j]);
     }
-    CHECK(!close(parent), 42);
-    CHECK(events == (mode == 1 ? 2 : mode == 2 ? 1 : Slots / 2), 43);
+    CHECK(!close(parent) && !events && data(sender, 17)[7] == 69, 42);
+    if (mode == 3)
+        release(sender);
+    else
+        CHECK(!close(sender), 45);
+    CHECK(events == (mode ? 2 : Slots / 2), 43);
     if (mode != 2)
         release(sender);
     release(parent);
@@ -78,7 +86,7 @@ void start(void) {
     Q mf = factory(memory, LENGTH(memory), &memoryFactory);
     cycle(mf, 0);
     for (D j = 0; j < 100; j++)
-        cycle(mf, 1 + (j & 1));
+        cycle(mf, 1 + (j % 3));
     cycle(mf, 0);
     release(mf);
     RoUninitialize();

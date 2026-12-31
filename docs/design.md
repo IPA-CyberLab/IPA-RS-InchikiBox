@@ -4612,9 +4612,9 @@ Windows 参照側の `msiattrset` は、試験用の親が空の専用ディレ�
 
 2026-12-31。WinRT 26100 版の [IMemoryBufferReference.Closed](https://learn.microsoft.com/en-us/uwp/api/windows.foundation.imemorybufferreference.closed?view=winrt-26100)、[MemoryBuffer.Close](https://learn.microsoft.com/en-us/uwp/api/windows.foundation.memorybuffer.close?view=winrt-26100)、[TypedEventHandler](https://learn.microsoft.com/en-us/uwp/api/windows.foundation.typedeventhandler-2?view=winrt-26100)、[登録識別子](https://learn.microsoft.com/en-us/uwp/cpp-ref-for-winrt/event-token) と [Microsoft 公開ヘッダーの型識別子](https://github.com/microsoft/win32metadata/blob/5a6e088a7e520ebb6688e2fb98dddd1e293c52fc/generation/WinSDK/RecompiledIdlHeaders/winrt/windows.foundation.h#L762) を参照した。
 
-親を閉じたとき、参照からまだ内容を取得できるうちにゲストの Invoke を呼ぶ。登録中はゲストの AddRef と Release で受信側を保持する。処理中の登録を表から外してから呼び出し、再入時に解除された登録や解放中の参照を呼ばない。登録番号は作業プロセス内で再利用せず、メモリ位置を含めない。既存のインタープリターを経由し、ホストから PE 内を直接実行しない。
+Microsoft の文書では親を閉じてから参照を閉じるまでに通知されるが、[Windows Server 2025 x64 の実測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52986888323/job/164059499418) は異なる。親を閉じても通知がなく、個々の参照の Close と、開いたままの参照の最終解放で通知された。実測に合わせ、各参照の容量とデータを解放してからゲストの Invoke を呼ぶ。登録中はゲストの AddRef と Release で受信側を保持する。自身の登録を通知中に解除した場合はその呼び出しの終了まで解放を延期する。送信元も呼び出しが終わるまで保持する。登録番号は作業プロセス内で再利用せず、メモリ位置を含めない。既存のインタープリターを経由し、ホストから PE 内を直接実行しない。
 
-受信側を保持する枠は作業プロセス単位で 256。スレッド間のマーシャリングは未実装。別スレッドで登録済みの通知の解除や Close が必要な場合は `RPC_E_WRONG_THREAD`、戻り値のない最終解放なら診断停止。親の最終解放時の通知と複数の参照間の順序は比較待ち。参照を明示的に閉じる処理、親を閉じる処理、最後の外部参照を解放する処理を分けて測る。
+受信側を保持する枠は作業プロセス単位で 256。スレッド間のマーシャリングは未実装。ひとつの参照に対して別スレッドから登録する場合や、別スレッドで登録された通知の解除や Close が必要な場合は `RPC_E_WRONG_THREAD`、戻り値を報告できない最終解放なら診断停止。日本語版での通知時点と再入時の順序は比較待ち。
 
 ## スレッドの説明と複製ハンドル
 
@@ -4627,3 +4627,9 @@ Windows 参照側の `msiattrset` は、試験用の親が空の専用ディレ�
 ## Windows 参照試験での一時ファイル削除
 
 2026-12-31。Windows Server 2025 英語版 26100.34034 の比較中、記録用 PE の削除で共有違反が発生した。Microsoft の [.NET 10 File.Delete](https://learn.microsoft.com/en-us/dotnet/api/system.io.file.delete?view=net-10.0)、[システムエラー 32](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--0-499-) と [HRESULT_FROM_WIN32](https://learn.microsoft.com/en-us/windows/win32/api/winerror/nf-winerror-hresult_from_win32) を参照。プロセス終了待ちとストリームの解放後、削除で共有違反を受けた場合だけ最大 8 回、合計 1.8 秒待って再試行する。検査中の送受信遮断と PE の SHA-256 照合は維持する。違反が継続する場合、権限不足、他の入出力エラーでは失敗する。
+
+## 同じプロセス内でスレッドを開く
+
+2026-12-31。Windows 11 26H2 日本語が対象。Microsoft の [OpenThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-openthread)、[GetThreadId](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getthreadid) はいずれも 2024-02-22 版。[アクセス権](https://learn.microsoft.com/en-us/windows/win32/procthread/thread-security-and-access-rights) で確認した情報取得・変更の権限の包含関係を複製処理と共有する。対象は現在の作業プロセスが割り当てたスレッド ID に限る。終了後は同じオブジェクトを指すハンドルが残る間だけ名前を保持し、最後のハンドルを閉じると領域を解放する。別プロセスへの継承、一般権限のマッピングは未実装で拒否する。
+
+スレッド名の API は [HRESULT_FROM_NT](https://learn.microsoft.com/en-us/windows/win32/api/winerror/nf-winerror-hresult_from_nt) と [MS-ERREF の NTSTATUS](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55) を参照した。Windows Server 2025 x64 で得た値は成功時も `0x10000000` が立つ。アクセス権の不足、無効なハンドル、プロセスの疑似ハンドルを渡したときの型の相違を別々に返す。スレッドの最終エラーは上書きしない。

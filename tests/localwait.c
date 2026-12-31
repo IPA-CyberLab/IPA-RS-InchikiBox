@@ -298,7 +298,11 @@ static void thread_name_lifetime(void) {
     heap_capacity = 16;
     u64 name = STACK + 128, out = STACK + 256;
     save(name, 8, 0x4eac6771); // 東京
-    CHECK((int)thread_description(ApiSetThreadDescription, ~1ul, name) >= 0);
+    last_error = 30;
+    CHECK(thread_description(ApiSetThreadDescription, ~1ul, name) == 0x10000000u);
+    CHECK(thread_description(ApiGetThreadDescription, ~0ul, out) == 0xd0000024u);
+    CHECK(thread_description(ApiGetThreadDescription, 0, out) == 0xd0000008u);
+    CHECK(!load(out, 8) && last_error == 30);
     u64 old = threads[0].description;
     CHECK(old && block_count == 1 && !resolve_address(old, 2, R, OptionalRead));
     save(name, 4, 0x99c55927);
@@ -331,6 +335,35 @@ static void thread_name_lifetime(void) {
     CHECK((int)thread_description(ApiSetThreadDescription, ~1ul, name) >= 0);
     CHECK(!threads[0].description && load(copy, 2) == 0x5b57);
     CHECK(!heap_api(ApiLocalFree, &copy) && !block_count && !heaps[0].used);
+    thread_count = 2;
+    threads[1] = (GuestThread){.open = 1, .state = Suspended};
+    u32 tid = thread_id(1);
+    CHECK(!open_thread(ThreadQueryInfo, 1, tid) && last_error == 50);
+    CHECK(!open_thread(1u << 31, 0, tid) && last_error == 50);
+    CHECK(!open_thread(ThreadQueryInfo, 0, guest_tid(process_id + 4, 1)) && last_error == 87);
+    CHECK(close_thread(ThreadHandle + 4));
+    CHECK(!thread_object(ThreadHandle + 4));
+    u64 writer = open_thread(ThreadSetInfo, 0, tid), reader = open_thread(ThreadQueryInfo, 0, tid);
+    CHECK(writer && reader && writer != reader);
+    CHECK(thread_permits(writer, ThreadSetLimited) && !thread_permits(writer, ThreadQueryLimited));
+    CHECK(thread_permits(reader, ThreadQueryLimited) && !thread_permits(reader, CanWait));
+    save(name, 4, 0x6c34);
+    CHECK(thread_description(ApiSetThreadDescription, reader, name) == 0xd0000022u);
+    CHECK(thread_description(ApiGetThreadDescription, writer, out) == 0xd0000022u);
+    CHECK((int)thread_description(ApiSetThreadDescription, writer, name) >= 0);
+    CHECK(close_thread(writer));
+    CHECK(!thread_object(writer));
+    threads[1].state = Terminated;
+    release_thread_name(threads + 1);
+    CHECK(threads[1].description && block_count == 1);
+    u64 another = open_thread(CanWait, 0, tid);
+    CHECK(another && thread_object(another) == threads + 1);
+    CHECK(close_thread(reader) && block_count == 1);
+    CHECK(close_thread(another) && !block_count && !heaps[0].used);
+    CHECK(!open_thread(ThreadQueryLimited, 0, tid) && last_error == 87);
+    threads[1] = (GuestThread){0};
+    thread_count = 1;
+    last_error = 0;
     heap_capacity = HeapBytes;
     pool = 0;
 }

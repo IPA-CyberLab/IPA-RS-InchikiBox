@@ -343,6 +343,7 @@ static void next_startup_call(void) {
         // Pair this transition with yield_thread so thread_boundary
         // verifies service status before it can choose another thread.
         t->state = Terminated;
+        release_thread_name(t);
         thread_memory &= ~(1u << running);
         yield_thread = 1;
         return;

@@ -2,7 +2,6 @@
 // The only process token implemented here is NtCurrentProcess. The guest
 // page size and guest allocation granularity do not depend on the host.
 enum {
-    NtNoMemory = 0xc0000017u,
     NtConflict = 0xc0000018u,
     NtFreeFailed = 0xc000001au,
     NtBadProtection = 0xc0000045u,
