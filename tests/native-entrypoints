@@ -63,7 +63,7 @@ observe() {
         case $suite in
             txleft|txmiddle|txright|txclear|txclip|txclipr|txclipfree|txwide)
                 tests/check-draw "$suite" "$raw" ;;
-            txsqueeze|txblankwrap|txtailwrap|txleadwrap|txpadwrap|txmaxwrap|ioeofstate|memstream|memseek|linkedit|longfile|findpaths|findjp|timerdispatch|poolwork|pooltimer|poolwait|poolcancel|regwait|timerqueue|timercadence|msilevel|msifeaturetext|msiattrbase|msiattrinfo|msipooltext|iconmono|iconcolor|iconplanes|iconcoverage|icontransfer)
+            txsqueeze|txblankwrap|txtailwrap|txleadwrap|txpadwrap|txmaxwrap|ioeofstate|memstream|memseek|linkedit|longfile|findpaths|findjp|shltext|shljoin|shldirs|shlcp|timerdispatch|poolwork|pooltimer|poolwait|poolcancel|regwait|timerqueue|timercadence|msilevel|msifeaturetext|msiattrbase|msiattrinfo|msipooltext|iconmono|iconcolor|iconplanes|iconcoverage|icontransfer)
                 expected=expected ;;
             txwrap|txwords)
                 # The measured width differs for the two word breaks.
@@ -113,14 +113,28 @@ observe() {
         grep -Fqx "$fields" "tests/$suite/$expected.txt"
     done
 }
+shell_paths() {
+    local suite guest out
+    for suite in pathslots shlparts; do
+        (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+        for guest in x86_64 aarch64; do
+            out="build/$suite-$guest.txt"
+            timeout 12 build/inchiki "tests/$suite/$guest.exe" </dev/null >"$out"
+            printf %s "$(cat "tests/$suite/server.txt")" | cmp - "$out"
+            echo "$guest $suite matches the full Server path record"
+        done
+    done
+    for suite in shltext shljoin shldirs shlcp; do observe "$suite" 96; done
+}
 # The Windows records retain unsuccessful conversions and output guards.
 # Allow quick reproduction of just these imports on either physical host.
 usage() {
-    echo 'usage: tests/native-entrypoints [--paths|--streams|--icons|--installer|--pool|--timers|--contracts|--temporary|--profile|--topology|--shell|--arguments|--images|--binary]' >&2
+    echo 'usage: tests/native-entrypoints [--shell-paths|--paths|--streams|--icons|--installer|--pool|--timers|--contracts|--temporary|--profile|--topology|--shell|--arguments|--images|--binary]' >&2
     exit 2
 }
 (( $# <= 1 )) || usage
 case ${1:-} in
+    --shell-paths) shell_paths; exit 0 ;;
     --paths) observe longfile 96; observe findpaths 96; observe findjp 96; exit 0 ;;
     --streams) observe memstream 96; observe memseek 96; observe linkedit 96; exit 0 ;;
     --icons) observe iconmono 96; observe iconcolor 96; observe iconplanes 96; observe iconcoverage 96; observe icontransfer 96; exit 0 ;;
@@ -287,6 +301,7 @@ observe linkedit 96
 observe longfile 96
 observe findpaths 96
 observe findjp 96
+shell_paths
 observe iconmono 96
 observe iconcolor 96
 observe iconplanes 96

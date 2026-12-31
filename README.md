@@ -536,6 +536,8 @@ tools/class-probe windirs winprofile winphysical winlabels tempdir tempnames tem
 
 `tools/host && tests/native-entrypoints --paths` で [検索順とファイル名](docs/design.md#仮想ドライブ内のファイル検索) を確認します。両 ISA で同名ファイルの選択、CP932 の「表」、拡張子の補完、削除後のエラーを検査します。
 
+`tools/host && tests/native-entrypoints --shell-paths` で [SHLWAPI のパス操作](docs/design.md#shlwapi-の名前拡張子ディレクトリ) を試せます。名前と番号、返るポインターの位置、引用符、拡張子、空フォルダー、CP932 の区切りを両 ISA で照合します。
+
 ### ファイルの属性と ID
 
 `tools/host && tests/native-entrypoints && tests/file-identity` で [ファイル情報](docs/design.md#ファイルの属性と識別子) を検査します。同じ仮想ボリュームを使って x64 と ARM64 の PE を順に起動し、保存したファイル ID、属性、ボリューム番号を再読込してから削除します。

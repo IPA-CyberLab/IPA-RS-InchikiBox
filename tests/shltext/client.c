@@ -1,0 +1,43 @@
+#include "api.h"
+static W file[260] = L"C:\\Folder\\Book.old";
+static W cmd[260] = L"  \"C:\\Some Dir\\run.exe\" 42  ";
+static W plain[260] = L"new";
+static char name[260] = "C:\\Folder\\A.dat";
+void start(void) {
+    note(PathFindFileNameW(file) == file + 10);
+    note(PathFindExtensionW(file) == file + 14);
+    note(!!PathAddExtensionW(file, L".txt"));
+    note(equal(file, L"C:\\Folder\\Book.old"));
+    note(!!PathRenameExtensionW(file, L".txt"));
+    note(equal(file, L"C:\\Folder\\Book.txt"));
+    PathRemoveExtensionW(file);
+    note(equal(file, L"C:\\Folder\\Book"));
+    note(!!PathAddExtensionW(file, L".md"));
+    PathStripPathW(file);
+    note(equal(file, L"Book.md"));
+    note(!!PathIsFileSpecW(file));
+    note(PathGetDriveNumberW(file));
+    note(!!PathAddExtensionW(plain, 0));
+    note(equal(plain, L"new.exe"));
+    PathRemoveBlanksW(cmd);
+    note(equal(cmd, L"\"C:\\Some Dir\\run.exe\" 42"));
+    note(equal(PathGetArgsW(cmd), L"42"));
+    PathRemoveArgsW(cmd);
+    note(equal(cmd, L"\"C:\\Some Dir\\run.exe\""));
+    note(!!PathUnquoteSpacesW(cmd));
+    note(equal(cmd, L"C:\\Some Dir\\run.exe"));
+    note(!!PathQuoteSpacesW(cmd));
+    note(equal(cmd, L"\"C:\\Some Dir\\run.exe\""));
+    note(!!PathQuoteSpacesW(plain));
+    note(!!PathUnquoteSpacesW(plain));
+    note(equal(plain, L"new.exe"));
+    note(PathFindFileNameA(name) == name + 10);
+    note(PathFindExtensionA(name) == name + 11);
+    note(!!PathRenameExtensionA(name, ".bak"));
+    note(equal_a(name, "C:\\Folder\\A.bak"));
+    PathRemoveExtensionA(name);
+    note(!!PathAddExtensionA(name, ".log"));
+    PathStripPathA(name);
+    note(equal_a(name, "A.log"));
+    finish();
+}

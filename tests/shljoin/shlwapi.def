@@ -1,0 +1,19 @@
+LIBRARY SHLWAPI.dll
+EXPORTS
+PathAddBackslashW
+PathAppendA
+PathAppendW
+PathCanonicalizeA
+PathCanonicalizeW
+PathCombineA
+PathCombineW
+PathCommonPrefixA
+PathCommonPrefixW
+PathIsPrefixA
+PathIsPrefixW
+PathIsSameRootA
+PathIsSameRootW
+PathMatchSpecA
+PathMatchSpecW
+PathRemoveBackslashW
+PathRemoveFileSpecW

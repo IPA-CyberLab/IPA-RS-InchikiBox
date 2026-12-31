@@ -1,0 +1,21 @@
+LIBRARY SHLWAPI.dll
+EXPORTS
+PathAddExtensionA
+PathAddExtensionW
+PathFindExtensionA
+PathFindExtensionW
+PathFindFileNameA
+PathFindFileNameW
+PathGetArgsW
+PathGetDriveNumberW
+PathIsFileSpecW
+PathQuoteSpacesW
+PathRemoveArgsW
+PathRemoveBlanksW
+PathRemoveExtensionA
+PathRemoveExtensionW
+PathRenameExtensionA
+PathRenameExtensionW
+PathStripPathA
+PathStripPathW
+PathUnquoteSpacesW

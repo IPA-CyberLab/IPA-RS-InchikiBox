@@ -1,0 +1,10 @@
+LIBRARY SHLWAPI.dll
+EXPORTS
+PathAppendA
+PathCombineW
+PathFileExistsA
+PathFileExistsW
+PathIsDirectoryA
+PathIsDirectoryEmptyA
+PathIsDirectoryEmptyW
+PathIsDirectoryW

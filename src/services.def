@@ -1652,4 +1652,9 @@ SERVICE(SearchPathA, Kernel32, 6, LocationCall)
 SERVICE(SetSearchPathMode, Kernel32, 1, LocationCall)
 SERVICE(NeedCurrentDirectoryForExePathW, Kernel32, 1, LocationCall)
 SERVICE(NeedCurrentDirectoryForExePathA, Kernel32, 1, LocationCall)
+#define SHELL_PATH(name, count, ansi_number, wide_number) \
+    SERVICE(name##A, Shlwapi, count, ShellPathCall) \
+    SERVICE(name##W, Shlwapi, count, ShellPathCall)
+#include "shlpath.def"
+#undef SHELL_PATH
 #undef SERVICE

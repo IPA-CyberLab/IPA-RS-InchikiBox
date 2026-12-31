@@ -4437,3 +4437,53 @@ tools/console-summary 3bbef01b1b8e0201cb3a3871c0fa21e754c876b6 docs/console-3bbe
 ### SHLWAPI のパス試験の開始点
 
 2026-12-31。Linux x64 上で 07a3eb8f のランタイムに [pathslots](../tests/pathslots/SHA256SUMS) と [shlparts](../tests/shlparts/SHA256SUMS) を投入。x64 と ARM64 で前者は 32 組とも未確認の 0、後者は `unsupported import PathFindExtensionW` で終了 255。参照試験は最初に出力形式だけを検査する。この時点で機能の合格はない。
+
+### fd6fb11e の同一コンソール PE の照合
+
+[CI 52856054208](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52856054208)（2026-12-30 開始、翌日集計）で [Linux 352 件](console-fd6fb11e-linux.tsv) と [Windows 104 件](console-fd6fb11e-windows.tsv) を取得。各 ISA で [O0、O2、O3、Oz の同じ 4 本](../tests/pe/SHA256SUMS) を使用。Windows の各入力を Linux 2 ホストで照合した 208 組は PE、入力、出力、終了値が一致した。`414243` は出力 `198` と終了 198、`7a7a7a7a` は `488` と終了 237。個別の入力、時間、SHA-256 は TSV 参照。
+
+| Linux で表示された CPU | ゲスト | 自作インタープリター | 経過中央値 ns | CPU 中央値 µs | 最大 RSS KiB |
+|---|---|---:|---:|---:|---:|
+| x64 AMD EPYC 9V45 | x64 | 88/88 | 894072 | 977.5 | 1480 |
+| x64 AMD EPYC 9V45 | ARM64 | 88/88 | 906040 | 997.5 | 1480 |
+| ARM64 0x41 / 0xd84 | x64 | 88/88 | 716013 | 771.5 | 1292 |
+| ARM64 0x41 / 0xd84 | ARM64 | 88/88 | 723998.5 | 783 | 1272 |
+| [手元の x64、gVisor](console-fd6fb11e-local.tsv) | x64 | 88/88 | 22572458 | 30000 | 11352 |
+| 手元の x64、gVisor | ARM64 | 88/88 | 22242082.5 | 30000 | 11304 |
+
+| 英語版の補助参照環境 | ゲスト | 合格 | 経過中央値 ns | ピークワーキングセット最大 B |
+|---|---|---:|---:|---:|
+| Windows Server 2025 26100.34034 AMD EPYC 7763 | x64 | 52/52 | 5183050 | 3420160 |
+| Windows 11 25H2 26200.10251 Cobalt 100 | ARM64 | 52/52 | 6884450 | 4448256 |
+
+GitHub ホステッドランナーおよび手元の隔離環境でのコマンド単位の値。物理機 4 通り、日本語版 26H2、デスクトップの応答時間はこの表では未検証。ソース `fd6fb11e540711dc1df0744e32941b229a4bf572` 上で `tools/host && tools/unit` の後、ホストに対応する 2 行だけを実行する。後続コミットでの保存記録検査は最後の 2 行。
+
+```bash
+tools/cell x86_64 x86_64
+tools/cell x86_64 aarch64
+tools/cell aarch64 x86_64
+tools/cell aarch64 aarch64
+tests/console-records
+tools/console-summary fd6fb11e540711dc1df0744e32941b229a4bf572 docs/console-fd6fb11e-{linux,windows}.tsv
+```
+
+### ファイル検索 04f1b354 の補助機比較
+
+[Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52865622141/job/163657975700) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52865622141/job/163657975252) は各ゲストで `longfile`、`findpaths`、`findjp` の 61 項目を照合。[英語版 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52865622141/job/163657975552) では同じ x64 バイナリの先頭 2 組 37 項目を照合し、`editpaste` も従来の 60 項目と一致した。
+
+### 導入済みの EXE を検索する CI
+
+[07a3eb8f の Linux x64 と ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52866409723) でそれぞれ `tests/install-application-path` に合格。両 ISA で生成した 2 本の親と 2 組の EXE・DLL を交差させ、各ホストで 4 組の `length=30 type=6 missing=2 exit=98` を確認した。親の Path を削除しても次の起動では導入状態から再構成できた。
+
+### SHLWAPI の照合
+
+2026-12-31。手元の Linux x64（gVisor）。`tools/host && tests/native-entrypoints --shell-paths` で [関数番号 32 組](../tests/pathslots/server.txt)、[文字列 18 例](../tests/shlparts/server.txt) を比較した。基準は [b213d28f の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52866972782/job/163662563369) で実行した同じ x64 PE。初回の 7 例の差を受けてドライブのみの場合と、単独の先頭区切り、共有名の末尾の処理を修正。x64 と ARM64 のゲスト両方で全数値が一致した。後者の比較元も Server x64。
+
+| 追加試験 | x64 と ARM64 それぞれの一致数 | 照合した内容 |
+|---|---:|---|
+| [shltext](../tests/shltext/SHA256SUMS) | 29/29 | 拡張子の追加・置換・除去、引用符、引数 |
+| [shljoin](../tests/shljoin/SHA256SUMS) | 34/34 | 連結、共通部分、ワイルドカード、親ディレクトリ |
+| [shldirs](../tests/shldirs/SHA256SUMS) | 16/16 | ファイル、空フォルダー、子の生成と削除 |
+| [shlcp](../tests/shlcp/SHA256SUMS) | 29/29 | CP932 の「表」、返却位置、容量不足時のガード |
+
+表は自作期待値との比較。上 3 本は参照環境にも追加した。全体で 64 個の入口を直接インポートする。[単体試験](../tests/shlunit.c) は 7 文字の集合で長さ 0〜6 の全 137,257 通りと上限付近の長さを検査。返す位置の範囲と、根まで短縮した文字列を再度短縮しても長さが変わらないことを確認した。`tools/host aarch64` はクロスビルド。実機、日本語版 Windows 11 26H2 上の同一性は未検証。

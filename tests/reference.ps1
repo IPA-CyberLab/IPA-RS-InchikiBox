@@ -481,6 +481,9 @@ foreach ($opt in $testOrder) {
                         throw "MSI reference comparison $opt"
                     }
                 }
+                if ($opt -in 'pathslots','shlparts' -and $reported -cne (Get-Content "$folder/server.txt")) {
+                    throw "$opt path record differs from the Server 2025 x64 comparison"
+                }
                 if ($opt -eq 'latinclass' -and $reported -cne (Get-Content "$folder/observed.txt")) {
                     throw "Latin character classification $opt"
                 }

@@ -1,0 +1,40 @@
+#include "../shltext/api.h"
+static W path[260], common[260];
+static char other[260];
+void start(void) {
+    note(PathCombineW(path, L"C:\\Docs", L"Notes\\Work") == path);
+    note(equal(path, L"C:\\Docs\\Notes\\Work"));
+    note(!!PathAppendW(path, L"draft.txt"));
+    note(equal(path, L"C:\\Docs\\Notes\\Work\\draft.txt"));
+    note(!!PathIsPrefixW(L"c:\\docs", path));
+    note(!!PathIsPrefixW(L"C:\\Doc", path));
+    note(!!PathIsSameRootW(path, L"c:\\Other\\tool"));
+    note(!!PathIsSameRootW(path, L"D:\\Docs\\Notes"));
+    note(PathCommonPrefixW(path, L"C:\\Docs\\Book.txt", common));
+    note(equal(common, L"C:\\Docs"));
+    note(!!PathRemoveFileSpecW(path));
+    note(equal(path, L"C:\\Docs\\Notes\\Work"));
+    note(PathAddBackslashW(path) == path + 19);
+    note(PathRemoveBackslashW(path) == path + 18);
+    note(equal(path, L"C:\\Docs\\Notes\\Work"));
+    note(PathCombineW(path, path, L"..\\Paper") == path);
+    note(equal(path, L"C:\\Docs\\Notes\\Paper"));
+    note(PathCombineW(path, L"C:\\Docs", L"\\New") == path);
+    note(equal(path, L"C:\\New"));
+    note(!!PathCanonicalizeW(path, L"C:\\Docs\\.\\Notes\\..\\日本語.txt"));
+    note(equal(path, L"C:\\Docs\\日本語.txt"));
+    note(!!PathMatchSpecW(path, L"*.exe;*.TXT"));
+    note(!!PathMatchSpecW(path, L"*.exe;*.bin"));
+    note(!!PathMatchSpecW(L"a", L"*.*"));
+    note(!!PathMatchSpecW(L"book23.txt", L"book??.t?t"));
+    note(PathCombineA(other, "C:\\Docs", "More") == other);
+    note(!!PathAppendA(other, "Page.txt"));
+    note(equal_a(other, "C:\\Docs\\More\\Page.txt"));
+    note(!!PathIsPrefixA("c:\\docs", other));
+    note(!!PathIsSameRootA("C:\\Temp", other));
+    note(PathCommonPrefixA("C:\\Docs\\One", other, 0));
+    note(!!PathMatchSpecA(other, "*.TXT"));
+    note(!!PathCanonicalizeA(other, "C:\\One\\..\\Two"));
+    note(equal_a(other, "C:\\Two"));
+    finish();
+}

@@ -4,3 +4,9 @@ SHL_EXPORT(12, SHCreateMemStream)
 SHL_EXPORT(176, IUnknown_QueryService)
 SHL_EXPORT(588, AssocQueryStringA)
 SHL_EXPORT(591, AssocQueryStringW)
+// Public A / W path identities measured by tests/pathslots.
+#define SHELL_PATH(name, count, ansi_number, wide_number) \
+    SHL_EXPORT(ansi_number, name##A) \
+    SHL_EXPORT(wide_number, name##W)
+#include "shlpath.def"
+#undef SHELL_PATH

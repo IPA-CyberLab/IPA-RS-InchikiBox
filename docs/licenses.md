@@ -1431,3 +1431,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-30。新たな [Path 経由の試験](../tests/msimathpath) は自作 MIT。既審査の自作 MSI 作成器で既存の加算 EXE と DLL を同梱する。試験用起動元は自作宣言と既存の出力処理を使い、ビルド専用 LLVM 18.1.3 で生成。新規ライブラリ、サービス、顧客向け同梱物なし。`editpaste` の再試行判定は自作 PE が出力した数値のみ。
 
 2026-12-31。[pathslots](../tests/pathslots) と [shlparts](../tests/shlparts) は自作 MIT の C と公開 API 名による独自宣言。既審査の LLVM 18.1.3 でビルドする比較用 PE だけを追加。ライセンス済み比較機内のシステム DLL は同機上での API 比較に限り、ファイルやコードの転用は行わない。第三者依存の変更なし。
+
+2026-12-31。[シェルのパス処理](../src/shellpath.h)、[単体試験](../tests/shlunit.c)、shltext、shljoin、shldirs、shlcp は自作 MIT。ビルド専用の既審査 LLVM 18.1.3 と独自宣言から CRT なしの試験 PE を生成。64 個の名前に対応する公開番号と試験結果は [自作の比較 PE](../tests/pathslots) による数値の記録。比較機のライブラリ、コード、素材は同梱しない。依存の追加なし。

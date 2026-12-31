@@ -74,6 +74,7 @@ enum {
     SidCall,
     IdentityCall,
     ShellCall,
+    ShellPathCall,
     RuntimeCall,
     AutomationCall,
     DirectoryCall,

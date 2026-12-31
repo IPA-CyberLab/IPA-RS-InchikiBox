@@ -1,4 +1,5 @@
 #include "searchpath.h"
+#include "shellpath.h"
 #include "console.h"
 #include "waittimerapi.h"
 #include "poolwork.h"
@@ -271,6 +272,9 @@ static void gateway(void) {
             break;
         }
         reg[0] = task_api(id, a);
+        break;
+    case ShellPathCall:
+        reg[0] = shell_path_call(id, a);
         break;
     case ShellCall:
         if (id == ApiSHCreateMemStream) {
