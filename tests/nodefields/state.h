@@ -1,6 +1,6 @@
 // Inspect the on-disk bytes from a two-property session with no files or
 // registry edits. For negative fixtures keep the generation and CRC valid.
-static void verify_node_record(const char *path, unsigned mode) {
+static void verify_node_record(const char *path, unsigned mode, unsigned value) {
     static Registry keys;
     static const u16 expected[] = u"仮想装置の状態";
     static const u8 marker[8] = {'I', 'B', 'P', 'N', 'P', 0, 0, 1};
@@ -21,7 +21,7 @@ static void verify_node_record(const char *path, unsigned mode) {
     u8 *number = p + 12, *title = number + 32;
     CHECK(field_bytes_equal(number, format, 16) && decode(number + 16, 4) == 5 &&
           decode(number + 20, 4) == 7 && decode(number + 24, 4) == 4 &&
-          decode(number + 28, 4) == 42);
+          decode(number + 28, 4) == value);
     CHECK(field_bytes_equal(title, format, 16) && decode(title + 16, 4) == 2 &&
           decode(title + 20, 4) == 18 && decode(title + 24, 4) == sizeof expected);
     for (unsigned i = 0; i < sizeof expected; i += 2)

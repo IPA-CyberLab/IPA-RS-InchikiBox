@@ -528,7 +528,7 @@ foreach ($opt in $testOrder) {
                 if ($opt -in 'pathslots','shlparts','msimaint','cchrange','cchforms','cchsteps','setupnone' -and $reported -cne (Get-Content "$folder/server.txt")) {
                     throw "$opt record differs from the Server 2025 x64 comparison"
                 }
-                if ($opt -in 'keynone','setupopen' -and $reported -cne (Get-Content "$folder/runtime.txt")) {
+                if ($opt -in 'keynone','setupopen','cfgempty' -and $reported -cne (Get-Content "$folder/runtime.txt")) {
                     throw 'Private device property comparison'
                 }
                 # All four batches include dimensions and sampled pixel colors.

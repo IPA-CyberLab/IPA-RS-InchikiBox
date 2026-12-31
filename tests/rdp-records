@@ -5,7 +5,7 @@ tmp=$(mktemp -d)
 trap 'find "$tmp" -depth -delete' EXIT
 reader=(tools/rdp-records)
 sample=build/rdp-profile.tsv
-if [[ $# == 1 && ($1 == --desk720 || $1 == --notebook || $1 == --panel || $1 == --panelarm || $1 == --meter || $1 == --meterarm) ]]; then
+if [[ $# == 1 && ($1 == --desk720 || $1 == --notebook || $1 == --panel || $1 == --panelarm || $1 == --meter || $1 == --meterarm || $1 == --inventory || $1 == --inventoryarm) ]]; then
     reader+=("$1")
     sample="build/${1#--}-profile.tsv"
     # Check saved measurements against the exact revision that produced them.
@@ -13,7 +13,7 @@ if [[ $# == 1 && ($1 == --desk720 || $1 == --notebook || $1 == --panel || $1 == 
         --notebook) ref=fb73f293aba8697310f21a7b2565785ca5c41b79 ;;
         --panel|--panelarm) ref=97f4cb0a05b9e2eab5b51d0521d1d1fe640e6d5a ;;
         --meter|--meterarm) ref=919e12febb10012c0ce2dfcf90ee5d8a774dafbf ;;
-        --desk720) ref= ;;
+        --desk720|--inventory|--inventoryarm) ref= ;;
     esac
     if [[ -n $ref ]]; then
         for source in local ci; do

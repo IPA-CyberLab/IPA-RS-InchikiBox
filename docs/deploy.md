@@ -436,3 +436,27 @@ done
 両顧客の専用 Namespace にそれぞれ同じ内容の不変 ConfigMap と専用 PVC を用意する。事前にポリシーの適用と実効性を確認する。各 Pod に見せるファイルは `Meter.exe` と `Live.sys` のみ。開始と再開の間に最初の Pod を停止して、同じボリュームを使う。再開時の CPU 形式の交換は試験条件であり、通常は同じ組でも再開できる。`any` の代わりに `x86_64` または `aarch64` を指定してもゲストの組は変わらない。
 
 `tests/pod-meter` は両画面を同時に起動し、東で 18、西で 19 を保存する。`tests/pod-meter --rdp` では 2 つの専用ソケットを通じて接続先の取り違え、切断後の再接続、復元を確認する。保存時の画面と、再起動直後に現在値が 17 に戻り保存値を保持する画面を区別する。両試験ともクラスタには接続しない。
+
+### 管理番号の保存と再開
+
+試験用の `tests/inventory` と `tests/nodedriver` を同じ不変 ConfigMap に収録する。アプリと仮想装置用の SYS はともに自作。`tools/oci` で作成した索引を使用する以下の例は出力確認用。実環境ではプッシュ後に得た参照を使い、専用のストレージクラス、ネットワーク制限、クォータの有効性を事前に確認する。
+
+```bash
+set -euo pipefail
+image=registry.invalid/box@sha256:$(sha256sum build/oci/index.json | cut -d' ' -f1)
+for tenant in east west; do
+    plan=(tools/tenant-plan "$tenant" desk)
+    out="build/inventory-$tenant"
+    mkdir -p "$out"
+    "${plan[@]}" namespace >"$out/namespace.yaml"
+    "${plan[@]}" policy >"$out/policy.yaml"
+    "${plan[@]}" claim example-rwop >"$out/claim.yaml"
+    "${plan[@]}" fixtures inventory >"$out/applications.yaml"
+    "${plan[@]}" pod "$image" any new inventory >"$out/new.yaml"
+    "${plan[@]}" pod "$image" any resume inventory-reverse >"$out/resume.yaml"
+done
+```
+
+各 Namespace に別々の PVC と `inchiki-inventory-565bd35d3268d027bc89189d` を作成する。初回の Pod は ARM64 の `/pe/Inventory.exe` と x64 の `/pe/Node.sys` のみをアプリ用にマウントする。`new` 終了後、同じ PVC に対する `resume` は両方の ISA を入れ替える。SYS もインタープリターで実行する。`any` は両方のホストで同一の設定を使う指定で、ゲストの選択にホストの ISA は使わない。
+
+`tests/pod-inventory` と `tests/pod-inventory --rdp` は生成した引数と投影ファイルを手元で検査する。東に 42、西に 43 を登録し、切断中の作業状態、再接続、F5 での取り消し、再起動後の値を確認する。クラスタ上での NetworkPolicy やボリュームの排他制御は別途実測が必要。

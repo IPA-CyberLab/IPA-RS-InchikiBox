@@ -1519,3 +1519,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 [管理画面](../tests/inventory)、[試験](../tests/device-inventory)、既存の [nodedriver](../tests/nodedriver)、変更した Linux / Windows 起動処理、RDP 検査は本体と同じ独自実装、MIT。`tools/abi-probe inventory` で既確認の LLVM 18.1.3 を使い、CRT なしの PE を ISA ごとに 1 本生成。47 インポートを独自 DEF と照合した。画面は自前の矩形描画と、既存の IB16 フォントを使う。フォントの OFL 表示は維持した。新規の外部依存・画像・ツールはない。
 
 この版の Linux 試験用 RDP キットに限り、両 CPU の管理用 PE と既存の nodedriver SYS およびハッシュ一覧を同梱する。従来のリポジトリ内試験用から配布範囲を拡張した。通常 OCI と Windows 接続用キットには 4 本とも入れない。Windows 起動用 PowerShell の許可名を更新し、検査用の固定 SHA-256 も両方更新した。既存の Node.js は管理側で別途準備する。
+
+2026-12-31。`tools/tenant-plan` の inventory で、既に審査した自作 MIT の管理アプリと nodedriver を両 ISA ごとにサーバー側の試験用 ConfigMap に収録する。OCI 本体への組み込みはない。画面の照合値は自作の PE とフォントによる描画から生成。設定出力、検査と計測に使うシェル、awk、C、Node.js の追加コードも自作 MIT。実行・配布に新しい第三者部品はない。

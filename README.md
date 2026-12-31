@@ -669,3 +669,5 @@ RDP では `tools/rdp-start new meter` または `tools/rdp-start new meterarm` 
 仮想デバイスの設定を保存する試験は `tools/host && tools/unit && tests/pnp-volume --measure` です。[保存、値の変更、削除、別セッションの拒否](docs/results.md#仮想デバイスの設定を-isa-をまたいで保存) と、再起動を挟んだアプリ・自作 SYS の CPU 形式の入れ替えを確認します。`tests/pnp-devices --measure` では [一覧内の選択や削除](docs/results.md#デバイス情報一覧の寿命) も確認できます。
 
 [デバイスの管理](docs/rdp.md#デバイスの管理) では、仮想装置を選んで管理番号を登録できます。`tools/host && tools/unit && tests/device-inventory` で入力、切断、別 ISA での再起動、削除の取り消しと確定を試せます。RDP キットからは `tools/rdp-start new inventory` か `tools/rdp-start new inventoryarm` で開きます。
+
+[管理番号の保存と再開](docs/deploy.md#管理番号の保存と再開) では、2 人の利用者がそれぞれ保存した番号を、アプリと仮想装置の ISA を入れ替えて再表示します。`tests/pod-inventory --rdp` でローカル試験を再現できます。

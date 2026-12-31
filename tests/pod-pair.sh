@@ -33,11 +33,13 @@ while read -r digest path; do expected[$path]=$digest; done <"tests/$project/$ba
 if [[ $profile == meter ]]; then
     while read -r digest path; do expected[dev$path]=$digest; done < <(
         cat tests/devmeter/{steps,resume}.sha256)
+elif [[ $profile == inventory ]]; then
+    while read -r digest path; do expected[$path]=$digest; done <tests/inventory/steps.sha256
 fi
 plan() { tools/tenant-plan "$1" "$session" "${@:2}"; }
 fixtures() {
     local app cpu key ext source=$dir/pe
-    if [[ $project == appdesk || $profile == meter ]]; then source=$dir/source; mkdir "$source"; fi
+    if [[ $project == appdesk || $profile == meter || $profile == inventory ]]; then source=$dir/source; mkdir "$source"; fi
     plan "$owner" fixtures "$profile" >"$dir/apps"
     if [[ $profile == desk720 ]]; then plan "$owner" fixtures desk | cmp "$dir/apps" -; fi
     grep -Fxq 'immutable: true' "$dir/apps"
@@ -46,7 +48,7 @@ fixtures() {
     for app in "$@"; do
         (cd "tests/$app" && sha256sum --strict --quiet -c SHA256SUMS)
         ext=exe
-        if [[ $app == livedriver ]]; then ext=sys; fi
+        if [[ $app == livedriver || $app == nodedriver ]]; then ext=sys; fi
         for cpu in x86_64 aarch64; do
             key="$app-$cpu.$ext"
             grep -F "  $key: " "$dir/apps" | cut -d'"' -f2 | base64 -d >"$source/$key"
@@ -157,6 +159,7 @@ finish_session() {
     rmdir "$dir/exchange/private" "$dir/exchange"
     local check="${checker}${owner^}"
     if [[ $profile == meter ]]; then check=Meter${meter_values[$owner]}; fi
+    if [[ $profile == inventory ]]; then check=Node${unit_values[$owner]}; fi
     build/dirunit --state-scope "$owner/$session" "$check" "$dir/data/desktop.ibs"
 }
 for owner in east west; do prepare; done
@@ -174,6 +177,6 @@ for phase in new resume; do
     if [[ $phase == resume ]]; then
         echo "Two $profile plans reopened (RDP=$rdp), opposite volumes denied and all guest ISAs swapped"
     else
-        echo "Two $profile plans saved independent documents (RDP=$rdp)"
+        echo "Two $profile plans saved independent state (RDP=$rdp)"
     fi
 done

@@ -4975,3 +4975,11 @@ done
 RDP の inventory と inventoryarm は各 4 起動。初回の保存、削除の取り消し、削除の確定、次回起動時の未登録表示を `tests/rdp/launch.cjs` で照合した。保存領域の Node42 / NodeEmpty はホスト側で読み取った。同じ伝送経路で meter と meterarm の復元も再検査した。実際の Windows クライアントからの操作や物理デバイスは未検証。
 
 [ddf355c2 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52916365131) は Linux x64・ARM64 の setupedit と、[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52916365131/job/163825726617) の setupopen で正常終了。空の一覧を扱う後者は [22 項目](../tests/setupopen/runtime.txt) がすべて一致した。
+
+### 管理画面を同時に開いた場合
+
+手元の Linux x64 で `tests/pod-inventory` と `tests/pod-inventory --rdp` が成功した。2 セッションで保存した 42 と 43 が ISA 入れ替え後にもそれぞれ復元された。別スコープの保存領域と別セッションの接続コードは拒否された。従来の pnp-volume、pod-meter（通常と RDP）、pod-paper --panel、pod-appdesk、pod-daybook も通過。いずれもローカル試験であり、実クラスタでの隔離は未検証。
+
+`tools/rdp-profile` の inventory と inventoryarm で、同時数 1・2・4、各 32 操作の計 448 操作を照合した。[追加の画面ハッシュ](../tests/inventory/steps.sha256) は各 ISA で管理番号 42 から 45 の入力、保存、加算、復元、削除確認の 5 場面を独立に採取したもの。
+
+[28d1f010 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52917540082/job/163829580734) は [cfgempty](../tests/cfgempty/runtime.txt) の 12 組が一致した。参照試験でこの一致を必須にする。日本語版 Windows 11 実機との比較は未検証。

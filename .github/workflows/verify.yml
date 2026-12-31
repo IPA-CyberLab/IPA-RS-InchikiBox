@@ -45,6 +45,7 @@ jobs:
           timeout 210 tests/pod-paper --notebook --rdp
           timeout 180 tests/pod-daybook --rdp
           timeout 180 tests/pod-meter --rdp
+          timeout 180 tests/pod-inventory --rdp
           timeout 180 tests/pod-appdesk --rdp
           timeout 180 tests/pod-appdesk --tall --rdp
           timeout 300 tests/rdp-package
@@ -55,7 +56,7 @@ jobs:
           tests/rdp-records --desk720
           timeout 240 tools/rdp-profile --notebook | tee build/notebook-profile.tsv
           tests/rdp-records --notebook
-          for profile in panel panelarm meter meterarm; do
+          for profile in panel panelarm meter meterarm inventory inventoryarm; do
             timeout 240 tools/rdp-profile "--$profile" | tee "build/$profile-profile.tsv"
             tests/rdp-records "--$profile"
           done

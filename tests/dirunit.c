@@ -617,19 +617,25 @@ void boot(long *args) {
     if (args[0] == 1)
         directory_cases();
     else if (args[0] == 3 && argument((const char *)args[2], "NodeEmpty"))
-        verify_node_record((const char *)args[3], 0);
+        verify_node_record((const char *)args[3], 0, 0);
     else if (args[0] == 3 && argument((const char *)args[2], "Node42"))
-        verify_node_record((const char *)args[3], 1);
+        verify_node_record((const char *)args[3], 1, 42);
+    else if (args[0] == 3 && argument((const char *)args[2], "Node43"))
+        verify_node_record((const char *)args[3], 1, 43);
+    else if (args[0] == 3 && argument((const char *)args[2], "Node44"))
+        verify_node_record((const char *)args[3], 1, 44);
+    else if (args[0] == 3 && argument((const char *)args[2], "Node45"))
+        verify_node_record((const char *)args[3], 1, 45);
     else if (args[0] == 3 && argument((const char *)args[2], "NodeVersion"))
-        verify_node_record((const char *)args[3], 2);
+        verify_node_record((const char *)args[3], 2, 42);
     else if (args[0] == 3 && argument((const char *)args[2], "NodeLength"))
-        verify_node_record((const char *)args[3], 3);
+        verify_node_record((const char *)args[3], 3, 42);
     else if (args[0] == 3 && argument((const char *)args[2], "NodeRepeated"))
-        verify_node_record((const char *)args[3], 4);
+        verify_node_record((const char *)args[3], 4, 42);
     else if (args[0] == 3 && argument((const char *)args[2], "NodeReserved"))
-        verify_node_record((const char *)args[3], 5);
+        verify_node_record((const char *)args[3], 5, 42);
     else if (args[0] == 3 && argument((const char *)args[2], "NodeText"))
-        verify_node_record((const char *)args[3], 6);
+        verify_node_record((const char *)args[3], 6, 42);
     else if (args[0] == 3 && argument((const char *)args[2], "Meter18"))
         verify_meter((const char *)args[3], 18);
     else if (args[0] == 3 && argument((const char *)args[2], "Meter19"))

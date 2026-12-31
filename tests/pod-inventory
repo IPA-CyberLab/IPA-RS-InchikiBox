@@ -1,0 +1,58 @@
+#!/bin/bash
+# Present exactly one guest app and one interpreted SYS in each namespace.
+set -euo pipefail
+project=inventory
+profile=inventory
+apps=(inventory nodedriver)
+checker=Node
+declare -A unit_values=([east]=42 [west]=43)
+check_application() {
+    if [[ $phase == new && $arch == any ]]; then
+        if tools/desktop-plan "$image" any "$session" new "$variant" >"$dir/unbound" 2>/dev/null; then exit 1; fi
+        [[ ! -s $dir/unbound ]]
+    fi
+    local driver=$1 ui=$2
+    cmp <(printf '%s\0' build/seat --state-scope "$target/$session" --workspace --interactive \
+        --pnp-device serve "$dir/exchange/private" build/inchiki "$dir/pe/Inventory.exe" \
+        "$dir/pe/Node.sys" fonts/IB16.ibf --state "$dir/data/desktop.ibs") \
+        <(printf '%s\0' "${command[@]}")
+    project_items 2 <<ITEMS
+inventory-$ui.exe Inventory.exe
+nodedriver-$driver.sys Node.sys
+ITEMS
+}
+open_note() {
+    local dir=$base/$owner value=${unit_values[$owner]}
+    open_view
+    if [[ $phase == new ]]; then
+        expect_frame aarch64-blank
+        send 0 52
+        expect_frame aarch64-digit
+        send 0 "$((value + 8))"
+        expect_frame "aarch64-$value-draft"
+        send 0 113
+        expect_frame "aarch64-$value-save"
+    else
+        expect_frame "x86_64-$value-loaded"
+        send 0 46
+        expect_frame "x86_64-$value-confirm"
+    fi
+    close_view
+}
+paste_note() {
+    local dir=$base/$owner value=${unit_values[$owner]} cpu=x86_64
+    open_view
+    if [[ $phase == new ]]; then
+        cpu=aarch64
+        expect_frame "$cpu-$value-save"
+        send 0 39
+        expect_frame "$cpu-$value-plus"
+    else
+        expect_frame "$cpu-$value-confirm"
+    fi
+    send 0 116
+    expect_frame "$cpu-$value-loaded"
+    send 0 27
+    close_view
+}
+source tests/pod-pair.sh

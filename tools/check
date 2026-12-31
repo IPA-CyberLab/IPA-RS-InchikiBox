@@ -371,6 +371,7 @@ done
 timeout 180 tests/pod-apps
 timeout 165 tests/pod-daybook
 timeout 165 tests/pod-meter
+timeout 165 tests/pod-inventory
 timeout 165 tests/pod-appdesk
 timeout 165 tests/pod-appdesk --tall
 timeout 120 tests/pod-tray

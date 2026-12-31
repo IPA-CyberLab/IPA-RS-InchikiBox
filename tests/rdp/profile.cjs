@@ -11,12 +11,14 @@ const {setTimeout: delay} = require('node:timers/promises');
 const assert = require('node:assert/strict');
 const {open, handshake, keyboard, scan, unicode, Display} = require('./client.cjs');
 const [commit, host, profile] = process.argv.slice(2);
-assert.ok(process.argv.length === 5 && ['notes', 'desk720', 'notebook', 'panel', 'panelarm', 'meter', 'meterarm'].includes(profile));
+assert.ok(process.argv.length === 5 && ['notes', 'desk720', 'notebook', 'panel', 'panelarm', 'meter', 'meterarm', 'inventory', 'inventoryarm'].includes(profile));
 const tall = profile === 'desk720';
 const notebook = profile === 'notebook';
 const panel = profile === 'panel' || profile === 'panelarm';
 const meter = profile === 'meter' || profile === 'meterarm';
-const meterApp = profile === 'meterarm' ? 'x86_64' : 'aarch64';
+const inventory = profile === 'inventory' || profile === 'inventoryarm';
+const device = meter || inventory;
+const deviceApp = profile.endsWith('arm') ? 'x86_64' : 'aarch64';
 const service = profile === 'panelarm' ? 'aarch64' : 'x86_64';
 const dirName = new RegExp('^build/' + profile + '\\.[a-zA-Z0-9]{8}$');
 const rows = tall ? 768 : 432;
@@ -37,10 +39,10 @@ assert.match(commit, /^[0-9a-f]{40}$/);
 assert.match(host, /^(x86_64|aarch64)$/);
 assert.ok(Number.isSafeInteger(hz) && hz > 0);
 const now = () => process.hrtime.bigint();
-const frames = meter ? require('./meter.cjs')(meterApp) : {};
+const frames = device ? require('./meter.cjs')(deviceApp, inventory) : {};
 const reference = panel ? 'tests/msipanel/frames.sha256' :
     notebook ? 'tests/msiiconapp/frames.sha256' : tall ? 'tests/appdesk/frames720.sha256' : 'tests/inkpad/frames.sha256';
-for (const line of meter ? [] : fs.readFileSync(reference, 'ascii').trim().split('\n')) {
+for (const line of device ? [] : fs.readFileSync(reference, 'ascii').trim().split('\n')) {
     if (panel && !line.includes('  msipanel-' + service + '-')) continue;
     if (notebook && !line.includes('  msiiconapp-x86_64-')) continue;
     const [, hash, name] = line.match(/^([a-f0-9]{64})  (?:appdesk|inkpad|msiiconapp-x86_64|msipanel-(?:x86_64|aarch64))-(\w+)\.ppm$/);
@@ -105,7 +107,11 @@ class Station {
     constructor(index) {
         this.inputs = notes;
         this.check = 'InkInstalledEast';
-        if (meter) {
+        if (inventory) {
+            this.target = 42 + index;
+            this.check = 'Node' + this.target;
+            this.inputs = [[scan(63), scan(63, 0x8000)], [scan(77, 0x100), scan(77, 0x8100)]];
+        } else if (meter) {
             this.target = 18 + index;
             this.check = 'Meter' + this.target;
             this.inputs = [[scan(61), scan(61, 0x8000)], [scan(75, 0x100), scan(75, 0x8100)]];
@@ -154,8 +160,10 @@ class Station {
         await display.full();
         await display.expectStrip(false);
         display.input(...keyboard(this.code), scan(28));
-        if (meter) {
-            await display.expect(first ? frames.start : frames['restored' + this.target]);
+        if (device) {
+            const initial = inventory ? frames.blank : frames.start;
+            const restored = frames[(inventory ? 'loaded' : 'restored') + this.target];
+            await display.expect(first ? initial : restored);
             await display.expectStrip(true);
             return;
         }
@@ -223,18 +231,27 @@ class Station {
             return;
         }
         this.expected = [];
-        if (meter) {
+        if (device) {
             // Each simultaneous pair has a distinct persisted value. Check
             // the encoded screen before timing exact full-frame transitions.
-            for (let n = 18; n <= this.target; ++n) {
-                this.display.input(scan(77, 0x100), scan(77, 0x8100));
-                await this.display.expect(frames['changed' + n]);
+            if (inventory) {
+                const second = this.target % 10 + 1;
+                this.display.input(scan(5), scan(5, 0x8000));
+                await this.display.expect(frames.digit);
+                this.display.input(scan(second), scan(second, 0x8000));
+                await this.display.expect(frames['draft' + this.target]);
+            } else {
+                for (let n = 18; n <= this.target; ++n) {
+                    this.display.input(scan(77, 0x100), scan(77, 0x8100));
+                    await this.display.expect(frames['changed' + n]);
+                }
             }
             this.display.input(scan(60), scan(60, 0x8000));
-            await this.display.expect(frames['saved' + this.target]);
+            await this.display.expect(frames[(inventory ? 'save' : 'saved') + this.target]);
+            const steps = inventory ? ['loaded', 'plus'] : ['restored', 'lower'];
             for (const i of [1, 0]) {
                 this.display.input(...this.inputs[i]);
-                await this.display.expect(frames[(i ? 'lower' : 'restored') + this.target]);
+                await this.display.expect(frames[steps[i] + this.target]);
                 this.expected[i] = Buffer.from(this.display.frame);
             }
             return;
@@ -360,7 +377,7 @@ process.exitCode = 1;
 (async () => {
     await run(1);
     await run(2);
-    if (meter) await run(4);
+    if (device) await run(4);
     console.log('commit\thost\tsessions\tphase\twall_ns\tcpu_ticks\thz\tprocesses\trss_kib\tpss_kib\tinputs\tp50_ns\tp95_ns\tmax_ns\tbitmap_bytes');
     console.log(reports.join('\n'));
 })().then(() => { process.exitCode = 0; }).catch(e => { console.error(e); process.exitCode = 1; });
