@@ -5,7 +5,8 @@ const {pointer, scan, unicode} = require('./client.cjs');
 
 const profiles = {
     notes: {suite: 'inkpad', owner: 'rdp', check: 'InkInstalledEast', first: 'initial', again: 'restart'},
-    paper: {suite: 'msipaper', owner: 'rdp-paper', first: 'start', again: 'start'},
+    paper: {suite: 'msipaper', owner: 'rdp-paper', child: 'aarch64', first: 'start', again: 'start'},
+    notebook: {suite: 'msiiconapp', owner: 'rdp-notebook', child: 'x86_64', first: 'start', again: 'start'},
     desk: {suite: 'appdesk', owner: 'rdp-desk', check: 'AppDate', after: 'AppResume',
         first: 'start', again: 'start'},
     desk720: {suite: 'appdesk', owner: 'rdp-desk720', check: 'DeskTallDate', after: 'DeskTallResume',
@@ -30,7 +31,8 @@ const alt = (...keys) => [scan(56), ...keys, scan(56, 0x8000)];
 const shift = (...keys) => [scan(42), ...keys, scan(42, 0x8000)];
 const text = s => [...s].map(c => unicode(c.charCodeAt(0)));
 async function exercise(profile, expect, connect, ctrl) {
-    if (profile === 'paper') {
+    if (profile === 'paper' || profile === 'notebook') {
+        if (profile === 'notebook') await expect('f5', ...stroke(63));
         await expect('open', ...stroke(28));
         await expect('written', ...text('一日の予定'), ...stroke(28), ...text('九時に集合'));
         await expect('save', ...ctrl(31));
@@ -204,7 +206,7 @@ async function exercise(profile, expect, connect, ctrl) {
     } else throw new Error('unexpected application');
 }
 async function resume(profile, expect, ctrl) {
-    if (profile === 'paper') {
+    if (profile === 'paper' || profile === 'notebook') {
         await expect('reloaded', ...click(92, 302));
     } else if (profile === 'iconarea') {
         // Notification registrations and the counters belong to live windows.
@@ -238,4 +240,26 @@ async function resume(profile, expect, ctrl) {
         await expect('second', ...ctrl(28));
     }
 }
-module.exports = {profiles, exercise, resume};
+// Only the private, newly created fixture volume is used for inspection.
+function readMemo(root, volume, scope) {
+    const fs = require('node:fs');
+    const {execFileSync} = require('node:child_process');
+    // Node child pipes can be socket pairs. Use private files accepted by the broker.
+    const out = volume + '/inspection', err = volume + '/inspection.log';
+    const result = fs.openSync(out, 'wx', 0o600);
+    const log = fs.openSync(err, 'wx', 0o600);
+    try {
+        execFileSync('build/inchiki',
+            ['--package-mib', '4', '--state-scope', scope, '--inspect-state', volume + '/session',
+             '--args', '"メモ帳" IBoxTest-F64A19D5 "GuestApp\\机のメモ.txt"', root + '/tests/installstate/x86_64.exe'],
+            {timeout: 10000, stdio: ['ignore', result, log]});
+    } finally {
+        fs.closeSync(result);
+        fs.closeSync(log);
+    }
+    const record = fs.readFileSync(out, 'ascii');
+    fs.unlinkSync(out);
+    fs.unlinkSync(err);
+    return record.trimEnd();
+}
+module.exports = {profiles, exercise, resume, readMemo};

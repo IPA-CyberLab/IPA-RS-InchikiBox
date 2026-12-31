@@ -4,7 +4,9 @@
 set -euo pipefail
 export LC_ALL=C
 commit= cpu= prefix=rdp
-if [[ ${1:-} == --desk720 ]]; then prefix=desk720; shift; fi
+case ${1:-} in
+    --desk720|--notebook) prefix=${1#--}; shift ;;
+esac
 case "$#" in
     1)
         case "$1" in
@@ -15,7 +17,7 @@ case "$#" in
     2)
         [[ $1 == saved-local || $1 == saved-ci ]] && [[ $2 =~ ^[0-9a-f]{40}$ ]] || exit 2
         commit=$2 ;;
-    *) echo 'usage: tools/rdp-records [--desk720] local|ci | tools/rdp-records [--desk720] saved-local|saved-ci COMMIT' >&2; exit 2 ;;
+    *) echo 'usage: tools/rdp-records [--desk720|--notebook] local|ci | tools/rdp-records [--desk720|--notebook] saved-local|saved-ci COMMIT' >&2; exit 2 ;;
 esac
 awk -F'\t' -v prefix="$prefix" -v mode="$1" -v hash="$commit" -v cpu="$cpu" '
 function positive(v) {return v ~ /^[1-9][0-9]*$/}

@@ -8,7 +8,7 @@
 
 Linux 側の CPU に合う `InchikiBox-Linux-x86_64.tar.gz` または `InchikiBox-Linux-aarch64.tar.gz` だけを展開します。信頼できる経路で SHA-256 を確認し、所有者以外がアクセスできない短いパスを使います。アーカイブを展開したディレクトリで `tools/rdp-start new` を実行します。コンパイラは不要です。初回だけ取得が必要な Node.js の検証を含みます。Windows 側の接続設定は Linux 用にも、`InchikiBox-Windows.tar.gz` にも同じ内容で入っています。任意の起動スクリプトは Windows 用のアーカイブに入っています。Windows では `tar.exe -xf .\InchikiBox-Windows.tar.gz` で取り出せます。
 
-再生成はレビュー済みのコミットで `tools/rdp-package` を実行します。出力は `build/rdp-release/` です。ビルド環境で `tools/rdp-node fetch && tests/rdp-package` を実行すると、3 つのアーカイブを展開し、PE とホストの CPU、両 ISA の自作 DLL と MSI、Windows 用の設定を検査します。手元と同じ CPU の配布物で下の 13 種類の画面を操作します。
+再生成はレビュー済みのコミットで `tools/rdp-package` を実行します。出力は `build/rdp-release/` です。ビルド環境で `tools/rdp-node fetch && tests/rdp-package` を実行すると、3 つのアーカイブを展開し、PE とホストの CPU、両 ISA の自作 DLL と MSI、Windows 用の設定を検査します。手元と同じ CPU の配布物で下の 14 種類の画面を操作します。
 
 ## 起動するアプリを選ぶ
 
@@ -19,6 +19,7 @@ Linux で次のうち 1 つを実行します。ソース版は `tools/rdp-start
 | `tools/rdp-start new` | 文書一覧とメモ帳 | Ctrl+O で開く、Ctrl+S で保存 |
 | `tools/rdp-start new desk` | [アプリ一覧](remote.md#アプリ一覧から起動する) | 1 メモ帳、2 電卓、3 カレンダー。F2 で表示名変更。Ctrl+C と Ctrl+V で転記、Ctrl+S で保存 |
 | `tools/rdp-start new paper` | [導入済みのメモ帳](#導入済みのメモ帳) | Enter で開き Ctrl+S で保存、F5 で製品一覧を再取得 |
+| `tools/rdp-start new notebook` | [画像付きメモ帳](#導入済みのメモ帳) | ARM64 の起動元で x64 のメモ帳を開きます。Ctrl+S で保存します。|
 | `tools/rdp-start new desk720` | 1024 × 768 のアプリ一覧 | 13 行のメモ帳、電卓、カレンダー。保存先は通常の `desk` と別です。 |
 | `tools/rdp-start new calendar` | [左右の予定表](remote.md#冬の予定表) | 日付を選び、タイトルをドラッグ。左上のアイコンでメニュー |
 | `tools/rdp-start new diary` | [予定表と日別メモ](remote.md#予定表と日別メモ) | 「次の窓」を 2 回、日付を選んで記入。Ctrl+S でその月を保存 |
@@ -332,9 +333,11 @@ Linux の配布物で `tools/rdp-start new journal`、Windows の起動補助で
 
 配布物の `tools/rdp-start new paper` は新しい専用の保存領域を作り、同梱の自作 MSI から ARM64 のメモ帳を導入します。起動元は x64 です。ホストの CPU にかかわらず同一の MSI と PE を使います。Windows の起動スクリプトでは `-Desktop paper` を指定します。ソースから試す場合はビルド手順と `tools/rdp-node fetch` を済ませ、初回に `tools/author-msi --desktop-application` を実行してから `tools/rdp-notes new paper` を使います。
 
+画像付きメモ帳は `tools/rdp-start new notebook` または `-Desktop notebook` で起動します。こちらは ARM64 の起動元と x64 のメモ帳の組み合わせです。表示されるアイコンを自作 MSI のショートカットから読み取ります。ソースから使う場合は `tools/author-msi --icon-application` を実行してから `tools/rdp-notes new notebook` で起動します。
+
 1. 製品名、版、実行ファイルの CPU とサイズを確認します。F5 で製品を読み直せます。
 2. 「開く」または Enter でメモ帳を開きます。Enter で次の行に移動し、Ctrl+S で 5 行分のメモを保存します。Ctrl+W で閉じた後は「開く」で再表示できます。保存を確認してから終了してください。
-3. 次回は起動時に表示された `tools/rdp-start resume build/paper.XXXXXXXX` を使います。Windows 側からは `-Resume build/paper.XXXXXXXX` です。XXXXXXXX は保存先ごとに変わります。再開時には MSI を再実行しません。
+3. 次回は起動時に表示された `tools/rdp-start resume build/paper.XXXXXXXX` を使います。Windows 側からは `-Resume build/paper.XXXXXXXX` です。XXXXXXXX は保存先ごとに変わります。画像付きなら `tools/rdp-start resume build/notebook.XXXXXXXX` または `-Resume build/notebook.XXXXXXXX` を使います。保存先は別々です。再開時には MSI を再実行しません。
 
 パッケージの保管枠は 4 MiB。管理側で指定した 1 件の製品とショートカットを使う動作試験です。ほかのインストーラーやユーザー指定の PE を受け取る機能、サービス登録とドライバーの検証は含みません。
 

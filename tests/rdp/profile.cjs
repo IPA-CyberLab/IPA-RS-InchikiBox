@@ -11,9 +11,10 @@ const {setTimeout: delay} = require('node:timers/promises');
 const assert = require('node:assert/strict');
 const {open, handshake, keyboard, scan, unicode, Display} = require('./client.cjs');
 const [commit, host, profile] = process.argv.slice(2);
-assert.ok(process.argv.length === 5 && ['notes', 'desk720'].includes(profile));
+assert.ok(process.argv.length === 5 && ['notes', 'desk720', 'notebook'].includes(profile));
 const tall = profile === 'desk720';
-const dirName = tall ? /^build\/desk720\.[a-zA-Z0-9]{8}$/ : /^build\/notes\.[a-zA-Z0-9]{8}$/;
+const notebook = profile === 'notebook';
+const dirName = notebook ? /^build\/notebook\.[a-zA-Z0-9]{8}$/ : tall ? /^build\/desk720\.[a-zA-Z0-9]{8}$/ : /^build\/notes\.[a-zA-Z0-9]{8}$/;
 const rows = tall ? 768 : 432;
 const fast = tall ? 0x401 : 0;
 const attachedCount = tall ? 9 : 7;
@@ -33,9 +34,10 @@ assert.match(host, /^(x86_64|aarch64)$/);
 assert.ok(Number.isSafeInteger(hz) && hz > 0);
 const now = () => process.hrtime.bigint();
 const frames = {};
-const reference = tall ? 'tests/appdesk/frames720.sha256' : 'tests/inkpad/frames.sha256';
+const reference = notebook ? 'tests/msiiconapp/frames.sha256' : tall ? 'tests/appdesk/frames720.sha256' : 'tests/inkpad/frames.sha256';
 for (const line of fs.readFileSync(reference, 'ascii').trim().split('\n')) {
-    const [, hash, name] = line.match(/^([a-f0-9]{64})  (?:appdesk|inkpad)-(\w+)\.ppm$/);
+    if (notebook && !line.includes('  msiiconapp-x86_64-')) continue;
+    const [, hash, name] = line.match(/^([a-f0-9]{64})  (?:appdesk|inkpad|msiiconapp-x86_64)-(\w+)\.ppm$/);
     frames[name] = hash;
 }
 const ctrl = key => [scan(29), scan(key), scan(key, 0x8000), scan(29, 0x8000)];
@@ -90,13 +92,18 @@ function record(n, phase, duration, before, after, times = [], bytes = '') {
     times.sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
     if (before) assert.deepEqual(before.ids, after.ids, 'worker changed during measurement');
     const value = p => times.length ? times[Math.ceil(times.length * p) - 1] : '';
-    reports.push([commit, host, n, (tall ? 'desk720-' : 'rdp-') + phase, duration, before ? after.ticks - before.ticks : '',
+    reports.push([commit, host, n, (profile === 'notes' ? 'rdp' : profile) + '-' + phase, duration, before ? after.ticks - before.ticks : '',
         hz, after.ids.size, after.rss, after.pss, times.length, value(.5), value(.95), value(1), bytes].join('\t'));
 }
 class Station {
     constructor(index) {
         this.inputs = notes;
         this.check = 'InkInstalledEast';
+        if (notebook) {
+            const {text} = require('./appdesk.cjs');
+            this.lines = index ? ['西の予定', '西の計算'] : ['東の予定', '東の計算'];
+            this.inputs = this.lines.map(line => [...ctrl(30), ...text(line), ...ctrl(31)]);
+        }
         if (tall) {
             const {text} = require('./appdesk.cjs');
             this.name = index ? 'west' : 'east';
@@ -109,7 +116,7 @@ class Station {
         }
     }
     async start() {
-        this.child = spawn('tools/rdp-notes', tall ? ['new', profile] : ['new'], {stdio: ['pipe', 'pipe', 'inherit']});
+        this.child = spawn('tools/rdp-notes', ['new', profile], {stdio: ['pipe', 'pipe', 'inherit']});
         this.done = once(this.child, 'exit');
         for await (const line of createInterface({input: this.child.stdout})) {
             if (line.startsWith('RESUME tools/rdp-notes resume ')) this.volume = line.split(' ')[3];
@@ -132,14 +139,14 @@ class Station {
         await display.full();
         await display.expectStrip(false);
         display.input(...keyboard(this.code), scan(28));
-        if (tall && !first) {
+        if ((tall || notebook) && !first) {
             const saved = createHash('sha256').update(this.expected[0]).digest('hex');
             await display.expect(saved);
-        } else await display.expect(frames[tall ? 'start' : first ? 'initial' : 'saved']);
+        } else await display.expect(frames[tall || notebook ? 'start' : first ? 'initial' : 'saved']);
         await display.expectStrip(true);
         if (first && tall) await this.openApps();
         else if (first) {
-            display.input(...ctrl(24));
+            display.input(...(notebook ? [scan(28), scan(28, 0x8000)] : ctrl(24)));
             await display.expect(frames.open);
         }
     }
@@ -169,10 +176,22 @@ class Station {
         }
         throw new Error('missing four-application save');
     }
+    async primeMemo(index) {
+        const {label} = require('./appdesk.cjs');
+        this.display.input(...this.inputs[index]);
+        for (let n = 0; n < 300; n++) {
+            await this.display.update();
+            const frame = this.display.frame;
+            if (label(frame, 302, 109, this.lines[index], 0x1f2936, 0xffffff) &&
+                label(frame, 424, 61, '保存しました', 0xc5efde, 0x155650)) return;
+        }
+        throw new Error('missing installed memo save');
+    }
     async warm() {
         this.expected = [];
         for (const i of [1, 0]) {
             if (tall) await this.primeLine(i);
+            else if (notebook) await this.primeMemo(i);
             else {
                 this.display.input(...this.inputs[i]);
                 await this.display.expect(frames[i ? 'written' : 'saved']);
@@ -204,8 +223,15 @@ class Station {
             const [status] = await this.done;
             if (good) {
                 assert.equal(status, 0);
-                const scope = (tall ? 'rdp-desk720/' : 'rdp/') + Buffer.from(this.volume.slice(-8), 'ascii').toString('hex');
-                execFileSync('build/dirunit', ['--state-scope', scope, this.check, this.volume + '/session']);
+                const owner = profile === 'notes' ? 'rdp' : 'rdp-' + profile;
+                const scope = owner + '/' + Buffer.from(this.volume.slice(-8), 'ascii').toString('hex');
+                if (notebook) {
+                    const {readMemo} = require('./workspaces.cjs');
+                    const bytes = Buffer.from('\ufeff' + this.lines[0] + '\r\n'.repeat(5), 'utf16le');
+                    const digest = createHash('sha256').update(bytes).digest('hex');
+                    assert.equal(readMemo(process.cwd(), this.volume, scope),
+                        'matches=1 installed=1 service-error=1060 bytes=' + bytes.length + ' sha256=' + digest);
+                } else execFileSync('build/dirunit', ['--state-scope', scope, this.check, this.volume + '/session']);
             }
         } finally {
             if (dirName.test(this.volume))

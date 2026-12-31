@@ -79,7 +79,8 @@ timeout 105 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPD
     build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/launch.cjs
 (cd tests/installstate && sha256sum -c --strict --quiet SHA256SUMS)
 if [[ ! -f build/msipaper/PACKAGES.sha256 ]]; then tools/author-msi --desktop-application; fi
-for profile in paper desk desk720 calendar diary sticky tray stamp courier journal worklog iconarea; do
+if [[ ! -f build/msiiconapp/PACKAGES.sha256 ]]; then tools/author-msi --icon-application; fi
+for profile in paper notebook desk desk720 calendar diary sticky tray stamp courier journal worklog iconarea; do
     timeout 105 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
         build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/launch.cjs --src "$profile"
 done

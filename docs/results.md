@@ -4680,3 +4680,11 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 - [23320ccc の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52890267723) では Windows Server 2025 x64 26100.34034 と Windows 11 ARM64 25H2 26200.10251（いずれも英語）の [42 項目](../tests/iconextract/windows.txt) が相互に一致した。ランタイムは 41 項目一致。画像グループが 1 件のときに 2 件を要求した場合、第 2 要素が両配列ともゼロかを示す 6 項目目に差があり、当初の判定は失敗した。第 1 要素のサイズ、中心と描画色は一致した。[追加試験](../tests/iconslots/client.c) は余った位置の数値を出力せず、初期値・返却ハンドルとの等値を報告する。同コミットで Linux の `scaled` 単体試験がファイル読取処理に依存したため、呼出先をシェルの分岐に移した。
 - 手元の Linux x86_64 隔離環境で `tools/host && tools/unit && tests/install-application-ui --icon`。自作 [MSI](../tests/msiiconapp/PACKAGES.sha256) は x64 61,952 バイトと ARM64 62,464 バイト。元の媒体を外した後、逆の ISA の起動元と同じ ISA の起動元を順に使用。製品ごとに 12 回、[画面全体](../tests/msiiconapp/frames.sha256) を照合した。画像領域 32×32 の全画素が元の図柄と一致し、前の版と共通の 18 画面では旧図柄の領域外に変化はなかった。
 - 両製品とも日本語 2 行の入力、保存、切断・再接続、再起動、再読込を確認した。画像を開いたままの削除は 1603 でボリューム不変。閉じた後の削除は 0。別プロセスから製品の登録がなく、実行ファイル、画像、MSI キャッシュ、リンク 2 件が消えたことを確認した。UTF-16LE の文書は 42 バイトで削除前、削除後、再導入後の SHA-256 が一致。第三者のアプリ、対象の日本語版 Windows、顧客間の隔離については未検証。
+
+### 画像付きメモ帳の RDP 操作
+
+2026-12-31。手元の Linux x86_64 隔離環境のローカルソケットで、`notebook`（起動元 ARM64、メモ帳 x64）と `paper`（逆方向）の各セッションに接続し、起動、入力、保存、切断後の再接続、ランタイム再起動後の再読込を確認した。接続先に保存された 42 バイトの文書とボリューム全体の SHA-256 も照合した。F5 で同じ画面に戻ると差分通知が来ないため、試験では画面の再送を要求する。標準 Windows クライアントからの実接続や外部ネットワークの遅延は未検証。
+
+- ソースからの操作試験は `tools/host && tools/unit && tools/rdp-node fetch && tests/rdp-check`。配布物は `tests/rdp-package` で作成・照合する。メモ帳の専用媒体は新規作成時のみ導入する。
+- `tools/rdp-profile --notebook | tee build/notebook-profile.tsv` と `tests/rdp-records --notebook` で測定・検査する。起動は新規 MSI 導入、ローカル接続、メモ帳の表示まで。異なる文書を 1、2 セッションでそれぞれ 32 回保存する。測定前に各セッションの保存済み文字列と表示を確認し、操作中は受信した画面全体が一致するまで計時する。停止後は個別の文書の内容も照会する。CPU はプロセス群のクロック刻み、メモリは各測定点における RSS の合算。共有ページの重複があり得る。PSS が読めない場合は空欄にする。複数文書の一致だけでは顧客間隔離の証明にはならない。
+- [c2149959 の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52892338086) では英語版 Windows Server x64 と Windows 11 ARM64 の [両方](../tests/iconslots/windows.txt) で、同じサイズを最大 2 件求めると返り値は 2。当初予想した 1 と異なるため試験が失敗した。2 番目の要素は初期値とも先頭のハンドルとも異なった。[個別の再試験](../tests/iconbatch/client.c) ではハンドルごとに寸法と描画結果を比較する。

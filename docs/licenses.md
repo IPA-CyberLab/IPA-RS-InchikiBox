@@ -1459,3 +1459,7 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。`src/extracticon.h`、`tests/iconextract`、`tests/iconlimit` は自作 MIT。既審査の LLVM 18.1.3 と手書きのインポート宣言だけで CRT なしの比較用 PE を生成した。画像は既存の自作 MSI 用入力をそのまま利用する。試験プログラムはリポジトリ限定。外部の画像、変換ライブラリ、DLL、SDK のコードは追加していない。
 
 2026-12-31。`tests/msiiconapp`、`tests/msiiconremove`、`tests/iconslots` と計測検査は自作 MIT。既審査の LLVM 18.1.3 で自作宣言と自作の ARM64 用コピー処理を使用した。両 ISA の実インポートは起動元 48、削除処理 16、配列の比較用 9。外部ライブラリ、SDK、CRT は組み込まない。MSI 内の画像とメモ帳は既存の自作成果物。これらの MSI は試験時にのみ生成する。比較用 PE とハッシュはリポジトリに収録した。`tests/iconextract/windows.txt` と `docs/badge-98020334.tsv` は自作 PE の観測値。
+
+2026-12-31。RDP の `notebook` 用に、Linux 向け試験配布物に [起動元の PE](../tests/msiiconapp/SHA256SUMS) と [MSI 2 件](../tests/msiiconapp/PACKAGES.sha256) を追加した。両方の Linux 配布物に同じ x64、ARM64 用ファイルを収録する。中身は既存の自作メモ帳、データ専用の自作画像、独自の MSI 作成処理による表で、全て本体の MIT 条件で配布する。Windows 接続用の配布物で変更するのは自作スクリプトと手順のみ。計測は既確認のホスト用 Node.js の組み込み機能を使い、配布物に Node.js は含めない。新しい依存はない。
+
+`tests/iconbatch` と共通ヘッダーは自作 MIT。[比較用 PE](../tests/iconbatch/SHA256SUMS) は既審査の LLVM 18.1.3 による CRT なしの構成で両 ISA とも 17 インポート。単体試験と Windows での比較専用で配布物に含めない。`tests/iconslots/windows.txt` は自作の比較用 PE の観測値。

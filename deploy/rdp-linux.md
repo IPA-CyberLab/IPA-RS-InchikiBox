@@ -40,3 +40,5 @@ Linux の端末は開いたままにします。Windows では同梱の `Inchiki
 ### 導入済みのメモ帳
 
 `tools/rdp-start new paper` は専用の保存領域を作り、自作 MSI から ARM64 のメモ帳を導入します。x64 の起動元で Enter を押すと開きます。Ctrl+S で保存し、Ctrl+W で閉じます。再起動時は最初に表示された `tools/rdp-start resume build/paper.XXXXXXXX` を実行してください。`new` を使うたびに別の保存先を作ります。Windows から開始する場合の指定は `-Desktop paper`、再開は `-Resume build/paper.XXXXXXXX` です。対象は同梱の自作アプリ 1 件です。
+
+`tools/rdp-start new notebook` は ARM64 の起動元で、ショートカットのアイコンと x64 のメモ帳を表示します。Enter で開いて Ctrl+S で保存します。次回は起動時に表示された `tools/rdp-start resume build/notebook.XXXXXXXX` で再開します。`paper` のメモとは別々に保存されます。

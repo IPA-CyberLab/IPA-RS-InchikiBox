@@ -647,3 +647,5 @@ RDP の [導入済みのメモ帳](docs/rdp.md#導入済みのメモ帳) は Lin
 `tools/host && tests/install-badge && tests/install-shortcuts` で、自作 MSI が保存した [画像専用 PE と ICO の読み取り](docs/results.md#導入済み画像の抽出と破棄) を検査します。両 ISA から `ExtractIconExW/A` を呼び、メモリ上の描画結果を照合します。
 
 自作の画像付きメモ帳は `tools/host && tools/unit && tests/install-application-ui --icon` で検査できます。ショートカットの画像を表示して日本語を入力し、削除・再導入後の文書を照合します。[実測と Windows との比較](docs/results.md#画像参照とメモ帳の削除後の再読込) を記録しています。
+
+[画像付きメモ帳をリモートで開く](docs/rdp.md#導入済みのメモ帳) には Linux 用の試験配布物で `tools/rdp-start new notebook`、Windows 接続用スクリプトで `-Desktop notebook` を使います。Linux ホストの CPU にかかわらず ARM64 の起動元で x64 のメモ帳を開きます。
