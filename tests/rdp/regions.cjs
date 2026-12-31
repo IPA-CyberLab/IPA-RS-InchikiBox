@@ -28,7 +28,98 @@ async function patch(current, previous, depth, rle, flags, expected, skipAlpha =
     assert.deepEqual(receiver.frame.subarray(16), current);
     return [wire, regions.length, regions.reduce((sum, r) => sum + r.w * r.h, 0)];
 }
+// Build private seat records without using the production encoder. Test
+// copy-only frames, same-colour literals, both sides of a row boundary,
+// a multi-row fill and two changes very far apart on one line.
+function spans() {
+    const {Frames} = require('../../rdp/frames.cjs');
+    const count = 1024 * height, live = new Set();
+    const f = new Frames(buf => live.has(buf));
+    function feed(kind, data) {
+        const head = Buffer.alloc(12);
+        head.set([73, 66, height === 720 ? 3 : 2, kind]);
+        head.writeUInt32LE(data.length, 4);
+        head.writeUInt32LE(f.serial, 8);
+        f.header(head);
+        return f.decode(data);
+    }
+    function delta(records) {
+        const parts = [];
+        let pos = 0;
+        function run(kind, n, value) {
+            assert.ok(n > 0 && n <= 16384);
+            const tag = Buffer.alloc(2);
+            tag.writeUInt16LE((kind << 14) | (n - 1));
+            parts.push(tag);
+            if (value) parts.push(Buffer.from(value));
+            pos += n;
+        }
+        function copy(end) {
+            assert.ok(pos <= end);
+            while (pos < end) run(2, Math.min(16384, end - pos));
+        }
+        for (const [x, n, value] of records) {
+            copy(x);
+            run(n === 1 ? 0 : 1, n, value);
+        }
+        copy(count);
+        return feed(2, Buffer.concat(parts));
+    }
+    const old = feed(0, Buffer.alloc(count * 3));
+    assert.equal(f.changes, null);
+    live.add(old);
+    const a = [248, 80, 16], b = [8, 4, 0];
+    const mid = delta([[0, 1, a], [7, 1, b], [991, 2, a], [1023, 5, b],
+        [8731, 1, [0, 0, 0]], [16121, 3601, a], [count - 1, 1, a]]);
+    const first = f.changes;
+    live.add(mid);
+    const next = delta([[35007, 1, a], [35008, 1, b]]);
+    const second = f.changes;
+    live.add(next);
+    const copy = delta([]);
+    const third = f.changes;
+    assert.equal(second.left[34], 191);
+    assert.equal(second.right[34], 193);
+    assert.equal(first.left[1], 0);
+    assert.equal(first.right[1], 4);
+    let checked = 0;
+    for (const depth of [16, 24, 32]) {
+        for (const mode of [{}, {fast: true, compact: true, skipAlpha: true}]) {
+            function bytes(t, base, hints) {
+                const work = Buffer.alloc(12288);
+                return [...updates(t, base, depth, work, Buffer.alloc(12288), 0, mode, hints)];
+            }
+            for (const [t, base, hints] of [[mid, old, first], [next, mid, second],
+                [copy, next, third], [next, old, second], [copy, old, third], [copy, mid, second],
+                [next, null, second]]) {
+                const slow = bytes(t, base);
+                const fast = bytes(t, base, hints);
+                assert.ok(fast.length === slow.length && fast.every((p, i) => p.equals(slow[i])));
+                ++checked;
+            }
+        }
+    }
+    // Count the input bytes requested by the diff, independent of the
+    // timing, Node's vector width or the contents of a matching prefix.
+    function work(hints) {
+        let compared = 0;
+        next.compare = function(other, start, end, a, b) {
+            compared += b - a;
+            return Buffer.prototype.compare.call(this, other, start, end, a, b);
+        };
+        try {
+            assert.equal([...updates(next, mid, 24, null, Buffer.alloc(12288), 0, {}, hints)].length, 1);
+        } finally {
+            delete next.compare;
+        }
+        return compared;
+    }
+    const full = work(), bounded = work(second);
+    assert.ok(full >= count * 3 && bounded > 0 && bounded <= 2 * 4 * 16 * 3);
+    console.log('RDP row bounds', height, 'wire comparisons', checked, 'sparse diff bytes', full, bounded);
+}
 async function edges() {
+    spans();
     // Both depths reproduce these colours exactly. Include a gap, a
     // horizontal shift, a width change and a split at the 12 KiB limit.
     const zero = Buffer.alloc(1024 * height * 3), target = Buffer.from(zero);

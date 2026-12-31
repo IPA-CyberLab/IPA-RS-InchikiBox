@@ -187,15 +187,29 @@ function differs(rgb, previous, from, end, column, count) {
         if (rgb.compare(previous, p, p + bytes, p, p + bytes)) return true;
     return false;
 }
-function* regions(rgb, previous, rows, band) {
+function* regions(rgb, previous, rows, band, changes) {
     const maxPixels = width * band;
     let left = 0, right = 0, top = 0;
     for (let y = 0; y < rows; y += band) {
         let x = 0, endX = width;
         if (previous) {
             const from = y * rowBytes, end = from + band * rowBytes;
-            if (!rgb.compare(previous, from, end, from, end)) {
+            if (changes) {
+                x = width;
                 endX = 0;
+                for (let i = y; i < y + band; ++i) {
+                    x = Math.min(x, changes.left[i]);
+                    endX = Math.max(endX, changes.right[i]);
+                }
+                x &= ~7;
+                endX = (endX + 7) & ~7;
+            }
+            // A literal may repeat the previous pixel. Preserve the
+            // exact same eight-pixel trim as a complete comparison.
+            const equal = endX - x === width ? !rgb.compare(previous, from, end, from, end)
+                : !endX || !differs(rgb, previous, from, end, x, endX - x);
+            if (equal) {
+                x = endX = 0;
             } else {
                 for (let group = 128; group >= 8; group /= 4) {
                     while (endX - x > group && !differs(rgb, previous, from, end, x, group)) x += group;
@@ -217,7 +231,7 @@ function* regions(rgb, previous, rows, band) {
 // self-contained rectangles, with room for all outer headers under 16 KiB.
 // Never mix frames or retain references to the encoder's staging buffers.
 const maxPayload = 14 * 1024, maxRectangles = 96;
-function* updates(rgb, previous, depth, scratch, pixels, origin = 0, output = {}) {
+function* updates(rgb, previous, depth, scratch, pixels, origin = 0, output = {}, changes) {
     let rects = [], length = 4;
     function pack() {
         const bitmapHeader = words(1, rects.length);
@@ -235,7 +249,10 @@ function* updates(rgb, previous, depth, scratch, pixels, origin = 0, output = {}
     // Three BGRA rows or four BGR24 rows, including the optional strip.
     const band = depth === 32 ? 3 : 4;
     let line;
-    for (const {x, y, w, h} of regions(rgb, previous, rows, band)) {
+    // Under back pressure a newer frame may replace an unsent one.
+    // Its copy records refer to the skipped frame, not the display.
+    if (!previous || !changes || origin || changes.base !== previous || changes.target !== rgb) changes = null;
+    for (const {x, y, w, h} of regions(rgb, previous, rows, band, changes)) {
         if (scratch && depth === 32 && !line) line = Buffer.alloc(width);
         const rect = bitmap(rgb, depth, x, y, w, h, scratch, pixels, origin, output, line);
         if (rects.length === maxRectangles || length + rect.length > maxPayload) {

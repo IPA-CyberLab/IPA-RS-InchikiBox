@@ -4477,3 +4477,7 @@ Kubernetes v1.38 向けに、通信モニターは 1 個の不変 [ConfigMap](ht
 2026-12-31。Windows Installer 5.0 の [RemoveShortcuts](https://learn.microsoft.com/en-us/windows/win32/msi/removeshortcuts-action)、[RemoveFile 表](https://learn.microsoft.com/en-us/windows/win32/msi/removefile-table)、[RemoveFolders](https://learn.microsoft.com/en-us/windows/win32/msi/removefolders-action) に従い、関連する部品と資源を照らし合わせる。登録製品のない新規ボリュームに限り、個別に除外された未導入の部品がある場合にも、それと無関係な処理は進められる。除外した部品に紐付くファイルの削除指定やフォルダーの削除はエラー 50 で中止し、削除権限を与えない。
 
 自作の即時 DLL が機能と部品に別々の要求を出す。再読込時に [機能](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiqueryfeaturestatew)、[機械単位の部品登録](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiquerycomponentstatew)、[キーパス](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetcomponentpathw) を別々に照会する。選択の矛盾を Windows が導入時にどう調整するかは、比較用のクリーンな環境での確認が残る。
+
+### RDP の差分画像で比較する範囲
+
+2026-12-31。[自作の転送形式](../src/updates.h) のコピー命令は直前の画像の同じ位置を参照する。デコーダーではコピー以外で更新した範囲の左右端を各行について保持し、画像全体の検証が終わってから送信側に渡す。全画面の再送、操作欄、遅延で中間の画像が省略された場合など、送信元と比較元の両方が一致しない限り全域を比較対象にする。比較範囲は RGB の画素単位で右端を含めず、従来の 8 画素ごとの比較単位に広げる。同値の再描画もあるため、その中で実際に異なる画素を調べる。[MS-RDPBCGR 63.0 TS_BITMAP_DATA](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/84a3d4d2-5523-4e49-9a48-33952c559485) の送信矩形は右端と下端を含む。クライアントの変更は不要。

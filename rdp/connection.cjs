@@ -144,14 +144,14 @@ class Connection {
                 clearTimeout(this.timeout);
                 this.timeout = setTimeout(() => this.fail('display timeout'), 10000);
                 this.input = new Input(this.protocol.layout, this);
-                this.device = this.options.open(rgb => this.guarded(() => {
+                this.device = this.options.open((rgb, changes) => this.guarded(() => {
                     clearTimeout(this.timeout);
                     if (this.panel && !this.hasGuestFrame) {
                         this.panel = strip(this.options.font, true);
                         this.controls = true;
                     }
                     this.hasGuestFrame = true;
-                    this.display(rgb);
+                    this.display(rgb, changes);
                 }), reason => typeof reason === 'string' ? this.fail(reason) : this.close(), frame => frame === this.current ||
                     frame === this.target || frame === this.previous);
                 this.options.log('seat attached');
@@ -181,7 +181,8 @@ class Connection {
         check(this.unlocked && this.device, 'locked station');
         this.device.write(record);
     }
-    display(rgb) {
+    display(rgb, changes) {
+        this.changes = changes;
         this.current = rgb;
         this.flush();
     }
@@ -193,8 +194,8 @@ class Connection {
         this.full = true;
         this.flush();
     }
-    *render(force, panel) {
-        yield* updates(this.target, force ? null : this.previous, this.depth, this.scratch, this.pixels, 0, this.output);
+    *render(force, panel, changes) {
+        yield* updates(this.target, force ? null : this.previous, this.depth, this.scratch, this.pixels, 0, this.output, changes);
         if (panel && (force || panel !== this.shownPanel)) {
             yield* updates(panel, null, this.depth, this.scratch, this.pixels, height, this.output);
             this.shownPanel = panel;
@@ -208,7 +209,7 @@ class Connection {
                 if (this.current === this.previous && !this.full) return;
                 this.target = this.current;
                 this.guestBatch = this.hasGuestFrame;
-                this.batch = this.render(this.full, this.panel);
+                this.batch = this.render(this.full, this.panel, this.changes);
                 this.full = false;
             }
             const {value, done} = this.batch.next();
@@ -240,7 +241,7 @@ function seat(executable, onFrame, onEnd, retained) {
     child.stdout.on('readable', () => {
         let image;
         try {
-            while (!closed && (image = frames.read(child.stdout))) onFrame(image);
+            while (!closed && (image = frames.read(child.stdout))) onFrame(image, frames.changes);
         } catch (e) {
             onEnd(e.message);
         }

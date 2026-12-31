@@ -6,6 +6,27 @@ const {check} = require('./wire.cjs');
 const {width, height} = require('./protocol.cjs');
 const rgbBytes = width * height * 3;
 const prefix = 12;
+// Literal and fill records can change pixels. Copy records come from
+// exactly the same offset in the immediately preceding picture. Store
+// half-open column bounds for each row, including runs spanning rows.
+class Changes {
+    constructor(base, target) {
+        this.base = base;
+        this.target = target;
+        this.left = new Uint16Array(height).fill(width);
+        this.right = new Uint16Array(height);
+    }
+    include(start, end) {
+        while (start < end) {
+            const y = Math.floor(start / width);
+            const row = y * width;
+            const until = Math.min(row + width, end);
+            this.left[y] = Math.min(this.left[y], start - row);
+            this.right[y] = until - row; // decoder visits pixels in ascending order
+            start = until;
+        }
+    }
+}
 class Frames {
     constructor(retained) {
         this.retained = retained;
@@ -31,6 +52,7 @@ class Frames {
             target = Buffer.alloc(rgbBytes);
             this.pool.push(target);
         }
+        const changes = this.kind === 2 ? new Changes(this.latest, target) : null;
         if (!this.kind) body.copy(target);
         else {
             let at = 0, out = 0;
@@ -59,6 +81,7 @@ class Frames {
                     default:
                         throw new Error('unknown display tag');
                 }
+                if (changes && mode !== 2) changes.include(out / 3, end / 3);
                 out = end;
             }
             check(out === rgbBytes, 'short display');
@@ -66,6 +89,7 @@ class Frames {
         // No consumer has a reference to target before full validation.
         this.size = 0;
         this.serial++;
+        this.changes = changes;
         this.latest = target;
         return target;
     }
