@@ -3,9 +3,14 @@ set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki
 (cd tests/threadcopy && sha256sum --strict --quiet -c SHA256SUMS)
+(cd tests/threadnames && sha256sum --strict --quiet -c SHA256SUMS)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 for arch in x86_64 aarch64; do
+    timeout 15 build/inchiki "tests/threadnames/$arch.exe" </dev/null >"$work/out" 2>"$work/err"
+    [[ ! -s $work/err ]]
+    printf '%s' "$(cat tests/threadnames/runtime.txt)" | cmp - "$work/out"
+    echo "Thread guest=$arch descriptions, independent copies, limited rights and exit checked"
     timeout 15 build/inchiki "tests/threadcopy/$arch.exe" </dev/null >"$work/out" 2>"$work/err"
     [[ ! -s $work/err ]]
     printf 'owner=1 alias=1 wait=1 restricted=1 exited=57' | cmp - "$work/out"

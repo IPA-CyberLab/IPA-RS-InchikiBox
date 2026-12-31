@@ -37,7 +37,8 @@ enum {
     WinString,
     WinStringBuffer,
     WinRtBuffer,
-    WinRtValues
+    WinRtValues,
+    ThreadNameStorage
 };
 typedef struct {
     u64 handle;

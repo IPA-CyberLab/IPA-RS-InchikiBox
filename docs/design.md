@@ -4615,3 +4615,15 @@ Windows 参照側の `msiattrset` は、試験用の親が空の専用ディレ�
 親を閉じたとき、参照からまだ内容を取得できるうちにゲストの Invoke を呼ぶ。登録中はゲストの AddRef と Release で受信側を保持する。処理中の登録を表から外してから呼び出し、再入時に解除された登録や解放中の参照を呼ばない。登録番号は作業プロセス内で再利用せず、メモリ位置を含めない。既存のインタープリターを経由し、ホストから PE 内を直接実行しない。
 
 受信側を保持する枠は作業プロセス単位で 256。スレッド間のマーシャリングは未実装。別スレッドで登録済みの通知の解除や Close が必要な場合は `RPC_E_WRONG_THREAD`、戻り値のない最終解放なら診断停止。親の最終解放時の通知と複数の参照間の順序は比較待ち。参照を明示的に閉じる処理、親を閉じる処理、最後の外部参照を解放する処理を分けて測る。
+
+## スレッドの説明と複製ハンドル
+
+2026-12-31。Windows 11 26H2 日本語を目標に [GetThreadDescription、2022-11-01](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getthreaddescription)、[SetThreadDescription、2024-02-22](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setthreaddescription)、[スレッドのアクセス権、2025-07-14](https://learn.microsoft.com/en-us/windows/win32/procthread/thread-security-and-access-rights)、[LocalFree、2021-10-13](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-localfree) を確認。
+
+読み取りは THREAD_QUERY_LIMITED_INFORMATION、書き込みは THREAD_SET_LIMITED_INFORMATION を必要とする。疑似ハンドル、作成時のハンドルと同じプロセス内の複製が指すスレッドに UTF-16 の説明を保存する。文字列は既存のヒープ上限に含め、ゲストが直接読めない領域を使う。新しい内容を複製してから古い領域を捨てる。取得ごとに LocalFree できる独立したコピーを渡す。終了したスレッドの状態はスロットを保持する既存のスケジューラに従う。他のワーカーからの名前変更には未対応。
+
+[UNICODE_STRING](https://learn.microsoft.com/en-us/windows/win32/api/ntdef/ns-ntdef-_unicode_string) の 16 ビットのバイト数に終端も収められるよう、実装上の上限を 32,766 UTF-16 コード単位とした。厳密な上限、終了後の変更、失敗時の出力と HRESULT の値は対象 Windows で比較が必要。
+
+## Windows 参照試験での一時ファイル削除
+
+2026-12-31。Windows Server 2025 英語版 26100.34034 の比較中、記録用 PE の削除で共有違反が発生した。Microsoft の [.NET 10 File.Delete](https://learn.microsoft.com/en-us/dotnet/api/system.io.file.delete?view=net-10.0)、[システムエラー 32](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--0-499-) と [HRESULT_FROM_WIN32](https://learn.microsoft.com/en-us/windows/win32/api/winerror/nf-winerror-hresult_from_win32) を参照。プロセス終了待ちとストリームの解放後、削除で共有違反を受けた場合だけ最大 8 回、合計 1.8 秒待って再試行する。検査中の送受信遮断と PE の SHA-256 照合は維持する。違反が継続する場合、権限不足、他の入出力エラーでは失敗する。

@@ -272,10 +272,10 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     off = addr - HEAP_BASE;
     if (off < heap_capacity) {
         Block *b = containing(off);
-        // Boxed array storage is private even for reads. Getters allocate
-        // an independent task-memory buffer in the same bounded arena.
-        if (!b || b->kind == WinRtValues || (mode & X) || (b->owned && (mode & W)) ||
-            n > b->span - (off - b->offset))
+        // Private copies are never mapped to the guest. Getters return a
+        // separate, caller-owned allocation from the same bounded arena.
+        if (!b || b->kind == WinRtValues || b->kind == ThreadNameStorage || (mode & X) ||
+            (b->owned && (mode & W)) || n > b->span - (off - b->offset))
             return address_fault("heap bounds", addr, mode, cpu);
         return pool + off;
     }

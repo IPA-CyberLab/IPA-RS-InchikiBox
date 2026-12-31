@@ -292,9 +292,52 @@ static void thread_copy_lifetime(void) {
     CHECK(!thread_object(handle));
     last_error = 0;
 }
+static void thread_name_lifetime(void) {
+    static u8 storage[3 * 65536];
+    pool = storage;
+    heap_capacity = 16;
+    u64 name = STACK + 128, out = STACK + 256;
+    save(name, 8, 0x4eac6771); // 東京
+    CHECK((int)thread_description(ApiSetThreadDescription, ~1ul, name) >= 0);
+    u64 old = threads[0].description;
+    CHECK(old && block_count == 1 && !resolve_address(old, 2, R, OptionalRead));
+    save(name, 4, 0x99c55927);
+    CHECK((int)thread_description(ApiSetThreadDescription, ~1ul, name) < 0);
+    CHECK(threads[0].description == old && block_count == 1);
+    save(out, 8, ~0ul);
+    CHECK((int)thread_description(ApiGetThreadDescription, ~1ul, out) < 0);
+    CHECK(!load(out, 8) && block_count == 1);
+    heap_capacity = sizeof storage;
+    CHECK((int)thread_description(ApiGetThreadDescription, ~1ul, out) >= 0);
+    u64 copy = load(out, 8);
+    CHECK(copy && load(copy, 4) == 0x4eac6771 && !load(copy + 4, 2));
+    CHECK(!heap_api(ApiLocalFree, &copy));
+    Block *long_name = allocate(65536, PlainHeap);
+    CHECK(long_name);
+    u64 text = long_name->handle;
+    for (unsigned i = 0; i < 65532; i += 2)
+        save(text + i, 2, 0x5b57);
+    CHECK((int)thread_description(ApiSetThreadDescription, ~1ul, text) >= 0);
+    CHECK(block_count == 2 && thread_name_block(threads)->size == 65534);
+    save(text + 65532, 2, 1);
+    CHECK((int)thread_description(ApiSetThreadDescription, ~1ul, text) < 0);
+    CHECK(thread_name_block(threads)->size == 65534);
+    discard(by_handle(text));
+    // The next allocation goes before the original and moves its metadata.
+    CHECK((int)thread_description(ApiGetThreadDescription, ~1ul, out) >= 0);
+    copy = load(out, 8);
+    CHECK(copy && load(copy + 65530, 4) == 0x5b57);
+    save(name, 2, 0);
+    CHECK((int)thread_description(ApiSetThreadDescription, ~1ul, name) >= 0);
+    CHECK(!threads[0].description && load(copy, 2) == 0x5b57);
+    CHECK(!heap_api(ApiLocalFree, &copy) && !block_count && !heaps[0].used);
+    heap_capacity = HeapBytes;
+    pool = 0;
+}
 void boot(void) {
     suspension_checks();
     thread_copy_lifetime();
+    thread_name_lifetime();
     thread_count = 4;
     thread_memory = 15;
     extra_stack = stacks;

@@ -5453,8 +5453,16 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 `winnum` は成功 39 件、オーバーフロー 65 件、型不一致 6 件。初版の変換では 25 件の戻り値が異なり、失敗時の書き込みを含めると 71 件で相違した。精度を失う変換と失敗時の初期化を修正した。[単体試験](../tests/numberbox.c) は 8 ビット、16 ビットの全入力、32 ビット、64 ビットの境界付近の整数を 7 種の整数に変換し（重複を含め 930,048 回）、128 ビット演算で別に計算した結果と照合。浮動小数点の精度、非数、無限大とゲストの状態保存も両命令セットの設定で確認。
 
-[winmemory](../tests/winmemory/runtime.txt) の 28 項目と [winweak](../tests/winweak/runtime.txt) の 17 項目は手元の両 PE で一致。共有した内容の変更、独立したコピー、二重の Close、弱い参照が 600 回の再割り当て中に別の値を指さないことを確認。`winbuffer` は以前の x64 PE の Windows 記録 27 項目に一致し、実装固有の上限試験を更新した。新しい PE の Windows 実行、日本語の対象ビルドと物理機は未検証。`b02da5e8` の [Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52979973979/job/164036462780) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52979973979/job/164036462399) の CI は両方成功した。
+[winmemory](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/blob/53598df985d181246c3d47d6579b2dad1ed00103/tests/winmemory/runtime.txt) の 28 項目と [winweak](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/blob/53598df985d181246c3d47d6579b2dad1ed00103/tests/winweak/runtime.txt) の 17 項目は手元の両 PE で一致。共有した内容の変更、独立したコピー、二重の Close、弱い参照が 600 回の再割り当て中に別の値を指さないことを確認。`winbuffer` は以前の x64 PE の Windows 記録 27 項目に一致し、実装固有の上限試験を更新した。新しい PE の Windows 実行、日本語の対象ビルドと物理機は未検証。`b02da5e8` の [Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52979973979/job/164036462780) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52979973979/job/164036462399) の CI は両方成功した。
 
 ## MemoryBuffer の通知、解除と解放
 
 2026-12-31。手元の Linux x86-64 で `tools/host x86_64 && tests/com-apartments`。[winclose](../tests/winclose/SHA256SUMS) は実装前の両 PE とも登録時に終了 30。追加後は両方が終了 0 となり [38 項目](../tests/winclose/runtime.txt) が一致した。親を閉じる前に解除した 2 番は呼ばれず、通知時に送信元の一致、ゲストのスレッド、保持中の参照と内容を確認した。実装固有の [winrevoke](../tests/winrevoke/client.c) は登録枠を使い切った後の回復と古い登録番号の無効化を確認。通知中の解除と最後の参照の解放を交互に計 100 回試し、開始前後に 256 枠ずつ利用できた。こちらは参照 Windows の合否に含めない。通知順の Windows 照合は未実施。
+
+## WinRT の終了状態とスレッド名
+
+2026-12-31。`53598df9` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52984225357/job/164050610147) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52984225357/job/164050610527) は成功した。[英語版 Windows Server 2025 x64 26100.34034](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52984225357/job/164050610483) は後続の一時ファイル削除で失敗した。それより前に SHA-256 と終了 0 を確認できた PE ごとに比較した。削除失敗は別の記録試験で、保持していたプロセスは特定していない。共有違反の再試行と、開いている間は削除できず解放後は削除できることを検査する試験を追加した。
+
+手元の Linux x86-64 で `tools/host x86_64 && tests/com-apartments && tests/thread-copies && tests/lookup-faults`。[winweak](../tests/winweak/observed.txt) 17 項目、[winbuffer](../tests/winbuffer/observed.txt) 27 項目は一致。[winmemory](../tests/winmemory/observed.txt) は 7 項目の差を修正後、両 PE で 28 項目すべてが x64 の Windows 記録と一致した。閉じた参照の容量とポインター取得は成功して 0 と null を返す。親を閉じても新しい参照とコピーの作成は成功。閉じる前のコピーは容量 19 で内容も複製され、長さは 0 だった。[winagain](../tests/winagain/runtime.txt) は閉じた後に得た参照、容量 0 とコピー先の状態まで 79 項目を追加で記録した。
+
+[threadnames](../tests/threadnames/SHA256SUMS) は実装前の両 PE で GetThreadDescription のインポートに失敗し終了 255。実装後は両方が終了 0、[36 項目](../tests/threadnames/runtime.txt) が一致。作成停止中の設定、日本語と補助文字、読み書き別の権限、終了後の別ハンドルと独立したコピーを確認。[単体試験](../tests/localwait.c) ではメモリ上限 16 バイトでの失敗・回復、32,766 コード単位の保存、1 単位長い場合の拒否と解放を確認。新しい 2 本の Windows 比較、物理機と日本語版は未検証。

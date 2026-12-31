@@ -115,6 +115,8 @@ static int module_exports(unsigned module, unsigned id) {
     case ApiGetCurrentProcessId:
     case ApiGetCurrentThreadId:
     case ApiGetThreadId:
+    case ApiGetThreadDescription:
+    case ApiSetThreadDescription:
     case ApiExitProcess:
     case ApiExitThread:
     case ApiGetExitCodeProcess:

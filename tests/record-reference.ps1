@@ -722,6 +722,24 @@ function Invoke-RecordProbe {
     }
 }
 
+# A Windows sharing violation can transiently survive WaitForExit. Keep
+# the original program path blocked in both directions and never retry a
+# launch, a hash check, an access denial or a test assertion.
+# ERROR_SHARING_VIOLATION is HRESULT 0x80070020 (signed Int32 -2147024864).
+function Remove-InchikiRecordImage([string]$ImagePath, [int]$Retries = 8) {
+    for ($attempt = 0; ; $attempt++) {
+        try {
+            [IO.File]::Delete($ImagePath)
+            return
+        } catch {
+            $reason = $_.Exception.GetBaseException()
+            if ($reason -isnot [IO.IOException] -or $reason.HResult -ne -2147024864 -or
+                $attempt -ge $Retries) { throw }
+            Start-Sleep -Milliseconds (50 * ($attempt + 1))
+        }
+    }
+}
+
 # One program path for all record probes avoids updating Windows policy
 # twice per executable. Recheck both active filters before every launch.
 $profiles = @(Get-NetFirewallProfile -PolicyStore ActiveStore)
@@ -765,6 +783,22 @@ try {
     foreach ($direction in 'Outbound','Inbound') {
         $rules += New-NetFirewallRule -DisplayName "Inchiki record $direction" -Direction $direction -Program $path -Action Block -Profile Any
     }
+    # A denied delete must still fail after the retry budget. Exercise
+    # this on a non-executable file in this run's private staging directory.
+    $lockedPath = Join-Path $stage.FullName 'removal.tmp'
+    $lock = [IO.File]::Open($lockedPath, 'CreateNew', 'Write', 'None')
+    try {
+        try {
+            Remove-InchikiRecordImage $lockedPath 1
+            throw 'record cleanup removed an exclusively open file'
+        } catch {
+            if ($_.Exception.GetBaseException().HResult -ne -2147024864) { throw }
+        }
+    } finally {
+        $lock.Dispose()
+    }
+    Remove-InchikiRecordImage $lockedPath
+    if ([IO.File]::Exists($lockedPath)) { throw 'record cleanup left a released file' }
     $registryFixture = 'HKCU:\Software\InchikiBox-NtKey-7E16'
     $boxFailures = [Collections.Generic.List[string]]::new()
     foreach ($opt in $wordProbes) {
@@ -798,7 +832,7 @@ try {
         } finally {
             $guard.Dispose()
         }
-        [IO.File]::Delete($path)
+        Remove-InchikiRecordImage $path
         if ($opt -eq $bxProbes[-1] -and $boxFailures.Count) {
             throw ("Dialog observation failed for " + ($boxFailures -join ', '))
         }
@@ -811,6 +845,7 @@ try {
     }
 } finally {
     try {
+        if ([IO.File]::Exists($path)) { Remove-InchikiRecordImage $path }
         $stage.Delete($true)
     } finally {
         foreach ($rule in $rules) { Remove-NetFirewallRule -Name $rule.Name }

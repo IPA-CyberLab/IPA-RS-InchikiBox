@@ -43,7 +43,8 @@ static u32 rt_buffer_create(unsigned type, u32 capacity, u64 out, u64 copy) {
         if (capacity > src->size)
             fail("WinRT copy length", capacity);
         memcpy(pool + b->offset, pool + src->offset, capacity);
-        object->buffer.length = capacity;
+        // The stream receives all capacity bytes but starts with no
+        // bytes published through IBuffer.Length.
     }
     save(out, 8, rt_address(object, 0));
     return 0;
@@ -52,8 +53,18 @@ static u32 rt_buffer_share(unsigned type, RtObject *source, u64 out) {
     if (!out)
         return ComPointer;
     save(out, 8, 0);
-    if (!source->buffer.data || source->buffer.closing)
-        return RtClosed;
+    if (!source->buffer.data || source->buffer.closing) {
+        if (type != RtMemRef)
+            return RtClosed;
+        // A closed MemoryBuffer still produces a distinct empty reference.
+        // Its older references keep their own shares until they close.
+        RtObject *empty = rt_new(type);
+        if (!empty)
+            return ComNoMemory;
+        empty->buffer.parent = ComObjectCount;
+        save(out, 8, rt_address(empty, 0));
+        return 0;
+    }
     Block *block = rt_buffer_block(source->buffer.data);
     if (block->rt_refs == ~0u)
         return ComNoMemory;
@@ -79,10 +90,11 @@ static u32 rt_buffer_static(unsigned slot, u64 input, u64 out) {
         return ComNotImplemented;
     if (src->type != (slot == 6 ? RtMemory : RtBuffer))
         return ComNoInterface;
-    if (!src->buffer.data)
-        return RtClosed;
-    if (slot == 6)
+    if (slot == 6) {
+        if (src->buffer.closing)
+            return rt_buffer_create(RtBuffer, 0, out, 0);
         return rt_buffer_create(RtBuffer, src->buffer.capacity, out, src->buffer.data);
+    }
     return rt_buffer_share(RtMemory, src, out);
 }
 static u32 rt_buffer_method(RtObject *b, unsigned kind, unsigned slot, const u64 *a) {
@@ -110,7 +122,7 @@ static u32 rt_buffer_method(RtObject *b, unsigned kind, unsigned slot, const u64
             return ComPointer;
         save(a[1], 8, b->buffer.data);
         save(a[2], 4, b->buffer.capacity);
-        return b->buffer.data ? 0 : RtClosed;
+        return 0;
     }
     if (kind == BufferBytesKind) {
         if (!a[1])
@@ -129,5 +141,5 @@ static u32 rt_buffer_method(RtObject *b, unsigned kind, unsigned slot, const u64
     if (!a[1])
         return ComPointer;
     save(a[1], 4, slot == 6 ? b->buffer.capacity : b->buffer.length);
-    return b->buffer.data ? 0 : RtClosed;
+    return 0;
 }

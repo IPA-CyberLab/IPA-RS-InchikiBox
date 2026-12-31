@@ -166,7 +166,10 @@ static u64 thread_priority(unsigned id, u64 handle, u32 value) {
     }
     return 1;
 }
+#include "threadnames.h"
 static u64 schedule_api(unsigned id, const u64 *a) {
+    if (id == ApiGetThreadDescription || id == ApiSetThreadDescription)
+        return thread_description(id, a[0], a[1]);
     if (id == ApiGetThreadPriority || id == ApiSetThreadPriority)
         return thread_priority(id, a[0], id == ApiSetThreadPriority ? a[1] : 0);
     if (id == ApiSuspendThread || id == ApiResumeThread)

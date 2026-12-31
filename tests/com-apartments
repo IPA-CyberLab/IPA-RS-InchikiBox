@@ -2,16 +2,16 @@
 set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki
-for probe in winrevoke winclose winweak winmemory winnum winref winarray winmeta winproperty winempty winbuffer winreplace winstring aptcom; do
+for probe in winagain winrevoke winclose winweak winmemory winnum winref winarray winmeta winproperty winempty winbuffer winreplace winstring aptcom; do
     (cd "tests/$probe" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 for arch in x86_64 aarch64; do
     timeout 12 build/inchiki "tests/winrevoke/$arch.exe" </dev/null
     timeout 12 build/inchiki "tests/aptcom/$arch.exe"
     timeout 12 build/inchiki "tests/winreplace/$arch.exe" </dev/null
-    for probe in winstring winempty winproperty winarray winbuffer winmeta winclose winweak winmemory winref winnum; do
+    for probe in winstring winempty winproperty winarray winbuffer winmeta winagain winclose winweak winmemory winref winnum; do
         case $probe in
-            winstring|winempty|winproperty|winarray|winref|winmeta|winnum) record=observed ;;
+            winstring|winempty|winproperty|winarray|winref|winmeta|winnum|winweak|winbuffer|winmemory) record=observed ;;
             *) record=runtime ;;
         esac
         trace=$(timeout 12 build/inchiki "tests/$probe/$arch.exe" </dev/null)
