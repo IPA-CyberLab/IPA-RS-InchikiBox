@@ -51,7 +51,10 @@ static u32 cch_join(CchText left, CchText right, int append, CchText *path) {
 static u32 cch_reduce(CchText input, u32 flags, unsigned *length) {
     CchRoot root = cch_root(input);
     u16 *out = text_work->paths.result;
-    unsigned floor = root.server ? root.server : root.skip, used = floor;
+    // A drive letter without the root slash belongs to the first component
+    // during reduction. SkipRoot still regards it as a prefix.
+    int relative_drive = root.skip == 2 && cch_drive_at(input, 0);
+    unsigned floor = root.server ? root.server : (relative_drive ? 0 : root.skip), used = floor;
     if (floor)
         memcpy(out, input.data, 2 * floor);
     for (unsigned i = floor; i < input.n;) {
@@ -97,7 +100,8 @@ static u32 cch_reduce(CchText input, u32 flags, unsigned *length) {
             --used;
         }
     }
-    if (!used || (used == 2 && cch_drive_at(input, 0)) ||
+    int drive = cch_drive_at((CchText){(const u8 *)out, used}, 0);
+    if (!used || (used == 2 && drive && !(flags & CchExtended)) ||
         ((flags & CchTrailing) && out[used - 1] != '\\')) {
         if (used + 1 >= CchMax)
             return CchTooLong;
@@ -109,8 +113,7 @@ static u32 cch_reduce(CchText input, u32 flags, unsigned *length) {
             return CchTooLong;
         extended = !(flags & CchForceLong);
     }
-    if (extended && !cch_prefix(input, u"\\\\?\\") &&
-        (root.server || (cch_drive_at(input, 0) && cch_at(input, 2) == '\\'))) {
+    if (extended && !cch_prefix(input, u"\\\\?\\") && (root.server || drive)) {
         unsigned skip = root.server ? 2 : 0;
         unsigned prefix = skip ? 8 : 4;
         if (used + prefix - skip >= CchMax)

@@ -4597,3 +4597,20 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 | setupdev | aarch64 | x86_64 | 38.400 | 11264 | 60000 |
 
 [同一 PE の Windows 11 ARM64 での比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52875540091/job/163691289233) では、パス長 45 組、cchfile、cchroot、cchjoin、cchalloc の計 145 項目と MSI 保守 8 組が保存した記録に一致した。Windows 11 25H2 英語版 26200.10251。`e00e0693` のコンソールは `tools/ci-log 52875540091 | tools/compare 出力先` で Linux 352 行と Windows 104 行のうち比較可能な 208 組の一致を確認した。
+
+### ドライブ相対パスと拡張表記
+
+[3c5b5f63 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52879718747/job/163705182813) で [55 組](../tests/cchsteps/server.txt) を採取した。修正前の差は `C:x\..\b`、`C:..\b` とフラグ 16 の `C:`、`C:a`。修正後、手元の Linux x64 で両 ISA の PE とも 55 組の戻り値と出力が一致した。`tests/native-entrypoints --pathcch` と `tests/reference.ps1` で全件を照合する。日本語版 26H2 は未検証。
+
+### e00e0693 のコンソール試験
+
+[CI 52875540091](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52875540091) の [Linux 352 件](console-e00e0693-linux.tsv) と [Windows 104 件](console-e00e0693-windows.tsv) を `tests/console-records` で再計算。Windows Server 2025 x64 と Windows 11 ARM64 の記録を同じ PE、同じ入力の Linux 2 環境と照合し、208 組で標準出力と終了コードが一致した。Linux でのみ生成した入力は Windows との照合数に含めていない。
+
+| Linux CI の仮想 CPU | PE | 試行 | 経過中央値 ns | CPU 中央値 µs | 最大 RSS KiB |
+|---|---|---:|---:|---:|---:|
+| x64 AMD EPYC 7763 | x64 | 88 | 1111294.5 | 1230 | 1392 |
+| x64 AMD EPYC 7763 | ARM64 | 88 | 1080707 | 1200 | 1352 |
+| ARM64 0x41 / 0xd84 | x64 | 88 | 762566 | 827 | 1452 |
+| ARM64 0x41 / 0xd84 | ARM64 | 88 | 747030 | 811.5 | 1400 |
+
+全件インタープリター。物理ホスト 4 セルとデスクトップの応答遅延はこの表では未検証。集計の再現には `tools/console-summary e00e0693b61cb9d3a28a969690318e878e8602a3 docs/console-e00e0693-{linux,windows}.tsv` を使う。

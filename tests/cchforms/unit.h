@@ -32,6 +32,11 @@ static void test_pathcch(void) {
     text_work = &work;
     u16 small[8];
     cch_enumerate(small, 0);
+    for (unsigned drive = 'a'; drive <= 'z'; ++drive) {
+        small[0] = drive;
+        small[1] = ':';
+        cch_enumerate(small, 2);
+    }
     u16 *data = work.paths.joined;
     memcpy(data, u"C:\\", 6);
     for (unsigned i = 3; i < CchMax; ++i)

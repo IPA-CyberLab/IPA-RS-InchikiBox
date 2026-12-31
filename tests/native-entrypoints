@@ -132,7 +132,7 @@ shell_paths() {
 }
 cch_paths() {
     local suite
-    path_records cchrange cchforms
+    path_records cchrange cchforms cchsteps
     for suite in cchfile cchroot cchjoin cchalloc; do observe "$suite" 96; done
 }
 # The Windows records retain unsuccessful conversions and output guards.
