@@ -4491,3 +4491,14 @@ tools/console-summary fd6fb11e540711dc1df0744e32941b229a4bf572 docs/console-fd6f
 ### PathCch の拡張子、区切り、ルート
 
 2026-12-31。Linux x64（gVisor）で `tools/host && tests/native-entrypoints --pathcch`。x64、ARM64 の各 PE で [cchfile](../tests/cchfile/SHA256SUMS) の 34 項目、[cchroot](../tests/cchroot/SHA256SUMS) の 37 項目を照合した。拡張子前の 321 単位、日本語文字、終端アドレスと残量、容量 0 と 2³²+40、容量不足時の不変領域、拡張ドライブ・共有パスの接頭辞、ボリューム GUID 形式を含む。いずれも自作期待値。`tools/host aarch64` はクロスビルド。対象 OS と物理機は未検証。
+
+### PathCch の正規化と連結、PathAlloc の解放
+
+2026-12-31。Linux x64（gVisor）で `tools/host && tests/native-entrypoints --pathcch` を実行。各 PE の観測値を自作の期待値と照合した。
+
+| 試験と SHA-256 | 各ゲストの項目数 | Windows x64 PE | Windows ARM64 PE |
+|---|---:|---|---|
+| [cchjoin](../tests/cchjoin/SHA256SUMS) | 49 | 一致 | 一致 |
+| [cchalloc](../tests/cchalloc/SHA256SUMS) | 25 | 一致 | 一致 |
+
+日本語名、`.` と `..`、共有パス、別ドライブ、出力先と入力の重なり、終端の有無で変わる容量不足、304 単位の入力、長いパス対応の強制有効・無効、フラグの矛盾、2 つの返却領域の独立性と解放を含む。先行 71 項目、`--paths`、`--shell-paths`、`--contracts`、単体試験 systems、shlunit も通過。`tools/host aarch64` はクロスビルド。物理機と日本語版 Windows 11 での比較は未検証。

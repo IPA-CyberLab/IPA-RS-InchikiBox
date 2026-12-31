@@ -1,6 +1,6 @@
 // PATHCCH uses 64-bit size_t counts including the terminator. Operate on
 // validated guest spans so a long input need not be copied to the stack.
-enum { CchMax = 32768, CchInvalid = 0x80070057u, CchShort = 0x8007007au };
+enum { CchInvalid = 0x80070057u, CchShort = 0x8007007au };
 typedef struct {
     const u8 *data;
     unsigned n;
@@ -161,7 +161,19 @@ static u32 cch_extension(unsigned id, const u64 *a, CchText p) {
     encode(out, 2, '.');
     return 0;
 }
+#include "cchcompose.h"
 static u32 cch_api(unsigned id, const u64 *a) {
+    switch (id) {
+    case ApiPathCchCanonicalize:
+    case ApiPathCchCanonicalizeEx:
+    case ApiPathCchCombine:
+    case ApiPathCchCombineEx:
+    case ApiPathCchAppend:
+    case ApiPathCchAppendEx:
+    case ApiPathAllocCanonicalize:
+    case ApiPathAllocCombine:
+        return cch_compose(id, a);
+    }
     int pointer = id == ApiPathCchSkipRoot || id == ApiPathIsUNCEx;
     int boolean = id == ApiPathCchIsRoot || id == ApiPathIsUNCEx;
     CchText p;

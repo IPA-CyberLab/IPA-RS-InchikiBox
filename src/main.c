@@ -144,9 +144,9 @@ static int same_option(const char *a, const char *b) {
 // before seccomp. Map only the private arenas this worker can address.
 // No PE header is interpreted before installing the syscall filter.
 typedef struct {
-    // Both use a single synchronous scratch area. Conversion, substring
-    // search, draft measurement and VERSIONINFO reads do not call one
-    // another. Never retain a pointer across a callback or scheduling.
+    // Conversion, substring search, path composition, draft measurement
+    // and VERSIONINFO reads do not call one another. Never retain a
+    // scratch pointer across a callback or scheduling.
     union {
         NlsWork nls;
         TextWork text;

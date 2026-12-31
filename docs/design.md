@@ -4050,3 +4050,17 @@ Windows 11 日本語向けに [MS-SHLLINK 10.0（2025-11-21）の LinkInfo](http
 | ルートと接頭辞 | [PathCchIsRoot](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchisroot)、[PathCchSkipRoot](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchskiproot)、[PathCchStripPrefix](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchstripprefix)、[PathCchStripToRoot](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchstriptoroot)、[PathCchRemoveFileSpec](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchremovefilespec)、[PathIsUNCEx](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathisuncex) |
 
 [PathCch](../src/pathcch.h) は UTF-16 のみで、容量を両 ABI の 64 ビット `size_t` として検査する。上限は終端込み 32,768 単位。終端までの読出しと必要な領域だけの書込みを分け、入力の長さに比例するワーカーのスタックを使わない。末尾区切りの追加・削除では既存状態と変更時で HRESULT を分け、Ex では終端位置と終端を含む残量を返す。文字列としての拡張パスや共有名を扱える。ゲストの仮想ボリュームの名前長、到達可能な範囲は変わらない。
+
+#### 正規化、連結、返した文字列の寿命
+
+2026-12-31 に Microsoft の Win32 文書を確認。Windows 11 向け。Windows 10 バージョン 1703 で追加されたオプションを含む。
+
+| 処理 | 使用する契約 |
+|---|---|
+| 正規化 | [PathCchCanonicalize](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchcanonicalize)、[PathCchCanonicalizeEx](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchcanonicalizeex)、[PathAllocCanonicalize](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathalloccanonicalize) |
+| 連結 | [PathCchCombine](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchcombine)、[PathCchCombineEx](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchcombineex)、[PathAllocCombine](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathalloccombine) |
+| 追記と解放 | [PathCchAppend](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchappend)、[PathCchAppendEx](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchappendex)、[LocalFree](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-localfree) |
+
+[連結処理](../src/cchcompose.h) は 2 入力とも読み終えてから結果を出力する。出力がどちらかの入力を兼ねてもよい。先頭に区切りが 1 個あるとき、Combine は基準パスの根を使い、Append はその区切りを読み飛ばす。文字列を左から走査し、`..` では直前の成分を取り除く。共有名とドライブの根は残す。`/` は変換しない。相対表記の整理結果はアクセス許可の根拠に使わない。
+
+一時領域はワーカーごとの [TextWork](../src/textwork.h) の既存サイズに収めており、ゲスト側の可変長配列をホストスタックに置かない。PathAlloc 系は別途ゲストの固定ローカルメモリに終端を含めて複製する。フラグの矛盾、容量不足、上限超過、ヒープ不足を区別する。連結時点で終端込み 32,768 単位を超える場合、短縮できる文字列でも上限超過で止める。OS の長いパス設定やマニフェストの反映、名前の末尾や区切りが重なる全組み合わせは未確認。

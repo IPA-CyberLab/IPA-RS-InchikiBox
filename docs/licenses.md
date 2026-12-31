@@ -1435,3 +1435,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。[シェルのパス処理](../src/shellpath.h)、[単体試験](../tests/shlunit.c)、shltext、shljoin、shldirs、shlcp は自作 MIT。ビルド専用の既審査 LLVM 18.1.3 と独自宣言から CRT なしの試験 PE を生成。64 個の名前に対応する公開番号と試験結果は [自作の比較 PE](../tests/pathslots) による数値の記録。比較機のライブラリ、コード、素材は同梱しない。依存の追加なし。
 
 2026-12-31。[PathCch](../src/pathcch.h) と [cchfile](../tests/cchfile)、[cchroot](../tests/cchroot) は自作 MIT。Microsoft 公開文書の契約名と関数名を使用し、DEF と ABI 宣言を自作。既審査の LLVM 18.1.3 で比較用 PE を生成。Pathcch.lib、SDK、システム DLL の取り込みなし。新規依存なし。
+
+2026-12-31。[連結と正規化](../src/cchcompose.h)、自作試験 [cchjoin](../tests/cchjoin) と [cchalloc](../tests/cchalloc) は MIT。既審査の LLVM 18.1.3 をビルド時に使用。独自宣言と名前だけの DEF から CRT なしの PE を生成し、両 ISA の実インポートを照合した。SDK、Pathcch.lib、Windows の DLL は取り込まない。追加の依存、配布物の条件変更なし。
