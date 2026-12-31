@@ -22,6 +22,7 @@ static struct {
     u32 pool_tag[KernelSlots];
     Name device, link;
     ComGuid interface_class;
+    PnpFields fields;
     unsigned phase, attached, registered, allocated, enabled, forwarded, pnp_irp;
     unsigned installed, linked, extension, active, buffer, completed;
     u32 status, requestor, creating;
@@ -325,6 +326,7 @@ static unsigned driver_cycle(void) {
     if (pnp_mode) {
         ready.n = sizeof driver.interface_class;
         memcpy(ready.data, driver.interface_class.data, ready.n);
+        ready.n += pack_pnp_fields(ready.data + ready.n, &driver.fields);
     } else {
         for (unsigned i = 0; i < NameUnits && driver.link.ch[i]; i++) {
             encode(ready.data + ready.n, 2, driver.link.ch[i]);

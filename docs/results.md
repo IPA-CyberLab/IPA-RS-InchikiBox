@@ -4810,4 +4810,14 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 
 ### タグ付き領域を使う仮想 SYS
 
-手元 Linux x64 の `tests/pnp-devices --measure` は 24 組の並行試験と従来の 20 組の個別計測が完了。新しい [pooldriver](../tests/pooldriver/props.c) は並行試験側の 4 組。8 枠の同時確保、満杯時の失敗、解放と再確保、境界整列、タグありとなしの解放、開始と取り外しの両時点での内容、アンロード時の最後の解放を確認した。4 GiB を超える指定も小さな値に丸めずに拒否した。`tests/devices`、`tests/driver-service` も通過。実機のカーネル、ページングや割り込みは試験に含めない。
+手元 Linux x64 の `tests/pnp-devices --measure` は 28 組の並行試験と従来の 20 組の個別計測が完了。新しい [pooldriver](../tests/pooldriver/props.c) は並行試験側の 4 組。8 枠の同時確保、満杯時の失敗、解放と再確保、境界整列、タグありとなしの解放、開始と取り外しの両時点での内容、アンロード時の最後の解放を確認した。4 GiB を超える指定も小さな値に丸めずに拒否した。`tests/devices`、`tests/driver-service` も通過。実機のカーネル、ページングや割り込みは試験に含めない。
+
+### デバイス属性の変更と再読込
+
+手元 Linux x64。`tools/host && tools/unit && tests/pnp-devices --measure` を使用する。前回の内訳を訂正し、通常の SYS と属性照会用 SYS を別々に数えた。既存の 28 組に加え、[ifacelive](../tests/ifacelive/client.c) と [livedriver](../tests/livedriver/props.c) を 2 セッションずつ 4 組、計 8 セッションで並行実行した。各セッションの標準入力は `P001` から `P008` のいずれか。初回の数値 17、入力値、削除、ビット反転した値の再登録、ハンドルを閉じた後まで同じセットから再取得した。両 API で日本語の値を維持し、一覧は 4 件から 3 件、再び 4 件となった。すべて標準出力なし、終了コード 0。プロセスごとの状態を確認した範囲で、ホストの顧客間隔離、切断や再起動をまたぐ永続性は未評価。
+
+`3c9e6022` の [Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52904450273/job/163786778348) で `ifacenone` が `87,1,1/87,1,1/87,1,1/87,1,1/55,0,1/55,0,1` を返した。空のセットでサイズがゼロのときもエラーは 87 だったので修正した。末尾 2 件はサイズが変化した事実だけを読み取れる。値を確定するため別の [ifacesize](../tests/ifacesize/client.c) で出力引数とバッファへの影響を採取する。仮想バスの実装側で得た `runtime.txt` とは区別する。
+
+### 画面転送用の符号化時間
+
+`3c9e6022` の [手元と両 Linux CI の計測](encoder-3c9e6022.tsv) は `tests/encoder-records` で検算できる。`tests/encoder-profile` の 9 入力、2 解像度の各 18 組で、旧処理の時間を新処理の時間で割ると、手元 x64 は 1.185〜13.273、[CI x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52904450273/job/163786778296) は 1.146〜6.547、[CI ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52904450273/job/163786777953) は 1.011〜8.421 だった。各行は 8 フレームの処理を 7 回測った中央値。出力バイト列の照合は各実行ファイルの中で行い、集計時には実行ファイルのハッシュと同じ設定での符号化後のサイズを照合した。実ネットワーク経由の遅延やデスクトップ全体の速度はこの計測から算出できない。

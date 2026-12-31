@@ -92,6 +92,38 @@ static void completion_events(Channel *app) {
     CHECK(packet(Read, app->reply[0], &reply, 1) && reply.a == 0xc000000d && !local->signaled);
     CHECK(!drop_device_handle(h) && !bus.refs);
 }
+static void interface_fields(void) {
+    PnpFields test = {.count = PnpFieldLimit}, copy = {0};
+    u8 packet_bytes[PnpFieldBytes];
+    for (unsigned i = 0; i < test.count; i++) {
+        PnpField *v = test.values + i;
+        v->key[0] = 1;
+        v->key[16] = i + 2;
+        v->type = PnpFieldText;
+        v->size = sizeof v->data;
+        for (unsigned j = 0; j < v->size - 2; j += 2)
+            encode(v->data + j, 2, 0x30a1 + i);
+    }
+    unsigned n = pack_pnp_fields(packet_bytes, &test);
+    CHECK(n == sizeof packet_bytes && unpack_pnp_fields(&copy, packet_bytes, n));
+    CHECK(copy.count == test.count && find_pnp_field(&copy, test.values[3].key) == 3);
+    CHECK(field_bytes_equal(copy.values[3].data, test.values[3].data, PnpFieldData));
+    CHECK(!unpack_pnp_fields(&copy, packet_bytes, n - 1));
+    CHECK(!unpack_pnp_fields(&copy, packet_bytes, n + 1));
+    packet_bytes[n - 1] = 1;
+    CHECK(!unpack_pnp_fields(&copy, packet_bytes, n));
+    packet_bytes[n - 1] = 0;
+    packet_bytes[16] = 3;
+    CHECK(!unpack_pnp_fields(&copy, packet_bytes, n));
+    packet_bytes[16] = 2;
+    encode(packet_bytes + PnpFieldKey + 4, 4, 3);
+    CHECK(!unpack_pnp_fields(&copy, packet_bytes, n));
+    encode(packet_bytes + PnpFieldKey + 4, 4, PnpFieldData);
+    memcpy(packet_bytes, interface_namespace.data, 16);
+    CHECK(!unpack_pnp_fields(&copy, packet_bytes, n));
+    CHECK(copy.count == test.count && find_pnp_field(&copy, test.values[0].key) == 0);
+    CHECK(unpack_pnp_fields(&copy, packet_bytes, 0) && !copy.count);
+}
 static void interface_paths(Channel *app) {
     Message m = {.op = OpenDisk, .c = 3, .n = PnpBytes};
     Message nt = {.op = NativeDeviceOpen, .a = 0x100003, .c = 32, .n = PnpBytes - 8};
@@ -141,6 +173,7 @@ static void interface_paths(Channel *app) {
     CHECK(check_open(&nt) == 2);
 }
 void boot(void) {
+    interface_fields();
     dispatch_budget();
     // The device has one open file object. Aliases have independent
     // attributes and share the same IRP queue and byte position.

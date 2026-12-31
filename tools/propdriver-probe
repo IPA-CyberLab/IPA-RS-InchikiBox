@@ -7,6 +7,7 @@ suite=propdriver
 if [[ $# == 1 && $1 == --typed ]]; then suite=keydriver
 elif [[ $# == 1 && $1 == --interface ]]; then suite=ifacedriver
 elif [[ $# == 1 && $1 == --pool ]]; then suite=pooldriver
+elif [[ $# == 1 && $1 == --live ]]; then suite=livedriver
 elif (($#)); then exit 2; fi
 dir=build/$suite
 mkdir -p "$dir"

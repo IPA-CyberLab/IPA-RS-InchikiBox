@@ -1,5 +1,7 @@
 #include "status.h"
 #include "pnpname.h"
+#include "pnpfields.h"
+_Static_assert(PnpFieldQuery <= (int)FileBytes, "virtual interface payload");
 // One exclusive, buffered virtual device. Channels are selected by the
 // broker: user requests come from 0, completions only from 1. There are no
 // host device descriptors or guest pointers in this protocol.
@@ -20,6 +22,7 @@ static int driver_worker;
 static struct {
     Name name, device;
     ComGuid interface_class;
+    PnpFields fields;
     unsigned ready, done, busy, sent;
     u32 type, major, access, share, options, refs, opened;
     u8 flags[OpenCount];
@@ -191,9 +194,13 @@ static unsigned device_admit(Message *m) {
 static int device_user(Channel *c) {
     Message *m = &c->pending;
     if (m->op == QueryInterfaceClass) {
-        if (!pnp_mode || !bus.ready || bus.done || m->n != sizeof bus.interface_class)
+        if (!pnp_mode || !bus.ready || bus.done ||
+            (m->n != sizeof bus.interface_class && m->n != PnpFieldQuery))
             fail("invalid device interface query", m->n);
         memcpy(m->data, bus.interface_class.data, sizeof bus.interface_class);
+        if (m->n == PnpFieldQuery)
+            m->n = sizeof bus.interface_class +
+                   pack_pnp_fields(m->data + sizeof bus.interface_class, &bus.fields);
         m->value = 1;
         respond(c);
         return 1;
@@ -366,7 +373,9 @@ static void device_driver(Channel *driver) {
         if (m->op != DeviceReady || m->value || m->a < 0x8000 || m->a > 0xffff || !channels[0].pid)
             fail("invalid virtual device", m->a);
         if (pnp_mode) {
-            if (m->b || m->n != sizeof bus.interface_class)
+            if (m->b || m->n < sizeof bus.interface_class ||
+                !unpack_pnp_fields(&bus.fields, m->data + sizeof bus.interface_class,
+                                   m->n - sizeof bus.interface_class))
                 fail("invalid device interface class", m->n);
             memcpy(bus.interface_class.data, m->data, sizeof bus.interface_class);
         } else if (m->b > m->n || !parse_units(&bus.name, m->data, m->b, 1) ||
@@ -385,6 +394,10 @@ static void device_driver(Channel *driver) {
             fail("device handshake", 0);
     } else if (m->op == NextIrp && !bus.done && m->n == IrpHeader + Chunk) {
         return;
+    } else if (m->op == PublishInterfaceFields) {
+        if (!pnp_mode || bus.done || !bus.busy || !bus.sent || bus.major == UnloadDriver ||
+            !unpack_pnp_fields(&bus.fields, m->data, m->n))
+            fail("invalid interface property update", m->n);
     } else if (m->op == CompleteIrp) {
         complete_irp(m);
     } else if (m->op == DriverDone && !m->n && bus.major == UnloadDriver && bus.busy && bus.sent) {

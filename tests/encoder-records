@@ -1,0 +1,46 @@
+#!/bin/bash
+# Validate the measurements without depending on the speed of any host.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+awk -F '\t' '
+function fail(reason) {
+    print FILENAME ":" FNR ": " reason >"/dev/stderr"
+    bad=1
+    exit 1
+}
+BEGIN {
+    env["local"]="gvisor:x86_64"
+    env["163786778296"]="actions:x86_64"
+    env["163786777953"]="actions:aarch64"
+    image["x86_64"]="4f4559ccbbc1a2f4be0845258ad0e156fa7c98936fd8d3fa203855d7bd8c94d9"
+    image["aarch64"]="bbc06f22693637259660eb01a36484cfea7c00ca714f303615de8fc5d86f61df"
+}
+NR==1 {
+    if ($0!="environment\tjob\tcommit\thost\tencoder_sha256\tpattern\twidth\theight\tbody_bytes\tbatch\tscalar_ns\toptimized_ns") fail("header")
+    next
+}
+{
+    if (NF!=12 || $3!="3c9e60223626a3d53fbb8e73015b6105d3425183" ||
+        !($2 in env) || env[$2]!=$1 ":" $4 || $5!=image[$4]) fail("source, runner or executable")
+    if ($6!~/^(solid|unchanged|patch|raw|changed|tiles|mixed|shared|pairs)$/ ||
+        $7!~/^1024$/ || $8!~/^(384|720)$/ || $10!~/^8$/ || seen[$2,$6,$8]++) fail("workload")
+    if ($9!~/^[1-9][0-9]*$/ || $9>3*$7*$8 || $11!~/^[1-9][0-9]*$/ ||
+        $12!~/^[1-9][0-9]*$/) fail("measurement")
+    if (($6,$8) in bytes && bytes[$6,$8]!=$9) fail("encoded size")
+    bytes[$6,$8]=$9
+    if ($6=="solid" && $9!=5*$7*$8/16384) fail("solid")
+    if ($6=="unchanged" && $9!=2*$7*$8/16384) fail("unchanged")
+    k=env[$2]
+    ratio=$11/$12
+    if (!(k in low) || low[k]>ratio) low[k]=ratio
+    if (!(k in high) || high[k]<ratio) high[k]=ratio
+    if (ratio>1) faster[k]++
+    n[k]++
+}
+END {
+    if (bad) exit 1
+    if (NR!=55) fail("expected 54 measurements")
+    for (k in n)
+        printf "%s %d/%d faster, scalar/optimized %.3f..%.3f\n",k,faster[k],n[k],low[k],high[k]
+}' docs/encoder-3c9e6022.tsv | sort

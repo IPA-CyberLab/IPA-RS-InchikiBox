@@ -229,7 +229,7 @@ static int packet(int op, int fd, Message *m, int reply) {
                  m->op == SetWindowBar || m->op == SetMenuPanel || m->op == SendWindow ||
                  m->op == PostWindow || m->op == NewPipe || m->op == QueuePipeWrite ||
                  m->op == PostPort || m->op == BindWaitPacket ||
-                 m->op == AwaitPipe || m->op == DeviceReady ||
+                 m->op == AwaitPipe || m->op == DeviceReady || m->op == PublishInterfaceFields ||
                  m->op == NativeDeviceOpen || m->op == CompleteIrp || m->op == DeviceControl ||
                  m->op == NativeDevice || m->op == Launch || m->op == Output ||
                  m->op == ErrorOutput || m->op == Diagnostic ||
@@ -837,7 +837,7 @@ static void handle_request(unsigned i) {
         device_driver(c);
         return;
     }
-    if (m->op >= DeviceReady && m->op <= DriverDone)
+    if ((m->op >= DeviceReady && m->op <= DriverDone) || m->op == PublishInterfaceFields)
         fail("driver operation from application", m->op);
     if (m->op == DigestDisk) {
         m->value = inspect_digest(i, m);

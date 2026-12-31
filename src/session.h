@@ -314,7 +314,8 @@ enum {
     TrayRequest,
     RemoveApplication,
     QueryInterfaceClass,
-    LastRequest = QueryInterfaceClass,
+    PublishInterfaceFields,
+    LastRequest = PublishInterfaceFields,
     Chunk = 256
 };
 enum {

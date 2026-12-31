@@ -152,6 +152,10 @@ static int setup_property(const DeviceSet *set, const u64 *a, int wide) {
     return copy_device_value(&v, a[3], a[4], a[5], a[6]) || error(122);
 }
 static int setup_typed_property(const DeviceSet *set, const u64 *a, int list, int interface) {
+    // Property queries on an empty set reject the token even when
+    // its size is zero. This is separate from interface detail buffers.
+    if (interface && !set->interface)
+        return error(87);
     u32 status = setup_input(set, a[1], interface);
     if (status)
         return error(status);
@@ -161,8 +165,16 @@ static int setup_typed_property(const DeviceSet *set, const u64 *a, int list, in
     unsigned room = a[list ? 3 : 5];
     if (!dest && room)
         return error(SetupBadBuffer);
-    BusProperties properties =
-        interface ? interface_properties(&set->interface_id, set->interface) : node_properties(0);
+    BusProperties properties;
+    PnpFields fields;
+    if (interface) {
+        ComGuid id;
+        // The set holds a stable identity. Values can change during I/O.
+        if (!interface_read(&id, &fields) || !interface_equal(&id, &set->interface_id))
+            return error(1168);
+        properties = interface_properties(&set->interface_id, set->interface, &fields);
+    } else
+        properties = node_properties(0);
     if (list)
         return device_key_list(properties, dest, room, a[4]) || error(122);
     if (!a[2] || !a[3])

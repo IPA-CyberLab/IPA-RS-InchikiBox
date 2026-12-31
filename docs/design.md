@@ -4221,3 +4221,9 @@ Windows 11 26H2 日本語の Win64 ABI を対象に、2026-12-31 に以下を確
 ### 仮想カーネルのタグ付きメモリ
 
 2026-12-31。Windows 10 バージョン 2004 以降の [ExAllocatePool2](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-exallocatepool2) を Win64 の 64 ビットのフラグとサイズ、32 ビットのタグで受け取る。サイズは上限の判定を終えてから狭める。[POOL_FLAGS](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/pool_flags) の `POOL_FLAG_NON_PAGED` と `POOL_FLAG_PAGED` を個別に扱う。同期呼び出しだけのためともに仮想領域内の 16 バイト境界以上に配置し、要求部分をゼロ初期化する。非ページ領域の物理固定、割り込み下の挙動、実行可能な領域、明示的な未初期化やクォータは提供しない。非対応の例外送出指定は診断して停止し、未対応の種別、無効なサイズ、タグ 0 と枠不足には NULL を返す。[ExFreePoolWithTag](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-exfreepoolwithtag) は確保元のタグを照合し、`ExFreePool` でも解放できる。
+
+### ドライバーが更新するインターフェイス属性
+
+2026-12-31。Windows 8 以降の [IoSetDeviceInterfacePropertyData](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-iosetdeviceinterfacepropertydata) に、自作のキーで中立ロケールの一時的な値を設定する。最初は [DEVPROP_TYPE_UINT32](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/devprop-type-uint32) と [DEVPROP_TYPE_STRING](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/devprop-type-string) を扱う。データをコピーし、NULL 指定では該当するキーだけを削除する。標準インターフェイス属性の名前空間を保護する。設定上限は 4 件、値は 128 バイトまで。永続化、ロケール別の設定、他の型はエラーにする。
+
+`DeviceReady` で初回の値を渡し、以後は同じドライバー専用の通信路で入出力要求の処理中に更新する。アプリは情報セットを作り直さず、照会ごとに現在の値を取得する。仲介側が送信元と処理段階を識別し、個数、重複、長さ、型と終端を一括検査する。キーと値の有効バイトだけを送信し、受信失敗時は直前の集合を保持する。デバイスやホストの実レジストリへの反映は行わない。

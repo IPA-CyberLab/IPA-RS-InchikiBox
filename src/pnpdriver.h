@@ -152,7 +152,7 @@ static u32 pnp_typed_property(const u64 *a, int interface) {
     if ((u32)a[2] && (u32)a[2] != 0x411)
         return 0xc00000bb; // The bus has only neutral and Japanese data.
     BusProperties properties =
-        interface ? interface_properties(&driver.interface_class, driver.enabled)
+        interface ? interface_properties(&driver.interface_class, driver.enabled, &driver.fields)
                   : node_properties(0);
     int prop = device_key(a[1], properties);
     if (prop < 0)
@@ -162,6 +162,60 @@ static u32 pnp_typed_property(const u64 *a, int interface) {
     if (!copy_device_value(&v, 0, a[5], a[4], a[6]))
         return 0xc0000023;
     save(a[7], 4, v.type);
+    return 0;
+}
+// Only volatile, language-neutral custom properties are writable. The
+// initial set travels with DeviceReady. Later publications must precede
+// completion of the I/O request that changed the state.
+static u32 pnp_set_property(const u64 *a) {
+    if (!a[0] || !a[1] || driver.phase == PnpEntry || driver.phase == PnpRemoved)
+        return 0xc000000d;
+    if (!pnp_owns_name(a[0]))
+        return 0xc0000034;
+    if ((u32)a[2] == 0x400 || (u32)a[2] == 0x800)
+        return 0xc0000001;
+    if ((u32)a[2] || (u32)a[3])
+        return 0xc00000bb;
+    if (driver.phase == PnpOnline && (!driver.active || driver.completed))
+        return 0xc0000010;
+    const u8 *key = access_at(a[1], PnpFieldKey, R);
+    if (!custom_field_key(key))
+        return 0xc0000002;
+    PnpFields *fields = &driver.fields;
+    unsigned index = find_pnp_field(fields, key);
+    u32 type = a[4], n = a[5];
+    if (!a[6]) {
+        if (n)
+            return 0xc000000d;
+        if (index == fields->count)
+            return 0xc0000034;
+        --fields->count;
+        for (unsigned i = index; i < fields->count; i++)
+            fields->values[i] = fields->values[i + 1];
+        memset(fields->values + fields->count, 0, sizeof(PnpField));
+    } else {
+        if (type != PnpFieldText && type != PnpFieldNumber)
+            return 0xc0000002;
+        if (!n || n > PnpFieldData)
+            return 0xc000000d;
+        const u8 *data = access_at(a[6], n, R);
+        if (!valid_field_data(type, data, n))
+            return 0xc000000d;
+        if (index == PnpFieldLimit)
+            return 0xc000009a;
+        PnpField *value = fields->values + index;
+        *value = (PnpField){.size = n, .type = type};
+        memcpy(value->key, key, PnpFieldKey);
+        memcpy(value->data, data, n);
+        if (index == fields->count)
+            fields->count++;
+    }
+    if (driver.phase == PnpOnline) {
+        Message m = {.op = PublishInterfaceFields};
+        m.n = pack_pnp_fields(m.data, fields);
+        if (!rpc(&m))
+            fail("interface property update rejected", m.n);
+    }
     return 0;
 }
 static u64 pnp_kernel(unsigned id, const u64 *a) {
@@ -186,6 +240,8 @@ static u64 pnp_kernel(unsigned id, const u64 *a) {
         return 0;
     case ApiIoGetDevicePropertyData:
         return pnp_typed_property(a, 0);
+    case ApiIoSetDeviceInterfacePropertyData:
+        return pnp_set_property(a);
     case ApiIoGetDeviceInterfacePropertyData:
         return pnp_typed_property(a, 1);
     case ApiIoGetDeviceInterfaces:

@@ -1,14 +1,19 @@
 // CFGMGR32 returns CONFIGRET, independent of the Win32 last-error slot.
 // A snapshot contains no guest pointer, host device or physical machine ID.
 enum { CmPointer = 3, CmFlags = 4, CmSmall = 26, CmNoInterface = 55 };
-static int interface_snapshot(ComGuid *id) {
+static int interface_read(ComGuid *id, PnpFields *fields) {
     if (!pnp_mode)
         return 0;
-    Message m = {.op = QueryInterfaceClass, .n = sizeof id->data};
-    if (!rpc(&m) || m.n != sizeof id->data)
+    Message m = {.op = QueryInterfaceClass, .n = fields ? PnpFieldQuery : sizeof id->data};
+    if (!rpc(&m) || m.n < sizeof id->data ||
+        (fields ? !unpack_pnp_fields(fields, m.data + sizeof id->data, m.n - sizeof id->data)
+                : m.n != sizeof id->data))
         fail("PnP class query", m.n);
-    memcpy(id->data, m.data, m.n);
+    memcpy(id->data, m.data, sizeof id->data);
     return !!m.value;
+}
+static int interface_snapshot(ComGuid *id) {
+    return interface_read(id, 0);
 }
 // Identifiers are session-local tokens for the virtual root and its one
 // child. No host hardware identifiers enter a PE or an RPC response.
@@ -129,17 +134,18 @@ static u32 config_typed_property(const u64 *a, int list, int interface) {
         return CmPointer;
     ComGuid guid;
     BusProperties properties;
+    PnpFields fields;
     if (interface) {
         // Resolve only the exact user path issued by this session. No host
         // device is involved and the private kernel alias is not a user name.
-        int active = interface_snapshot(&guid);
+        int active = interface_read(&guid, &fields);
         if (!active)
             return CmNoInterface;
         u16 path[PnpUnits + 1] = {0};
         pnp_name(&guid, 0, path);
         if (!config_text_is(a[0], 2, path))
             return CmNoInterface;
-        properties = interface_properties(&guid, active);
+        properties = interface_properties(&guid, active, &fields);
     } else {
         int root = (u32)a[0] == CmRoot;
         if (!root && ((u32)a[0] != CmDevice || !interface_snapshot(&guid)))
