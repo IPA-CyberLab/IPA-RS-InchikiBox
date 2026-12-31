@@ -1,0 +1,10 @@
+LIBRARY IPHLPAPI.dll
+EXPORTS
+ConvertInterfaceIndexToLuid
+ConvertInterfaceLuidToNameA
+ConvertInterfaceLuidToNameW
+ConvertInterfaceNameToLuidA
+ConvertInterfaceNameToLuidW
+if_indextoname
+if_nametoindex
+GetBestInterface

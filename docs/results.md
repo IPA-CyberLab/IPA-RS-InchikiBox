@@ -5177,3 +5177,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 2026-12-31。手元の Linux x86-64 で `tools/host x86_64 && tests/network-services`。自作 [ifmeter](../tests/ifmeter/SHA256SUMS) の x64・ARM64 を単独実行し、さらに 2 種類のクライアント PE と 2 種類のサービス PE の全 4 組で終了 0。空データグラムを含め 4 件 17 バイトを送信、受信キューに 3 件 10 バイト、宛先のない 1 件を破棄。受信時の先読み、ソケット解放、統計なし指定、異なる時点の表を並べた確認、128 回の確保・解放、前後の番兵も検査した。[ifshape](../tests/ifshape/SHA256SUMS) は 127.0.0.1 に対応するインターフェイスだけを選んで識別子同士の関係を返す。ログに識別子や回線の統計を出さない。
 
 `tests/netloop.c` で、異なる 2 つのセッション状態、キュー上限超過、ストリームの送信待ちと部分送信の計上を検査した。実際の外部通信、VPN、顧客間隔離全体、物理 ARM64 は未検証。`tools/host aarch64` はクロスビルドのみ。新しい作業ツリーで試験 PE を生成する場合は `tools/abi-probe ifmeter ifshape dibcut modesize` を各設定 1 回実行する。
+
+### IPv4 と IPv6 の設定、名前の往復
+
+2026-12-31。手元の Linux x86-64 で `tools/host x86_64 && tests/network-services && tests/system-services`。両 PE を単独起動し、ネットワークサービス用 PE を起動した 4 組でも [ipfamily](../tests/ipfamily/SHA256SUMS)、[ipdefaults](../tests/ipdefaults/SHA256SUMS)、[ifname](../tests/ifname/SHA256SUMS)、[ifbounds](../tests/ifbounds/SHA256SUMS) が終了 0。IPv4 / IPv6 の 2 行を個別取得とバイト単位で照合し、無効なファミリー、機器番号、LUID と LUID 優先の扱いを検査。機器名は A / W とも終端 1 文字分が不足する入力でバッファーを変更せずエラー 8、ちょうど収まる長さで往復できた。自作 MSI のサービス試験で別 ISA からの再読込も成功した。
+
+再生成は新規作業ツリーで `tools/abi-probe ipfamily ipdefaults ifname ifbounds` を 1 回。`tools/host aarch64` はクロスビルド。Windows 比較には初期化内容とループバックの関係式だけを記録する `ipdefaults` と `ifname` を用意した。Windows 日本語版での結果は未検証。

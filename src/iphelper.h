@@ -4,6 +4,8 @@
 // buffer. No host adapter enumeration, resolver configuration, or I/O.
 enum {
     IpLoopback = 24,
+    IpMtu = FileBytes + 48, // UDP payload and headers
+    IpMetric = 1,
     IpInvalid = 87,
     IpOverflow = 111,
     IpTooSmall = 122,
@@ -14,6 +16,9 @@ enum {
     IpNameBytes = 39
 };
 #define IP_LUID (((u64)IpLoopback << 48) | ((u64)IpIndex << 24))
+// Stable virtual device name. Distinct from the friendly alias, the
+// adapter's GUID string and the session's DNS station name.
+static const char ip_name[] = "loopback_1";
 static const char ip_alias[] = "InchikiBox Loopback";
 static const char ip_description[] = "InchikiBox Dual Stack Loopback";
 static u32 ip_local_v4(void) {
@@ -128,19 +133,32 @@ static u32 ip_adapters(const u64 *a) {
         ip_write_name(buf + alias, 1, ip_alias);
     }
     encode(buf + 92, 4, 0x190);          // IPv4 and IPv6 enabled, no multicast
-    encode(buf + 96, 4, FileBytes + 48); // UDP payload and headers
+    encode(buf + 96, 4, IpMtu);
     encode(buf + 100, 4, IpLoopback);
     encode(buf + 104, 4, 1);    // IfOperStatusUp
     encode(buf + 108, 4, IpIndex);
     encode(buf + 184, 8, ~0ul); // unknown line speeds
     encode(buf + 192, 8, ~0ul);
-    encode(buf + 216, 4, 1);
-    encode(buf + 220, 4, 1);
+    encode(buf + 216, 4, IpMetric);
+    encode(buf + 220, 4, IpMetric);
     encode(buf + 224, 8, IP_LUID);
     encode(buf + 248, 4, 1); // default compartment
     encode(buf + 268, 4, 1); // dedicated
     ip_lists(buf, addr, family, flags);
     return 0;
+}
+static unsigned ip_device_name(u64 addr, int wide) {
+    int match = 1;
+    for (unsigned i = 0; i <= 256; ++i) {
+        unsigned c = load(addr + i * (wide ? 2 : 1), wide ? 2 : 1);
+        if (!c)
+            return match && i + 1 == sizeof ip_name ? 0 : 123;
+        if (c >= 'A' && c <= 'Z')
+            c += 32;
+        if (i >= sizeof ip_name - 1 || c != (unsigned)ip_name[i])
+            match = 0;
+    }
+    return wide ? 123 : IpOverflow;
 }
 static int ip_matches_alias(u64 addr) {
     char text[sizeof ip_alias];
@@ -158,6 +176,12 @@ static u32 ip_convert(unsigned id, const u64 *a) {
     }
     if (!a[0])
         return IpInvalid;
+    if (id == ApiConvertInterfaceNameToLuidA || id == ApiConvertInterfaceNameToLuidW) {
+        unsigned code = ip_device_name(a[0], id == ApiConvertInterfaceNameToLuidW);
+        if (!code)
+            save(a[1], 8, IP_LUID);
+        return code;
+    }
     if (id == ApiConvertInterfaceGuidToLuid || id == ApiConvertInterfaceAliasToLuid) {
         int found;
         if (id == ApiConvertInterfaceGuidToLuid) {
@@ -180,6 +204,16 @@ static u32 ip_convert(unsigned id, const u64 *a) {
             memset(p, 0, 16);
         break;
     }
+    case ApiConvertInterfaceLuidToNameA:
+    case ApiConvertInterfaceLuidToNameW: {
+        if (!found)
+            return IpInvalid;
+        int wide = id == ApiConvertInterfaceLuidToNameW;
+        if (a[2] < sizeof ip_name)
+            return 8;
+        ip_write_name(access_at(a[1], sizeof ip_name * (wide ? 2 : 1), W), wide, ip_name);
+        break;
+    }
     case ApiConvertInterfaceLuidToAlias:
         if (!found)
             return IpInvalid;
@@ -197,10 +231,24 @@ static u32 ip_convert(unsigned id, const u64 *a) {
 }
 #include "iproutes.h"
 #include "ipinterface.h"
-static u32 iphelper_api(unsigned id, const u64 *a) {
+static u64 iphelper_api(unsigned id, const u64 *a) {
     u8 *buf;
     unsigned code;
     switch (id) {
+    case Apiif_indextoname:
+        if ((u32)a[0] != IpIndex || !a[1])
+            return 0;
+        ip_write_name(access_at(a[1], sizeof ip_name, W), 0, ip_name);
+        return a[1];
+    case Apiif_nametoindex:
+        return a[0] && !ip_device_name(a[0], 0) ? IpIndex : 0;
+    case ApiGetIpInterfaceTable:
+        return ip_mib_table((u16)a[0], a[1], IpFamilyBytes, ip_family_row);
+    case ApiGetIpInterfaceEntry:
+        return ip_family_entry(a[0]);
+    case ApiInitializeIpInterfaceEntry:
+        memset(access_at(a[0], IpFamilyBytes, W), 0, IpFamilyBytes);
+        return 0;
     case ApiGetIfEntry2:
         return ip_interface_entry(0, a[0]);
     case ApiGetIfEntry2Ex:

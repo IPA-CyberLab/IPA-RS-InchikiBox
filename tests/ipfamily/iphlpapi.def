@@ -1,0 +1,7 @@
+LIBRARY IPHLPAPI.dll
+EXPORTS
+GetIpInterfaceEntry
+GetIpInterfaceTable
+InitializeIpInterfaceEntry
+GetIfEntry2
+FreeMibTable

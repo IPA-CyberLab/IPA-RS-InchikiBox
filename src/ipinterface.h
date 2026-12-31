@@ -1,6 +1,6 @@
 // MIB_IF_ROW2 for the session's virtual adapter. As in GetAdaptersAddresses
 // the index, LUID, GUID and both names refer to a single loopback device.
-enum { IpInterfaceBytes = 1352, IfNoCounters = 2 };
+enum { IpInterfaceBytes = 1352, IpFamilyBytes = 168, IfNoCounters = 2 };
 static void ip_interface_row(u8 *p, unsigned level) {
     memset(p, 0, IpInterfaceBytes);
     encode(p, 8, IP_LUID);
@@ -8,7 +8,7 @@ static void ip_interface_row(u8 *p, unsigned level) {
     ip_guid(p + 12);
     ip_write_name(p + 28, 1, ip_alias);
     ip_write_name(p + 542, 1, ip_description);
-    encode(p + 1124, 4, FileBytes + 48);
+    encode(p + 1124, 4, IpMtu);
     encode(p + 1128, 4, IpLoopback);
     encode(p + 1136, 4, 17); // NdisMediumLoopback
     encode(p + 1144, 4, 1);  // NET_IF_ACCESS_LOOPBACK, bidirectional
@@ -57,5 +57,39 @@ static u32 ip_interface_table(u32 level, u64 result) {
     encode(p, 8, 1); // count and alignment padding
     ip_interface_row(p + IpTableHeader, level);
     save(result, 8, table->handle);
+    return 0;
+}
+// MIB_IPINTERFACE_ROW is per address family. The route table has no
+// gateway and the two loopback addresses use the same fixed metric.
+static void ip_family_row(u8 *p, unsigned af) {
+    memset(p, 0, IpFamilyBytes);
+    encode(p, 2, af);
+    encode(p + 8, 8, IP_LUID);
+    encode(p + 16, 4, IpIndex);
+    if (af == NetInet6) {
+        encode(p + 32, 4, 200);
+        encode(p + 36, 4, 600);
+    }
+    encode(p + 148, 4, IpMetric);
+    encode(p + 152, 4, IpMtu);
+    p[156] = 1; // Connected
+    p[166] = 1; // DisableDefaultRoutes
+}
+static u32 ip_family_entry(u64 address) {
+    if (!address)
+        return IpInvalid;
+    u16 af = load(address, 2);
+    if (!ip_family(af))
+        return IpInvalid;
+    u64 luid = load(address + 8, 8);
+    u32 index = load(address + 16, 4);
+    if (!luid && !index)
+        return IpInvalid;
+    if (!ip_interface_match(luid, index))
+        return 2;
+    unsigned code = ip_verify_local(af);
+    if (code)
+        return code;
+    ip_family_row(access_at(address, IpFamilyBytes, W), af);
     return 0;
 }
