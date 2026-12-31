@@ -5348,3 +5348,18 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 2026-12-31。`31a96a18` の [Windows Server 2025 x64、英語版 26100.34034](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52964723307/job/163985916727) で `msiattrset` が終了 0、返却された自作 MSI の SHA-256 は `9a663ab815e04e9e073ab4dde05b049eac3ab10605f271b9e5a4f94173a9da6a`。照合と後片付けに成功。数値は [観測値](../tests/msiattrset/observed.txt) に保存。以前の後片付け失敗時と同じ 11 対。手元の [出力](../tests/msiattrset/runtime.txt) と初期化前の設定、初期化後の属性、最終選択が異なる。`msidiskreq`、`msispaceapi`、`msifault` は前回と同じ。追加した `msiattrphase` の 10 条件は、手元 Linux x64 上の x64 と ARM64、各 2 通りの後片付けで出力一致。`MsiGetFeatureValidStatesW/A` は名前の検索で 127。Windows での個別条件は比較待ち。
 
 `ae87013a` の手元 Linux x64 で `tests/install-target --components` を再実行。選択 2 種 × ゲスト ISA 2 種の 4 組でキャンセル後の復元、配置したファイルとキャッシュ、反対の ISA からの再起動に合格。
+
+2026-12-31。`31a96a18` の [Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52964723307/job/163985916689) と [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52964723307/job/163985916356) の VM で、[同一入力の 288 記録](traffic-replay-31a96a18-ci.tsv) と [操作を含む 30 記録](traffic-31a96a18-ci.tsv) を検査した。1 更新あたりの経過時間の 24 組の中央値（µs）。
+
+| CPU | 比較方法 | 復号 | RDP 変換 | 両処理 | 両処理の CPU 時間 |
+|---|---|---:|---:|---:|---:|
+| x64 | 全幅 | 132.48 | 458.44 | 546.00 | 549.42 |
+| x64 | 行の変更範囲 | 142.68 | 367.20 | 484.51 | 488.58 |
+| ARM64 | 全幅 | 247.17 | 815.08 | 1,028.16 | 1,032.02 |
+| ARM64 | 行の変更範囲 | 268.54 | 653.30 | 915.15 | 919.98 |
+
+両 CPU とも両処理の経過時間が 24 組すべてで短縮。対話試験は 1、2、4 セッションで入力応答の中央値が x64 3.59 / 5.83 / 9.70 ms、ARM64 5.03 / 7.17 / 11.63 ms。切断中の各約 0.5 秒の CPU 増分は 0 tick。固定の物理ホストを使う比較は未実施。
+
+短い画素列と RGB 直接圧縮を加えた開発中の手元 Linux x64 で、変更前 `02b93278` のソースと変更後を同一プロセス、同じ入力で交互に測定。復号と変換を合わせた 24 組の経過時間の中央値は 2,442.28 / 1,314.67 µs、CPU 中央値は 2,500 / 1,250 µs。旧版と新版の全パケット、540 個の矩形の圧縮結果、`tests/rdp/regions.cjs --meter` の復元結果が一致。`tests/pod-traffic --rdp` で 2 セッションの別コード・別ボリュームを拒否し、再接続と ISA を入れ替えた再起動に成功。ローカルでの Pod 構成の試験に限る。
+
+自作 RDP 試験 `tests/rdp-check` の全工程が手元 Linux x64 で終了 0。20 種類の起動構成で再起動を確認。`tests/rdp-replay` は保存済みの計測値と実ログから作った TSV の一致に加え、9 種類の欠落・混入・変形を拒否した。

@@ -38,7 +38,10 @@ jobs:
           timeout 240 tools/rdp-node fetch
           timeout 180 tests/rdp-check
           timeout 15 env -i PATH=/usr/bin:/bin build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/regions.cjs --meter
-          timeout 90 tools/rdp-compare
+          set -o pipefail
+          timeout 90 tools/rdp-compare | tee build/rdp-replay.tsv
+          tools/rdp-replay-records local <build/rdp-replay.tsv >build/rdp-replay-checked.tsv
+          tests/rdp-replay
           timeout 65 tests/rdp-link
           timeout 210 tests/pod-inkpad --rdp --installed
           timeout 210 tests/pod-paper --rdp

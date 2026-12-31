@@ -1,0 +1,59 @@
+#!/bin/bash
+# tools/rdp-compare (one live host), tools/ci-log (two matching jobs),
+# or the resulting two-host TSV. Do not replace absent timings by zero.
+set -euo pipefail
+export LC_ALL=C
+cpu= hash=
+if [[ $# == 1 && $1 == local ]]; then
+    hash=$(git rev-parse HEAD)
+    cpu=$(uname -m)
+elif [[ $# == 2 && $1 == saved-ci && $2 =~ ^[a-f0-9]{40}$ ]]; then
+    hash=$2
+elif [[ $# != 1 || $1 != ci ]]; then
+    echo 'usage: tools/rdp-replay-records local|ci|saved-ci COMMIT' >&2
+    exit 2
+fi
+awk -F'\t' -v mode="$1" -v cpu="$cpu" -v hash="$hash" '
+function fail() {bad=1; exit 1}
+function elapsed(v) {return v ~ /^(0|[1-9][0-9]*)\.[0-9][0-9][0-9]$/}
+BEGIN {
+    OFS=FS
+    heading="commit\thost\tpair\tstage\tbounds\twall_us\tcpu_us"
+    print heading
+}
+mode=="ci" {
+    if ($3 !~ /^[^ ]+ traffic_(replay|us)$/) next
+    job=$1
+    id=$2
+    if (id!~/^[1-9][0-9]*$/) fail()
+    sub(/^[^\t]*\t[^\t]*\t[^ ]+ /,"")
+}
+mode=="saved-ci" && NR==1 {
+    if ($0!=heading) fail()
+    next
+}
+{
+    if (mode!="saved-ci") {
+        if (NF!=8) fail()
+        tag=$1
+        sub(/^[^\t]*\t/,"")
+    }
+    if (NF!=7 || length($1)!=40 || $1!~/^[0-9a-f]+$/ || $2!~/^(x86_64|aarch64)$/) fail()
+    if (!length(hash)) hash=$1
+    if (("id" hash)!=("id" $1) || (cpu && cpu!=$2)) fail()
+    if (mode=="ci") {
+        if (job!=($2=="x86_64"?"local (ubuntu-24.04, x86_64)":"local (ubuntu-24.04-arm, aarch64)")) fail()
+        if ((jobid[$2] && jobid[$2]!=id) || (host[id] && host[id]!=$2)) fail()
+        jobid[$2]=id; host[id]=$2
+    }
+    if (tag=="traffic_replay") {
+        if (info[$2]++ || $3!="v24.21.0" || ($4 FS $5 FS $6 FS $7)!=("32" FS "385264" FS "87" FS "944478")) fail()
+        next
+    }
+    if (mode!="saved-ci" && (tag!="traffic_us" || !info[$2])) fail()
+    if ($3!~/^([0-9]|1[0-9]|2[0-3])$/ || $4!~/^(decode|encode|both)$/ ||
+        $5!~/^(full|range)$/ || !elapsed($6) || !elapsed($7) || $6+0<=0 || seen[$2,$3,$4,$5]++) fail()
+    print
+    rows++
+}
+END {if (bad || rows!=(mode=="local"?144:288)) exit 1}'

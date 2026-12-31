@@ -4525,3 +4525,9 @@ Windows 参照側の `msiattrset` は、試験用の親が空の専用ディレ�
 2026-12-31。Windows Installer 5.0 の [MsiSetFeatureAttributesW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msisetfeatureattributesw)、[MsiGetFeatureInfoW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetfeatureinfow)、[MsiGetFeatureValidStatesW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetfeaturevalidstatesw) を確認。前者は `CostInitialize` の後、`CostFinalize` の前に限定すると記載されるが、先行する変更を受理した比較環境がある。
 
 `tools/msicost-probe --phases` と `tests/installer-components` で、1 プロセスにつき 1 パッケージ、1 回の計算に固定。`test0` は変更なし、1 は初期化前に 17、2 は初期化後に 17、3 は FileCost 後に 17、4 は初期化後に 33、5 は 1 と 2 の両方。6 と 7 は通常の開き方でそれぞれ 0 と 2 を繰り返す。8 は存在しない機能、9 は 2 に続いて FileCost 後に 1 へ戻す。機能情報と状態は分けて照会する。試験ごとの番号、4 時点の設定結果（設定なしの欄は 0）・照会結果・属性、機能と部品それぞれの照会結果と符号付き状態 2 個（8 を加算）、有効な状態を照会する W/A の序数、各照会結果・ビット集合、未知の機能の照会結果・出力・エラー記録番号を収録。未解決の関数は序数の後に Win32 エラーを返して打ち切る。
+
+## RDP の RGB 変換と短い画素列
+
+2026-12-31。MS-RDPBCGR 63.0、[RLE_BITMAP_STREAM](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/b3b60873-16a8-4cbc-8aaa-5f0a93083280) の同色と非圧縮の画素列を使用。24 ビットの RLE は上から下に並ぶ RGB の最下行から走査し、送る色だけを BGR へ変換する。圧縮後が小さくならない場合は従来の非圧縮経路を使う。行の端、バッファ長、最大 12 KiB の出力制限を先に確認。16 ビットの丸めと 32 ビットの平面圧縮は引き続き独立に処理する。
+
+私設形式の 32 更新のうち、リテラル 11,264 件中 10,872 件は 1 画素。短いリテラルと参照コピーは 4 画素、同色の充填は 32 画素まで直接書き込む。長い区間は従来のバッファ操作を維持。比較先と直接圧縮する方の両方が常に同じ間違いをする可能性に備え、`02b93278` で確認した 87 パケット 944,478 バイトの連結 SHA-256 とも照合する。この一致は固定した操作列と 24 ビット色に限る。

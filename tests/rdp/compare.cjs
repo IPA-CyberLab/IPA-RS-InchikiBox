@@ -40,6 +40,8 @@ function verify(frame, i) {
     const name = i ? 'round' + i : 'middle';
     assert.equal(hash, hashes.get('traffic-' + name + '.ppm'), name);
 }
+// Baseline from 02b93278, before direct encoding of top-down RGB.
+const wire = createHash('sha256');
 const pairs = [];
 let totalBytes = 0, totalPackets = 0;
 {
@@ -62,12 +64,16 @@ let totalBytes = 0, totalPackets = 0;
                 assert.ok(p[j].equals(q[j]));
                 totalBytes += p[j].length;
                 totalPackets++;
+                wire.update(p[j]);
             }
             pairs.push({base, target, ranges});
         }
         base = target;
     }
 }
+assert.equal(totalPackets, 87);
+assert.equal(totalBytes, 944478);
+assert.equal(wire.digest('hex'), 'f7ab0ea462daf7f25840a9d90f05249febf8ce8e55c0e7b01a848a680bfaa7de');
 // Reuse the same two decode buffers for every replay per arm. Prime the
 // decoder outside each measurement. Include buffer copying and range
 // allocation in decode, and rectangle search and RLE encoding in encode.

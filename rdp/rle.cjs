@@ -11,6 +11,23 @@ function encode(pixels, width, unit, target) {
         pixels.length <= 12288 && !(pixels.length % stride) && target.length >= pixels.length,
         'RLE bitmap extent');
 
+    return interleaved(pixels, unit, target, 0, stride, stride, pixels.length, false);
+}
+
+// Read RGB directly from its top-down surface. Convert just the pixels
+// carried on the wire. Negative pitch visits the bottom row first.
+function encodeRgb(pixels, offset, pitch, w, h, target) {
+    const stride = w * 3, length = stride * h;
+    const bottom = offset + pitch * (h - 1);
+    check(Number.isInteger(w) && Number.isInteger(h) && Number.isSafeInteger(offset) &&
+        Number.isSafeInteger(pitch) && w > 0 && w <= 1024 && !(w & 3) && h > 0 && offset >= 0 &&
+        pitch >= stride && offset % pitch + stride <= pitch &&
+        bottom + stride <= pixels.length && length <= 12288 &&
+        length <= target.length, 'RGB bitmap extent');
+    return interleaved(pixels, 3, target, bottom, -pitch, stride, length, true);
+}
+
+function interleaved(pixels, unit, target, startRow, pitch, stride, total, rgb) {
     let used = 0;
     function order(kind, from, length) {
         const count = length / unit;
@@ -18,7 +35,7 @@ function encode(pixels, width, unit, target) {
         const bytes = count <= 31 ? 1 : count <= 287 ? 2 : 3;
         // Include the mandatory header in the savings test. Stop before
         // writing if a raw bitmap is as small or smaller.
-        if (used + bytes + size + 8 >= pixels.length) return false;
+        if (used + bytes + size + 8 >= total) return false;
         if (bytes === 1) {
             target[used++] = (kind << 5) | count;
         } else if (bytes === 2) {
@@ -29,10 +46,18 @@ function encode(pixels, width, unit, target) {
             target[used++] = count;
             target[used++] = count >> 8;
         }
-        if (kind === 3) {
+        if (rgb) {
+            for (const end = from + size; from < end; from += 3) {
+                target[used++] = pixels[from + 2];
+                target[used++] = pixels[from + 1];
+                target[used++] = pixels[from];
+            }
+        } else if (kind === 3) {
             target[used++] = pixels[from];
             target[used++] = pixels[from + 1];
             if (unit === 3) target[used++] = pixels[from + 2];
+        } else if (length <= 24) {
+            for (let k = 0; k < length; k++) target[used++] = pixels[from + k];
         } else {
             target.set(pixels.subarray(from, from + length), used);
             used += length;
@@ -40,7 +65,7 @@ function encode(pixels, width, unit, target) {
         return true;
     }
 
-    for (let row = 0; row < pixels.length; row += stride) {
+    for (let row = startRow, n = 0; n < total; n += stride, row += pitch) {
         const end = row + stride;
         let plain = row, i = row;
         while (i < end) {
@@ -117,4 +142,4 @@ function planar(pixels, width, target, line, skipAlpha) {
     }
     return used;
 }
-module.exports = {encode, planar};
+module.exports = {encode, encodeRgb, planar};

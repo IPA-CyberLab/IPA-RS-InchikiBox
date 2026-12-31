@@ -64,20 +64,34 @@ class Frames {
                 const mode = tag >> 14, length = 3 * ((tag & 0x3fff) + 1);
                 const end = out + length;
                 check(end <= rgbBytes, 'display run overflow');
+                // Most sparse records contain a handful of pixels.
+                // Avoid creating a view for every short fill. Keep
+                // long copies and fills in the native Buffer methods.
                 switch (mode) {
                     case 0:
                         check(at + length <= body.length, 'missing literal pixels');
-                        body.copy(target, out, at, at + length);
+                        if (length <= 12) {
+                            for (let j = 0; j < length; ++j) target[out + j] = body[at + j];
+                        } else body.copy(target, out, at, at + length);
                         at += length;
                         break;
                     case 1:
                         check(at + 3 <= body.length, 'missing repeated pixel');
-                        target.fill(body.subarray(at, at + 3), out, end);
+                        if (length <= 96) {
+                            const r = body[at], g = body[at + 1], b = body[at + 2];
+                            for (let j = out; j < end; j += 3) {
+                                target[j] = r;
+                                target[j + 1] = g;
+                                target[j + 2] = b;
+                            }
+                        } else target.fill(body.subarray(at, at + 3), out, end);
                         at += 3;
                         break;
                     case 2:
                         check(this.kind === 2, 'missing reference pixels');
-                        this.latest.copy(target, out, out, end);
+                        if (length <= 12) {
+                            for (let j = out; j < end; ++j) target[j] = this.latest[j];
+                        } else this.latest.copy(target, out, out, end);
                         break;
                     default:
                         throw new Error('unknown display tag');

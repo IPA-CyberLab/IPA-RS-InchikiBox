@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+dir=$(mktemp -d)
+trap 'find "$dir" -depth -delete' EXIT
+base=31a96a1879e180e6a1fdd704c04311e58811882b
+saved=docs/traffic-replay-31a96a18-ci.tsv
+tools/rdp-replay-records saved-ci "$base" <"$saved" | cmp - "$saved"
+# Restore the tools/ci-log prefix with artificial job identifiers.
+awk -F'\t' 'NR>1 {
+    job=($2=="x86_64"?"local (ubuntu-24.04, x86_64)":"local (ubuntu-24.04-arm, aarch64)")
+    prefix=job "\t" ($2=="x86_64"?"201":"202") "\tstamp "
+    if (!seen[$2]++)print prefix "traffic_replay\t" $1 "\t" $2 "\tv24.21.0\t32\t385264\t87\t944478"
+    print prefix "traffic_us\t" $0
+}' "$saved" >"$dir/raw"
+tools/rdp-replay-records ci <"$dir/raw" | cmp - "$saved"
+for change in '1d' '1s/944478/944479/' '2d' '3s/201/202/' '3s/31a96a18/11a96a18/' \
+              '3s/x86_64/aarch64/' '4s/encode/wrong/' '4s/[0-9]$/?/' '5p'; do
+    sed "$change" "$dir/raw" >"$dir/bad"
+    if tools/rdp-replay-records ci <"$dir/bad" >/dev/null; then
+        echo "Accepted a damaged replay: $change" >&2
+        exit 1
+    fi
+done
+echo 'RDP: 288 measurements checked, 9 inconsistent logs refused'

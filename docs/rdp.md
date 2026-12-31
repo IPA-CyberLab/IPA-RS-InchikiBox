@@ -414,3 +414,19 @@ tests/rdp-records --traffic
 1、2、4 セッションで起動、接続したままの待機、操作、切断中の待機、再接続を別々に測ります。1 セッションは同じデスクトップの x64 と ARM64 の 2 プロセスを含みます。
 
 最初の 3 回の送信後、左から IPv4 で 24 バイト、右から IPv6 で 1,024 バイトを交互に 16 組送ります。各クリックから、受信結果を含む両ウィンドウの画素がすべて一致するまでの時間です。中継、RDP 圧縮・復号、試験クライアントでの画像照合を含み、インターネットの往復時間は含みません。再接続時に双方とも合計 18,072 バイトの最終画面が復元され、終了時にディスク上のファイル数がゼロであることも確認します。
+
+### 画面の処理時間を切り分ける
+
+`tools/rdp-profile --traffic` は実際に入力して画面の変化を待ちます。復号と RDP 変換の処理時間を切り分けるには、`tools/check` と `tools/rdp-node fetch` の後で次を実行します。
+
+```bash
+source tools/workspace-env
+set -o pipefail
+tools/rdp-compare | tee build/rdp-replay.tsv
+tools/rdp-replay-records local <build/rdp-replay.tsv >build/rdp-replay-checked.tsv
+tests/rdp-replay
+```
+
+32 回の画面変化をいったん記録し、同じプロセス内で全幅比較と行別の変更範囲を用いる方法を交互に実行します。各方式の復号、矩形と圧縮データの作成、両処理を続けて行う場合をそれぞれ 24 回測ります。各行の時間は 1 更新あたりの平均です。CPU 時間と経過時間の単位は µs です。送出前のバイト列と復号後の画像のハッシュが合わない場合は停止します。計測中の実ネットワーク、ログイン、操作遅延は含みません。
+
+[両 CPU の記録例](traffic-replay-31a96a18-ci.tsv)は `tools/rdp-replay-records saved-ci 31a96a1879e180e6a1fdd704c04311e58811882b <docs/traffic-replay-31a96a18-ci.tsv` で再検査できます。完走した検証のログには `tools/ci-log RUN | tools/rdp-replay-records ci` を使います。更新の重複、欠落、異なるコミットや実行先の混在を検出します。

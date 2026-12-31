@@ -4,7 +4,7 @@
 const {check, bytes, cat, words} = require('./wire.cjs');
 const {buttons} = require('./input.cjs');
 const {shareData, width, height, stripHeight, loginOffset} = require('./protocol.cjs');
-const {encode, planar} = require('./rle.cjs');
+const {encode, encodeRgb, planar} = require('./rle.cjs');
 const rowBytes = width * 3, rgbBytes = rowBytes * height;
 
 // This page belongs to the gateway. It must never contain guest data, a
@@ -147,9 +147,13 @@ function bitmap(rgb, depth, x, y, w, h, scratch, pixels, origin, output, line) {
     check((depth === 16 || depth === 24 || depth === 32) && x >= 0 && y >= 0 && w > 0 && h > 0 &&
         x + w <= width && (y + h) * rowBytes <= rgb.length && !(stride & 3) && stride * h <= 12288,
         'bitmap extent');
+    // Opaque 24-bit runs need just one BGR triple per solid color.
+    // Expand the rectangle only if it must be sent uncompressed.
+    let n = scratch && depth === 24
+        ? encodeRgb(rgb, y * rowBytes + x * 3, rowBytes, w, h, scratch) : 0;
     const data = pixels.subarray(0, stride * h);
     let at = 0;
-    for (let row = y + h - 1; row >= y; row--) {
+    for (let row = y + h - 1; !n && row >= y; row--) {
         let i = row * rowBytes + x * 3;
         for (const end = i + 3 * w; i < end; i += 3) {
             const r = rgb[i], g = rgb[i + 1], b = rgb[i + 2];
@@ -164,8 +168,7 @@ function bitmap(rgb, depth, x, y, w, h, scratch, pixels, origin, output, line) {
             }
         }
     }
-    let n = 0;
-    if (scratch) {
+    if (scratch && depth !== 24) {
         n = depth === 32 ? planar(data, w, scratch, line, output.skipAlpha)
                          : encode(data, w, depth / 8, scratch);
     }

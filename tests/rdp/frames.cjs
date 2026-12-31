@@ -21,6 +21,42 @@ function feed(decoder, kind, payload, serial) {
     assert.equal(decoder.header(header(kind, payload.length, serial)), payload.length);
     return decoder.decode(payload);
 }
+// Exercise both sides of each short-record cutoff. Begin a literal
+// two pixels before a row boundary. The destination buffer is fresh,
+// so a skipped copy would leave zeros rather than the base pattern.
+{
+    const pictures = new Frames(() => false);
+    const source = Buffer.alloc(bytes);
+    for (let i = 0; i < source.length; i++) source[i] = 1 + i % 251;
+    feed(pictures, 0, source, 1);
+    const wanted = Buffer.from(source), runs = [];
+    let at = 0;
+    function record(kind, count) {
+        const tag = Buffer.alloc(2);
+        tag.writeUInt16LE((kind << 14) | (count - 1));
+        runs.push(tag);
+        const end = at + count * 3;
+        if (kind === 0) {
+            const rgb = Buffer.alloc(3 * count);
+            for (let i = 0; i < rgb.length; i++) rgb[i] = (31 * i + count) & 255;
+            runs.push(rgb);
+            rgb.copy(wanted, at);
+        } else if (kind === 1) {
+            const pixel = Buffer.from([count, count >> 1, 217]);
+            runs.push(pixel);
+            wanted.fill(pixel, at, end);
+        }
+        at = end;
+    }
+    record(2, 1022);
+    for (const count of [4, 5, 1, 2, 3, 6, 7, 31, 32, 33, 127, 1023, 16384])
+        for (let kind = 0; kind < 3; kind++) record(kind, count);
+    while (at < bytes) record(2, Math.min((bytes - at) / 3, 16384));
+    assert.deepEqual(feed(pictures, 2, Buffer.concat(runs), 2), wanted);
+    assert.equal(pictures.changes.left[0], 1022);
+    assert.equal(pictures.changes.right[0], 1024);
+    assert.equal(pictures.changes.left[1], 0);
+}
 const pinned = new Set();
 const live = new Frames(b => pinned.has(b));
 const a = feed(live, 1, full, 1);
@@ -111,9 +147,30 @@ assert.deepEqual(records, [1, 2, 1, 2, 1, 6, 6].map(action => [224, action, 0, 0
 console.log('RDP raw, repeated, delta, retained, malformed, split updates and IME selectors passed');
 
 // Cross-check independent decoding, order lengths and the raw fallback.
-const {encode} = require('../../rdp/rle.cjs');
+const {encode, encodeRgb} = require('../../rdp/rle.cjs');
 const {unpack} = require('./client.cjs');
 const scratch = Buffer.alloc(12288);
+// Compare the top-down RGB path with explicitly reversed, bottom-up
+// BGR. Include row padding and a nonzero origin on both axes. Verify
+// order bytes, not just the decompressed colors.
+function compareRgb(plain, w, h, expected) {
+    const pitch = w * 3 + 21, offset = 2 * pitch + 6;
+    const source = Buffer.alloc((h + 3) * pitch, 0xa7);
+    let pos = 0;
+    for (let y = h - 1; y >= 0; --y) {
+        for (let x = 0; x < w; ++x) {
+            const i = offset + y * pitch + 3 * x;
+            source[i + 2] = plain[pos++];
+            source[i + 1] = plain[pos++];
+            source[i] = plain[pos++];
+        }
+    }
+    const direct = Buffer.alloc(plain.length + 1, 0xe9);
+    const n = encodeRgb(source, offset, pitch, w, h, direct.subarray(0, plain.length));
+    assert.equal(n, expected);
+    assert.equal(direct[plain.length], 0xe9);
+    if (n) assert.deepEqual(direct.subarray(0, n), scratch.subarray(0, n));
+}
 for (const unit of [2, 3]) {
     const bytes = 1024 * unit;
     const line = Buffer.alloc(bytes);
@@ -126,6 +183,7 @@ for (const unit of [2, 3]) {
                 if (!repeat) line[unit * i] = i % 2;
             }
             const n = encode(line, 1024, unit, scratch);
+            if (unit === 3) compareRgb(line, 1024, 1, n);
             if (run === 1024 && !repeat) { assert.equal(n, 0); continue; }
             assert.ok(n && n + 8 < line.length);
             const data = scratch.subarray(0, n);
@@ -140,18 +198,37 @@ for (const unit of [2, 3]) {
     let seed = 0x16842;
     for (let w = 4; w <= 1024; w += 4) {
         const plain = Buffer.alloc(4 * w * unit);
+        const colors = Buffer.alloc(plain.length);
         for (let i = 0; i < plain.length;) {
             seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
             const end = Math.min(i + unit * (1 + (seed >>> 23) % (w % 61 + 1)), plain.length);
+            const pixel = Buffer.from([seed & 255, (seed >>> 8) & 255, (seed >>> 16) & 255]);
             plain.fill(seed & 255, i, end);
+            colors.fill(pixel.subarray(0, unit), i, end);
             i = end;
         }
-        const n = encode(plain, w, unit, scratch);
-        if (!n) continue;
-        assert.ok(n + 8 < plain.length);
-        assert.deepEqual(unpack(scratch.subarray(0, n), 4 * w, unit), plain);
+        for (const data of [plain, colors]) {
+            const n = encode(data, w, unit, scratch);
+            if (unit === 3) compareRgb(data, w, 4, n);
+            if (!n) continue;
+            assert.ok(n + 8 < data.length);
+            assert.deepEqual(unpack(scratch.subarray(0, n), 4 * w, unit), data);
+        }
     }
 }
+// Small rectangles can still merge into tall bitmap orders.
+for (const [w, h] of [[8, 512], [16, 256], [128, 32], [1024, 4]]) {
+    const rect = Buffer.alloc(w * h * 3);
+    for (let y = 0; y < h; ++y)
+        rect.fill(Buffer.from([y, 137, y >> 2]), y * w * 3, (y + 1) * w * 3);
+    compareRgb(rect, w, h, encode(rect, w, 3, scratch));
+}
+for (const args of [[0, 24, 8, 0], [-1, 24, 8, 1], [1, 24, 8, 1], [0, 23, 8, 1],
+                    [0, 24, 8, 3], [0, 24, 8.5, 2], [0, 24, 8, 1.5]]) {
+    assert.throws(() => encodeRgb(Buffer.alloc(48), ...args, scratch), /extent/);
+}
+assert.throws(() => encodeRgb(Buffer.alloc(48), 0, 24, 8, 2, Buffer.alloc(47)), /extent/);
+console.log('RDP direct RGB24 and bottom-up BGR24 matched in 540 rectangles');
 for (const broken of [[0x61], [0xf3, 0, 0], [0x84, 0], [0, 1], [0x60], [0x65, 1, 2]])
     assert.throws(() => unpack(Buffer.from(broken), 4, 2));
 assert.throws(() => encode(Buffer.alloc(127), 32, 2, scratch), /extent/);
