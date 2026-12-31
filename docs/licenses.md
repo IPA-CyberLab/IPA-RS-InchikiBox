@@ -1491,3 +1491,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 - 2026-12-31。仮想バスの属性通知、試験用の独自キー、日本語の試験文字列と照会プログラムは本プロジェクトの MIT。既存の Ubuntu LLVM 18.1.3 を使い、`tools/propdriver-probe --live` で `livedriver`、`tools/abi-probe ifacelive ifacesize` で自作アプリを各 ISA につき 1 回生成した。宣言と各 PE のインポートは順に 12、15、5 件で一致した。Windows 比較用は `ifacesize` のみ。SDK、CRT、第三者のドライバーは不使用。画面転送の TSV は自身の計測記録。
 
 - 2026-12-31。操作画面、図形で描いた数字、起動オプション、試験と計測データは自作 MIT。`tools/abi-probe devmeter` で既存の Ubuntu LLVM 18.1.3 から 2 本を各 1 回生成した。書き起こした 37 件のインポートと各 PE を照合した。`livedriver` は同一の自作 SYS を使用する。画面試験は既存の `IB16.ibf` と自作素材を使い、試験用のハッシュだけを記録した。外部のフォントやアイコン、ドライバーを追加していない。
+
+- 2026-12-31。RDP 接続のプロファイル、操作スクリプト、検査コードは自作 MIT。Linux 用の RDP 試験配布物に `tests/devmeter` の EXE と `tests/livedriver` の SYS を両 ISA 分、各 SHA256SUMS とともに追加した。いずれも本プロジェクトの自作試験用 PE。Windows 接続用は既存の設定、MIT 許諾文、手順書、自作の PowerShell とハッシュのみ。既存の Node.js の導入方法と配布範囲に変更はない。

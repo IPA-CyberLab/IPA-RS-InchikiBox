@@ -22,8 +22,9 @@ tools/rdp-audit >/dev/null
 tools/preflight "$(command -v clang)" "$(command -v ld.lld)"
 commit=$(git rev-parse --verify HEAD)
 cmp review.sha256 <(git show "$commit:review.sha256")
-suites=(inksetup letterbox inkpad almanac daybook appdesk notedesk pocketcalc monthgrid sticky traysetup tray stamp courier journal worklog iconarea winlabels msipaper msiiconapp msisetup scpanel scbeacon)
+suites=(inksetup letterbox inkpad almanac daybook appdesk notedesk pocketcalc monthgrid sticky traysetup tray stamp courier journal worklog iconarea winlabels msipaper msiiconapp msisetup scpanel scbeacon devmeter)
 for suite in "${suites[@]}"; do (cd "tests/$suite" && sha256sum -c --strict --quiet SHA256SUMS); done
+(cd tests/livedriver && sha256sum -c --strict --quiet SHA256SUMS)
 (cd guest/system && sha256sum -c --strict --quiet SHA256SUMS)
 for suite in msipaper msiiconapp msipanel; do
     option=--desktop-application
@@ -69,6 +70,9 @@ for arch in x86_64 aarch64; do
         mkdir "$dir/tests/$suite"
         install -m600 "tests/$suite"/{aarch64.exe,x86_64.exe,SHA256SUMS} "$dir/tests/$suite"
     done
+    # Test-only SYS data stays on Linux and is read by the interpreter.
+    mkdir "$dir/tests/livedriver"
+    install -m600 tests/livedriver/{aarch64.sys,x86_64.sys,SHA256SUMS} "$dir/tests/livedriver"
     # Preserve identical reviewed MSI files on both Linux hosts.
     mkdir -p "$dir/guest/system"
     install -m600 guest/system/{aarch64.exe,x86_64.exe,SHA256SUMS} "$dir/guest/system"

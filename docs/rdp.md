@@ -346,3 +346,19 @@ Linux の配布物で `tools/rdp-start new journal`、Windows の起動補助で
 ### オフラインで起動待ちと応答待ちを分ける
 
 [Windows 11 ARM64 での試験記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52862537803/job/163647445087) で PowerShell 5.1 の模擬応答が時間内に完了しなかった。どの段階で時間を要したか当該記録では分からない。[試験](../tests/rdp-control.ps1) では子プロセスが準備完了の 1 バイトを送るまで最長 60 秒、続く 4 行の読み取りには従来通り最長 20 秒を割り当て、所要時間を別々に出力する。準備前の EOF と別の値は拒否する。試験専用のバイトは実際の SSH 上には送らず、接続時の制限も変更しない。参照は .NET Framework 4.8.1 の [Stream.ReadAsync](https://learn.microsoft.com/en-us/dotnet/api/system.io.stream.readasync?view=netframework-4.8.1)、[Task.Wait](https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task.wait?view=netframework-4.8.1)、[Stopwatch](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.stopwatch?view=netframework-4.8.1)。
+
+## 仮想デバイスを操作する
+
+| Linux での開始 | Windows の起動引数 | 操作側 | 仮想ドライバー |
+|---|---|---|---|
+| `tools/rdp-start new meter` | `-Desktop meter` | ARM64 | x64 |
+| `tools/rdp-start new meterarm` | `-Desktop meterarm` | x64 | ARM64 |
+
+ソースツリーではビルドと `tools/rdp-node verify` の後、`tools/rdp-notes new meter` または `tools/rdp-notes new meterarm` を指定します。Windows 側は接続用のスクリプトと RDP 設定を使用します。自作の SYS は Linux 側だけにあり、仮想バス内で実行します。
+
+1. 起動直後は左の現在値が 17、右側は「未保存」です。F3 を押すと未保存であることを通知します。
+2. 右キーか「増やす」で 18 にして F2 を押します。右の保存値も 18 になります。接続だけを閉じ、同じデスクトップへ接続すると両方の値が残っています。
+3. 左キーか「減らす」で 17 にしてから F3 を押すと、装置が 18 に戻ります。F5 は最新の属性を読み取ります。
+4. 終了後は表示された `resume` コマンドを使います。装置とアプリは再起動するため左は 17、右は前回の保存値です。F3 で復元できます。
+
+テストは `tests/device-meter` と `tests/rdp-check` です。自作アプリの [確認内容](results.md#仮想デバイスの操作画面) のほか、RDP での初回描画、操作、切断、再接続、保存領域を使う再起動を照合します。

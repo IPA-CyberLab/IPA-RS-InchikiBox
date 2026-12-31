@@ -50,3 +50,9 @@ Linux の端末は開いたままにします。Windows では同梱の `Inchiki
 1. F5 か「応答を確認」で、別プロセスからの応答回数が増えることを確認します。
 2. F2 か「詳細を表示」で停止要求の受付状態を確認できます。
 3. 接続を切って同じ起動中の画面へ戻ると、応答回数が残ります。終了後、表示された `tools/rdp-start resume build/panel.XXXXXXXX` または `tools/rdp-start resume build/panelarm.XXXXXXXX` で開くと、登録したサービスが起動し、応答回数は 0 から始まります。
+
+## 仮想装置の操作
+
+`tools/rdp-start new meter` で ARM64 アプリと x64 SYS、`tools/rdp-start new meterarm` で x64 アプリと ARM64 SYS を起動します。自作の SYS は Linux 側の専用プロセスで解釈し、ホストのデバイスは使いません。
+
+左右キーまたは「減らす」「増やす」で 1 から 99 の値を設定します。F2 は専用の保存領域に現在値を保存、F5 は装置への再照会、F3 は保存値の復元です。切断した画面に戻ると現在値を維持しています。終了後の再起動では表示された `tools/rdp-start resume build/meter.XXXXXXXX` または `tools/rdp-start resume build/meterarm.XXXXXXXX` を使います。装置は初期値 17 から始まり、F3 で前回の保存値に戻せます。

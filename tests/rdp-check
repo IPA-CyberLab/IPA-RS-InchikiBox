@@ -82,7 +82,7 @@ if [[ ! -f build/msipaper/PACKAGES.sha256 ]]; then tools/author-msi --desktop-ap
 if [[ ! -f build/msiiconapp/PACKAGES.sha256 ]]; then tools/author-msi --icon-application; fi
 (cd tests/scquery && sha256sum --strict --quiet -c SHA256SUMS)
 if [[ ! -f build/msipanel/PACKAGES.sha256 ]]; then tools/author-msi --service-panel; fi
-for profile in paper notebook panel panelarm desk desk720 calendar diary sticky tray stamp courier journal worklog iconarea; do
+for profile in paper notebook panel panelarm meter meterarm desk desk720 calendar diary sticky tray stamp courier journal worklog iconarea; do
     timeout 105 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
         build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/launch.cjs --src "$profile"
 done

@@ -4233,3 +4233,7 @@ Windows 11 26H2 日本語の Win64 ABI を対象に、2026-12-31 に以下を確
 `--pnp-device --workspace アプリ.exe ドライバー.sys` ではウィンドウを持つアプリを先頭に、仮想 SYS を 2 番目に固定した。後者は既存のドライバー専用ワーカーとして実行し、仲介側は要求元の通信路で処理を分ける。`seat` は起動引数を直接組み立て、追加アプリ、子プロセスの遅延起動、サービス、SYS への DLL 指定と組み合わせない。保存時にはセッションを指定する。画面転送の接続が切れてもプロセスは存続する。再起動ではドライバーの初期値を採用し、アプリが明示的に保存値を復元するまで区別して表示する。
 
 2026-12-31。既存の Win32 の [CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)、[ReadFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile)、[WriteFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-writefile) に加え、前節の WDM、SetupAPI、Configuration Manager を使う。操作用の自作プログラムはデバイスに書いた値を読み戻し、別々の API で得た属性と比較する。保存時は一時ファイルを閉じてから [MoveFileExW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw) の置換を指定し、再読込で 8 バイトのレコードを照合する。電源断時の永続性は未検証。
+
+### 仮想デバイスの RDP 接続
+
+2026-12-31。既存の表示中継プロセスから `--pnp-device` を明示した専用ワークスペースを起動する。`meter` は ARM64 アプリと x64 SYS、`meterarm` は x64 アプリと ARM64 SYS に固定し、Linux の CPU が変わってもこの対応を維持する。作業領域にプロファイル名と識別子を持たせ、保存データの所有範囲を確認する。素材の同一性は既存の配布マニフェストで検査し、接続先から SYS やパスを指定する機能は設けない。

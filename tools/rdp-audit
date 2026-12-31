@@ -25,7 +25,7 @@ for script in rdp/*.cjs tests/rdp/*.cjs; do
 done
 echo 'fdef238af13698569148fe9956472c69d23d7c3b3b681520bebe3c046ed11768  deploy/InchikiBox.rdp' | sha256sum -c -
 echo '192c66b733de763fb0e955d733e6b0eb77e3e1c927769a3c3c2bd0384e5d1516  deploy/Open-InchikiBox.ps1' | sha256sum -c -
-echo 'df48d4a5a3e334a62865ab7d316a634a54235708da3a43919dcd4774a8cf3b84  deploy/Start-InchikiBox.ps1' | sha256sum -c -
+echo '05b3b34161fd91b30c9d2281903b96a4feb141505826a5bca31427526ab8b47e  deploy/Start-InchikiBox.ps1' | sha256sum -c -
 tools/rdp-client
 echo 'e8ef2b243ac383d7e348cf4f9dc42cf91de76cc4dd098d217d429890eca22a60  build/rdp-client/InchikiBox.rdp' | sha256sum -c -
 echo '45e552c219851b3c3eac415183af0c711c862d05dcde63f2a4b0cb46fcaad61c  build/rdp-client/InchikiBox-768.rdp' | sha256sum -c -

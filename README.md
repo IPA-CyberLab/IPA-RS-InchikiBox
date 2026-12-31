@@ -663,3 +663,5 @@ RDP の [導入済みのメモ帳](docs/rdp.md#導入済みのメモ帳) は Lin
 `tools/host && tools/unit && tests/pnp-devices --measure` で自作アプリとドライバーを 4 通りに組み合わせ、[仮想装置の 15 属性](docs/results.md#仮想装置の-15-属性) を検査します。ドライバーはランタイム内で解釈します。
 
 仮想装置を画面から操作する試験は `tools/host && tools/unit && tests/device-meter` です。x64 版と ARM64 版の [日本語の操作画面](tests/devmeter/client.c) から、別の ISA の自作 SYS に値を書き込みます。左右キーで変更、F2 で仮想ディスクに保存、F3 で保存値を装置に戻し、F5 で現在値を再確認します。[再接続と再起動の違い](docs/results.md#仮想デバイスの操作画面) も確認できます。
+
+RDP では `tools/rdp-start new meter` または `tools/rdp-start new meterarm` を使います。[仮想デバイスの操作方法](docs/rdp.md#仮想デバイスを操作する) を参照してください。自作の SYS は Linux 側の互換ランタイム内で実行します。

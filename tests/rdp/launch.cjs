@@ -15,15 +15,15 @@ const launcher = kit ? 'tools/rdp-start' : 'tools/rdp-notes';
 const {profiles, exercise, resume, readMemo, readService} = require('./workspaces.cjs');
 const profile = process.argv[3] || 'notes';
 assert.ok(Object.hasOwn(profiles, profile));
-const {suite, owner, child: installed, check, first, again, after = check} = profiles[profile];
+const {suite, owner, child: installed, ui, check, first, again, after = check} = profiles[profile];
 const frames = {};
 const tall = profile === 'desk720';
 const path = root + '/tests/' + suite + (tall ? '/frames720.sha256' : '/frames.sha256');
 for (const line of fs.readFileSync(path, 'ascii').trim().split('\n')) {
-    if (installed) {
+    if (installed || ui) {
         const [, hash, app, child, name] = line.match(/^([a-f0-9]{64})  (\w+)-(x86_64|aarch64)-([a-z0-9]+)\.ppm$/);
         assert.equal(app, suite);
-        if (child === installed) frames[name] = hash;
+        if (child === (installed || ui)) frames[name] = hash;
         continue;
     }
     if (profile === 'journal') {
@@ -227,12 +227,12 @@ async function station(start) {
                 {encoding: 'ascii', timeout: 15000});
             assert.ok(down.status > 0 && !down.stdout && down.stderr.includes('Reopen this desktop with managed TLS'));
         }
-        if (kit || tall || installed) {
+        if (kit || tall || installed || ui) {
             const state = volume + '/session';
             const before = createHash('sha256').update(fs.readFileSync(state)).digest('hex');
             const id = execFileSync('tools/rdp-hostname', [volume], {encoding: 'ascii', timeout: 10000});
             assert.match(id, /^IB-[A-F0-9]{12}\n$/);
-            if (installed) {
+            if (installed || ui) {
                 if (start) savedMemo = before;
                 assert.equal(before, savedMemo, 'reopen changed the saved volume');
             }

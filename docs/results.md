@@ -4838,3 +4838,11 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 未保存時と保存後の読み取りを分けた。既存のサービス操作画面、ドライバーサービス、仮想 I/O と PnP の回帰試験も通過した。この結果はローカルの表示試験。Kubernetes、外部回線、実デバイスは未検証。
 
 別の測定として `e9a14871` の [仮想装置のコンソール 60 件](devices-e9a14871.tsv) を収録した。[CI x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52905419444/job/163789932049)、[CI ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52905419444/job/163789931663)、手元 x64 の各 20 件でアプリと SYS のハッシュを `tests/device-records` で照合する。両者ともインタープリターを使い、標準出力は空、終了値は 0。起動から終了までの経過時間、wait4 の CPU 時間と最大 RSS を収録し、取得できない値は空欄にした。このコミットに操作画面は含まない。
+
+### インターフェイスが存在しない場合の出力引数
+
+`d36505db` の [Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52906975170/job/163795014487) で `ifacesize` が 6 回とも `55,0,56,1` を返した。照会する名前は自作の未登録名のみ。キー列挙と値の取得で、初期値が 37、1、0 の各場合にサイズは 0、型は初期値 56、バッファは初期値のまま。判定値だけの `ifacenone` とも整合した。未登録時の処理を修正し、手元の Linux x64 で 2 種類とも x64 版・ARM64 版の出力がこの記録と一致した。参照 ARM64、対象の日本語版ではこの時点で未検証。
+
+### 仮想デバイスの RDP 操作
+
+手元 Linux x64 で `tests/rdp/launch.cjs` の `meter` と `meterarm` を使用した。自作クライアントからローカルの RDP 接続で 17 から 18 への操作、保存、切断と再接続、17 への変更、復元、再照会を確認した。起動プロセスを終了してから同じボリュームを再利用し、初期値 17 と保存した 18 の表示、復元操作を照合した。Linux のローカル接続の結果であり、Windows 実クライアントや外部回線での操作は未検証。

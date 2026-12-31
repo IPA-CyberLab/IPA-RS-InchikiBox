@@ -7,6 +7,8 @@ const profiles = {
     notes: {suite: 'inkpad', owner: 'rdp', check: 'InkInstalledEast', first: 'initial', again: 'restart'},
     paper: {suite: 'msipaper', owner: 'rdp-paper', child: 'aarch64', first: 'start', again: 'start'},
     notebook: {suite: 'msiiconapp', owner: 'rdp-notebook', child: 'x86_64', first: 'start', again: 'start'},
+    meter: {suite: 'devmeter', ui: 'aarch64', first: 'start', again: 'resumed'},
+    meterarm: {suite: 'devmeter', ui: 'x86_64', first: 'start', again: 'resumed'},
     panel: {suite: 'msipanel', owner: 'rdp-panel', child: 'x86_64', first: 'start', again: 'start'},
     panelarm: {suite: 'msipanel', owner: 'rdp-panelarm', child: 'aarch64', first: 'start', again: 'start'},
     desk: {suite: 'appdesk', owner: 'rdp-desk', check: 'AppDate', after: 'AppResume',
@@ -33,7 +35,15 @@ const alt = (...keys) => [scan(56), ...keys, scan(56, 0x8000)];
 const shift = (...keys) => [scan(42), ...keys, scan(42, 0x8000)];
 const text = s => [...s].map(c => unicode(c.charCodeAt(0)));
 async function exercise(profile, expect, connect, ctrl) {
-    if (profiles[profile].suite === 'msipanel') {
+    if (profiles[profile].suite === 'devmeter') {
+        await expect('absent', ...stroke(61));
+        await expect('changed', ...click(348, 292));
+        await expect('saved', ...stroke(60));
+        await connect('saved');
+        await expect('lower', ...click(245, 292));
+        await expect('restored', ...stroke(61));
+        await expect('checked', ...stroke(63));
+    } else if (profiles[profile].suite === 'msipanel') {
         await expect('first', ...stroke(63));
         await connect('first');
         await expect('details', ...click(344, 319));
@@ -213,7 +223,10 @@ async function exercise(profile, expect, connect, ctrl) {
     } else throw new Error('unexpected application');
 }
 async function resume(profile, expect, ctrl) {
-    if (profiles[profile].suite === 'msipanel') {
+    if (profiles[profile].suite === 'devmeter') {
+        await expect('restored', ...click(577, 292));
+        await expect('checked', ...click(730, 292));
+    } else if (profiles[profile].suite === 'msipanel') {
         await expect('details', ...stroke(60));
         await expect('first', ...stroke(28));
     } else if (profile === 'paper' || profile === 'notebook') {

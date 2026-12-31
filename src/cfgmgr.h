@@ -139,12 +139,16 @@ static u32 config_typed_property(const u64 *a, int list, int interface) {
         // Resolve only the exact user path issued by this session. No host
         // device is involved and the private kernel alias is not a user name.
         int active = interface_read(&guid, &fields);
-        if (!active)
+        if (!active) {
+            save(bytes, 4, 0);
             return CmNoInterface;
+        }
         u16 path[PnpUnits + 1] = {0};
         pnp_name(&guid, 0, path);
-        if (!config_text_is(a[0], 2, path))
+        if (!config_text_is(a[0], 2, path)) {
+            save(bytes, 4, 0);
             return CmNoInterface;
+        }
         properties = interface_properties(&guid, active, &fields);
     } else {
         int root = (u32)a[0] == CmRoot;
