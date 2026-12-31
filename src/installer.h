@@ -33,6 +33,9 @@ static u64 installer_api(unsigned id, const u64 *a) {
         case ApiMsiSetFeatureAttributesW:
         case ApiMsiSetComponentStateA:
         case ApiMsiSetComponentStateW:
+        case ApiMsiEnumComponentCostsA:
+        case ApiMsiEnumComponentCostsW:
+        case ApiMsiVerifyDiskSpace:
         case ApiMsiGetFeatureCostA:
         case ApiMsiGetFeatureCostW:
         case ApiMsiSetInstallLevel:
@@ -165,6 +168,11 @@ static u64 installer_api(unsigned id, const u64 *a) {
     case ApiMsiGetFeatureCostA:
     case ApiMsiGetFeatureCostW:
         return msi_feature_cost(id, a);
+    case ApiMsiEnumComponentCostsA:
+    case ApiMsiEnumComponentCostsW:
+        return msi_component_cost(id, a);
+    case ApiMsiVerifyDiskSpace:
+        return msi_verify_space(a);
     case ApiMsiSetInstallLevel:
     case ApiMsiSetFeatureStateA:
     case ApiMsiSetFeatureStateW:

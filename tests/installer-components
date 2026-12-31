@@ -16,13 +16,14 @@ check() {
     printf %s "$result" | cmp - "$work/result"
 }
 for cpu in x86_64 aarch64; do
-    for probe in msicomponent msiattrset msidiskreq; do
+    for probe in msicomponent msiattrset; do
         check "$(cat tests/$probe/runtime.txt)" "tests/$probe/$cpu.exe"
     done
     check "$(cat tests/msiattrset/runtime.txt)" --args parent "tests/msiattrset/$cpu.exe"
-    # Until the named exports are present check GetLastError, never
-    # count an unresolved procedure as a successful cost or record call.
-    check '0,0,0,127' "tests/msispaceapi/$cpu.exe"
+    for probe in msidiskreq msispaceapi; do
+        check "$(cat tests/$probe/observed.txt)" "tests/$probe/$cpu.exe"
+    done
+    # Check GetLastError until the record API is implemented.
     check '0,127' "tests/msifault/$cpu.exe"
 done
 unset_cost=0,2147483648

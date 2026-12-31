@@ -19,9 +19,11 @@ static u32 msi_fresh_cost_path(MsiSession *s, MsiText dir, MsiText leaf, Name *n
 // A standalone, non-mutating file-space check. Never run actions or
 // obtain an installation grant. A later deployment must recheck paths
 // and free space in the broker's atomic commit.
-static __attribute__((noinline)) u32 msi_validate_space(MsiSession *s) {
+static __attribute__((noinline)) u32 msi_check_space(MsiSession *s, int publish) {
+    // IGNORE_MACHINE sessions cannot inspect a volume. No probe or
+    // commit request is sent to the broker through this handle.
     if (s->restricted)
-        return 5;
+        return 1626;
     if (s->cost_step != CostDone || msi_get(s, MSI_LITERAL("Installed")).n)
         return 1627;
     MsiData *db = msi_books + s->index;
@@ -34,7 +36,8 @@ static __attribute__((noinline)) u32 msi_validate_space(MsiSession *s) {
                                         MSI_LITERAL("Media"),
                                         MSI_LITERAL("InstallExecuteSequence"),
                                         MSI_LITERAL("Condition")};
-    s->space_checked = s->space_short = 0;
+    if (publish)
+        s->space_checked = s->space_short = 0;
     for (unsigned i = 0; i < db->count; i++)
         if (!msi_table_named(db->tables[i].name, supported, sizeof supported / sizeof(*supported)))
             return 50;
@@ -46,7 +49,7 @@ static __attribute__((noinline)) u32 msi_validate_space(MsiSession *s) {
     Name paths[FileCount];
     unsigned count = 0;
     u64 total = 0;
-    memset(s->component_sectors, 0, sizeof s->component_sectors);
+    u32 units[ChoiceComponents] = {0};
     for (unsigned i = 0; i < files->rows; ++i) {
         unsigned c = msi_row_key(components, msi_raw(files, i, 1));
         int bytes = msi_int(files, i, 3);
@@ -64,19 +67,63 @@ static __attribute__((noinline)) u32 msi_validate_space(MsiSession *s) {
                 return 50;
         count++;
         u64 sectors = ((u64)bytes + ClusterBytes - 1) / ClusterBytes * SectorsPerCluster;
-        if (sectors + s->component_sectors[c] > 0x7fffffff)
+        if (sectors + units[c] > 0x7fffffff)
             return 534;
-        s->component_sectors[c] += sectors;
+        units[c] += sectors;
         if (s->cost_enabled & bit)
             total += sectors;
     }
     Message m = {0};
     if (!volume_query(&m))
         return m.error ? m.error : 13;
-    s->space_short = total > (m.b - m.a) / SectorBytes;
-    s->space_checked = 1;
-    s->choices.frozen = 1;
-    return s->space_short ? 1603 : 0;
+    int insufficient = total > (m.b - m.a) / SectorBytes;
+    if (publish) {
+        // InstallValidate publishes a consistent snapshot. Verification
+        // alone must not freeze choices or expose tentative costs.
+        memcpy(s->component_sectors, units, sizeof units);
+        s->space_short = insufficient;
+        s->space_checked = 1;
+        s->choices.frozen = 1;
+    }
+    return insufficient ? 1603 : 0;
+}
+static u32 msi_verify_space(const u64 *a) {
+    MsiSession *s = msi_session(a[0]);
+    return s ? msi_check_space(s, 0) : 6;
+}
+// Enumerate a named component on the one writable guest drive. A fresh
+// file needs no backup or temporary guest allocation. Machine cache
+// costs for the whole installation are outside this model.
+static u32 msi_component_cost(unsigned id, const u64 *a) {
+    MsiSession *s = msi_session(a[0]);
+    if (!s)
+        return 6;
+    if (!a[4] || !a[5] || !a[6] || !a[7])
+        return 87;
+    if (s->cost_step != CostDone || !s->space_checked)
+        return 1626;
+    int wide = id == ApiMsiEnumComponentCostsW;
+    if (!a[1] || !load(a[1], wide ? 2 : 1))
+        return 50;
+    int state = (int)(u32)a[3];
+    if (state != -1 && state != 2 && state != 3 && state != 4 && state != 5)
+        return 87;
+    MsiData *db = msi_books + s->index;
+    MsiTable *components = msi_table(db, MSI_LITERAL("Component"));
+    if (!components || !components->data || components->rows > ChoiceComponents)
+        return MsiInvalid;
+    unsigned row;
+    u32 status = msi_selection_index(db, components, a[1], wide, 1607, &row);
+    if (status)
+        return status;
+    if ((u32)a[2])
+        return 259;
+    int local = state == 3 || (state == 5 && (s->cost_enabled & (1ull << row)));
+    static const u16 drive[] = {'C', ':'};
+    status = msi_copy_text(drive, 2, wide, a[4], a[5]);
+    save(a[6], 4, local ? s->component_sectors[row] : 0);
+    save(a[7], 4, 0);
+    return status;
 }
 static u32 msi_feature_cost(unsigned id, const u64 *a) {
     MsiSession *s = msi_session(a[0]);
@@ -116,8 +163,6 @@ static u32 msi_feature_cost(unsigned id, const u64 *a) {
         save(a[4], 4, state >= 2 && state <= 4 ? MsiNull : 0);
         return 0;
     }
-    if (state == 4)
-        return 50;
     unsigned root = 1u << index;
     unsigned wanted = tree == 2 ? s->choices.path[index] : root;
     if (tree == 1)
