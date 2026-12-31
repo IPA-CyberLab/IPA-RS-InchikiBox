@@ -1,0 +1,11 @@
+LIBRARY GDI32.dll
+EXPORTS
+CreateCompatibleDC
+CreateDIBSection
+DeleteDC
+DeleteObject
+GdiFlush
+SelectObject
+SetStretchBltMode
+SetDIBitsToDevice
+StretchDIBits

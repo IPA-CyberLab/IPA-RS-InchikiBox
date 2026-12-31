@@ -32,9 +32,13 @@ static int enum_mode(const u64 *a, unsigned unit, int extended) {
         return error(87);
     if (extended && ((u32)a[3] & ~6u))
         return error(50); // EDS_RAWMODE and EDS_ROTATEDMODE see the same one mode.
-    unsigned name = 32 * unit, size = 92 + 2 * name;
-    if (load(a[2] + name + 4, 2) != size)
+    // The non-Ex function writes only through dmDisplayFrequency,
+    // even with a full DEVMODE. Ex accepts both public layouts.
+    unsigned name = 32 * unit, base = 60 + 2 * name;
+    unsigned capacity = load(a[2] + name + 4, 2);
+    if (capacity != base && capacity != base + 32)
         return error(87);
+    unsigned size = extended ? capacity : base;
     if (load(a[2] + name + 6, 2))
         return error(50); // No driver-private data.
     if (a[0] && !display_name(a[0], unit, adapter_name))
@@ -50,9 +54,10 @@ static int enum_mode(const u64 *a, unsigned unit, int extended) {
     encode(out + name, 2, 0x401);
     encode(out + name + 2, 2, 1);
     encode(out + name + 4, 2, size);
-    // Position (0,0), default orientation and scaling, 32 bpp, resolution,
-    // progressive scan and the virtual display's default refresh rate.
-    encode(out + name + 8, 4, 0x207c00a0);
+    // The enumerable mode reports format, geometry, frequency, scan
+    // flags and orientation. Current and saved also include position
+    // and fixed output mode (default scaling).
+    encode(out + name + 8, 4, which ? 0x207c00a0 : 0x007c0080);
     unsigned bits = 40 + 2 * name;
     encode(out + bits, 4, AdapterDepth);
     encode(out + bits + 4, 4, ScreenWidth);

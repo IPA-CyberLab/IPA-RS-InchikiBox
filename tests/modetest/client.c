@@ -2,13 +2,12 @@
 // error expectations are required of an unrelated Windows machine.
 #include "../modeshape/display.h"
 API D GetLastError(void);
-static int mode(D x, D y) {
-    return a.size == sizeof a && w.size == sizeof w && !a.extra && !w.extra &&
-           a.fields == w.fields && (a.fields & 0x7c0000) == 0x7c0000 && a.width == x &&
-           w.width == x && a.height == y && w.height == y && !a.x && !w.x && !a.y && !w.y &&
-           !a.orientation && !w.orientation && a.bits == 32 && w.bits == 32 && a.frequency == 0 &&
-           w.frequency == 0 && !a.flags && !w.flags && same(adapterA.name, w.name) &&
-           same(a.name, adapterW.name);
+static int mode(D x, D y, D suffix, D fields) {
+    return a.size == 124 + suffix && w.size == 188 + suffix && !a.extra && !w.extra &&
+           a.fields == fields && w.fields == fields && a.width == x && w.width == x &&
+           a.height == y && w.height == y && !a.x && !w.x && !a.y && !w.y && !a.orientation &&
+           !w.orientation && a.bits == 32 && w.bits == 32 && a.frequency == 0 && w.frequency == 0 &&
+           !a.flags && !w.flags && same(adapterA.name, w.name) && same(a.name, adapterW.name);
 }
 void start(void) {
     D x = GetSystemMetrics(0), y = GetSystemMetrics(1);
@@ -36,11 +35,27 @@ void start(void) {
     CHECK(!EnumDisplaySettingsW(0, -1, &w) && GetLastError() == 87, 10);
     a.size = sizeof a;
     w.size = sizeof w;
-    CHECK(EnumDisplaySettingsA(0, -1, &a) && EnumDisplaySettingsW(0, -2, &w) && mode(x, y), 11);
+    a.suffix[0] = w.suffix[7] = 0xfedcab98;
+    CHECK(EnumDisplaySettingsA(0, -1, &a) && EnumDisplaySettingsW(0, -2, &w) &&
+              mode(x, y, 0, 0x207c00a0) && a.suffix[0] == 0xfedcab98 && w.suffix[7] == 0xfedcab98,
+          11);
     a.width = w.width = 0;
     CHECK(EnumDisplaySettingsExA("\\\\.\\display1", 0, &a, 2) &&
-              EnumDisplaySettingsExW(adapterW.name, 0, &w, 4) && mode(x, y),
+              EnumDisplaySettingsExW(adapterW.name, 0, &w, 4) && mode(x, y, 0, 0x7c0080) &&
+              a.suffix[0] == 0xfedcab98 && w.suffix[7] == 0xfedcab98,
           12);
+    a.size = sizeof a;
+    w.size = sizeof w;
+    CHECK(EnumDisplaySettingsExA(0, -2, &a, 0) && EnumDisplaySettingsExW(0, -1, &w, 0) &&
+              mode(x, y, 32, 0x207c00a0) && !a.suffix[0] && !w.suffix[7],
+          24);
+    a.size = 123;
+    w.size = 221;
+    CHECK(!EnumDisplaySettingsA(0, -1, &a) && GetLastError() == 87 &&
+              !EnumDisplaySettingsExW(0, -1, &w, 0) && GetLastError() == 87,
+          25);
+    a.size = sizeof a;
+    w.size = sizeof w;
     w.width = a.width = 71;
     CHECK(!EnumDisplaySettingsA(0, 1, &a) && !EnumDisplaySettingsW(0, -3, &w), 13);
     CHECK(!EnumDisplaySettingsA(monitorA.name, -1, &a) &&

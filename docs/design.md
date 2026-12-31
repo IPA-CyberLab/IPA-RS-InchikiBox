@@ -4370,9 +4370,9 @@ Windows 11 26H2 を想定し 2026-12-31 に確認した資料は [WTSEnumerateSe
 
 2026-12-31。Windows 11 26H2 向けに Microsoft Learn Win32 の [EnumDisplayDevicesW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enumdisplaydevicesw)、[DISPLAY_DEVICEW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-display_devicew)、[EnumDisplaySettingsW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enumdisplaysettingsw)、[EnumDisplaySettingsExW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enumdisplaysettingsexw)、[DEVMODEW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-devmodew)、[GetDeviceCaps](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getdevicecaps) を参照。
 
-主画面は既存の GetMonitorInfo と共通の `\\.\DISPLAY1`。その下に Monitor0 が 1 台ある。名前の比較は合成した ASCII 範囲で大文字小文字を区別しない。ホストの画面情報は照会しない。DISPLAY_DEVICE の A / W は 424 / 840 バイト、DEVMODE は 156 / 220 バイト。完全な公開構造体に限りゲストの各フィールドを明示的に読み書きする。モニターの PnP インターフェイス名、ドライバー固有データ、未定義のフラグは未対応とする。
+主画面は既存の GetMonitorInfo と共通の `\\.\DISPLAY1`。その下に Monitor0 が 1 台ある。名前の比較は合成した ASCII 範囲で大文字小文字を区別しない。ホストの画面情報は照会しない。DISPLAY_DEVICE の A / W は 424 / 840 バイト、DEVMODE は A が 124 / 156、W が 188 / 220 バイト。EnumDisplaySettings は dmDisplayFrequency まで返し、長い構造体の末尾 32 バイトを保持する。Ex は指定されたサイズで返す。モニターの PnP インターフェイス名、ドライバー固有データ、未定義のフラグは未対応とする。
 
-起動時の表示設定が 1 種類のため、番号 0、現在値と既定値は同じ。位置は (0, 0)、回転・拡縮なし。作業領域や接続端末の色深度には依存しない。GetDeviceCaps は有効な DC について表示機器の種類、表示寸法とデスクトップ寸法、32 ビット、1 面、色数区分、96 DPI、機器の既定更新頻度を返す。メモリー DC に選択中の画像形式は GetObject で別に調べる。動的なモード変更、実測の物理寸法、ほかの能力番号には未対応。
+起動時の表示設定が 1 種類のため、番号 0、現在値と既定値の画素寸法は同じ。番号 0 では位置と固定出力のフラグを立てない。位置は (0, 0)、回転・拡縮なし。作業領域や接続端末の色深度には依存しない。GetDeviceCaps は有効な DC について表示機器の種類、表示寸法とデスクトップ寸法、32 ビット、1 面、色数区分、96 DPI、機器の既定更新頻度を返す。メモリー DC に選択中の画像形式は GetObject で別に調べる。動的なモード変更、実測の物理寸法、ほかの能力番号には未対応。
 
 ### ビットマップの行の読み書き
 
@@ -4384,7 +4384,7 @@ Windows 11 26H2 を想定し 2026-12-31 に確認した資料は [WTSEnumerateSe
 
 2026-12-31。Windows 11 26H2 向けに [StretchDIBits](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-stretchdibits)、[SetDIBitsToDevice](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-setdibitstodevice)、[BITMAPINFO](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-bitmapinfo) を確認。入力画像の複製を作らず、同期呼び出し中に検証したゲストのバイト列を既存の拡縮処理から読み取る。入力にハンドルを発行しない。描画先がウィンドウなら従来どおりブローカーが許可する領域だけを更新する。直接描画でも既存の描画量の上限を適用する。
 
-24 / 32 ビット無圧縮、色指定 DIB_RGB_COLORS、40 バイトのヘッダー、縦横最大 2,048。StretchDIBits は正の矩形と SRCCOPY、SetDIBitsToDevice は画像の一部の走査行を渡す場合に対応する。画像の高さの符号と矩形の大きさの符号は別に扱う。反転する矩形、範囲外の切り出し、カラーインデックス、描画先と入力画素の重複は拒否する。Windows での切り出し時の戻り値などは比較対象。
+24 / 32 ビット無圧縮、色指定 DIB_RGB_COLORS、40 バイトのヘッダー、縦横最大 2,048。StretchDIBits は正の矩形と SRCCOPY、SetDIBitsToDevice は画像の一部の走査行を渡す場合に対応する。画像の高さの符号と矩形の大きさの符号は別に扱う。反転する矩形、範囲外の切り出し、カラーインデックス、描画先と入力画素の重複は拒否する。原点からの等倍転送は先頭の指定行数を使う。拡縮時の転送元 Y と部分転送の開始行は下端基準で、行の並びだけを高さの符号から求める。下から格納した帯が要求領域の上に出る場合の戻り値は、上にはみ出した行を引く。これらは 26100.34034 の自作試験での観測に基づく。原点以外の等倍転送と転送先のクリップを dibedge で別途比較する。
 
 ### 仮想画面のデバイス情報
 

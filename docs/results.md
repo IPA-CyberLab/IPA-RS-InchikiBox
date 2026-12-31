@@ -5210,3 +5210,11 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 | ARM64 | ARM64 | 自作インタープリター | 88 | 1191181.5 | 1277.5 | 1532 |
 
 [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52938439189/job/163898329612) の `dibrows` は修正後の 81 項目、`wtsremote` は 1 バイト幅の真偽値と一致。`modeshape` のサイズ条件は Server x64 と同じく不一致。[2e74aa29](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52942690675/job/163912580496) と [f4e9c741](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52944455363/job/163918458179) の Server 2025 x64 で `ifshape` の値が一致し、`dibcut` と `modesize` の差は同じ形で再現。後者のジョブでは `ifname` の 12 項目も一致した。`ipdefaults` は IF 取得の関係式が一致した一方、初期化時にゼロ 30 バイトと 0xff 138 バイト。手元では全 168 バイトがゼロなので [ipinit](../tests/ipinit/SHA256SUMS) で各位置の比較を追加した。
+
+### 表示モードの出力範囲とビットマップの部分転送
+
+2026-12-31。[Windows Server 2025 x64 26100.34034](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52944455363/job/163918458179) の `modeshape`、`modebytes`、`modesize`、`dibscale`、`dibcut` の全出力に手元の Linux x64 上の x64 / ARM64 PE が修正後に一致。`modesize` と `dibcut` は [前回](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52942690675/job/163912580496) とも同じ。日本語版 26H2 の確認は未了。
+
+`tools/host && tests/display-modes && tests/bitmap-paint && tests/bitmap-rows` で再現する。画面サイズ 6 種の A / W、短い領域と拡張領域、末尾の番兵、上向きと下向きの画像を検査した。`dibedge` は両 PE の切り出し・クリップ 24 例で戻り値と画素を記録。追加の単体試験では帯が要求範囲に重ならないときに描画先が変わらないことも確認した。Linux ARM64 用本体は手元ではクロスビルドまで。
+
+`8590312f` の [両 Linux ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52947474320) は手順書内の一時ディレクトリー設定の検査で中断。通信モニターの例の先頭に環境設定と失敗時の終了を加え、`tests/workspace-env` で再検査した。

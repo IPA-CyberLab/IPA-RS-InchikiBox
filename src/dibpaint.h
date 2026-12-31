@@ -26,9 +26,12 @@ static unsigned paint_dib(unsigned id, ContextDC *dst, const u64 *a) {
         return error(50); // Mirrored DIB rectangles are not implemented.
     if (w > 32767 || h > 32767 || sx < 0 || sy < 0 || sw > width - sx || sh > height - sy)
         return error(87);
-    // Convert both a crop and an optional input band to top-left pixel
-    // coordinates. For SetDIBitsToDevice the input holds only cLines.
-    if (signed_height > 0)
+    // A direct copy from the DIB origin uses its first sh rows.
+    // Otherwise the source Y coordinate counts from the lower edge,
+    // including when the array itself is top-down.
+    int direct = stretch && !sx && !sy && w == sw && h == sh;
+    int result = direct ? sh : height;
+    if (!direct || signed_height > 0)
         sy = height - sy - sh;
     int count = height;
     if (!stretch) {
@@ -36,7 +39,12 @@ static unsigned paint_dib(unsigned id, ContextDC *dst, const u64 *a) {
         if (!lines || start >= (unsigned)height || lines > (unsigned)height - start)
             return error(87);
         count = lines;
-        int first = signed_height < 0 ? (int)start : height - (int)start - count;
+        // Only cLines are supplied. Their bottom-relative position
+        // does not depend on the byte order within that band.
+        int first = height - (int)start - count;
+        result = count;
+        if (signed_height > 0 && first < sy)
+            result -= sy - first;
         int begin = sy > first ? sy : first;
         int end = sy + sh < first + count ? sy + sh : first + count;
         if (end <= begin)
@@ -60,5 +68,5 @@ static unsigned paint_dib(unsigned id, ContextDC *dst, const u64 *a) {
     ContextDC from = {.bitmap = &format};
     RasterArea input = {.dc = &from, .bits = &format, .packed = packed};
     u64 args[] = {a[0], dx, dy, w, h, 0, sx, sy, sw, sh, 0x00cc0020};
-    return scaled_transfer(id, dst, args, &input) ? sh : 0;
+    return scaled_transfer(id, dst, args, &input) ? result : 0;
 }

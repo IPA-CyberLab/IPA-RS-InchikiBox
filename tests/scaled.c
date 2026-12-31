@@ -125,6 +125,23 @@ static void packed_transfer(void) {
     args[2] = 0x7fffffff;
     CHECK(!graphics_api(ApiStretchDIBits, args));
     CHECK(raw_pixel(to->bitmap, 3, 3) == 0x42372c);
+    // A top-down direct copy starts at array row zero. A scaled
+    // subrectangle instead measures ySrc from the bottom.
+    encode(p + 8, 4, (u32)-2);
+    u64 cut[13] = {to->id, 0, 0, 2, 1, 0, 0, 2, 1, base, base + 80, 0, 0xcc0020};
+    CHECK(graphics_api(ApiStretchDIBits, cut) == 1);
+    CHECK(raw_pixel(to->bitmap, 0, 0) == decode(sample, 3));
+    cut[3] = 4;
+    CHECK(graphics_api(ApiStretchDIBits, cut) == 2);
+    CHECK(raw_pixel(to->bitmap, 0, 0) == decode(sample + 8, 3));
+    // The upper scanline is outside the requested lower rectangle.
+    cut[3] = 2;
+    cut[7] = 1;
+    CHECK(!graphics_api(ApiSetDIBitsToDevice, cut));
+    CHECK(raw_pixel(to->bitmap, 0, 0) == decode(sample + 8, 3));
+    cut[7] = 0;
+    CHECK(graphics_api(ApiSetDIBitsToDevice, cut) == 1);
+    CHECK(raw_pixel(to->bitmap, 0, 0) == decode(sample, 3));
     pixel_capacity = saved;
 }
 static void screen_transfer(void) {

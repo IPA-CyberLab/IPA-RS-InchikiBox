@@ -394,6 +394,7 @@ build/seat --workspace web "$dir" 8841
 左の x64 と右の ARM64 で同じ Windows アプリを動かす。IPv4 は 127.0.0.1、IPv6 は ::1 のセッション内通信を使う。外部への疎通や VPN は試験しない。配布物からの操作は [RDP](rdp.md) を参照。ソースからブラウザー用に起動する例を示す。
 
 ```bash
+source tools/workspace-env || exit 1
 tools/host
 dir=$(mktemp -d)
 build/inchiki --create-state "$dir/net.ibs"
