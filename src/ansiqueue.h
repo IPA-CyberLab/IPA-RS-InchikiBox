@@ -1,7 +1,17 @@
 // A stored MSG uses UTF-16. Narrow readers can take two bytes for one
 // character. In the opposite direction, an unfinished byte pair belongs
 // to the thread, delivery path and destination that received the lead.
-enum { WmSysChar = 0x106 };
+enum { WmSysChar = 0x106, ImeCharacter = 0x286 };
+// Unlike WM_CHAR, the ANSI WM_IME_CHAR carries the lead byte and
+// trail byte together in one word. Neither consumes a pending lead.
+static int packed_ime_character(u64 *wp) {
+    u8 pair[2];
+    unsigned n = *wp > 0xffff ? 0 : encode_sjis(*wp, pair);
+    if (!n)
+        return error(1113);
+    *wp = n == 1 ? pair[0] : (pair[0] << 8) | pair[1];
+    return 1;
+}
 enum { CharSend, CharPost, CharThreadPost, CharDispatch, CharPrevious, CharPathCount };
 typedef struct {
     u64 hwnd, proc;
@@ -14,6 +24,17 @@ static int character_message(u32 msg) {
 }
 enum { CharError = -1, CharPending, CharComplete };
 static int ansi_character(unsigned path, u64 hwnd, u64 proc, u32 msg, u64 *wp) {
+    if (msg == ImeCharacter) {
+        u8 bytes[2] = {*wp > 255 ? *wp >> 8 : *wp, *wp};
+        unsigned used, n = *wp > 255 ? 2 : 1;
+        u32 code = decode_sjis(bytes, n, &used);
+        if (*wp > 0xffff || used != n || code > 0xffff) {
+            error(1113);
+            return CharError;
+        }
+        *wp = code;
+        return CharComplete;
+    }
     if (!character_message(msg))
         return CharComplete;
     PartialCharacter *state = &partial_chars[running][path];

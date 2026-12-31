@@ -115,6 +115,10 @@ static u64 to_ansi_proc(GuestWindow *w, u64 proc, u32 msg, u64 wp, u64 lp) {
         if (!temp)
             return 0;
         encode_window_label(text, n / 2, access_at(temp, n + 1, W), n + 1);
+    } else if (msg == ImeCharacter) {
+        if (!packed_ime_character(&wp))
+            return 0;
+        return invoke_procedure(w, proc, msg, wp, lp);
     } else if (character_message(msg)) {
         u8 bytes[2];
         unsigned n = encode_sjis((u16)wp, bytes);
@@ -176,6 +180,12 @@ static u64 default_ansi(const u64 *a) {
     if (!w || w->owner != running)
         return error(1400);
     unsigned msg = a[1];
+    if (msg == ImeCharacter) {
+        u64 code = a[2];
+        if (ansi_character(CharDispatch, w->hwnd, w->proc, msg, &code) != CharComplete)
+            return 0;
+        return window_api(ApiDefWindowProcW, (u64[]){a[0], msg, code, a[3]});
+    }
     if (msg == WmGetText || msg == WmTextLength) {
         unsigned units = 0;
         while (units < 63 && w->title[units])

@@ -149,6 +149,8 @@ static void dequeue_item(MessageQueue *q, unsigned i) {
 static u64 remove_message(unsigned i, u64 destination, int peek, int remove, int ansi) {
     MessageQueue *q = &queues[running];
     Posted item = q->items[i];
+    if (ansi && item.message == ImeCharacter && !packed_ime_character(&item.wp))
+        return peek ? 0 : WaitFailed;
     if (character_message(item.message) && !inspect_character(ansi, &item.wp, &item.trail))
         return peek ? 0 : WaitFailed;
     write_message(q, item, destination);

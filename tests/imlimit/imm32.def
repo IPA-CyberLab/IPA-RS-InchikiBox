@@ -1,0 +1,9 @@
+LIBRARY IMM32.dll
+EXPORTS
+ImmSetCompositionStringW
+ImmGetCompositionStringW
+ImmNotifyIME
+ImmGetCandidateListW
+ImmGetContext
+ImmSetOpenStatus
+ImmReleaseContext

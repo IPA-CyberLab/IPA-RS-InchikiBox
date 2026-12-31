@@ -992,6 +992,9 @@ static u64 window_api(unsigned id, const u64 *a) {
         return move_window(&window, id, a);
     case ApiDefWindowProcW:
         switch ((u32)a[1]) {
+        case ImeComposition:
+        case ImeCharacter:
+            return ime_default(w, a);
         case WmMouseActivate:
             return 1; // MA_ACTIVATE: activate and deliver the button message.
         case WmNcHitTest:

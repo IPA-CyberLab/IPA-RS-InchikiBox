@@ -464,9 +464,17 @@ static u64 edit_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
         edit_delete(c, 0, 1);
         return 0;
     case ImeComposition:
-        if ((l & ResultString) && ime_window() == c->hwnd && !(c->style & EReadOnly))
-            edit_replace(c, EReplace, 1, ime.result.text, ime.result.to[ime.result.count]);
-        else
+        if ((l & ResultString) && ime.result_window == c->hwnd) {
+            // A parent notification may start a new composition.
+            u16 committed[KanaLimit];
+            unsigned n = ime.result.to[ime.result.count];
+            memcpy(committed, ime.result.text, n * 2);
+            ime.result_window = 0;
+            if (!(c->style & EReadOnly))
+                edit_replace(c, EReplace, 1, committed, n);
+            else
+                change_control(c);
+        } else
             change_control(c);
         return 0;
     case ImeStart:

@@ -4705,3 +4705,11 @@ ReadConsoleOutputCharacterA/W は、指定したセル範囲で切れた全角�
 [キャレット](https://learn.microsoft.com/en-us/windows/win32/menurc/about-carets)（2020-08-19）、[GUITHREADINFO](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-guithreadinfo)（2021-04-02）、[GetCaretPos](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getcaretpos)（2024-02-22）、[EM_POSFROMCHAR](https://learn.microsoft.com/en-us/windows/win32/controls/em-posfromchar)（2022-11-19）、[EM_SETSEL](https://learn.microsoft.com/en-us/windows/win32/controls/em-setsel) と [EM_SCROLLCARET](https://learn.microsoft.com/en-us/windows/win32/controls/em-scrollcaret)（2020-12-11）を参照。
 
 単一行・複数行の編集欄はフォーカス獲得時にキューのキャレットを取得し、親への通知前に位置を更新する。位置の計算は文字位置照会と共通で、行送り、字幅、タブ、余白、スクロール、変換中の文字幅を使う。編集欄の色付きの線は子の DC で描き、仲介側には論理領域と空の描画領域を送って二重描画を避ける。HideCaret の重複、明示的な破棄、再フォーカスを区別。自動取得は IB16 指定のヘッドレスと可動ウィンドウが対象。固定タイルは従来の欄内描画のみ。逆向きの EM_SETSEL は引数の終端と昇順範囲の終端が異なる。既存の editkeys で右移動の結果が変わるため、昇順範囲の終端を使う挙動を維持し、新しい直接照会の結果と別に比較する。
+
+### IME へアプリから読みと表示文字列を渡す
+
+Microsoft の [ImmSetCompositionStringW](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immsetcompositionstringw) と [A](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immsetcompositionstringa)（2023-02-09）、[ImmGetCompositionStringW](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immgetcompositionstringw)（2024-11-20）、[ImmNotifyIME](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immnotifyime)（2022-08-09）、[Composition String](https://learn.microsoft.com/en-us/windows/win32/intl/composition-string)、[WM_IME_COMPOSITION](https://learn.microsoft.com/en-us/windows/win32/intl/wm-ime-composition)（2021-01-07）、[WM_IME_CHAR](https://learn.microsoft.com/en-us/windows/win32/intl/wm-ime-char)（2022-08-04）を参照。
+
+開いている自作の日本語 IME に SCS_SETSTR を実装した。W も長さはバイト数で受け取る。入力は CP932 か CP932 で表現できる BMP 文字を各 64 単位までとし、超過分は文字境界で切る。片側を省略した場合は同じ値で補う。指定された読みを先頭に保持し、続くローマ字の入力、削除、変換を同じ制限内で処理する。変換操作なしで確定するとアプリが指定した表示文字列を保つ。この挙動と辞書の順位は自作 IME の設定。
+
+両方の入力と通知キューの空きを検査してから状態を変更する。入力コンテキストを保持する UI スレッド以外の操作は拒否。EDIT は確定時の文字列を写して置換する。通常のウィンドウでは、確定通知を既定の手続きに渡した場合に WM_IME_CHAR を送り、未処理分を WM_CHAR としてキューへ渡す。ANSI の WM_IME_CHAR は上位バイトが先頭の 1 通知で受け取り、WM_CHAR の受信時に別々のバイトに分ける。常駐する既定 IME ウィンドウの見た目、全角英数字モード、外部の辞書や学習データは範囲外。

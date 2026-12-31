@@ -31,8 +31,8 @@ enum {
     ModeKatakana = 0x1b
 };
 static struct {
-    unsigned refs, key, raw, variant, delta, mode;
-    u64 target, key_window;
+    unsigned refs, key, raw, prefix, variant, delta, mode;
+    u64 target, key_window, result_window;
     int open, visible, initialized;
     char roman[KanaLimit];
     KanaPhrase composition, result;
@@ -70,20 +70,34 @@ static void ime_close_list(void) {
         ime_notice(ClosedChoices);
     }
 }
+// The prefix is a reading supplied by the application. The remainder
+// holds actual roman keystrokes. One shared budget bounds the two.
+static void ime_render(int final) {
+    if (!ime.prefix) {
+        kana_phrase(&ime.composition, ime.roman, ime.raw, final, ime.variant);
+        return;
+    }
+    unsigned n = kana_reading(ime.roman + ime.prefix, ime.raw - ime.prefix,
+                              ime.composition.reading + ime.prefix, final);
+    kana_clauses(&ime.composition, ime.prefix + n, ime.variant);
+}
 static int ime_end(int commit) {
     if (!ime.raw)
         return error(87);
     if (!ime_room(2 + ime.visible))
         return 0;
     ime_close_list();
+    ime.result_window = commit ? ime_window() : 0;
     if (commit) {
-        if (!ime.composition.converted)
-            kana_phrase(&ime.composition, ime.roman, ime.raw, 1, ime.variant);
+        // Preserve an explicitly supplied display string when no
+        // roman tail needs to be finalized.
+        if (!ime.composition.converted && ime.raw > ime.prefix)
+            ime_render(1);
         ime.result = ime.composition;
     } else
         memset(&ime.result, 0, sizeof ime.result);
     memset(&ime.composition, 0, sizeof ime.composition);
-    ime.raw = ime.variant = ime.delta = 0;
+    ime.raw = ime.prefix = ime.variant = ime.delta = 0;
     post(ime_window(), ImeComposition, 0, commit ? CommitData : 0);
     return post(ime_window(), ImeEnd, 0, 0);
 }
@@ -129,6 +143,7 @@ static int ime_update(const KanaPhrase *old) {
         ime_close_list();
     return post(ime_window(), ImeComposition, 0, CompositionData);
 }
+#include "immset.h"
 static int ime_select(unsigned index, int advance) {
     if (!ime.composition.converted || (!advance && !ime.visible))
         return error(87);
@@ -173,8 +188,8 @@ static int ime_keystroke(unsigned key) {
             ime.variant = plain;
         else if (ime.raw == 1)
             return ime_end(0);
-        else
-            ime.raw--;
+        else if (--ime.raw < ime.prefix)
+            ime.prefix = ime.raw;
     } else {
         if (ime.raw == KanaLimit)
             return error(122);
@@ -183,9 +198,10 @@ static int ime_keystroke(unsigned key) {
         ime.variant = plain;
         ime.roman[ime.raw++] = key == 0xbd ? '-' : key == 0xbc ? ',' : key == 0xbe ? '.' : key + 32;
     }
+    ime.result_window = 0;
     ime.result.count = 0;
     ime.result.from[0] = ime.result.to[0] = 0;
-    kana_phrase(&ime.composition, ime.roman, ime.raw, ime.variant == 1 || key == 0x76, ime.variant);
+    ime_render(ime.variant == 1 || key == 0x76);
     return ime_update(&old);
 }
 static u64 post_translation(u64 hwnd, u32 msg, u64 key, u64 detail) {
@@ -245,7 +261,7 @@ static u64 ime_api(unsigned id, const u64 *a) {
         ime.refs--;
         return 1;
     }
-    if (!window.hwnd || a[0] != InputContext || !ime.refs) {
+    if (!window.hwnd || window.owner != running || a[0] != InputContext || !ime.refs) {
         error(InvalidHandle);
         return id == ApiImmGetCompositionStringW || id == ApiImmGetCompositionStringA ? 0xfffffffeu
                                                                                       : 0;
@@ -302,6 +318,9 @@ static u64 ime_api(unsigned id, const u64 *a) {
         default:
             return error(50);
         }
+    case ApiImmSetCompositionStringA:
+    case ApiImmSetCompositionStringW:
+        return ime_set_string(a, id == ApiImmSetCompositionStringA);
     case ApiImmGetCompositionStringA:
     case ApiImmGetCompositionStringW:
         return ime_data(a, id == ApiImmGetCompositionStringA);
@@ -316,15 +335,49 @@ static u64 ime_api(unsigned id, const u64 *a) {
     }
 }
 
+// The private IME has already updated its composition when the
+// notification reaches the window. If the application delegates
+// committed text to DefWindowProc, deliver each unit through its
+// window procedure, which may consume it or defer to WM_CHAR.
+static u64 ime_default(GuestWindow *w, const u64 *a) {
+    u64 hwnd = w->hwnd;
+    if (w->owner != running)
+        return error(5);
+    if ((u32)a[1] == ImeCharacter) {
+        if (a[2] > 0xffff)
+            return error(1113);
+        post(hwnd, Character, a[2], a[3]);
+        return 0;
+    }
+    if ((u32)a[3] & ~(CompositionData | CommitData))
+        return error(50);
+    if (!(a[3] & ResultString))
+        return 0;
+    if (ime.result_window != hwnd)
+        return error(87);
+    unsigned n = ime.result.to[ime.result.count];
+    if (!ime_room(n))
+        return 0;
+    u16 result[KanaLimit];
+    memcpy(result, ime.result.text, 2 * n);
+    // A nested callback can start another composition, swap the
+    // window procedure, or destroy the original target.
+    ime.result_window = 0;
+    for (unsigned i = 0; i < n && w->hwnd == hwnd; i++)
+        call_target(w, ImeCharacter, result[i], 1);
+    return 0;
+}
 static void release_ime(GuestWindow *w) {
     if (w->ime_refs > ime.refs)
         fail("input context reference count", w->hwnd);
     ime.refs -= w->ime_refs;
     w->ime_refs = 0;
+    if (ime.result_window == w->hwnd)
+        ime.result_window = 0;
     if (ime.key_window == w->hwnd)
         ime.key_window = ime.key = 0;
     if (ime.target == w->hwnd) {
-        ime.target = ime.raw = ime.variant = ime.delta = ime.visible = 0;
+        ime.target = ime.raw = ime.prefix = ime.variant = ime.delta = ime.visible = 0;
         memset(&ime.composition, 0, sizeof ime.composition);
         memset(&ime.result, 0, sizeof ime.result);
     }

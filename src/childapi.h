@@ -351,6 +351,9 @@ static u64 create_child(const u64 *a, WindowClass *klass) {
 }
 static u64 child_default(GuestWindow *c, const u64 *a) {
     switch ((u32)a[1]) {
+    case ImeComposition:
+    case ImeCharacter:
+        return ime_default(c, a);
     case WmSysKeyDown:
     case WmSysKeyUp:
     case WmSysChar:

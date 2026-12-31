@@ -72,7 +72,7 @@ static unsigned kana_reading(const char *s, unsigned n, u16 *out, int finalize) 
 }
 
 // All internal offsets are UTF-16 units. Input is limited to the BMP rules
-// above. A surface form must fit within its reading to keep this bound.
+// above. Dictionary output never exceeds the length of its reading.
 typedef struct {
     u16 reading[KanaLimit], text[KanaLimit];
     u8 from[KanaLimit + 1], to[KanaLimit + 1], choice[KanaLimit];
@@ -135,9 +135,7 @@ static void kana_render(KanaPhrase *p) {
 }
 // Longest match, keeping a consecutive unrecognized run as one clause.
 // No external IME dictionary or locale state participates in conversion.
-static void kana_phrase(KanaPhrase *p, const char *raw, unsigned length, int final,
-                        unsigned variant) {
-    unsigned n = kana_reading(raw, length, p->reading, final);
+static void kana_clauses(KanaPhrase *p, unsigned n, unsigned variant) {
     p->count = p->target = p->from[0] = 0;
     p->converted = variant == 1;
     for (unsigned i = 0; i < n;) {
@@ -155,6 +153,10 @@ static void kana_phrase(KanaPhrase *p, const char *raw, unsigned length, int fin
         p->from[++p->count] = i;
     }
     kana_render(p);
+}
+static void kana_phrase(KanaPhrase *p, const char *raw, unsigned length, int final,
+                        unsigned variant) {
+    kana_clauses(p, kana_reading(raw, length, p->reading, final), variant);
 }
 enum { KanaAlternatives = 3 };
 typedef struct {
