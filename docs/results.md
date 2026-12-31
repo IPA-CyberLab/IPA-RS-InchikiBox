@@ -4807,3 +4807,7 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 手元 Linux x64 で `tests/pnp-devices --measure`、`tests/devices`、`tests/driver-service` が通過。最適化前のホストビルドでも一覧と属性を検査した。[自作 SYS](../tests/ifacedriver/props.c) と `ifacekeys` の 4 組で、開始前は有効な名前がなく非アクティブを含めると 1 個、取り外し直前は有効な名前が 1 個だった。有効属性は 0 から 255 に変わり、初回取得した空の一覧は有効化後も空。未登録クラス、必要サイズ、同時に保持した別の領域、列挙した名前での再照会と解放も確認した。SYS の実行は専用インタープリター内のみ。
 
 別の比較として `5947f18d` の [Actions 52894802468](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52894802468) で [keynone](../tests/keynone/client.c) を実行した。Windows Server 2025 x64 のジョブ `163755276586` と Windows 11 ARM64 の `163755276184` で、空の情報セットに対するノード属性の 4 回の照会はいずれも `87,1,1` だった。エラー 87 かつサイズと種類の初期値が維持され、両 PE と独自実装で一致した。以降は参照試験もこの値を照合する。日本語版の対象ビルドは未検証。
+
+### タグ付き領域を使う仮想 SYS
+
+手元 Linux x64 の `tests/pnp-devices --measure` は 24 組の並行試験と従来の 20 組の個別計測が完了。新しい [pooldriver](../tests/pooldriver/props.c) は並行試験側の 4 組。8 枠の同時確保、満杯時の失敗、解放と再確保、境界整列、タグありとなしの解放、開始と取り外しの両時点での内容、アンロード時の最後の解放を確認した。4 GiB を超える指定も小さな値に丸めずに拒否した。`tests/devices`、`tests/driver-service` も通過。実機のカーネル、ページングや割り込みは試験に含めない。

@@ -4217,3 +4217,7 @@ Windows 11 26H2 日本語の Win64 ABI を対象に、2026-12-31 に以下を確
 - [IoGetDeviceInterfaces](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-iogetdeviceinterfaces) のクラス、任意の PDO、非アクティブを含む指定で選ぶ。空なら UTF-16 の NUL 1 個、該当すれば名前の後に NUL 2 個を返す。結果は呼び出し単位のコピーで、後から有効状態が変わっても保持する。
 - [IoGetDeviceInterfacePropertyData](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-iogetdeviceinterfacepropertydata) は Windows 8 以降の 8 引数。登録済みの名前を照合し、有効状態とクラス GUID をアプリと同じ属性定義から返す。中立と日本語を扱う。既定ロケール、予約フラグ、未対応属性、短い領域を区別する。
 - [ExFreePool](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-exfreepool) はドライバーの仮想アドレス空間内で割り当てた先頭だけを受け取る。解放時に内容を消し、マッピングの参照範囲を閉じる。既存の非実行領域に 256 バイトずつ 8 枠を設け、要求サイズをゲスト外で管理する。枠が埋まれば資源不足、アンロード後に残れば診断する。実機のプール管理、IRQL の遷移やバスの並行列挙は未検証。
+
+### 仮想カーネルのタグ付きメモリ
+
+2026-12-31。Windows 10 バージョン 2004 以降の [ExAllocatePool2](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-exallocatepool2) を Win64 の 64 ビットのフラグとサイズ、32 ビットのタグで受け取る。サイズは上限の判定を終えてから狭める。[POOL_FLAGS](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/pool_flags) の `POOL_FLAG_NON_PAGED` と `POOL_FLAG_PAGED` を個別に扱う。同期呼び出しだけのためともに仮想領域内の 16 バイト境界以上に配置し、要求部分をゼロ初期化する。非ページ領域の物理固定、割り込み下の挙動、実行可能な領域、明示的な未初期化やクォータは提供しない。非対応の例外送出指定は診断して停止し、未対応の種別、無効なサイズ、タグ 0 と枠不足には NULL を返す。[ExFreePoolWithTag](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-exfreepoolwithtag) は確保元のタグを照合し、`ExFreePool` でも解放できる。

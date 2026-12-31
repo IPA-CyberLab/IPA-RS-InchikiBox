@@ -1485,3 +1485,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 - 2026-12-31。`ifacekeys` と `ifacenone` のコード、宣言、インポート定義は自作 MIT。[設計に記載した公開資料](design.md#デバイスインターフェイスの属性) は互換に必要な定数と呼出規約の参照のみ。自作 PE は既存の Clang と LLD で `tools/abi-probe ifacekeys ifacenone` により各 ISA につき 1 回生成した。12 と 11 のインポートを宣言と両 PE で照合。SDK ライブラリ、CRT、外部の SYS やデータの追加なし。性能記録の TSV は独自試験の測定結果。
 
 - 2026-12-31。仮想カーネルの列挙とメモリ処理、共有した属性の宣言、`tests/ifacedriver` は自作 MIT。試験専用の SYS は既存の Ubuntu Clang、llvm-dlltool、LLD 18.1.3 で `tools/propdriver-probe --interface` を使い、両 ISA で 1 回ずつ生成した。インポートは自作の宣言どおり各 13 件。既存のアプリ PE のハッシュは維持した。外部ライブラリ、WDK、Windows のバイナリの追加なし。
+
+- 2026-12-31。ドライバーのタグ付き領域と `tests/pooldriver` は本プロジェクトの自作 MIT。`tools/propdriver-probe --pool` で既存の Ubuntu LLVM 18.1.3 を使い、自作の仮想デバイス試験用 SYS を各 ISA につき 1 回生成した。宣言と各 SYS のインポート 13 件の一致を確認。SYS は試験専用でサーバーの実行ファイルと利用者向け配布物に含めない。新しい第三者の部品はない。

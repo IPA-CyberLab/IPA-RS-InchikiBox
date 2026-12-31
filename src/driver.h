@@ -19,6 +19,7 @@ _Static_assert(0xd0 + 2 * 0x48 <= 0x200 && 0x2200 + KernelSlots * KernelSlotByte
 static struct {
     u8 arena[0x4000];
     unsigned pool_size[KernelSlots];
+    u32 pool_tag[KernelSlots];
     Name device, link;
     ComGuid interface_class;
     unsigned phase, attached, registered, allocated, enabled, forwarded, pnp_irp;
@@ -54,26 +55,30 @@ static u8 *driver_address(u64 address, u64 n, int mode) {
 }
 // Each allocation is a separate non-executable guest region. Keep its
 // extent outside guest memory, including for empty interface lists.
-static u64 kernel_allocate(unsigned n) {
+static u64 kernel_allocate(u64 n, u32 tag) {
     if (!n || n > KernelSlotBytes)
         return 0;
     for (unsigned i = 0; i < KernelSlots; ++i)
         if (!driver.pool_size[i]) {
             u64 allocation = KPOOL + i * KernelSlotBytes;
             driver.pool_size[i] = n;
+            driver.pool_tag[i] = tag;
             memset(access_at(allocation, n, W), 0, n);
             return allocation;
         }
     return 0;
 }
-static void kernel_release(u64 address) {
+static void kernel_release(u64 address, u32 tag, int tagged) {
     if (address - KPOOL >= KernelSlots * KernelSlotBytes || (address - KPOOL) % KernelSlotBytes)
         fail("unknown kernel allocation", address);
     unsigned i = (address - KPOOL) / KernelSlotBytes;
     unsigned n = driver.pool_size[i];
     if (!n)
         fail("inactive kernel allocation", address);
+    if (tagged && (!tag || driver.pool_tag[i] != tag))
+        fail("kernel pool tag mismatch", address);
     memset(access_at(address, n, W), 0, n);
+    driver.pool_tag[i] = 0;
     driver.pool_size[i] = 0;
 }
 static void init_string(u64 target, u64 source) {
@@ -139,8 +144,17 @@ static u64 driver_api(unsigned id, const u64 *a) {
     case ApiRtlInitUnicodeString:
         init_string(a[0], a[1]);
         return 0;
+    case ApiExAllocatePool2:
+        // No executable, uninitialized, quota or session allocations.
+        // Each accepted type uses zeroed private bytes at PASSIVE_LEVEL.
+        if (a[0] & 0x20)
+            fail("ExAllocatePool2 exception policy unsupported", a[0]);
+        if ((a[0] != 0x40 && a[0] != 0x100) || !(u32)a[2])
+            return 0;
+        return kernel_allocate(a[1], a[2]);
+    case ApiExFreePoolWithTag:
     case ApiExFreePool:
-        kernel_release(a[0]);
+        kernel_release(a[0], id == ApiExFreePoolWithTag ? a[1] : 0, id == ApiExFreePoolWithTag);
         return 0;
     case ApiIoCreateDevice:
         return create_device(a);

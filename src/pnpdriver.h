@@ -127,7 +127,7 @@ static u32 pnp_list(const u64 *a) {
     // A matching path has a terminator plus the list terminator. The
     // documented empty result consists of just one UTF-16 NUL.
     _Static_assert(PnpBytes + 4 <= KernelSlotBytes, "interface list capacity");
-    u64 result = kernel_allocate(found ? PnpBytes + 4 : 2);
+    u64 result = kernel_allocate(found ? PnpBytes + 4 : 2, 0);
     if (!result)
         return 0xc000009a;
     if (found) {

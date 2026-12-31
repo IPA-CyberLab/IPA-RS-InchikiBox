@@ -10,7 +10,7 @@ elif (( $# )); then
     exit 2
 fi
 tools/preflight build/inchiki
-for suite in pnp device cfglists setupdev setupnone devprops propdriver devkeys keydriver keynone ifacekeys ifacenone ifacedriver; do
+for suite in pnp device cfglists setupdev setupnone devprops propdriver devkeys keydriver keynone ifacekeys ifacenone ifacedriver pooldriver; do
     (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 tmp=$(mktemp -d)
@@ -42,6 +42,7 @@ for client in x86_64 aarch64; do
     timeout 6 build/inchiki "tests/cfglists/$client.exe" </dev/null >"$tmp/$client.list"
     check "typed-sys-$client" 255 'expected PE32+ executable' "tests/keydriver/$client.sys"
     check "typed-empty-$client" 1 '' "tests/devkeys/$client.exe"
+    check "pool-sys-$client" 255 'expected PE32+ executable' "tests/pooldriver/$client.sys"
     check "interface-sys-$client" 255 'expected PE32+ executable' "tests/ifacedriver/$client.sys"
     check "interface-empty-$client" 1 '' "tests/ifacekeys/$client.exe"
     for reader in keynone ifacenone; do
@@ -54,6 +55,8 @@ for client in x86_64 aarch64; do
         (
             check "$client-$sys" 0 '' --pnp-device "$app" "tests/pnp/$sys/pad.sys"
             echo "PnP app=$client SYS=$sys start, list, exclusive I/O, cleanup, remove passed"
+            check "pool-$client-$sys" 0 '' --pnp-device "$app" "tests/pooldriver/$sys.sys"
+            echo "Pool app=$client SYS=$sys zero, capacity, reuse, tagged free and unload passed"
             check "setup-$client-$sys" 0 '' --pnp-device "tests/setupdev/$client.exe" "tests/pnp/$sys/pad.sys"
             echo "SetupAPI app=$client SYS=$sys detail, node tree, A/W opens, lifetime passed"
             check "props-$client-$sys" 0 '' --pnp-device "tests/devprops/$client.exe" "tests/propdriver/$sys.sys"
