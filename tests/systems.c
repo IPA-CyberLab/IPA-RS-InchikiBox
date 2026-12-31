@@ -374,6 +374,33 @@ static void lifetimes(void) {
     CHECK(!load(STACK + 32, 8));
 }
 #define PLATFORM(f, ...) platform_api(Api##f, (u64[]){__VA_ARGS__})
+static void stack_reservation_requests(void) {
+    unsigned sp = arm ? 31 : 4;
+    u64 old_sp = reg[sp], top = stack_top(0), out = top - 32;
+    u64 old_limit = load(MAIN_TEB + 16, 8);
+    reg[sp] = top - 64;
+    CHECK(!PLATFORM(SetThreadStackGuarantee, 0) && last_error == 87);
+    save(out, 8, 0xeefedda900000001ul);
+    CHECK(PLATFORM(SetThreadStackGuarantee, out));
+    CHECK(load(out, 8) == 0xeefedda900000000ul && guarantees[0].bytes == 2 * Page);
+    u64 edge = STACK + 3 * Page;
+    CHECK(load(MAIN_TEB + 16, 8) == edge);
+    reg[sp] = edge + 128;
+    save(out, 4, 3 * Page);
+    CHECK(!PLATFORM(SetThreadStackGuarantee, out) && last_error == 87);
+    CHECK(load(out, 4) == 3 * Page && guarantees[0].bytes == 2 * Page);
+    reg[sp] = top + 16;
+    CHECK(!PLATFORM(SetThreadStackGuarantee, out) && last_error == 50);
+    reg[sp] = top - 64;
+    CHECK(consume_stack_guard(0, edge - 8));
+    CHECK(!PLATFORM(SetThreadStackGuarantee, out) && last_error == 50);
+    save(out, 4, 0);
+    CHECK(PLATFORM(SetThreadStackGuarantee, out) && load(out, 4) == 2 * Page);
+    CHECK(guarantees[0].tripped && load(MAIN_TEB + 16, 8) == STACK);
+    guarantees[0] = (StackGuarantee){0};
+    save(MAIN_TEB + 16, 8, old_limit);
+    reg[sp] = old_sp;
+}
 static void system_profile(void) {
     process_id = guest_pid(1);
     child_mode = 1;
@@ -1220,6 +1247,7 @@ void boot(void) {
         image_cookies();
         guard_registers();
         com_access();
+        stack_reservation_requests();
         system_profile();
         os_api_checks();
         for (unsigned i = 1; i < SystemLimit; i++)

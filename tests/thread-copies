@@ -12,9 +12,7 @@ for arch in x86_64 aarch64; do
     for suite in threadopen threadnames; do
         timeout 15 build/inchiki "tests/$suite/$arch.exe" </dev/null >"$work/out" 2>"$work/err"
         [[ ! -s $work/err ]]
-        record=runtime
-        if [[ $suite == threadnames ]]; then record=observed; fi
-        printf '%s' "$(cat "tests/$suite/$record.txt")" | cmp - "$work/out"
+        printf '%s' "$(cat "tests/$suite/observed.txt")" | cmp - "$work/out"
     done
     echo "Thread guest=$arch open by ID, descriptions, limited rights, wait and exit checked"
     timeout 15 build/inchiki "tests/threadcopy/$arch.exe" </dev/null >"$work/out" 2>"$work/err"

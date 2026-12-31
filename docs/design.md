@@ -4633,3 +4633,15 @@ Microsoft の文書では親を閉じてから参照を閉じるまでに通知�
 2026-12-31。Windows 11 26H2 日本語が対象。Microsoft の [OpenThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-openthread)、[GetThreadId](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getthreadid) はいずれも 2024-02-22 版。[アクセス権](https://learn.microsoft.com/en-us/windows/win32/procthread/thread-security-and-access-rights) で確認した情報取得・変更の権限の包含関係を複製処理と共有する。対象は現在の作業プロセスが割り当てたスレッド ID に限る。終了後は同じオブジェクトを指すハンドルが残る間だけ名前を保持し、最後のハンドルを閉じると領域を解放する。別プロセスへの継承、一般権限のマッピングは未実装で拒否する。
 
 スレッド名の API は [HRESULT_FROM_NT](https://learn.microsoft.com/en-us/windows/win32/api/winerror/nf-winerror-hresult_from_nt) と [MS-ERREF の NTSTATUS](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55) を参照した。Windows Server 2025 x64 で得た値は成功時も `0x10000000` が立つ。アクセス権の不足、無効なハンドル、プロセスの疑似ハンドルを渡したときの型の相違を別々に返す。スレッドの最終エラーは上書きしない。
+
+## スレッドのスタック不足からの復帰
+
+2026-12-31。Microsoft の [SetThreadStackGuarantee 2024-02-06](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setthreadstackguarantee)、[Thread Stack Size 2025-07-14](https://learn.microsoft.com/en-us/windows/win32/procthread/thread-stack-size)、[GetCurrentThreadStackLimits 2024-02-22](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getcurrentthreadstacklimits)、[MSVC 17 の _resetstkoflw](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/resetstkoflw?view=msvc-170)、[例外のタイミングに関する Microsoft の解説 2021-12-17](https://devblogs.microsoft.com/oldnewthing/20211217-00/?p=106040) を確認した。
+
+要求がゼロなら現在値を返し、減量要求は現在値を維持する。予約範囲と例外処理用の保証量を別に持つ。初期実装では保証量をゲストの 4 KiB 単位に切り上げ、最小 2 ページとした。各スレッドに既に割り当てた領域内で、通常スタックと保証領域の間にガードを設ける。所有者の CPU がこのページを読み書きする場合に限り、例外を配送する前に下限を広げる。これにより配送用のレコードを同じスタックに置ける。仮想メモリ照会と TEB に同じ下限を反映する。
+
+ガードを戻すには例外処理を抜け、スタックポインターが通常領域まで戻っている必要がある。例外中の保証量の拡大、切り替えたファイバーの別スタックは未対応。試験中のオーバーフローは隔離した自作 PE でのみ発生させる。Windows 比較用 PE は予約量の問い合わせと変更のみ行う。
+
+## WinRT の数値の上限とゲスト ISA
+
+WinRT 26100 の [GetDouble](https://learn.microsoft.com/en-us/uwp/api/windows.foundation.ipropertyvalue.getdouble?view=winrt-26100) と [GetUInt64](https://learn.microsoft.com/en-us/uwp/api/windows.foundation.ipropertyvalue.getuint64?view=winrt-26100) の境界動作は自作の同一 PE ごとに比較する。英語版 Windows 11 ARM64 と Server 2025 x64 では 64 ビット整数の上限近くで結果が分かれた。ARM64 ゲストでは整数と浮動小数点数の変換時に丸めや範囲外を検知したら、飽和を含む逆変換で元の値に戻るかを調べる。ゲストの浮動小数点状態を復元し、Linux ホストの型変換には依存しない。参照環境は OS 版も異なるので、違いの原因が ISA だけかは未確定。

@@ -115,6 +115,16 @@ static u64 crt_api(unsigned id, const u64 *a) {
         return crt_print(id, a);
     case Apiabort:
         finish_process(3);
+    case Api_resetstkoflw: {
+        StackGuarantee *g = guarantees + running;
+        // Only re-establish the guard once execution has unwound above
+        // the guaranteed pages. Never hide a currently active frame.
+        if (exception_depth || !g->bytes || !g->tripped || !fits_stack_guarantee(g->bytes))
+            return 0;
+        g->tripped = 0;
+        refresh_stack_limit(running);
+        return 1;
+    }
     case Api_errno:
         return crt_errno_address();
     case Api_get_errno:

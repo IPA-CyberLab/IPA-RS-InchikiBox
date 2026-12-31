@@ -5449,7 +5449,7 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 | [winarray](../tests/winarray/observed.txt) | 23 | 空の配列、値と文字列の複製 |
 | [winmeta](../tests/winmeta/observed.txt) | 32 | インターフェイスの順序、弱い参照の有無、クラス名の比較 |
 | [winref](../tests/winref/observed.txt) | 16 | Int32 の単体と配列の型名、異なる型の照会 |
-| [winnum](../tests/winnum/observed.txt) | 336 | 数値 9 型の相互取得と境界値。110 件の戻り値と出力 8 バイト、フラグ 6 項目 |
+| [winnum](../tests/winnum/observed-x86_64.txt) | 336 | 数値 9 型の相互取得と境界値。110 件の戻り値と出力 8 バイト、フラグ 6 項目 |
 
 `winnum` は成功 39 件、オーバーフロー 65 件、型不一致 6 件。初版の変換では 25 件の戻り値が異なり、失敗時の書き込みを含めると 71 件で相違した。精度を失う変換と失敗時の初期化を修正した。[単体試験](../tests/numberbox.c) は 8 ビット、16 ビットの全入力、32 ビット、64 ビットの境界付近の整数を 7 種の整数に変換し（重複を含め 930,048 回）、128 ビット演算で別に計算した結果と照合。浮動小数点の精度、非数、無限大とゲストの状態保存も両命令セットの設定で確認。
 
@@ -5482,4 +5482,12 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 [ad054319 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52986888323/job/164059499418) と [b3e7c956 の同環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52988500222/job/164064869372) は成功。参照を閉じる順序を変更したところ [winclose](../tests/winclose/observed.txt) の 38 項目が手元の両 PE で一致。親だけを閉じても通知されず、各参照の Close または最終解放で通知され、元のデータは読み取れなかった。各通知の呼び出し中には送信元と登録側が生存していた。自作の再入試験には最終解放中に送信元を保持し直す場合も追加。さらに [winagain](../tests/winagain/observed.txt) 79 項目、[threadnames](../tests/threadnames/observed.txt) は HRESULT の修正後に 36 項目が一致。一時ファイルの共有違反試験を含む参照ジョブも完了した。
 
-`tools/host x86_64 && tests/thread-copies && tests/com-apartments`。同じプロセスで [OpenThread](../tests/threadopen/client.c) を呼ぶ両 PE は実装前にインポートで終了 255、実装後は終了 0 で [26 項目](../tests/threadopen/runtime.txt) が一致。元のハンドルを閉じた後も再開、待機、終了値 67 の取得ができた。待機権限なしの待機は失敗。Windows での新規 PE、日本語の対象版とベアメタルは未検証。
+`tools/host x86_64 && tests/thread-copies && tests/com-apartments`。同じプロセスで [OpenThread](../tests/threadopen/client.c) を呼ぶ両 PE は実装前にインポートで終了 255、実装後は終了 0 で [26 項目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/blob/9f91b669cea249c7190a18e89ad805b240cacad4/tests/threadopen/runtime.txt) が一致。元のハンドルを閉じた後も再開、待機、終了値 67 の取得ができた。待機権限なしの待機は失敗。Windows での新規 PE、日本語の対象版とベアメタルは未検証。
+
+## スタックの復帰と Windows での比較
+
+2026-12-31。手元の Linux x86-64 で `tools/host x86_64 && tools/unit && tests/thread-stacks && tests/thread-copies && tests/com-apartments && tests/lookup-faults`。単体試験 73 組が完了。`tools/host aarch64` はクロスビルド。両 CPU のベアメタルと Windows 11 26H2 日本語は未検証。
+
+- [stackrequest](../tests/stackrequest/client.c) は保証量の設定、減量、範囲外、子スレッドとの独立性を確認した。実装前はインポート解決時に終了 255、実装後の両 PE は終了 0、[83 項目](../tests/stackrequest/runtime.txt) が一致。[stacktrap](../tests/stacktrap/client.c) は復帰処理の実装後、メインと別途 128 KiB を予約した子で各 2 回、両 PE 合計 8 回の例外を処理した。Windows での例外復帰は未検証。
+- [9f91b669 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52990917613/job/164073045594) は要求権限ゼロの OpenThread が失敗し、最終エラーは 5。修正後の両 PE で [26 項目](../tests/threadopen/observed.txt) が一致。同コミットの両 Linux CI は `96806a00` の TSV の一覧登録漏れで停止。登録後に `tests/console-records` が手元で完了した。
+- `b02da5e8` の [Windows 11 ARM64 25H2](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52979973979/job/164036462885) と [Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52979973979/job/164036462699) の英語版で winnum の SHA-256 と終了 0 を確認。[ARM64](../tests/winnum/observed-aarch64.txt) は成功 42、範囲外 62、型不一致 6。[x64](../tests/winnum/observed-x86_64.txt) はそれぞれ 39、65、6。両者で異なったのは Int64 と UInt64 の最大値から Double への取得、Double の 2 の 64 乗から UInt64 への取得。手元で各 336 項目が対応する Windows と一致した。追加の [winround](../tests/winround/client.c) は上限の前後など 41 例を記録。Windows 参照は未検証。

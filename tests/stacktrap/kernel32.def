@@ -1,0 +1,13 @@
+LIBRARY kernel32.dll
+EXPORTS
+CreateThread
+GetCurrentThreadStackLimits
+SetThreadStackGuarantee
+WaitForSingleObject
+GetExitCodeThread
+CloseHandle
+ExitProcess
+AddVectoredExceptionHandler
+RemoveVectoredExceptionHandler
+VirtualQuery
+GetCommandLineW

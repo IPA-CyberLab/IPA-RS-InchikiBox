@@ -338,6 +338,7 @@ static void thread_name_lifetime(void) {
     thread_count = 2;
     threads[1] = (GuestThread){.open = 1, .state = Suspended};
     u32 tid = thread_id(1);
+    CHECK(!open_thread(0, 0, tid) && last_error == 5);
     CHECK(!open_thread(ThreadQueryInfo, 1, tid) && last_error == 50);
     CHECK(!open_thread(1u << 31, 0, tid) && last_error == 50);
     CHECK(!open_thread(ThreadQueryInfo, 0, guest_tid(process_id + 4, 1)) && last_error == 87);
@@ -367,6 +368,36 @@ static void thread_name_lifetime(void) {
     heap_capacity = HeapBytes;
     pool = 0;
 }
+// A speculative string probe, an instruction fetch or a different
+// thread must never consume the owner's one-shot emergency area.
+static void stack_protection(void) {
+    handler_count = 1;
+    for (unsigned i = 0; i < 2; i++) {
+        running = i;
+        guarantees[i] = (StackGuarantee){2 * Page, 0};
+        refresh_stack_limit(i);
+        u64 edge = stack_floor(i), guard = edge - 8, teb = TEB_AT(i);
+        CHECK(edge == stack_allocation(i) + 3 * Page && load(teb + 16, 8) == edge);
+        CHECK(!resolve_address(guard, 8, R, OptionalRead) && !pending_trap);
+        CHECK(!resolve_address(guard, 1, X, 1) && pending_trap == GuestAccess);
+        pending_trap = 0;
+        running = i ^ 1;
+        CHECK(!resolve_address(guard, 8, W, 1) && pending_trap == GuestAccess);
+        pending_trap = 0;
+        running = i;
+        CHECK(!resolve_address(edge - Page - 1, 1, W, 1) && pending_trap == GuestAccess);
+        pending_trap = 0;
+        CHECK(!guarantees[i].tripped && load(teb + 16, 8) == edge);
+        CHECK(!resolve_address(guard, 8, W, 1) && pending_trap == GuestStackOverflow);
+        CHECK(access_parameters[0] == 1 && access_parameters[1] == guard);
+        pending_trap = 0;
+        CHECK(guarantees[i].tripped && load(teb + 16, 8) == stack_allocation(i));
+        CHECK(resolve_address(guard, 8, W, 1) && !pending_trap);
+        guarantees[i] = (StackGuarantee){0};
+        refresh_stack_limit(i);
+    }
+    handler_count = running = 0;
+}
 void boot(void) {
     suspension_checks();
     thread_copy_lifetime();
@@ -374,6 +405,7 @@ void boot(void) {
     thread_count = 4;
     thread_memory = 15;
     extra_stack = stacks;
+    stack_protection();
     apc_stack();
     fiber_lifetime();
     yield_results();

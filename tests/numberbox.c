@@ -72,7 +72,22 @@ void boot(long *a) {
         real(PvI32, PvSingle, 0xffffcfc7, 3326141440u);
         real(PvI32, PvDouble, 0xffffcfc7, 3234339968ul << 32);
         real(PvDouble, PvI32, 3234339968ul << 32, 0xffffcfc7);
-        overflow(PvU64, PvDouble, ~0ul);
+        u64 sign = 1ul << 63, high = 0x43e0000000000000ul, top = 0x43f0000000000000ul;
+        if (arm) {
+            real(PvI64, PvDouble, sign - 1, high);
+            real(PvU64, PvDouble, ~0ul, top);
+            real(PvDouble, PvU64, top, ~0ul);
+        } else {
+            overflow(PvI64, PvDouble, sign - 1);
+            overflow(PvU64, PvDouble, ~0ul);
+            overflow(PvDouble, PvU64, top);
+        }
+        overflow(PvI64, PvDouble, sign - 2);
+        overflow(PvU64, PvDouble, ~1ul);
+        overflow(PvDouble, PvU64, top + 1);
+        real(PvDouble, PvU64, top - 1, -2048ul);
+        real(PvDouble, PvI64, high | sign, sign);
+        overflow(PvDouble, PvI64, (high | sign) + 1);
         real(PvU64, PvDouble, 1ul << 53, 0x4340000000000000ul);
         overflow(PvU64, PvDouble, (1ul << 53) + 1);
         real(PvU64, PvDouble, (1ul << 53) + 2, 0x4340000000000001ul);

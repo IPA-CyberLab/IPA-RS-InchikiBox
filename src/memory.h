@@ -105,6 +105,7 @@ enum {
     GuestBreakpoint = 0x80000003u,
     GuestFailFast = 0xc0000409u,
     GuestAccess = 0xc0000005u,
+    GuestStackOverflow = 0xc00000fdu,
     GuestIllegal = 0xc000001du,
     GuestDivide = 0xc0000094u
 };
@@ -200,6 +201,11 @@ static u8 *image_address(u64 addr, u64 n, int mode, int cpu) {
     }
     return address_fault("guest address", addr, mode, cpu);
 }
+static u8 *protected_stack_access(unsigned i, u64 addr, u64 n, int mode, int cpu) {
+    if (cpu == 1 && !(mode & X) && n <= stack_top(i) - addr && consume_stack_guard(i, addr))
+        return memory_exception(GuestStackOverflow, addr, mode);
+    return address_fault("protected guest stack", addr, mode, cpu);
+}
 static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     if (cpu == OptionalRead && mode != R)
         fail("optional memory access mode", mode);
@@ -222,8 +228,11 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     if (addr < STACK)
         return image_address(addr, n, mode, cpu);
     u64 off = addr - STACK;
-    if ((thread_memory & 1) && !(mode & X) && off < StackSize && n <= StackSize - off)
+    if ((thread_memory & 1) && !(mode & X) && off < StackSize && n <= StackSize - off) {
+        if (stack_protected(0, addr))
+            return protected_stack_access(0, addr, n, mode, cpu);
         return stack + off;
+    }
     off = addr - MAIN_TEB;
     if (!(mode & X) && off < sizeof environment && n <= sizeof environment - off)
         return environment + off;
@@ -252,6 +261,10 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
         return address_fault("COM page permission", addr, mode, cpu);
     }
     if (addr - WIDE_STACKS < StackSlots * StackInterval) {
+        unsigned index = (addr - WIDE_STACKS) / StackInterval;
+        if (index && index < thread_count && (thread_memory & (1u << index)) &&
+            stack_regions[index].reserve && stack_protected(index, addr))
+            return protected_stack_access(index, addr, n, mode, cpu);
         u8 *p = wide_stack_address(addr, n, mode, cpu);
         return p ? p : address_fault("thread stack bounds", addr, mode, cpu);
     }
@@ -259,6 +272,9 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     if (!(mode & X) && off < (thread_count - 1) * STRIDE) {
         unsigned index = off / STRIDE + 1;
         u64 local = off % STRIDE;
+        if ((thread_memory & (1u << index)) && !stack_regions[index].reserve &&
+            stack_protected(index, addr))
+            return protected_stack_access(index, addr, n, mode, cpu);
         if ((thread_memory & (1u << index)) &&
             ((!stack_regions[index].reserve && local < StackSize && n <= StackSize - local) ||
              (local >= StackSize && local < StackSize + sizeof environment &&

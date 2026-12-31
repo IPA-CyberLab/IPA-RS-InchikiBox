@@ -75,6 +75,7 @@ static int module_exports(unsigned module, unsigned id) {
         case Apimemset:
         case Api_initterm:
         case Api_initterm_e:
+        case Api_resetstkoflw:
         case Apiabort:
             return 1;
         }
@@ -112,6 +113,7 @@ static int module_exports(unsigned module, unsigned id) {
     case ApiDeleteFileW:
     case ApiGetCurrentProcess:
     case ApiGetCurrentThread:
+    case ApiSetThreadStackGuarantee:
     case ApiGetCurrentProcessId:
     case ApiGetCurrentThreadId:
     case ApiOpenThread:

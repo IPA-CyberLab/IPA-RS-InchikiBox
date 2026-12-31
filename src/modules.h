@@ -114,7 +114,6 @@ static const char *public_export(const char *name) {
     // Only names already in the API table or explicit public Windows
     // interfaces. A private symbol cannot become part of a diagnostic.
     static const char *const known[] = {
-        "SetThreadStackGuarantee",
         "SetDefaultDllDirectories", "AddDllDirectory", "SetFileCompletionNotificationModes",
         "SetProcessPriorityBoost", "GetSystemTimeAdjustment", "GetSystemTimeAdjustmentPrecise",
         "GetSystemCpuSetInformation", "GetProcessDefaultCpuSets", "GetThreadSelectedCpuSets",

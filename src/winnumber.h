@@ -56,6 +56,7 @@ static u32 pv_number(unsigned type, unsigned want, const u8 *src, u8 *dst) {
         // errors. Keep the guest's saved FP state independent of this helper.
         FloatState saved = fpu;
         fpu = (FloatState){.mxcsr = 0x1f80};
+        u64 original = value;
         if (type < PvSingle)
             value = fp_from_integer(to, from, pv_unsigned(type), value);
         else if (want < PvSingle)
@@ -69,6 +70,15 @@ static u32 pv_number(unsigned type, unsigned want, const u8 *src, u8 *dst) {
         // inputs and low bits lost when an integer is rounded to a float.
         unsigned errors = FpInvalid | FpOverflow | FpInexact;
         int invalid = arm ? (fpu.fpsr & (1u | ((errors & 60u) >> 1))) : (fpu.mxcsr & errors);
+        // On Windows ARM64 a saturating conversion can round-trip
+        // exactly at the upper end of the integer range. Use the PE's
+        // arithmetic for both steps, irrespective of the host ISA.
+        if (arm && invalid && type < PvSingle)
+            invalid = fp_to_integer(to, from, pv_unsigned(type), value, TowardZero) != original;
+        else if (arm && invalid && want < PvSingle) {
+            u64 back = fp_from_integer(from, to, pv_unsigned(want), value);
+            invalid = fp_compare(from, original, back, 0) != FpEqual;
+        }
         fpu = saved;
         if (invalid)
             return PvOverflow;

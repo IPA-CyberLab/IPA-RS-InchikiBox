@@ -52,6 +52,42 @@ static u32 query_self(const u64 *a) {
         save(a[4], 4, size);
     return 0;
 }
+// The dispatch record and context need room in addition to the requested
+// handler stack. The protecting guest page supplies that overhead.
+static int fits_stack_guarantee(unsigned bytes) {
+    u64 top = stack_top(running), sp = reg[arm ? 31 : 4];
+    unsigned available = stack_capacity(running);
+    return sp <= top && bytes <= available && bytes + Page < available &&
+           top - sp < available - bytes - Page;
+}
+static u64 set_stack_guarantee(u64 out) {
+    if (!out)
+        return error(87);
+    StackGuarantee *g = guarantees + running;
+    u32 wanted = load(out, 4), before = g->bytes;
+    u64 sp = reg[arm ? 31 : 4];
+    if (sp < stack_floor(running) || sp > stack_top(running))
+        return error(50);
+    if (wanted <= before) {
+        save(out, 4, before);
+        return 1;
+    }
+    // An active handler already occupies the reserve. It may query the
+    // old value but cannot move the guard until the stack has unwound.
+    if (g->tripped)
+        return error(50);
+    if (wanted > stack_capacity(running))
+        return error(87);
+    unsigned next = (wanted + Page - 1) & ~(Page - 1u);
+    if (next < 2 * Page)
+        next = 2 * Page;
+    if (!fits_stack_guarantee(next))
+        return error(87);
+    save(out, 4, before);
+    g->bytes = next;
+    refresh_stack_limit(running);
+    return 1;
+}
 static u64 platform_api(unsigned id, const u64 *a) {
     switch (id) {
     case ApiGetLogicalProcessorInformation:
@@ -79,6 +115,8 @@ static u64 platform_api(unsigned id, const u64 *a) {
         return 0;
     case ApiGetCurrentThread:
         return ~1ul;
+    case ApiSetThreadStackGuarantee:
+        return set_stack_guarantee(a[0]);
     case ApiGetCurrentThreadStackLimits:
         access_at(a[0], 8, W);
         access_at(a[1], 8, W);

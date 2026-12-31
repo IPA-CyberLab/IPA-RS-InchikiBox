@@ -125,6 +125,8 @@ static u64 open_thread(u32 rights, u32 inherit, u32 id) {
     for (unsigned i = 0; i < thread_count; ++i) {
         if (thread_id(i) != id || !thread_identifiable(i))
             continue;
+        if (!rights)
+            return error(5);
         u32 h = issue_thread_copy(i, thread_access_mask(rights));
         return h ? h : error(4);
     }
