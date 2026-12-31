@@ -167,6 +167,90 @@ static int hstr_compare(HStringView a, HStringView b) {
     }
     return (a.count > b.count) - (a.count < b.count);
 }
+// The worker's NLS scratch has no other user during a synchronous
+// string operation. A set of UTF-16 units fits in 8192 bytes, including
+// U+0000 and surrogates. The input can contain repeated trim characters.
+static u32 hstr_trim(HStringView text, HStringView chars, int start, u64 result) {
+    if (!result || !chars.count)
+        return hstr_out(result, 0, HsInvalid);
+    if (!text.count)
+        return hstr_out(result, 0, 0);
+    u8 *set = nls_work.bytes;
+    memset(set, 0, 65536 / 8);
+    const u8 *units = access_at(chars.data, 2 * chars.count, R);
+    for (u32 i = 0; i < chars.count; ++i) {
+        u16 c = decode(units + 2 * i, 2);
+        set[c / 8] |= 1u << (c & 7);
+    }
+    const u8 *source = access_at(text.data, 2 * text.count, R);
+    u32 trimmed = 0;
+    while (trimmed < text.count) {
+        u32 index = start ? trimmed : text.count - 1 - trimmed;
+        u16 c = decode(source + 2 * index, 2);
+        if (!(set[c / 8] & (1u << (c & 7))))
+            break;
+        ++trimmed;
+    }
+    return hstr_slice(text, start ? trimmed : 0, text.count - trimmed, result);
+}
+
+// Count once before allocating. The second scan checks the reserved
+// size on every append since a reference can point into a shared view.
+static u64 hstr_replace_pass(const u8 *data, u32 n, const SearchUnit *pattern, u32 m,
+                             const u8 *replacement, u32 units, u8 *out, u64 limit) {
+    u32 from = 0, k = 0;
+    u64 used = 0;
+    for (u32 i = 0; i < n; i++) {
+        k = ordinal_step(pattern, k, decode(data + 2 * i, 2));
+        if (k != m)
+            continue;
+        u32 leading = i + 1 - m - from;
+        if (used + leading + units > limit)
+            return limit + 1;
+        if (out && leading)
+            memcpy(out + 2 * used, data + 2 * from, 2 * leading);
+        used += leading;
+        if (out && units)
+            memcpy(out + 2 * used, replacement, 2 * units);
+        used += units;
+        k = 0; // Count only non-overlapping occurrences.
+        from = i + 1;
+    }
+    if (used + n - from > limit)
+        return limit + 1;
+    if (out && n != from)
+        memcpy(out + 2 * used, data + 2 * from, 2 * (n - from));
+    return used + n - from;
+}
+static u32 hstr_replace(HStringView text, HStringView old, HStringView replacement, u64 result) {
+    if (!result || !old.count)
+        return hstr_out(result, 0, HsInvalid);
+    if (old.count > text.count)
+        return hstr_duplicate(text, result);
+    if (old.count > ConversionLimit)
+        return hstr_out(result, 0, HsMemory);
+    const u8 *data = access_at(text.data, 2 * text.count, R);
+    const u8 *match = access_at(old.data, 2 * old.count, R);
+    const u8 *bytes = replacement.count ? access_at(replacement.data, 2 * replacement.count, R) : 0;
+    SearchUnit *pattern = nls_work.pattern;
+    if (!ordinal_pattern(pattern, match, old.count, 0))
+        return hstr_out(result, 0, HsInvalid);
+    u64 count =
+        hstr_replace_pass(data, text.count, pattern, old.count, bytes, replacement.count, 0, ~0u);
+    if (!count || count > ~0u)
+        return hstr_out(result, 0, count ? HsInvalid : 0);
+    Block *b;
+    u32 status = hstr_allocate(count, 0, &b);
+    if (status)
+        return hstr_out(result, 0, status);
+    u8 *out = pool + b->offset + HsPrefix;
+    if (hstr_replace_pass(data, text.count, pattern, old.count, bytes, replacement.count, out,
+                          count) != count) {
+        discard(b);
+        return hstr_out(result, 0, HsInvalid);
+    }
+    return hstr_out(result, address_of(b), 0);
+}
 static u64 win_string_api(unsigned id, const u64 *a) {
     if (id == ApiWindowsCreateString || id == ApiWindowsCreateStringReference)
         return hstr_create(a, id == ApiWindowsCreateStringReference);
@@ -212,6 +296,11 @@ static u64 win_string_api(unsigned id, const u64 *a) {
             return hstr_duplicate(s.count ? s : second, a[2]);
         return hstr_copy(s, second, a[2]);
     }
+    case ApiWindowsTrimStringStart:
+    case ApiWindowsTrimStringEnd:
+        return hstr_trim(s, hstr_view(a[1]), id == ApiWindowsTrimStringStart, a[2]);
+    case ApiWindowsReplaceString:
+        return hstr_replace(s, hstr_view(a[1]), hstr_view(a[2]), a[3]);
     case ApiWindowsSubstring: {
         u32 start = a[1];
         return hstr_slice(s, start, start <= s.count ? s.count - start : 0, a[2]);

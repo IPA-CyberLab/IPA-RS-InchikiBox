@@ -5388,3 +5388,7 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 復号単体は両方で増加、合計は x64 で 23 組、ARM64 で 24 組短縮した。通信モニター専用の自作画面 32 更新、同一ランナー内の比較。実機や外部ネットワーク経由の値は未測定。
 
 `17fbee5c` の [Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52970599953/job/164005348449) では `aptcom` が終了 0、`winstring` が終了 12。部分文字列の末尾、範囲外、長さのオーバーフロー、解放を一緒に判定しており該当条件を特定できない。改訂版では範囲の 9 条件で各 HRESULT と出力変更を別に記録し、0 文字の事前確保を含む計 21 項目を [互換側](../tests/winstring/runtime.txt) で固定した。アドレスの値は出力しない。手元の両 PE は一致。比較機の再測定で各値を確認する。
+
+## 置換と端からの削除
+
+2026-12-31。手元 Linux x64 で `tests/com-apartments` の `winreplace` 両 PE が終了 0。API セットのインポート、両端からの削除、繰り返す文字、重なる候補、途中のゼロの置換、サロゲート対、参照元の寿命、空の検索文字列の拒否を検査。再生成時は `tools/abi-probe winreplace`。単体試験の arena で独立した逐次照合と 4,096 組を比較し、境界の目印、65,536 文字の繰り返し、展開後の長さ超過と割り当て不足も検査。nls、systems、`tests/installer-inspect`、`tests/installer-components` も成功。ARM64 用ランタイムはクロスビルド済み。`17fbee5c` の [英語版 Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52970599953/job/164005348444) は旧 `winstring` で x64 と同じ終了 12。

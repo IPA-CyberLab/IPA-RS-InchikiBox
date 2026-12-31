@@ -9,6 +9,7 @@ static _Noreturn void fail(const char *s, u64 x) {
 #include "../src/nt.h"
 #include "../src/apis.h"
 #include "../src/heap.h"
+#include "../src/nls.h"
 #include "../src/winstring.h"
 #include "../src/virtual.h"
 #include "../src/crtbytecompare.h"
@@ -24,6 +25,69 @@ static _Noreturn void fail(const char *s, u64 x) {
 #define VM(api, ...) virtual_api(Api##api, (u64[]){__VA_ARGS__, 0, 0, 0})
 
 #define STR(api, ...) win_string_api(ApiWindows##api, (u64[]){__VA_ARGS__, 0, 0, 0})
+// Compare the shared prefix search to an independent, direct matcher.
+// All arrays hold byte representations, including unpaired surrogates.
+static u32 string_random(void) {
+    static u32 seed = 743;
+    seed = 1664525u * seed + 1013904223u;
+    return seed >> 8;
+}
+static void replacement_test(void) {
+    u8 source[96], old[22], value[24], actual[1154], expected[1152];
+    static const u16 alphabet[] = {0, 0x65e5, 0x6771, 0xddfb, 0xd83d, 0xffff};
+    SearchUnit *pattern = nls_work.pattern;
+    for (unsigned trial = 0; trial < 4096; trial++) {
+        unsigned n = string_random() % 49, m = 1 + string_random() % 11;
+        unsigned r = string_random() % 13, alphabet_size = 1 + string_random() % 6;
+        for (unsigned i = 0; i < n; ++i)
+            encode(source + 2 * i, 2, alphabet[string_random() % alphabet_size]);
+        for (unsigned i = 0; i < m; ++i)
+            encode(old + 2 * i, 2, alphabet[string_random() % alphabet_size]);
+        for (unsigned i = 0; i < r; ++i)
+            encode(value + 2 * i, 2, alphabet[string_random() % 6]);
+        unsigned length = 0;
+        for (unsigned i = 0; i < n;) {
+            unsigned j = 0;
+            while (j < m && i + j < n && decode(source + 2 * (i + j), 2) == decode(old + 2 * j, 2))
+                ++j;
+            if (j == m) {
+                memcpy(expected + 2 * length, value, 2 * r);
+                i += m;
+                length += r;
+            } else {
+                memcpy(expected + 2 * length++, source + 2 * i++, 2);
+            }
+        }
+        CHECK(ordinal_pattern(pattern, old, m, 0));
+        CHECK(hstr_replace_pass(source, n, pattern, m, value, r, 0, ~0u) == length);
+        encode(actual + 2 * length, 2, 0x55aa);
+        CHECK(hstr_replace_pass(source, n, pattern, m, value, r, actual, length) == length);
+        CHECK(decode(actual + 2 * length, 2) == 0x55aa);
+        for (unsigned i = 0; i < length * 2; i++)
+            CHECK(actual[i] == expected[i]);
+        if (length) {
+            encode(actual + 2 * (length - 1), 2, 0xaa55);
+            CHECK(hstr_replace_pass(source, n, pattern, m, value, r, actual, length - 1) == length);
+            CHECK(decode(actual + 2 * (length - 1), 2) == 0xaa55);
+        }
+    }
+    // Force a maximal prefix chain, an overflowing expansion, then a
+    // valid expansion that cannot fit the bounded guest allocator.
+    u64 out = STACK, slot = STACK + 8;
+    CHECK(!STR(PreallocateStringBuffer, ConversionLimit, out, slot));
+    u64 raw = load(out, 8), handle = load(slot, 8);
+    memset(access_at(raw, ConversionLimit * 2, W), 0x31, ConversionLimit * 2);
+    CHECK(!STR(PromoteStringBuffer, handle, slot));
+    CHECK(!STR(SubstringWithSpecifiedLength, handle, 0, 1, out));
+    u64 single = load(out, 8);
+    CHECK(STR(ReplaceString, handle, single, handle, out) == HsInvalid && !load(out, 8));
+    CHECK(!STR(SubstringWithSpecifiedLength, handle, 0, 10, out));
+    u64 ten = load(out, 8);
+    CHECK(STR(ReplaceString, handle, single, ten, out) == HsMemory && !load(out, 8));
+    CHECK(!STR(ReplaceString, handle, handle, 0, out) && !load(out, 8));
+    CHECK(!STR(DeleteString, handle) && !STR(DeleteString, single) && !STR(DeleteString, ten));
+    CHECK(!block_count && !heaps[0].used);
+}
 static void string_storage(void) {
     u64 src = STACK + 16, result = STACK + 32, out = STACK + 40, ref = STACK + 64;
     save(src, 4, 0x672c65e5);
@@ -673,6 +737,7 @@ void boot(long *a) {
     if (a[0] == 2)
         denied(*(char *)a[2]);
     string_storage();
+    replacement_test();
     private_heaps();
     movable_storage();
     u64 h = PROCESS_HEAP;

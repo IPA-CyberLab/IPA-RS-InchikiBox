@@ -4543,3 +4543,9 @@ Windows 参照側の `msiattrset` は、試験用の親が空の専用ディレ�
 2026-12-31。Microsoft Windows Installer 5.0 の [MsiGetFeatureValidStatesW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetfeaturevalidstatesw) と [A](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetfeaturevalidstatesa)、[Feature 表](https://learn.microsoft.com/en-us/windows/win32/msi/feature-table)、[MsiSetFeatureAttributesW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msisetfeatureattributesw)、[MsiGetFeatureInfoW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetfeatureinfow) を参照。完了した原価計算で検査済みの機能、構成要素、関連付けを用い、選択可能な状態をビット集合として返す。広告と削除の禁止を別に評価し、ローカル専用の要素が直接ある機能と直属の要素がない機能を区別する。ソース専用、親への追従、パッチ適用済み製品には未対応。機能名不明は出力に触れず 1606、直後のレコードは 2711。スクリプト内の実行制限は維持する。
 
 10 条件で設定後もパッケージ情報の属性が変わらなかったため、セッション中の既定値と読み出す表を分けた。情報取得そのものが選択に影響するかは `msivalid` で比較する。ケース 0 は最終選択を読むまで機能情報を照会しない。1〜4 は最初の照会を各工程に 1 回入れ、5 は選択可能な状態を各工程で照会する。6〜7 は初期化後に属性を設定し、8〜9 は初期化前に設定する。9999 は呼び出し省略、900 は初期出力値。比較機ではプロセスごとに専用ディレクトリを用意し、PE と MSI のハッシュを照合する。インストールとサービス操作は実行しない。
+
+## WinRT の文字列置換と両端の処理
+
+2026-12-31。Microsoft の [WindowsTrimStringStart](https://learn.microsoft.com/en-us/windows/win32/api/winstring/nf-winstring-windowstrimstringstart)、[WindowsTrimStringEnd](https://learn.microsoft.com/en-us/windows/win32/api/winstring/nf-winstring-windowstrimstringend)、[WindowsReplaceString](https://learn.microsoft.com/en-us/windows/win32/api/winstring/nf-winstring-windowsreplacestring)（Windows 8 以降）、[API セットの履歴](https://learn.microsoft.com/en-us/uwp/win32-and-com/win32-apis)で 10.0.14393 の `api-ms-win-core-winrt-string-l1-1-0.dll` を確認。WinRT の関数はこの名前のインポートも自作の combase に解決する。
+
+両端から削る文字の集合は 8 KiB のビット配列。文字列置換は `FindStringOrdinal` と検索の前処理を共用し、左端で一致した範囲を消費してから次を探す。必要な長さを先に計算し、出力のたびに予約長を再検査する。別プロセスと共有された参照元が変化し得るため、長さの不一致では出力を破棄する。どちらの操作も同期呼び出し中に既存の NLS 作業域を再利用する。検索が必要なパターンが UTF-16 で 65,536 単位を超える場合は E_OUTOFMEMORY とする独自上限がある。

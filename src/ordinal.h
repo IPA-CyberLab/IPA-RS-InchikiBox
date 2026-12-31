@@ -41,6 +41,27 @@ static u32 ordinal_failure(u32 code) {
     last_error = code;
     return ~0u;
 }
+// Shared by FindStringOrdinal and HSTRING replacement. The caller
+// restarts from a prefix for overlap, or zero for disjoint matches.
+static unsigned ordinal_step(const SearchUnit *needle, unsigned k, u16 c) {
+    while (k && c != needle[k].ch)
+        k = needle[k - 1].length;
+    return k + (c == needle[k].ch);
+}
+static int ordinal_pattern(SearchUnit *needle, const u8 *pattern, unsigned m, int fold) {
+    if (m > ConversionLimit)
+        return 0;
+    for (unsigned i = 0, k = 0; i < m; i++) {
+        int c = ordinal_unit(pattern, i, fold);
+        if (c < 0)
+            return 0;
+        needle[i].ch = c;
+        if (i)
+            k = ordinal_step(needle, k, c);
+        needle[i].length = k;
+    }
+    return 1;
+}
 static u32 ordinal_find(const u64 *a) {
     enum { Prefix = 0x100000, Suffix = 0x200000, First = 0x400000, Last = 0x800000 };
     u32 mode = a[0];
@@ -59,25 +80,15 @@ static u32 ordinal_find(const u64 *a) {
     // including case mapping, so shared guest views cannot change its links.
     SearchUnit *needle = nls_work.pattern;
     int fold = (u32)a[5];
-    for (unsigned i = 0, k = 0; i < m; i++) {
-        int c = ordinal_unit(pattern, i, fold);
-        if (c < 0)
-            return ordinal_failure(50);
-        needle[i].ch = c;
-        while (k && c != needle[k].ch)
-            k = needle[k - 1].length;
-        k += i && c == needle[k].ch;
-        needle[i].length = k;
-    }
+    if (!ordinal_pattern(needle, pattern, m, fold))
+        return ordinal_failure(50);
     u32 result = ~0u;
     unsigned end = mode == Prefix ? m : n;
     for (unsigned i = mode == Suffix ? n - m : 0, k = 0; i < end; i++) {
         int c = ordinal_unit(s, i, fold);
         if (c < 0)
             return ordinal_failure(50);
-        while (k && c != needle[k].ch)
-            k = needle[k - 1].length;
-        k += c == needle[k].ch;
+        k = ordinal_step(needle, k, c);
         if (k == m) {
             result = i + 1 - m;
             if (mode != Last)
