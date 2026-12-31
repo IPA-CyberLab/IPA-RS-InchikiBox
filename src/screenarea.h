@@ -18,6 +18,14 @@ static int screen_clip(int *first, int *last, int size, int offset, int count) {
         *last = count - offset - 1;
     return *first <= *last;
 }
+// Preserve the requested origin on empty transfers. In particular,
+// an invalid array origin and an off-screen read are distinguishable
+// even though neither operation transfers a cell.
+static u32 empty_screen_rect(u8 *rect, int left, int top, unsigned reason) {
+    encode(rect + 4, 2, left - 1);
+    encode(rect + 6, 2, top - 1);
+    return error(reason);
+}
 static u32 screen_region(TextScreen *s, const u64 *a, int put) {
     int w = screen_short(a[2]), h = screen_short(a[2] >> 16);
     if (w <= 0 || h <= 0 || !a[1] || !a[4])
@@ -25,11 +33,20 @@ static u32 screen_region(TextScreen *s, const u64 *a, int put) {
     u8 *rect = access_at(a[4], 8, R | W);
     int left = screen_short(decode(rect, 2)), top = screen_short(decode(rect + 2, 2));
     int right = screen_short(decode(rect + 4, 2)), bottom = screen_short(decode(rect + 6, 2));
-    int dx = screen_short(a[3]) - left, dy = screen_short(a[3] >> 16) - top;
+    int x = screen_short(a[3]), y = screen_short(a[3] >> 16);
+    if (x >= w || y >= h)
+        return put ? error(87) : empty_screen_rect(rect, left, top, 1);
+    int dx = x - left, dy = y - top;
+    int origin_x = left, origin_y = top;
+    int ordered = right >= left && bottom >= top;
     if (!screen_clip(&left, &right, ConsoleColumns, dx, w) ||
         !screen_clip(&top, &bottom, ConsoleRows, dy, h)) {
-        encode(rect, 8, 0xffffffff00000000ul);
-        return 1;
+        // A nonnegative destination beyond the right/bottom edge
+        // was accepted without changing SMALL_RECT on the reference.
+        if (put && (origin_x >= ConsoleColumns || origin_y >= ConsoleRows) && ordered && x >= 0 &&
+            y >= 0)
+            return 1;
+        return empty_screen_rect(rect, origin_x, origin_y, 87);
     }
     // After clipping each buffer index is in [0, 32767 * 32767).
     // Check the whole span before changing the first cell or output rect.
@@ -142,8 +159,9 @@ static u32 screen_linear(TextScreen *s, const u64 *a, unsigned id) {
     encode(result, 4, consumed);
     return 1;
 }
-// A trailing cell is a continuation of the preceding code point. Never
-// return a partial encoded character, including at the last buffer byte.
+// The requested extent counts screen cells. Convert the whole run
+// of non-continuation characters to the selected output code page.
+// A short ANSI destination receives zero bytes, not a partial prefix.
 static u32 screen_read_bytes(TextScreen *s, const u64 *a) {
     int start = screen_position(a[3]);
     unsigned capacity = a[2];
@@ -152,7 +170,10 @@ static u32 screen_read_bytes(TextScreen *s, const u64 *a) {
     u8 *count = access_at(a[4], 4, W);
     _Static_assert(sizeof nls_work.bytes >= 3 * ConsoleCells, "screen bytes");
     unsigned n = 0;
-    for (unsigned i = start; i < ConsoleCells && n < capacity; ++i) {
+    unsigned span = ConsoleCells - (unsigned)start;
+    if (span > capacity)
+        span = capacity;
+    for (unsigned i = start; i < start + span; ++i) {
         ConsoleCell cell = *screen_cell(s, i);
         if (cell.attr & ScreenTail)
             continue;
@@ -163,13 +184,19 @@ static u32 screen_read_bytes(TextScreen *s, const u64 *a) {
             console_output_page == UTF8 ? encode_utf8(cell.ch, bytes) : encode_sjis(cell.ch, bytes);
         if (!length)
             return error(1113);
-        if (length > capacity - n)
+        if (length > capacity - n) {
+            n = 0;
             break;
+        }
         memcpy(nls_work.bytes + n, bytes, length);
         n += length;
     }
-    if (n)
-        memcpy(access_at(a[1], n, W), nls_work.bytes, n);
+    if (span) {
+        u8 *dest = access_at(a[1], n > span ? n : span, W);
+        memcpy(dest, nls_work.bytes, n);
+        if (n < span)
+            memset(dest + n, 0, span - n);
+    }
     encode(count, 4, n);
     return 1;
 }

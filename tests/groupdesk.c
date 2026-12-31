@@ -95,7 +95,33 @@ static void check_carets(void) {
     pack_caret(box.data, &(CaretBox){0x7ffffffb, 0x7ffffffb, 0x7fffffff, 0x7fffffff, 0});
     CHECK(request(3, box, 0) && pixel(50, 20) == color(3));
     pack_caret(box.data, &(CaretBox){-2147483647 - 1, -2147483647 - 1, 0, 0, 0});
+    CHECK(!request(3, box, 87));
+    pack_caret(box.data, &(CaretBox){-2147483647 - 1, -2147483647 - 1, -1, -1, 0});
     CHECK(request(3, box, 0) && pixel(50, 20) == color(3));
+    Message child = {.op = UpdateCaret,
+                     .value = ids[3],
+                     .a = CaretShown,
+                     .b = ChildBase + ChildLimit * 3 + 1,
+                     .n = 2 * CaretBytes};
+    pack_caret(child.data, &(CaretBox){1, 1, 6, 9, 0});
+    pack_caret(child.data + CaretBytes, &(CaretBox){36, 16, 38, 21, 0});
+    CHECK(request(3, child, 0) && pixel(86, 36) == (color(3) ^ 0xffffff) &&
+          pixel(88, 36) == color(3));
+    info = (Message){.op = ReadGuiThread, .a = desk[3].thread, .c = 1};
+    CHECK(!desk_request(1, &info, 100, &defer) && info.value == ids[3] && info.a == child.b &&
+          info.n == CaretBytes && decode(info.data, 4) == 1 && decode(info.data + 8, 4) == 6);
+    child.b -= ChildLimit;
+    CHECK(!request(3, child, 5));
+    child.b = ChildBase + ChildSpan;
+    CHECK(!request(3, child, 5));
+    child.b = ChildBase + ChildLimit * 3;
+    child.n = CaretBytes;
+    CHECK(!request(3, child, 87));
+    child.n = 2 * CaretBytes;
+    pack_caret(child.data + CaretBytes, &(CaretBox){10, 10, 16, 18, 0});
+    CHECK(!request(3, child, 87) && pixel(86, 36) == (color(3) ^ 0xffffff));
+    pack_caret(child.data + CaretBytes, &(CaretBox){0});
+    CHECK(request(3, child, 0) && pixel(86, 36) == color(3));
     box.n = box.a = 0;
     CHECK(request(3, box, 0));
     box.value = ids[0];
@@ -664,7 +690,7 @@ static void owned_dialog(void) {
     frames->open_views[0] = 0;
     change_region(&frames->views[0][0].update, 2, 4, 20, 14, 1);
     change_region(&frames->views[0][32].update, 1, 3, 5, 6, 1);
-    CHECK(request(0, park, 0) && !visible_carets[0].flags &&
+    CHECK(request(0, park, 0) && !published_carets[0].drawn.flags &&
           frames->saved_views[0] == (2ul | (1ul << 32)));
     CHECK(!in_region(&frames->views[0][0].update, 3, 6));
     CHECK(hit(70, 80) == DesktopHandle && pixel(70, 80) == color(3));

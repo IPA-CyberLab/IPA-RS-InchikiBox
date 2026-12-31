@@ -6,6 +6,23 @@ typedef struct {
     unsigned hidden, gray;
 } QueueCaret;
 static QueueCaret queue_caret;
+// Clip in each ancestor's coordinates before translating the next
+// origin. The broker handles the root's visibility and client boundary,
+// including later root moves that require no new child request.
+static ClientRect project_caret(GuestWindow *target, ClientRect box) {
+    while (target->parent) {
+        if (!target->shown || !intersect_client(&box, 0, 0, target->box.w, target->box.h))
+            return (ClientRect){0};
+        box.left += target->box.x;
+        box.right += target->box.x;
+        box.top += target->box.y;
+        box.bottom += target->box.y;
+        target = local_window(target->parent);
+        if (!target)
+            fail("missing caret ancestor", 0);
+    }
+    return box;
+}
 static int publish_caret(QueueCaret next) {
     Message m = {.op = UpdateCaret, .value = window.hwnd};
     if (next.hwnd) {
@@ -18,11 +35,33 @@ static int publish_caret(QueueCaret next) {
         encode(m.data + 4, 4, next.y);
         encode(m.data + 8, 4, right);
         encode(m.data + 12, 4, bottom);
+        if (next.hwnd != window.hwnd) {
+            GuestWindow *child = child_by_id(next.hwnd);
+            if (!child)
+                return error(1400);
+            ClientRect local = {next.x, next.y, right, bottom};
+            ClientRect area = project_caret(child, local);
+            m.n += CaretBytes;
+            m.b = next.hwnd;
+            encode(m.data + 16, 4, area.left);
+            encode(m.data + 20, 4, area.top);
+            encode(m.data + 24, 4, area.right);
+            encode(m.data + 28, 4, area.bottom);
+        }
     }
     if (!rpc(&m))
         return 0;
     queue_caret = next;
     return 1;
+}
+static void refresh_child_caret(const GuestWindow *w) {
+    u64 target = queue_caret.hwnd;
+    if ((target == w->hwnd || child_of(w->hwnd, target)) && !publish_caret(queue_caret))
+        fail("cannot relocate child caret", target);
+}
+static void retire_child_caret(const GuestWindow *w) {
+    if (queue_caret.hwnd == w->hwnd && !publish_caret((QueueCaret){0}))
+        fail("cannot detach child caret", w->hwnd);
 }
 static u32 caret_api(unsigned id, const u64 *a) {
     // The virtual desktop uses the non-blinking accessibility setting.
@@ -35,7 +74,7 @@ static u32 caret_api(unsigned id, const u64 *a) {
             return error(1400);
         if (running != w->owner)
             return error(5);
-        if (w != &window || a[1] > 1 || (desktop && !workspace))
+        if (a[1] > 1 || (desktop && !workspace))
             return error(50);
         int width = a[2], height = a[3];
         if (width < 0 || height < 0)
@@ -47,7 +86,7 @@ static u32 caret_api(unsigned id, const u64 *a) {
         return publish_caret((QueueCaret){w->hwnd, 0, 0, width, height, 1, !!a[1]});
     }
     QueueCaret next = queue_caret;
-    if (!next.hwnd || next.hwnd != window.hwnd || window.owner != running)
+    if (!next.hwnd || window.owner != running || !local_window(next.hwnd))
         return 0;
     switch (id) {
     case ApiGetCaretPos: {

@@ -5,7 +5,17 @@ typedef struct {
     int left, top, right, bottom;
     unsigned flags;
 } CaretBox;
-static CaretBox visible_carets[Clients];
+// The GUI-thread query uses child-relative logical coordinates. The
+// compositor uses only the projected, ancestor-clipped rectangle.
+typedef struct {
+    CaretBox logical, drawn;
+    u32 child;
+} PublishedCaret;
+static PublishedCaret published_carets[Clients];
+static CaretBox unpack_caret(const u8 *data, unsigned flags) {
+    return (CaretBox){(int)decode(data, 4), (int)decode(data + 4, 4), (int)decode(data + 8, 4),
+                      (int)decode(data + 12, 4), flags};
+}
 static void overlay_caret(u8 *line, PopupBox client, int row, int left, int right,
                           const CaretBox *c) {
     int y = row - client.y;

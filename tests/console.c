@@ -126,6 +126,18 @@ static void areas(void) {
     CHECK(load(STACK, 4) == 0x7d7d7d7d && load(STACK + 20, 4) == 0x1c0046);
     CHECK(load(STACK + 32, 4) == 0x7d7d7d7d && load(STACK + 44, 4) == 0x1c004c);
     CHECK(!SCREEN(ReadConsoleOutputW, h, STACK, 0x18000, 0, r) && last_error == 87);
+    // An empty transfer cannot touch the array or change the cursor.
+    u64 old = load(STACK, 8);
+    save(r, 8, 0x001a005100190050ul);
+    CHECK(SCREEN(WriteConsoleOutputW, h, STACK, 0x20002, 0, r));
+    CHECK(load(r, 8) == 0x001a005100190050ul);
+    CHECK(!SCREEN(ReadConsoleOutputW, h, STACK, 0x20002, 0, r) && last_error == 87);
+    CHECK(load(r, 8) == 0x0018004f00190050ul && load(STACK, 8) == old);
+    save(r, 8, 0x0001000100000000ul);
+    CHECK(!SCREEN(WriteConsoleOutputW, h, STACK, 0x20002, 2, r) && last_error == 87);
+    CHECK(load(r, 8) == 0x0001000100000000ul);
+    CHECK(!SCREEN(ReadConsoleOutputW, h, STACK, 0x20002, 2, r) && last_error == 1);
+    CHECK(load(r, 8) == 0xffffffff00000000ul && load(STACK, 8) == old && !s->x && !s->y);
     CHECK(SCREEN(FillConsoleOutputAttribute, h, 0x4a, ~0u,
                  ((ConsoleRows - 1) << 16) + ConsoleColumns - 2, count));
     CHECK(load(count, 4) == 2);
@@ -206,9 +218,17 @@ static void byte_pages(void) {
     save(STACK, 4, 0xa597e641); // A日
     CHECK(SCREEN(WriteConsoleOutputCharacterA, h, STACK, 4, 0, n) && load(n, 4) == 4);
     save(STACK, 8, ~0ul);
-    CHECK(SCREEN(ReadConsoleOutputCharacterA, h, STACK, 3, 0, n) && load(n, 4) == 1);
-    CHECK(load(STACK, 8) == 0xffffffffffffff41ul);
-    CHECK(SCREEN(ReadConsoleOutputCharacterA, h, STACK, 4, 0, n) && load(n, 4) == 4);
+    CHECK(SCREEN(ReadConsoleOutputCharacterA, h, STACK, 3, 0, n) && !load(n, 4));
+    CHECK(load(STACK, 8) == 0xffffffffff000000ul);
+    CHECK(SCREEN(ReadConsoleOutputCharacterW, h, STACK, 3, 0, n) && load(n, 4) == 2);
+    CHECK(load(STACK, 8) == 0xffff000065e50041ul);
+    CHECK(SCREEN(ReadConsoleOutputCharacterA, h, STACK, 4, 0, n) && !load(n, 4));
+    CHECK(load(STACK, 8) == 0xffff000000000000ul);
+    unsigned last = (ConsoleColumns - 3) | (ConsoleRows - 1) << 16;
+    save(STACK, 4, 0xa597e641);
+    CHECK(SCREEN(WriteConsoleOutputCharacterA, h, STACK, 4, last, n) && load(n, 4) == 4);
+    save(STACK, 8, ~0ul);
+    CHECK(SCREEN(ReadConsoleOutputCharacterA, h, STACK, 4, last, n) && load(n, 4) == 4);
     CHECK(load(STACK, 8) == 0xffffffffa597e641ul);
     save(STACK, 4, 0x0097e642);
     CHECK(!SCREEN(WriteConsoleOutputCharacterA, h, STACK, 3, 0, n) && last_error == 1113);

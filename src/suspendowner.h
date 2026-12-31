@@ -40,8 +40,8 @@ static u32 suspend_owner(unsigned owner, u64 hwnd, unsigned thread, u32 children
                                         .pixels = pixels,
                                         .title = titles[owner],
                                         .bar = window_bars[owner],
-                                        .caret = visible_carets[owner]};
-    visible_carets[owner] = (CaretBox){0};
+                                        .caret = published_carets[owner]};
+    published_carets[owner] = (PublishedCaret){0};
     if (workspace && presented[owner] && popup_shown[owner])
         modal_shield[owner] = popup_boxes[owner];
     suspended[owner] = *w;
@@ -57,7 +57,7 @@ static u32 suspend_owner(unsigned owner, u64 hwnd, unsigned thread, u32 children
     popup_state[owner] = close_dimmed[owner] = titles[owner].count = 0;
     window_bars[owner] = (MenuLabels){0};
     // The saved client is a static image while its modal dialog is active.
-    if (modal_shield[owner].w && (backgrounds[owner].caret.flags & CaretShown))
+    if (modal_shield[owner].w && (backgrounds[owner].caret.drawn.flags & CaretShown))
         send_workspace();
     return 0;
 }
@@ -84,7 +84,7 @@ static u32 restore_owner(unsigned owner, u64 hwnd, unsigned thread, u32 children
     close_dimmed[owner] = s->dimmed;
     titles[owner] = s->title;
     window_bars[owner] = s->bar;
-    visible_carets[owner] = s->caret;
+    published_carets[owner] = s->caret;
     memcpy(plane_at(frames->painted, owner), s->pixels, s->stride * client_height(owner));
     memset(frames->touched[owner], 0, ScreenHeight);
     replace_region(&frames->views[owner][0].update, 0);

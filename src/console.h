@@ -235,10 +235,19 @@ static u32 screen_read(TextScreen *s, const u64 *a, int attrs) {
     u8 *count = access_at(a[4], 4, W);
     if (n) {
         u8 *dest = access_at(a[1], 2 * n, W);
+        unsigned copied = 0;
         for (unsigned i = 0; i < n; i++) {
             ConsoleCell cell = *screen_cell(s, (unsigned)start + i);
-            encode(dest + 2 * i, 2, attrs ? cell.attr : cell.ch);
+            if (attrs || !(cell.attr & ScreenTail)) {
+                encode(dest + 2 * copied, 2, attrs ? cell.attr : cell.ch);
+                ++copied;
+            }
         }
+        // Attribute reads retain both halves. Wide character reads
+        // emit one UTF-16 unit per represented BMP character.
+        if (copied < n)
+            memset(dest + 2 * copied, 0, 2 * (n - copied));
+        n = copied;
     }
     encode(count, 4, n);
     return 1;

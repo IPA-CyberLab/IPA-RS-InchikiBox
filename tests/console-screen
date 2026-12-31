@@ -3,7 +3,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-for suite in screenio screenarea screenshift screenedge screenbytes consoletitle; do
+for suite in screenio screenarea screenshift screenedge screenbytes screenrange consoletitle; do
     (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 dir=$(mktemp -d)
@@ -15,7 +15,9 @@ trap cleanup EXIT
 expected='cp=932,932 redirect=0,6,0,1 file=2 mode=3 cursor=1,0 row=68,98,32,67 attr=30,30 lf=1,1 wrap=1,2 edge=75 jp=4,0 wide=286,542,286,542 closed=0,6'
 printf '%s' "$expected" >"$dir/expected"
 for cp in 932 65001; do
-    printf '%s' "$(cat "tests/screenbytes/runtime-$cp.txt")" >"$dir/$cp"
+    record=runtime
+    if [[ $cp == 65001 ]]; then record=observed; fi
+    printf '%s' "$(cat "tests/screenbytes/$record-$cp.txt")" >"$dir/$cp"
 done
 for guest in x86_64 aarch64; do
     timeout 15 build/inchiki --args inchiki-left "tests/consoletitle/$guest.exe" \
@@ -28,14 +30,16 @@ for guest in x86_64 aarch64; do
             </dev/null >"$dir/bytes" 2>"$dir/errors"
         [[ ! -s $dir/errors ]]
         cmp "$dir/$cp" "$dir/bytes"
+        timeout 15 build/inchiki "${args[@]}" "tests/screenrange/$guest.exe" \
+            </dev/null >"$dir/range" 2>"$dir/errors"
+        [[ ! -s $dir/errors ]]
+        printf '%s' "$(cat "tests/screenrange/runtime-$cp.txt")" | cmp - "$dir/range"
     done
     echo "$guest CP932 and UTF-8 screen I/O checked"
     for suite in screenarea screenshift screenedge; do
-        record=runtime
-        if [[ $suite == screenshift ]]; then record=observed; fi
         timeout 15 build/inchiki "tests/$suite/$guest.exe" </dev/null >"$dir/area" 2>"$dir/errors"
         [[ ! -s $dir/errors ]]
-        printf '%s' "$(cat "tests/$suite/$record.txt")" | cmp - "$dir/area"
+        printf '%s' "$(cat "tests/$suite/observed.txt")" | cmp - "$dir/area"
     done
     echo "$guest clipped screen rectangles, overlapping moves, colors, characters and cursor state checked"
     timeout 15 build/inchiki "tests/screenio/$guest.exe" </dev/null >"$dir/received" 2>"$dir/errors"

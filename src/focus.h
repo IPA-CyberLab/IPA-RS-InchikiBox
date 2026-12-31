@@ -150,7 +150,7 @@ static u64 gui_thread(unsigned id, u64 out) {
             return 0;
         flags = m.b;
         if (m.n == CaretBytes) {
-            caret = 1;
+            caret = m.a;
             visible = m.c;
             memcpy(box, m.data, CaretBytes);
         }
@@ -159,7 +159,7 @@ static u64 gui_thread(unsigned id, u64 out) {
     memset(p + 4, 0, 68);
     if (caret) {
         encode(p + 4, 4, visible);
-        encode(p + 48, 8, hwnd);
+        encode(p + 48, 8, caret);
         memcpy(p + 56, box, CaretBytes);
     }
     if (flags & 1)

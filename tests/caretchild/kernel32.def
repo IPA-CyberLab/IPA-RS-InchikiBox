@@ -1,0 +1,8 @@
+LIBRARY kernel32.dll
+EXPORTS
+GetModuleHandleW
+GetCurrentThreadId
+GetStdHandle
+WriteFile
+ExitProcess
+GetCommandLineW

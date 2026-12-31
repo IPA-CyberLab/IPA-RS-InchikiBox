@@ -2,8 +2,6 @@
 // process and UI thread, with no native handles or host window system calls.
 enum {
     ChildDepth = 6,
-    ChildBase = 0x20000000,
-    ChildSpan = 0x04000000,
     ChildStyle = 0x40000000,
     VisibleStyle = 0x10000000,
     MinimizedStyle = 0x20000000,

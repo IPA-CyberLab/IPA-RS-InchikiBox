@@ -4677,3 +4677,11 @@ PE ごとに Linux の実行プロセスは 1 個。スレッド切り替えと�
 GUI キューごとの位置、形と非表示の深さを保持する。ウィンドウの作成元と操作するスレッドを確認し、更新時はブローカーがパイプに対応する所有者と矩形を再検査する。公開済みのクライアント画素だけを合成時に反転し、旧位置と新位置に関係する行を再描画する。重なった前面のウィンドウや装飾への描き込みを避け、GetPixel で読む元の色は保つ。所有者を一時停止中はダイアログと表示を分ける。
 
 試験デスクトップの設定は常時表示（点滅間隔 INFINITE）。アイドル中のタイマーは不要。単色と灰色、通常の最上位ウィンドウが対象。ビットマップ指定、固定タイル表示、子ウィンドウはエラー 50。点滅設定の変更、他のマッピングモードは未実装。
+
+## 子ウィンドウのキャレットとコンソールの読み出し境界
+
+2026-12-31。Microsoft Learn の [子と親の関係](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features) は当日閲覧版。[MoveWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-movewindow) は 2021-10-13 版、[ShowWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow) は 2023-06-06 版、[DestroyWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-destroywindow) は 2024-06-11 版、[GUITHREADINFO](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-guithreadinfo) は 2021-04-02 版。
+
+キャレットの対象に子孫を追加した。GetGUIThreadInfo が返す子の HWND と子領域の座標を保存し、描画時は各親の境界で切り取って最上位のクライアント座標に変換する。親の移動と表示変更でも計算し直す。ブローカーは子のハンドルが送信元の割り当て範囲に属すること、描画矩形が元の幅と高さを超えないことを確認する。表示順が重なる兄弟の個別マスク、標準 EDIT の自動生成、ビットマップ指定は未対応。
+
+[文字の読み出し](https://learn.microsoft.com/en-us/windows/console/readconsoleoutputcharacter)、[矩形の読み出し](https://learn.microsoft.com/en-us/windows/console/readconsoleoutput)、[矩形の書き込み](https://learn.microsoft.com/en-us/windows/console/writeconsoleoutput) は 2021-02-12 版。[低レベル出力](https://learn.microsoft.com/en-us/windows/console/low-level-console-output-functions) は 2020-10-29 版。全角文字は属性上の 2 セルを保持し、文字列の読み出しでは後続セルを重複させない。UTF-8 への変換結果が指定の長さに収まらない場合、補助参照で返った長さは 0 で出力領域はゼロだった。画面の右端・下端を完全に外れた書き込みで矩形が元のまま残る観測は、空の矩形を返すという文書と異なる。Server 2025 での観測を暫定採用し、日本語対象版で再確認する。

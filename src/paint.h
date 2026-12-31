@@ -299,6 +299,7 @@ static void relocate_child(GuestWindow *w, PopupBox next, int draw) {
     if (old.w != next.w || old.h != next.h)
         discard_update(w);
     w->box = next;
+    refresh_child_caret(w);
     if (!draw)
         return;
     GuestWindow *parent = local_window(w->parent);

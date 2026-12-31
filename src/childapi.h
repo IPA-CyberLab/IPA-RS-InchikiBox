@@ -124,6 +124,7 @@ static void finish_child(GuestWindow *c) {
     if (capture_window == c->hwnd)
         clear_pointer(0);
     call_target(c, WmNcDestroy, 0, 0);
+    retire_child_caret(c);
     cancel_messages(c->hwnd);
     release_ime(c);
     release_drawing(c);
@@ -221,6 +222,7 @@ static int show_child(GuestWindow *c, unsigned command) {
     }
     if (next != previous) {
         c->shown = next;
+        refresh_child_caret(c);
         if (!next)
             discard_update(c);
         damage_parent(local_window(c->parent), parent_rect(c->box));

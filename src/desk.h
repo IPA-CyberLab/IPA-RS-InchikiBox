@@ -152,7 +152,7 @@ static void retire_window(unsigned owner, int exiting) {
         abandon_window(owner, 1400);
     if (exiting)
         sent[owner].issued = 0;
-    visible_carets[owner] = (CaretBox){0};
+    published_carets[owner] = (PublishedCaret){0};
     int redraw = workspace && popup_shown[owner] && presented[owner];
     redraw |= tray_forget(owner, desk[owner].id, exiting);
     if (exiting && suspended[owner].id) {
@@ -500,10 +500,11 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
                 continue;
             m->value = desk[i].id;
             m->b = desk[i].focus | (capture_owner == i + 1 ? 4 : 0);
-            const CaretBox *caret = visible_carets + i;
+            const CaretBox *caret = &published_carets[i].logical;
             if (m->c == 1 && caret->left < caret->right) {
                 pack_caret(m->data, caret);
                 m->n = CaretBytes;
+                m->a = published_carets[i].child ? published_carets[i].child : desk[i].id;
                 m->c = caret->flags & CaretShown;
             }
             return 0;

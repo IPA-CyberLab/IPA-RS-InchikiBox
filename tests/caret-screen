@@ -2,7 +2,7 @@
 set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
-for p in caret caretframe; do
+for p in caret caretframe caretchild; do
     (cd tests/"$p" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 clang -O2 -std=gnu11 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-const-variable \
@@ -13,14 +13,21 @@ tools/audit build/caret-rgb
 for a in x86_64 aarch64; do
     b=x86_64
     if [[ $a == x86_64 ]]; then b=aarch64; fi
-    timeout 15 build/inchiki tests/caret/"$a".exe </dev/null |
-        cmp - <(printf '%s' "$(cat tests/caret/runtime.txt)")
+    for suite in caret caretchild; do
+        timeout 15 build/inchiki tests/"$suite"/"$a".exe </dev/null |
+            cmp - <(printf '%s' "$(cat tests/"$suite"/runtime.txt)")
+    done
     for layout in workspace workspace-rows workspace-720-rows; do
-        args=()
-        if [[ $layout != workspace ]]; then args+=(rows); fi
-        if [[ $layout == workspace-720-rows ]]; then args+=(tall); fi
+        case $layout in
+            workspace) format=ppm ;;
+            workspace-rows) format=rows ;;
+            workspace-720-rows) format=tall ;;
+        esac
         timeout 15 build/inchiki --"$layout" "tests/caretframe/$a.exe" "tests/caretframe/$b.exe" \
-            </dev/null | timeout 16 build/caret-rgb "${args[@]}"
-        echo "$a + $b $layout 22 frames, independent caret position, clipping, hide and restore"
+            </dev/null | timeout 16 build/caret-rgb window "$format"
+        timeout 15 build/inchiki --args inchiki-frames --process-args 2 inchiki-frames \
+            --"$layout" "tests/caretchild/$a.exe" "tests/caretchild/$b.exe" \
+            </dev/null | timeout 16 build/caret-rgb child "$format"
+        echo "$a + $b $layout 22 root and 20 child frames, positions, clipping, hide and restore"
     done
 done

@@ -328,6 +328,8 @@ enum {
 };
 enum {
     InteractiveSessionId = 1,
+    ChildBase = 0x20000000,
+    ChildSpan = 0x04000000,
     CaretBytes = 16,
     CaretShown = 1,
     CaretGray = 2,

@@ -160,7 +160,7 @@ typedef struct {
     u8 *pixels;
     TitleRun title;
     MenuLabels bar;
-    CaretBox caret;
+    PublishedCaret caret;
 } OwnerSurface;
 static OwnerSurface backgrounds[Clients];
 static void overlay_surface(u8 *line, int row, unsigned owner, OwnerSurface *saved) {
@@ -213,7 +213,7 @@ static void overlay_surface(u8 *line, int row, unsigned owner, OwnerSurface *sav
                               : surface_at(frames->visible, owner, x, y);
         memcpy(line + 3 * left, src, 3 * (right - left));
         if (!saved)
-            overlay_caret(line, client, row, left, right, visible_carets + owner);
+            overlay_caret(line, client, row, left, right, &published_carets[owner].drawn);
     }
 }
 static void overlay(u8 *line, int row, unsigned owner) {
@@ -326,25 +326,43 @@ static void send_workspace(void) {
 }
 // The caller has already checked the desk owner against the pipe slot.
 static u32 update_caret(unsigned owner, Message *m, unsigned n) {
-    if ((n && n != CaretBytes) || m->a > (CaretShown | CaretGray) || (!n && m->a) || m->b || m->c ||
-        m->view)
+    if (m->a > (CaretShown | CaretGray) || m->c || m->view || (!n && (m->a || m->b)) ||
+        (n && n != (m->b ? 2 : 1) * CaretBytes))
         return 87;
-    CaretBox next = {0};
+    PublishedCaret next = {0};
     if (n) {
-        next = (CaretBox){(int)decode(m->data, 4), (int)decode(m->data + 4, 4),
-                          (int)decode(m->data + 8, 4), (int)decode(m->data + 12, 4), m->a};
-        if (next.left >= next.right || next.top >= next.bottom)
+        CaretBox logical = unpack_caret(m->data, m->a);
+        long width = (long)logical.right - logical.left,
+             height = (long)logical.bottom - logical.top;
+        if (width <= 0 || height <= 0 || width > 0x7fffffff || height > 0x7fffffff)
             return 87;
+        next.logical = next.drawn = logical;
+        if (m->b) {
+            // Descendants are worker-local. Only an HWND in this pipe's
+            // partition can be reported as the child owning the caret.
+            u32 id = m->b - ChildBase;
+            if (id >= ChildSpan || id / ChildLimit % ClientLimit != owner)
+                return 5;
+            CaretBox projected = unpack_caret(m->data + CaretBytes, m->a);
+            long w = (long)projected.right - projected.left;
+            long h = (long)projected.bottom - projected.top;
+            if (!projected.left && !projected.right && !projected.top && !projected.bottom)
+                projected.flags = 0;
+            else if (w <= 0 || h <= 0 || w > width || h > height)
+                return 87;
+            next.drawn = projected;
+            next.child = m->b;
+        }
     }
     if (desktop && !workspace)
         return 50;
-    CaretBox old = visible_carets[owner];
-    visible_carets[owner] = next;
+    CaretBox old = published_carets[owner].drawn;
+    published_carets[owner] = next;
     if (workspace && presented[owner] && popup_shown[owner]) {
         u8 dirty[TallHeight] = {0};
         PopupBox client = popup_client(owner);
         unsigned rows = caret_rows(dirty, client, &old);
-        rows += caret_rows(dirty, client, &next);
+        rows += caret_rows(dirty, client, &next.drawn);
         if (rows)
             output_workspace(compose_rows(dirty));
     }

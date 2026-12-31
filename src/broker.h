@@ -151,8 +151,9 @@ static int packet(int op, int fd, Message *m, int reply) {
     if (m->op == UpdateCaret || m->op == ReadGuiThread) {
         if (!m->n)
             return 1;
-        return (m->op == ReadGuiThread) == !!reply && m->n == CaretBytes &&
-               exact(op, fd, m->data, CaretBytes);
+        unsigned bytes = m->op == UpdateCaret && m->b ? 2 * CaretBytes : CaretBytes;
+        return (m->op == ReadGuiThread) == !!reply && m->n == bytes &&
+               exact(op, fd, m->data, bytes);
     }
     if (m->op == ReadUdpState)
         return reply ? m->n == UdpStateBytes && exact(op, fd, m->data, UdpStateBytes) : !m->n;
