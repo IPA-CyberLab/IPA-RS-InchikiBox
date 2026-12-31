@@ -86,6 +86,7 @@ static void streams_test(void) {
     CHECK(!net_execute(0, &m) && net_ready(1, 0));
     m = (Message){.op = NetReceive, .value = pending, .n = 6};
     CHECK(!net_execute(0, &m) && m.value == 5);
+    u64 delivered = west.rx_bytes, submitted = west.tx_packets;
     Message send = {.op = NetSend, .value = client, .n = FileBytes};
     send.data[0] = 9;
     m = send;
@@ -99,6 +100,7 @@ static void streams_test(void) {
     m = (Message){.op = NetShutdown, .value = client, .a = 1};
     CHECK(!net_execute(1, &m));
     rejected(1, send, NetShutdownError);
+    CHECK(west.rx_bytes == delivered + FileBytes + 1 && west.tx_packets == submitted + 2);
     m = (Message){.op = NetReceive, .value = pending, .n = FileBytes};
     CHECK(!net_execute(0, &m) && m.n == FileBytes && m.data[FileBytes - 1] == 9);
     m = (Message){.op = NetReceive, .value = pending, .n = FileBytes};
@@ -435,9 +437,11 @@ void boot(void) {
     CHECK(!net_execute(0, &m) && m.c == ~0u && !net_ready(0, 2));
     m = out;
     CHECK(!net_execute(1, &m) && m.value == 3 && net_ready(0, 2));
+    CHECK(east.rx_bytes == 3 && east.tx_packets == 1);
+    u64 west_bytes = west.rx_bytes;
     // Same numeric handles, IP and port in another session cannot see the data.
     loopback = &west;
-    CHECK(open_dgram(0) == first);
+    CHECK(open_dgram(0) == first && west.rx_bytes == west_bytes);
     m = address;
     CHECK(!net_execute(0, &m));
     m = (Message){.op = NetIoctl, .value = first, .a = NetNonblock, .b = 1};
@@ -456,6 +460,11 @@ void boot(void) {
         m.data[1] = i;
         CHECK(!net_execute(1, &m));
     }
+    net_totals(&m);
+    CHECK(m.n == 32 && !m.value && decode(m.data, 8) == 3 * (NetPackets + 1) &&
+          decode(m.data + 8, 8) == NetPackets + 1 &&
+          decode(m.data + 16, 8) == 3 * (NetPackets + 3) &&
+          decode(m.data + 24, 8) == NetPackets + 3 && west.rx_bytes == west_bytes);
     for (unsigned i = 0; i < NetPackets; i++) {
         m = in;
         CHECK(!net_execute(0, &m) && m.n == 3 && m.data[1] == i && m.data[2] == 7);

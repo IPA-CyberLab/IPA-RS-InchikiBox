@@ -1,0 +1,10 @@
+LIBRARY IPHLPAPI.dll
+EXPORTS
+GetIfEntry2
+GetIfEntry2Ex
+GetIfTable2
+GetIfTable2Ex
+FreeMibTable
+ConvertInterfaceLuidToGuid
+ConvertInterfaceLuidToIndex
+ConvertInterfaceLuidToAlias

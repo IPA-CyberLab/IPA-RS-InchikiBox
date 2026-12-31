@@ -320,7 +320,8 @@ enum {
     QueryPidSession,
     QueryConnection,
     WatchSession,
-    LastRequest = WatchSession,
+    ReadNetTotals,
+    LastRequest = ReadNetTotals,
     Chunk = 256
 };
 enum {

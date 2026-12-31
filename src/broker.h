@@ -148,6 +148,8 @@ static int packet(int op, int fd, Message *m, int reply) {
                      : m->n == CodePage;
     if (m->op == CacheArchive)
         return !m->n;
+    if (m->op == ReadNetTotals)
+        return reply ? m->n == NetTotalBytes && exact(op, fd, m->data, NetTotalBytes) : !m->n;
     if (m->op == DigestDisk)
         return reply ? (m->value ? !m->n : m->n == 32 && exact(op, fd, m->data, 32)) : !m->n;
     if (m->op == StageArchive) {
@@ -1009,6 +1011,11 @@ static void handle_request(unsigned i) {
     }
     if (m->op == ResolveDns) {
         dns_request(&loopback->dns, m, monotonic());
+        respond(c);
+        return;
+    }
+    if (m->op == ReadNetTotals) {
+        net_totals(m);
         respond(c);
         return;
     }

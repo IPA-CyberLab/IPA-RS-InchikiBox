@@ -1,0 +1,61 @@
+// MIB_IF_ROW2 for the session's virtual adapter. As in GetAdaptersAddresses
+// the index, LUID, GUID and both names refer to a single loopback device.
+enum { IpInterfaceBytes = 1352, IfNoCounters = 2 };
+static void ip_interface_row(u8 *p, unsigned level) {
+    memset(p, 0, IpInterfaceBytes);
+    encode(p, 8, IP_LUID);
+    encode(p + 8, 4, IpIndex);
+    ip_guid(p + 12);
+    ip_write_name(p + 28, 1, ip_alias);
+    ip_write_name(p + 542, 1, ip_description);
+    encode(p + 1124, 4, FileBytes + 48);
+    encode(p + 1128, 4, IpLoopback);
+    encode(p + 1136, 4, 17); // NdisMediumLoopback
+    encode(p + 1144, 4, 1);  // NET_IF_ACCESS_LOOPBACK, bidirectional
+    encode(p + 1156, 4, 1);  // OperStatus up
+    encode(p + 1160, 4, 1);  // AdminStatus up
+    encode(p + 1164, 4, 1);  // MediaConnectStateConnected
+    encode(p + 1184, 4, 1);  // dedicated
+    encode(p + 1192, 8, ~0ul);
+    encode(p + 1200, 8, ~0ul);
+    if (level == IfNoCounters)
+        return;
+    // This interface has no filter stack. Raw and normal views share
+    // one snapshot; no Linux interface, resolver or packet is queried.
+    Message m = {.op = ReadNetTotals};
+    if (rpc(&m) || m.n != NetTotalBytes)
+        fail("interface counters", m.n);
+    u64 rx = decode(m.data, 8), received = decode(m.data + 8, 8);
+    u64 tx = decode(m.data + 16, 8), sent = decode(m.data + 24, 8);
+    encode(p + 1208, 8, rx);
+    encode(p + 1216, 8, received);
+    encode(p + 1232, 8, sent - received); // InDiscards
+    encode(p + 1256, 8, rx);              // InUcastOctets
+    encode(p + 1280, 8, tx);
+    encode(p + 1288, 8, sent);
+    encode(p + 1320, 8, tx); // OutUcastOctets
+}
+static u32 ip_interface_entry(u32 level, u64 address) {
+    if (!address || (level && level != IfNoCounters))
+        return IpInvalid;
+    u64 luid = load(address, 8);
+    u32 index = load(address + 8, 4);
+    if (!luid && !index)
+        return IpInvalid;
+    if (!ip_interface_match(luid, index))
+        return 2; // ERROR_FILE_NOT_FOUND
+    ip_interface_row(access_at(address, IpInterfaceBytes, W), level);
+    return 0;
+}
+static u32 ip_interface_table(u32 level, u64 result) {
+    if (!result || level > IfNoCounters)
+        return IpInvalid;
+    Block *table = allocate(IpTableHeader + IpInterfaceBytes, MibTableAllocation);
+    if (!table)
+        return 8;
+    u8 *p = pool + table->offset;
+    encode(p, 8, 1); // count and alignment padding
+    ip_interface_row(p + IpTableHeader, level);
+    save(result, 8, table->handle);
+    return 0;
+}

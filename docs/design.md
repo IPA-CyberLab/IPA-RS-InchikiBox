@@ -4397,3 +4397,11 @@ Windows 11 26H2 を想定し 2026-12-31 に確認した資料は [WTSEnumerateSe
 ### 部分転送の開始行と並び
 
 `GetDIBits` / `SetDIBits` の開始行を常に下端から数える。残り行数で要求を切り詰め、転送領域の上端を画像の高さ − 開始行 − 実際の行数で求める。負の高さの配列はこの範囲の上から順に並ぶ。DIB セクション自体の格納方向は別に扱う。これは上記の公開仕様を読んだうえで、自作 PE の [Server 2025 x64 の観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52938439189/job/163898329557) に合わせた判断。`SetDIBitsToDevice` の座標規則は独立に比較する。
+
+### 仮想インターフェイスの状態と転送量
+
+2026-12-31。Windows 11 26H2 向けに Microsoft Learn の [GetIfEntry2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getifentry2)、[GetIfEntry2Ex](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getifentry2ex)、[GetIfTable2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getiftable2)、[GetIfTable2Ex](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getiftable2ex)、[MIB_IF_TABLE_LEVEL](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/ne-netioapi-mib_if_table_level)、[MIB_IF_ROW2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/ns-netioapi-mib_if_row2)、[MIB_IF_TABLE2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/ns-netioapi-mib_if_table2)、[FreeMibTable](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-freemibtable) を確認。統計の区別には [ドライバー向けの各フィールドの説明](https://learn.microsoft.com/en-us/windows-hardware/drivers/network/mib-if-row2) も参照。
+
+1 行 1,352 バイト、先頭の件数から 8 バイト境界にそろえる。既存の仮想ループバックのインデックス、LUID、GUID、MTU、表示名を使う。表ごとに独立した領域を所有し、後から別の送受信が発生しても書き換えない。個別取得は LUID を優先する。フィルターのない仮想インターフェイスでは通常表と下層の表の値が一致する。統計なしの指定は仲介プロセスへの問い合わせを行わない。
+
+仲介プロセスは各セッションで送受信の回数とバイト数を各 64 ビットで持つ。照会の要求にペイロードを許さず、応答を 32 バイトに固定した。UDP は空データグラムを 1 件とし、宛先なし、受信容量不足などで受信キューに入らないものは受信側の破棄に数える。ストリームは実際に受け渡せた部分を 1 件とする。読み出しや待ちの再試行時には増やさない。ペイロードの長さと仮想キューに渡った単位を計数している。物理回線のヘッダー、分割、再送、Windows の実機のカウンターとの厳密な一致は対象外。Linux の通信や他のセッションの構成、アドレス、識別子は取り込まない。

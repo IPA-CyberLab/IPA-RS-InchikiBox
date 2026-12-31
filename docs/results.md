@@ -5163,3 +5163,17 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 [2c66ccb2 の Windows Server 2025 x64 ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52938439189/job/163898329557) と手元の Linux x86-64 で同一の [dibrows x64](../tests/dibrows/SHA256SUMS) を比較。旧実装では、上から並べた配列で 1 行を差し替えた後の画素が `1934`、Windows で `1294`。上から並べる読み出しの開始を 3 にして 2 行要求すると、いずれも戻り値は 1 行で、その値が 1 と 4、または 4 と 1 で食い違っていた。開始番号を下端から数える修正後に [3 種類 × 27 項目](../tests/dibrows/runtime.txt) が一致した。ARM64 PE は同じ Linux で同値。Windows ARM64 との照合は別。
 
 `tools/host && tests/bitmap-rows` に [dibband](../tests/dibband/SHA256SUMS) を追加。5 行のすべての連続区間 15 通りに対し、24 / 32 ビット × 高さの正負で読み書き、戻り値、前後の番兵を照合する。負の高さで旧実装の不一致ビット列は 24 / 32 ビットとも読み書き各 32111。修正後は両 ISA で全区間の不一致が 0。日本語 Windows 11 26H2 の実機評価は未検証。
+
+### 画面設定と部分描画での追加観測
+
+[8bd5f20d の Windows Server 2025 x64 ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52939678707/job/163902466135) で [modebytes](../tests/modebytes/SHA256SUMS) の既定機器の現在値を通常 API で読むと `dmSize` が A 124 / W 188、機器名付き Ex では現在値、保存値、番号 0 の全てで 156 / 220。`dmFields` は番号 0 が `0x007c0080`、他は `0x207c00a0`。その時点の実装は一律 156 / 220 と `0x207c00a0` だった。[modesize](../tests/modesize/SHA256SUMS) で引数、関数、要求サイズを独立に変え、末尾 32 バイトの変更を 8 ビットで記録する。各区間には両 API の成否、サイズ、変更マスクが入る。
+
+同ジョブで [dibscale](../tests/dibscale/SHA256SUMS) を比較。5×4 画像から高さ 2 を切り出して拡大したとき、Windows の戻り値は両方の並びで 4、旧実装は 2。負の高さのとき、切り出し先頭の試料は Windows で 12、旧実装で 2。開始 1、1 行の部分転送では Windows が上から 3 行目、旧実装が 2 行目を変更した。[dibcut](../tests/dibcut/SHA256SUMS) で縦 5 行の切り出し、等倍、拡大と帯転送を独立に観測する。`modesize` と `dibcut` の初期出力は手元の実装の比較基準であり、Windows との一致は別途評価する。
+
+[b0aa90ce の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52941156352/job/163907441546) でも同じ `modebytes` と `dibscale` の出力を確認。同一 x64 PE の `dcself` は 84 項目、`dibrows` は 81 項目、`dibband` は 16 個の不一致マスクが手元の Linux x86-64 と一致。`dibband` のマスクは Windows でも全て 0 だった。
+
+### ループバックの転送結果をアプリから照会
+
+2026-12-31。手元の Linux x86-64 で `tools/host x86_64 && tests/network-services`。自作 [ifmeter](../tests/ifmeter/SHA256SUMS) の x64・ARM64 を単独実行し、さらに 2 種類のクライアント PE と 2 種類のサービス PE の全 4 組で終了 0。空データグラムを含め 4 件 17 バイトを送信、受信キューに 3 件 10 バイト、宛先のない 1 件を破棄。受信時の先読み、ソケット解放、統計なし指定、異なる時点の表を並べた確認、128 回の確保・解放、前後の番兵も検査した。[ifshape](../tests/ifshape/SHA256SUMS) は 127.0.0.1 に対応するインターフェイスだけを選んで識別子同士の関係を返す。ログに識別子や回線の統計を出さない。
+
+`tests/netloop.c` で、異なる 2 つのセッション状態、キュー上限超過、ストリームの送信待ちと部分送信の計上を検査した。実際の外部通信、VPN、顧客間隔離全体、物理 ARM64 は未検証。`tools/host aarch64` はクロスビルドのみ。新しい作業ツリーで試験 PE を生成する場合は `tools/abi-probe ifmeter ifshape dibcut modesize` を各設定 1 回実行する。

@@ -139,6 +139,8 @@ static u32 stream_send(NetEndpoint *e, Message *m, u32 n) {
         n = peer->capacity - peer->used;
     memcpy(peer->bytes + peer->used, m->data, n);
     peer->used += n;
+    if (n)
+        net_count(n, 1);
     m->value = n;
     return 0;
 }

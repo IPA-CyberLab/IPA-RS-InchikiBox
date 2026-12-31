@@ -1780,4 +1780,8 @@ SERVICE(CreateICA, Gdi32, 4, GraphicsCall)
 SERVICE(CreateICW, Gdi32, 4, GraphicsCall)
 SERVICE(CreateDCA, Gdi32, 4, GraphicsCall)
 SERVICE(CreateDCW, Gdi32, 4, GraphicsCall)
+SERVICE(GetIfEntry2, Iphlpapi, 1, IpHelperCall)
+SERVICE(GetIfEntry2Ex, Iphlpapi, 2, IpHelperCall)
+SERVICE(GetIfTable2, Iphlpapi, 1, IpHelperCall)
+SERVICE(GetIfTable2Ex, Iphlpapi, 2, IpHelperCall)
 #undef SERVICE

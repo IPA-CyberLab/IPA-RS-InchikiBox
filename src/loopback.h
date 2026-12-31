@@ -1,6 +1,7 @@
 // Virtual interfaces exist only in this session's broker, after fork.
 // No guest address or handle is ever passed to Linux socket APIs.
 enum {
+    NetTotalBytes = 32,
     NetSlots = 32,
     NetPackets = 8,
     NetOversize = 0x80000000u,
@@ -62,6 +63,7 @@ typedef struct {
 } DnsCache;
 typedef struct {
     DnsCache dns;
+    u64 tx_bytes, tx_packets, rx_bytes, rx_packets;
     NetEndpoint endpoints[NetSlots];
     u32 next[2], ephemeral, subscriptions;
     NetWait waiting[Clients][ThreadLimit];
@@ -142,6 +144,24 @@ static void net_autobind(NetEndpoint *e) {
     } while (1);
 }
 #include "netoptions.h"
+// Count committed broker deliveries only. A retry or peek is not a
+// second delivery. Zero-length UDP datagrams are still packets.
+static void net_count(u32 bytes, int delivered) {
+    loopback->tx_bytes += bytes;
+    ++loopback->tx_packets;
+    if (delivered) {
+        loopback->rx_bytes += bytes;
+        ++loopback->rx_packets;
+    }
+}
+static void net_totals(Message *m) {
+    encode(m->data, 8, loopback->rx_bytes);
+    encode(m->data + 8, 8, loopback->rx_packets);
+    encode(m->data + 16, 8, loopback->tx_bytes);
+    encode(m->data + 24, 8, loopback->tx_packets);
+    m->n = NetTotalBytes;
+    m->value = 0;
+}
 #include "netstream.h"
 static u32 net_send(NetEndpoint *e, Message *m, u32 n) {
     if (m->a)
@@ -162,8 +182,10 @@ static u32 net_send(NetEndpoint *e, Message *m, u32 n) {
     NetEndpoint *dst = net_bound(target, e);
     // Local UDP is best effort. An unbound port, a disallowed source or
     // a full receive queue drops the datagram, including zero-byte ones.
-    if (dst && (!dst->remote || dst->remote == e->port) && dst->count < NetPackets &&
-        n <= dst->capacity - dst->used) {
+    int delivered = dst && (!dst->remote || dst->remote == e->port) && dst->count < NetPackets &&
+                    n <= dst->capacity - dst->used;
+    net_count(n, delivered);
+    if (delivered) {
         memcpy(dst->bytes + dst->used, m->data, n);
         dst->used += n;
         dst->packet[dst->count++] = (NetPacket){e->port, n};

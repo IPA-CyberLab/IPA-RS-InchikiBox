@@ -196,10 +196,19 @@ static u32 ip_convert(unsigned id, const u64 *a) {
     return found ? 0 : IpInvalid;
 }
 #include "iproutes.h"
+#include "ipinterface.h"
 static u32 iphelper_api(unsigned id, const u64 *a) {
     u8 *buf;
     unsigned code;
     switch (id) {
+    case ApiGetIfEntry2:
+        return ip_interface_entry(0, a[0]);
+    case ApiGetIfEntry2Ex:
+        return ip_interface_entry(a[0], a[1]);
+    case ApiGetIfTable2:
+        return ip_interface_table(0, a[0]);
+    case ApiGetIfTable2Ex:
+        return ip_interface_table(a[0], a[1]);
     case ApiFreeMibTable:
         if (a[0]) {
             Block *table = by_handle(a[0]);

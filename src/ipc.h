@@ -25,6 +25,8 @@ static u64 rpc(Message *m) {
         n = AtomBytes;
     if (op == ClipFormats)
         n = 4 * ClipFormatLimit;
+    if (op == ReadNetTotals)
+        n = NetTotalBytes;
     if (op == DigestDisk)
         n = 32;
     if (op == QueryProduct)

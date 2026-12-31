@@ -1,0 +1,8 @@
+LIBRARY IPHLPAPI.dll
+EXPORTS
+GetBestInterface
+GetIfEntry2
+GetIfEntry2Ex
+ConvertInterfaceLuidToIndex
+ConvertInterfaceLuidToGuid
+ConvertInterfaceLuidToAlias
