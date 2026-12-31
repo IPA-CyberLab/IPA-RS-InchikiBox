@@ -617,6 +617,12 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiMonitorFromWindow:
     case ApiGetMonitorInfoA:
     case ApiGetMonitorInfoW:
+    case ApiEnumDisplayDevicesA:
+    case ApiEnumDisplayDevicesW:
+    case ApiEnumDisplaySettingsA:
+    case ApiEnumDisplaySettingsW:
+    case ApiEnumDisplaySettingsExA:
+    case ApiEnumDisplaySettingsExW:
     case ApiEnumDisplayMonitors:
     case ApiSystemParametersInfoW:
         return monitor_api(id, a);

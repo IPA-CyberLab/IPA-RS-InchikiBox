@@ -5125,3 +5125,11 @@ Windows Server 2025 x64 の参照試験で [丸め](https://github.com/IPA-Cyber
 [284b5a77 の Server 2025 x64 26100.34034 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52933989641/job/163883460634) で [wtsremote](../tests/wtsremote/SHA256SUMS) を実行。ANSI、Unicode とも接続状態 4、プロトコル 2、リモート判定 1 バイト。返却値の真偽だけでは最初の 4 バイト実装と区別できないため、[wtslist](../tests/wtslist/client.c) は幅を先に検査してから 1 バイトだけを読む。比較用 Windows でも A、W の成功とこの幅を照合する。対象の Windows 11 日本語版の値は未検証。
 
 手元の x86-64 Linux で `2037e68f` のランタイムは変更後の wtslist の x64、ARM64 とも終了値 27（サイズ不一致）。修正後は `tools/host x86_64 && timeout 55 tests/terminal-services` が成功。両 PE で wtsremote の全出力が上記の比較記録と一致し、wtslist はローカル、接続待ち、接続中に成功。`tools/host aarch64` はクロスビルド。
+
+### 仮想画面の表示設定
+
+2026-12-31。`tools/host x86_64 && timeout 50 tests/display-modes && timeout 130 tests/monitor` を手元の Linux x86-64 で実行。仮想画面は 160×96、161×97、1024×384、1024×720、1366×768、1920×1080 の 6 種類、作業領域を 160×96 に固定した。全 12 組で [modeshape](../tests/modeshape/SHA256SUMS) の 14 項目が一致。[modetest](../tests/modetest/SHA256SUMS) は画面設定の出力と入力検証、モニターとアダプターの区別、解放済み DC、失敗時の書き込みなしを検査。従来の端の描画、復元、1、2、4 プロセスと書き込み制限の試験も成功。ARM64 は `tools/host aarch64` のクロスビルド。参照用 Windows は環境に応じて機器数や解像度が異なるため、比較には modeshape の真偽値だけを残す。試験 PE の生成は `tools/abi-probe modeshape modetest`。
+
+### 32 ビット RDP のパッケージ
+
+`2037e68f` で `tools/rdp-node verify && tests/rdp-package`。Linux x86-64 で 20 設定、6 個の自作 MSI、両 ISA の自作 DLL、ホスト別 ELF、接続ファイルと再起動を検査し、3 個の配布アーカイブを SHA-256 で照合した。端末状態の返却幅の修正は後続の `0cfed80b`。

@@ -5,6 +5,34 @@
 #include "scale.h"
 #include "gradient.h"
 #include "icon.h"
+// Device capabilities describe the display backing the DC. Selecting a
+// monochrome bitmap into a memory DC does not change the device format.
+static u32 display_caps(ContextDC *dc, int index) {
+    if (!dc)
+        return error(InvalidHandle);
+    switch (index) {
+    case 2:  // TECHNOLOGY = DT_RASDISPLAY
+    case 14: // PLANES
+        return 1;
+    case 8:
+    case 118:
+        return ScreenWidth;
+    case 10:
+    case 117:
+        return ScreenHeight;
+    case 12:
+        return AdapterDepth;
+    case 24: // NUMCOLORS for a true-colour device
+        return 0xffffffffu;
+    case 88:
+    case 90:
+        return LogicalDpi;
+    case 116: // VREFRESH = device default
+        return AdapterRefresh;
+    default:
+        return error(50);
+    }
+}
 static u64 graphics_api(unsigned id, const u64 *a) {
     retire_contexts();
     // A drawing operation may modify DIB bytes without going through
@@ -12,6 +40,8 @@ static u64 graphics_api(unsigned id, const u64 *a) {
     exclusive_bytes = 0;
     ContextDC *dc = dc_by_id(a[0]);
     switch (id) {
+    case ApiGetDeviceCaps:
+        return display_caps(dc, (int)a[1]);
     case ApiGdiFlush:
         // Memory DC writes are synchronous. Only the UI thread can
         // have recorded outstanding commands for a displayed window.

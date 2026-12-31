@@ -1,0 +1,22 @@
+#!/bin/bash
+# Both ISA variants see the geometry of their own virtual monitor, not the
+# host's resolution, the workspace rectangle, or the client display.
+set -euo pipefail
+export LC_ALL=C
+source tools/workspace-env
+tools/preflight build/inchiki
+for test in modeshape modetest; do
+    (cd "tests/$test"; sha256sum --strict --quiet -c SHA256SUMS)
+done
+out=$(mktemp)
+trap 'unlink "$out"' EXIT
+for arch in x86_64 aarch64; do
+    for size in 160x96 161x97 1024x384 1024x720 1366x768 1920x1080; do
+        args=(--monitor "$size" --work-area 160x96)
+        timeout 8 build/inchiki "${args[@]}" "tests/modetest/$arch.exe" >"$out"
+        printf '%s' "$size" | cmp - "$out"
+        timeout 8 build/inchiki "${args[@]}" "tests/modeshape/$arch.exe" >"$out"
+        printf '%s' "$(cat tests/modeshape/runtime.txt)" | cmp - "$out"
+        printf '%s mode and GDI %s %s\n' "$arch" "$size" "$(cat "$out")"
+    done
+done

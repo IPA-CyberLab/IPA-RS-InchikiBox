@@ -1,0 +1,70 @@
+// One immutable virtual adapter and its primary monitor. The guest draws
+// into 32-bit surfaces even if a viewer negotiates RGB565 or BGR24.
+enum { AdapterDepth = 32, AdapterRefresh = 0 };
+static const char adapter_name[] = "\\\\.\\DISPLAY1";
+static void display_text(u8 *out, unsigned unit, const char *s) {
+    for (unsigned i = 0;; ++i) {
+        encode(out + i * unit, unit, s[i]);
+        if (!s[i])
+            return;
+    }
+}
+static int primary_name(u64 in, unsigned unit) {
+    for (unsigned i = 0; i < sizeof adapter_name; ++i)
+        if (fold_path(load(in + i * unit, unit)) != fold_path(adapter_name[i]))
+            return 0;
+    return 1;
+}
+static int enum_device(const u64 *a, unsigned unit) {
+    if ((u32)a[3])
+        return error(50); // No GUID_DEVINTERFACE_MONITOR registration.
+    if (!a[2])
+        return error(87);
+    unsigned size = 8 + 416 * unit;
+    if (load(a[2], 4) != size)
+        return error(87);
+    if ((u32)a[1] || (a[0] && !primary_name(a[0], unit)))
+        return 0;
+    u8 *out = access_at(a[2], size, W);
+    memset(out, 0, size);
+    encode(out, 4, size);
+    display_text(out + 4, unit, a[0] ? "\\\\.\\DISPLAY1\\Monitor0" : adapter_name);
+    display_text(out + 4 + 32 * unit, unit,
+                 a[0] ? "InchikiBox Virtual Monitor" : "InchikiBox Virtual Display");
+    // ACTIVE on the monitor. ATTACHED_TO_DESKTOP and PRIMARY_DEVICE on the adapter.
+    encode(out + 4 + 160 * unit, 4, a[0] ? 1 : 5);
+    return 1;
+}
+static int enum_mode(const u64 *a, unsigned unit, int extended) {
+    if (!a[2])
+        return error(87);
+    if (extended && ((u32)a[3] & ~6u))
+        return error(50); // EDS_RAWMODE and EDS_ROTATEDMODE see the same one mode.
+    unsigned name = 32 * unit, size = 92 + 2 * name;
+    if (load(a[2] + name + 4, 2) != size)
+        return error(87);
+    if (load(a[2] + name + 6, 2))
+        return error(50); // No driver-private data.
+    if (a[0] && !primary_name(a[0], unit))
+        return 0;
+    u32 which = a[1];
+    // Mode 0, ENUM_CURRENT_SETTINGS and ENUM_REGISTRY_SETTINGS. The
+    // station's launch geometry is also its only configured default.
+    if (which && which < 0xfffffffeu)
+        return 0;
+    u8 *out = access_at(a[2], size, W);
+    memset(out, 0, size);
+    display_text(out, unit, adapter_name);
+    encode(out + name, 2, 0x401);
+    encode(out + name + 2, 2, 1);
+    encode(out + name + 4, 2, size);
+    // Position (0,0), default orientation and scaling, 32 bpp, resolution,
+    // progressive scan and the virtual display's default refresh rate.
+    encode(out + name + 8, 4, 0x207c00a0);
+    unsigned bits = 40 + 2 * name;
+    encode(out + bits, 4, AdapterDepth);
+    encode(out + bits + 4, 4, ScreenWidth);
+    encode(out + bits + 8, 4, ScreenHeight);
+    encode(out + bits + 16, 4, AdapterRefresh);
+    return 1;
+}

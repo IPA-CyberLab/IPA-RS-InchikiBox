@@ -679,3 +679,5 @@ RDP では `tools/rdp-start new meter` または `tools/rdp-start new meterarm` 
 [セッションの識別と照会](docs/design.md#ローカルのセッション識別) は `tools/host && tests/terminal-services` で試せます。`timeout 20 tests/session-change` は異なる CPU 向けの自作ウィンドウ 2 枚を並べ、接続、切断、再接続の通知が登録解除後に止まることを [6 画面](tests/wtswatch/frames.sha256) で検査します。
 
 `timeout 80 tests/service-sessions` は自作 MSI を専用の仮想ディスクに導入します。x64 のサービスと ARM64 の管理画面、その逆の組を用意し、各ディスクを 2 回開いて [通知と応答](docs/results.md#サービスと対話アプリへの接続通知) を確認します。事前に `tools/rdp-node fetch` で試験用ツールを準備すると、`timeout 40 tests/rdp-session` と `timeout 80 tests/service-sessions --rdp` で専用ソケット上の RDP 再接続も試せます。各試験は自作 PE 専用です。
+
+[仮想画面の設定と GDI](docs/design.md#仮想画面の機器表示設定と-gdi) は `tools/host && tests/display-modes` で確認できます。例えば `build/inchiki --monitor 1366x768 --work-area 1280x720 tests/modetest/aarch64.exe` は、デスクトップを外部に表示せずに画面の大きさ `1366x768` を取得します。RDP の転送色数はこの仮想画面の色設定と独立です。

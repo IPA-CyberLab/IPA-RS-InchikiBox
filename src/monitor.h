@@ -57,6 +57,7 @@ static u64 locate_monitor(unsigned id, u64 target, u32 mode) {
     }
     return match || mode ? PrimaryMonitor : 0;
 }
+#include "displaymode.h"
 static int monitor_info(u64 handle, u64 out, int wide) {
     if (handle != PrimaryMonitor)
         return error(1461);
@@ -69,11 +70,8 @@ static int monitor_info(u64 handle, u64 out, int wide) {
     write_box(out + 4, monitor_box());
     write_box(out + 20, work_box());
     encode(p + 36, 4, 1);
-    if (bytes > MonitorBase) {
-        static const char device[] = "\\\\.\\DISPLAY1";
-        for (unsigned i = 0; i < sizeof device; ++i)
-            encode(p + MonitorBase + unit * i, unit, device[i]);
-    }
+    if (bytes > MonitorBase)
+        display_text(p + MonitorBase, unit, adapter_name);
     return 1;
 }
 static u64 monitor_api(unsigned id, const u64 *a) {
@@ -85,6 +83,15 @@ static u64 monitor_api(unsigned id, const u64 *a) {
     case ApiGetMonitorInfoA:
     case ApiGetMonitorInfoW:
         return monitor_info(a[0], a[1], id == ApiGetMonitorInfoW);
+    case ApiEnumDisplayDevicesA:
+    case ApiEnumDisplayDevicesW:
+        return enum_device(a, id == ApiEnumDisplayDevicesW ? 2 : 1);
+    case ApiEnumDisplaySettingsA:
+    case ApiEnumDisplaySettingsW:
+        return enum_mode(a, id == ApiEnumDisplaySettingsW ? 2 : 1, 0);
+    case ApiEnumDisplaySettingsExA:
+    case ApiEnumDisplaySettingsExW:
+        return enum_mode(a, id == ApiEnumDisplaySettingsExW ? 2 : 1, 1);
     case ApiSystemParametersInfoW:
         if ((u32)a[0] != WorkArea || (u32)a[3])
             return error(50);

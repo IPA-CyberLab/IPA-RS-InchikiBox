@@ -334,6 +334,7 @@ timeout 240 tests/indexcards-ui popup
 timeout 240 tests/worklog-ui
 timeout 240 tests/notification-ui
 timeout 80 tests/monitor
+timeout 50 tests/display-modes
 timeout 30 tests/tunnel
 timeout 20 tests/rowstream
 timeout 90 tests/sustain
