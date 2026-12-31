@@ -1756,4 +1756,8 @@ SERVICE(SetupDiGetDeviceRegistryPropertyA, SetupApi, 7, SetupCall)
 SERVICE(SetupDiGetDeviceInstanceIdW, SetupApi, 5, SetupCall)
 SERVICE(SetupDiGetDeviceInstanceIdA, SetupApi, 5, SetupCall)
 SERVICE(SetupDiDestroyDeviceInfoList, SetupApi, 1, SetupCall)
+SERVICE(ProcessIdToSessionId, Kernel32, 2, SessionCall)
+SERVICE(WTSQuerySessionInformationW, WtsApi32, 5, SessionCall)
+SERVICE(WTSQuerySessionInformationA, WtsApi32, 5, SessionCall)
+SERVICE(WTSFreeMemory, WtsApi32, 1, SessionCall)
 #undef SERVICE

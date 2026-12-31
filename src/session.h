@@ -317,7 +317,8 @@ enum {
     PublishInterfaceFields,
     QueryNodeFields,
     PublishNodeFields,
-    LastRequest = PublishNodeFields,
+    QueryPidSession,
+    LastRequest = QueryPidSession,
     Chunk = 256
 };
 enum {

@@ -90,6 +90,7 @@ enum {
     IoCall,
     DriverCall,
     ConfigManagerCall,
+    SessionCall,
     SetupCall
 };
 enum {

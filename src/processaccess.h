@@ -2,15 +2,23 @@ enum { TokenQuery = 8, TokenAdjust = 32, TokenReadControl = 0x20000 };
 // Controlled handles are restricted to the caller and the children it
 // started. Linux process identifiers and descriptors never enter this API.
 enum { RightTerminate = 1, RightSet = 0x200, RightQuery = 0x400, RightLimited = 0x1000 };
-static u32 process_acquire(unsigned owner, Message *m, u64 inherit) {
-    u32 rights = m->b;
-    if (!m->c || m->c % 4 || m->c / 4 > clients)
+static u32 query_process(unsigned owner, u32 pid, unsigned *target) {
+    if (!pid || pid % 4 || pid / 4 > clients)
         return 87;
-    unsigned slot = m->c / 4 - 1;
+    unsigned slot = pid / 4 - 1;
     if (slot != owner && (!child_mode || owner || !launched[slot].created))
         return 5;
     if (!channels[slot].pid || launched[slot].process.done)
         return 87;
+    *target = slot;
+    return 0;
+}
+static u32 process_acquire(unsigned owner, Message *m, u64 inherit) {
+    u32 rights = m->b;
+    unsigned slot;
+    u32 status = query_process(owner, m->c, &slot);
+    if (status)
+        return status;
     if (inherit)
         return 50;
     if (!rights || (rights & ~(RightQuery | RightLimited | RightTerminate | RightSet | CanWait)) ||

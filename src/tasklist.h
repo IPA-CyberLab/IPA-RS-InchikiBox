@@ -12,12 +12,29 @@ static int listed_process(unsigned slot) {
         return 0;
     return 1;
 }
+// Each broker has its own private session namespace. No Linux session or
+// credential is exposed. Service hosts and driver workers have no desktop.
+static unsigned session_for_slot(unsigned slot) {
+    return !(job_worker(slot) || ((device_mode || service_mode) && group_channel(slot)));
+}
 static u32 task_request(unsigned owner, Message *m) {
     unsigned n = m->n;
     u64 number = m->value;
     m->n = m->value = 0;
     if (n || m->c)
         return 87;
+    if (m->op == QueryPidSession) {
+        if (number || m->b)
+            return 87;
+        // Listing a task does not give PROCESS_QUERY_INFORMATION access.
+        unsigned slot;
+        u32 status = query_process(owner, m->a, &slot);
+        if (status)
+            return status;
+        m->b = session_for_slot(slot);
+        m->value = 1;
+        return 0;
+    }
     if (m->op == PublishThread) {
         Channel *c = channels + owner;
         if (number || m->b || m->a != c->thread_total || m->a >= ThreadLimit)

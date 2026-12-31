@@ -238,6 +238,9 @@ static void gateway(void) {
     case SetupCall:
         reg[0] = setup_api(id, a);
         break;
+    case SessionCall:
+        reg[0] = terminal_api(id, a);
+        break;
     case ConfigManagerCall:
         reg[0] = config_manager(id, a);
         break;

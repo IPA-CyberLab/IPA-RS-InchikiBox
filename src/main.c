@@ -50,6 +50,7 @@
 #include "driver.h"
 #include "cfgmgr.h"
 #include "setupdi.h"
+#include "terminal.h"
 #include "rtl.h"
 #include "guestentropy.h"
 #include "bcrypt.h"
@@ -1125,6 +1126,7 @@ void boot(long *args) {
     view_access = section_access;
     view_end = end_access;
     process_id = guest_pid(slot);
+    process_session = session_for_slot(slot);
     ImageSet *set = programs + slot;
     if (program_worker(slot)) {
         process_directory = deferred.directory;

@@ -1531,3 +1531,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。CRC32 命令の処理・機能照会、`tests/lanecrc`、`tests/vector-records` は自作 MIT。検査用の多項式計算は自作 awk。定数テーブルや外部の CRC ライブラリは追加していない。審査済み LLVM 18.1.3 による試験 PE は自作部分のみで、KERNEL32 の ExitProcess・GetStdHandle・ReadFile・WriteFile をインポートする。記録は自作試験の値のみ。試験用リポジトリと CI 以外の配布対象に追加なし。
 
 2026-12-31。`src/sse42.h`、両 ISA の `tests/lanestring` と照合処理は自作 MIT。審査済み LLVM 18.1.3 で自作アセンブリの x64 版、自作 C の ARM64 版を Windows PE に変換し、KERNEL32 の GetStdHandle、ReadFile、WriteFile、ExitProcess だけがインポートされた。ネイティブ命令との比較用コードは Linux x64 の単体試験専用。既存のツールによる生成で追加依存はない。
+
+2026-12-31。`src/terminal.h`、セッション識別・照会処理、`tests/{wtsself,wtsnames,wtschild}` は自作 MIT。公開仕様を参照して宣言と .def を自作した。既存の LLVM 18.1.3 で CRT をリンクせず、各 2 種の PE のインポート先とシンボルを .def と照合した。WTSAPI32.dll はランタイム内の自作 API 名で、純正 DLL・SDK コード・外部ライブラリの追加や同梱はない。

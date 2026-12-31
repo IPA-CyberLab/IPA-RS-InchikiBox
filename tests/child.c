@@ -141,7 +141,17 @@ static void snapshot_child(void) {
     channels[3].pid = 401;
     channels[2].thread_mask = channels[3].thread_mask = 1;
     channels[3].thread_total = 1;
-    Message m = {.op = PublishThread, .a = ThreadLimit};
+    Message m = {.op = QueryPidSession, .a = guest_pid(2)};
+    CHECK(task_request(0, &m) == 5 && !m.value);
+    m = (Message){.op = QueryPidSession, .a = guest_pid(3), .b = 1};
+    CHECK(task_request(0, &m) == 87 && !m.value);
+    m = (Message){.op = QueryPidSession, .a = guest_pid(3), .value = 1};
+    CHECK(task_request(0, &m) == 87 && !m.value);
+    m = (Message){.op = QueryPidSession, .a = guest_pid(3)};
+    CHECK(!task_request(0, &m) && m.value && m.b == 1);
+    m = (Message){.op = QueryPidSession, .a = guest_pid(0)};
+    CHECK(task_request(3, &m) == 5 && !m.value);
+    m = (Message){.op = PublishThread, .a = ThreadLimit};
     CHECK(task_request(3, &m) == 87 && channels[3].thread_mask == 1);
     m = (Message){.op = PublishThread, .a = 1};
     CHECK(!task_request(3, &m) && channels[3].thread_mask == 3);
@@ -203,6 +213,7 @@ static void check_account_boundary(void) {
     // Even a forged request from a running service cannot link a missing
     // or recycled slot, an alias or an out-of-range bit.
     service_mode = 1;
+    CHECK(session_for_slot(0) == 1 && !session_for_slot(1));
     scm.released = scm.registered = 1;
     scm.status[1] = ServiceRunning;
     m = (Message){.op = IdentityCatalog, .a = AliasCreate, .n = 2 * CatalogField, .data = {'A'}};

@@ -44,5 +44,6 @@ enum {
     Normaliz,
     CfgMgr32,
     SetupApi,
+    WtsApi32,
     SystemLimit
 };

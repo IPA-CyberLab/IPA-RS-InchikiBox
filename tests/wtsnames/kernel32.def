@@ -1,0 +1,12 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetCurrentProcessId
+GetLastError
+GetStdHandle
+ProcessIdToSessionId
+WriteFile
+GetComputerNameW
+GetProcessHeap
+HeapAlloc
+HeapFree

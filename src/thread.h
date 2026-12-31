@@ -35,7 +35,7 @@ typedef struct {
     int retry;
 } MessageWait;
 static MessageWait message_waits[ThreadLimit];
-static u32 process_id;
+static u32 process_id, process_session;
 // The broker gave this worker one immutable PID. Never accept a slot
 // index from an application or infer it from the executable name.
 static unsigned process_slot(void) {
@@ -252,6 +252,7 @@ static void prepare_thread(void) {
     threads[0].started = 1;
     threads[0].state = Runnable;
     save(PEB + 16, 8, exe.va);
+    save(PEB + 0x2c0, 4, process_session); // SessionId in both 64-bit Windows layouts.
     if (arm)
         reg[18] = TEB;
     for (unsigned i = 0; i < attached; i++)

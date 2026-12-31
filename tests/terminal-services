@@ -1,0 +1,32 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+tools/preflight build/inchiki
+for test in wtsself wtsnames; do
+    (cd tests/"$test" && sha256sum -c --quiet SHA256SUMS)
+    for arch in x86_64 aarch64; do
+        result=build/"$test-$arch.out"
+        timeout 8 build/inchiki tests/"$test/$arch.exe" >"$result"
+        printf '%s' "$(cat tests/"$test"/runtime.txt)" | cmp - "$result"
+        printf '%s %s %s\n' "$arch" "$test" "$(cat "$result")"
+    done
+done
+source tools/workspace-env
+(cd tests/wtschild && sha256sum -c --quiet SHA256SUMS)
+dir=$(mktemp -d)
+cleanup() {
+    for file in "$dir"/{child.exe,out};do
+        if [[ -f $file ]];then unlink "$file";fi
+    done
+    rmdir "$dir"
+}
+trap cleanup EXIT
+for child in x86_64 aarch64;do
+    cp "tests/wtschild/$child.exe" "$dir/child.exe"
+    cmp "tests/wtschild/$child.exe" "$dir/child.exe"
+    for parent in x86_64 aarch64;do
+        timeout 10 build/inchiki --child "tests/wtschild/$parent.exe" "$dir/child.exe" >"$dir/out"
+        printf 'child,live,73,retired' | cmp - "$dir/out"
+        printf 'process session, parent %s and child %s OK\n' "$parent" "$child"
+    done
+done

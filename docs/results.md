@@ -5055,3 +5055,13 @@ Windows Server 2025 x64 の参照試験で [丸め](https://github.com/IPA-Cyber
 `tools/unit` の packed で、手元の x64 CPU で使用できる SSE4.2 とインタープリターを直接比較した。文字列比較の 4 命令 × 即値 256 通り × 入力 64 組の 65,536 件で出力とフラグが一致した。固定の比較命令列を持つ Linux 側の試験補助コードは x64 でのみビルドし、CPUID で利用不可ならその旨を記録する。Windows PE の実行には使わない。別に REX.W の長さ、RCX の上位ビット、同じ XMM0 への書き戻し、境界にまたがる部分一致、論理長 0 での領域外読み取りを検査した。
 
 [ff206994 の 36 行](vectors-ff206994.tsv) も `tests/vector-records` に追加した。[両 Linux CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52923323263) と手元の x64 で 6 組の各版についてハッシュと終了コードを確認した。ベアメタル 4 セルは未検証。
+
+### 内積と CRC の記録
+
+[内積など 42 行](vectors-d2f11cbf.tsv) と [CRC までの 48 行](vectors-cc234cf0.tsv) を `tests/vector-records` で検査した。手元の x64 Linux と両 Linux CI の記録に同一 PE・入力・出力のハッシュと計測値を含めた。[Server 2025 x64 の内積](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52924126090/job/163851029464) と [同 CRC](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52925144195/job/163854366524) は各 2,944 バイトが一致し、終了値は 0。
+
+### 自プロセスと子のセッション
+
+`tools/host x86_64 && tests/terminal-services`。手元の Linux x64 で [wtsself](../tests/wtsself/SHA256SUMS) の x64 と ARM64 の両方が PEB・PID 照会・現在指定と明示指定の WTS A/W に同じ番号を得た。4 回とも 4 バイト。[wtsnames](../tests/wtsnames/SHA256SUMS) は仮想利用者名・端末名の照合、528 回の確保と解放、別セッション・他種ヒープの拒否に成功した。[wtschild](../tests/wtschild/SHA256SUMS) は親子それぞれ x64 と ARM64 の 4 組で、作成前の拒否、サスペンド中の照会、子から親への拒否、終了値 73 と終了後の照会失敗を確認した。この 4 組は単一ホスト上の親子の組。物理 ARM64 ホストの実測を含まない。
+
+`tools/abi-probe wtsself wtsnames wtschild` がクリーンな作業領域での再生成手順。Windows 参照試験では wtsself のみを実行し、番号の実値や名前を出力しない。顧客間隔離、実ネットワーク・端末のセッション管理、対象の日本語版実機での一致は未検証。

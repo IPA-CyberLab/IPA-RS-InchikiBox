@@ -916,7 +916,8 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
-    if (m->op == PublishThread || m->op == CaptureTasks || m->op == ReadTasks) {
+    if (m->op == PublishThread || m->op == CaptureTasks || m->op == ReadTasks ||
+        m->op == QueryPidSession) {
         u32 status = task_request(i, m);
         if (status)
             m->error = status;

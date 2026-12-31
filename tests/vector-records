@@ -45,3 +45,7 @@ suites=(pixelmix lanes lanewidth lanemove laneround)
 records f02816403da83494d4ac2f43e5fd2f09fbaebc62 163845056544 163845056321 "${suites[@]}"
 suites+=(laneselect)
 records ff2069943ba6a7efa6beb912385e466cb6959ab1 163848400053 163848400079 "${suites[@]}"
+suites+=(lanemath)
+records d2f11cbf27460a601bf90156235ecc40a72a0b6d 163851029366 163851029221 "${suites[@]}"
+suites+=(lanecrc)
+records cc234cf031cde45f6f95744bad37de8f047dd4fd 163854366797 163854366784 "${suites[@]}"

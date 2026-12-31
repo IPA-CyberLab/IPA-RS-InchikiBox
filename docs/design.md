@@ -4325,3 +4325,11 @@ AMD64 の CRC32 命令は CRC32C を計算する。ARM64 は CRC32 と CRC32C �
 Windows 11 26H2 向けに 2026-12-31 に確認した [Intel SDM 2B 253667-093 の第 4.1 節](https://cdrdv2-public.intel.com/929354/253667-093-sdm-vol-2b.pdf#page=3)、[明示長](https://cdrdv2-public.intel.com/929354/253667-093-sdm-vol-2b.pdf#page=262)・[暗黙長と PCMPGTQ](https://cdrdv2-public.intel.com/929354/253667-093-sdm-vol-2b.pdf#page=272) を使用する。AMD64 でレガシーの PCMP(E/I)STR(I/M) と PCMPGTQ を実装。明示長は 32 ビット、REX.W なら 64 ビットで符号付きの絶対値を飽和させる。暗黙長は 1 バイトまたは 2 バイトの要素がゼロになる位置を使う。
 
 任意一致、範囲、各位置の一致、順序一致を分ける。末尾を越えた順序一致ではベクトルに存在する位置だけを比較する。一方、ベクトル内に存在しても有効長の外にある位置には表 4-7 を適用する。マスク付きの否定では第 2 入力の有効長までを反転する。XMM0 や RCX に出力する前に両入力を確定する。CPUID で拡張命令群を一括で広告する変更は含めていない。
+
+### ローカルのセッション識別
+
+Windows 11 26H2 日本語版を対象とし、2026-12-31 に Microsoft Learn の [64 ビット PEB](https://learn.microsoft.com/en-us/windows/win32/api/winternl/ns-winternl-peb)、[ProcessIdToSessionId](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-processidtosessionid)、[WTSQuerySessionInformationW](https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/nf-wtsapi32-wtsquerysessioninformationw) と [A](https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/nf-wtsapi32-wtsquerysessioninformationa)、[情報クラス](https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/ne-wtsapi32-wts_info_class)、[解放手順](https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/nf-wtsapi32-wtsfreememory)、[システムエラー一覧](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--6000-8199-) を確認した。[SDK 公開ヘッダー 0a23c13](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/um/WtsApi32.h) は数値の照合に使った。
+
+ブローカーごとにセッション番号を割り当てる。対話用を 1、専用サービスとデバイス用のワーカーを 0 とするのは現在の仮想環境の方針。64 ビット PEB の 0x2c0 には開始時の値を記載し、アプリが後から書ける欄を判定には使わない。PID 照会は OpenProcess の照会権限判定を共有する。自身と起動した生存中の子が対象で、列挙の可否と照会権限を区別する。
+
+WTS はローカルの現在のセッションに限定する。番号は ULONG、利用者名とドメイン名は既存の仮想アカウントと端末名を使う。対話用の両名は ASCII 範囲、セッション 0 では空文字列とした。A と W の返却長は終端込みのバイト数。各バッファーを独立して確保し、通常のヒープと解放経路を分ける。リモートのサーバーハンドルや未実装の情報クラスは 50、範囲外のセッションは 7022。エラーの優先順序・セッション 0 の名前は対象版での照合が残る。
