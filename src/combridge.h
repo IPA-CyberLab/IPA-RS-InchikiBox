@@ -12,6 +12,10 @@ enum {
     PersistStreamKind,
     ShellLinkAnsiKind,
     PersistFileKind,
+    ActivationFactoryKind,
+    BufferFactoryKind,
+    BufferKind,
+    BufferBytesKind,
     ComKinds,
     ComSlotCount = 32,
     ComObjectStart = Page / 2,
@@ -50,6 +54,18 @@ static unsigned com_arity(unsigned method) {
         return factory[slot];
     if ((kind == ShellLinkWideKind || kind == ShellLinkAnsiKind) && slot < sizeof link)
         return link[slot];
+    static const u8 activation[] = {3, 1, 1, 3, 2, 2, 2};
+    static const u8 create_buffer[] = {3, 1, 1, 3, 2, 2, 3};
+    static const u8 buffer[] = {3, 1, 1, 3, 2, 2, 2, 2, 2};
+    static const u8 bytes[] = {3, 1, 1, 2};
+    if (kind == ActivationFactoryKind && slot < sizeof activation)
+        return activation[slot];
+    if (kind == BufferFactoryKind && slot < sizeof create_buffer)
+        return create_buffer[slot];
+    if (kind == BufferKind && slot < sizeof buffer)
+        return buffer[slot];
+    if (kind == BufferBytesKind && slot < sizeof bytes)
+        return bytes[slot];
     if (kind == PersistFileKind && slot < sizeof file)
         return file[slot];
     if (kind == PersistStreamKind && slot < sizeof persist)
@@ -175,6 +191,7 @@ static u32 desktop_method(unsigned slot, const u64 *a);
 static u32 ads_method(const ComObject *o, unsigned slot, const u64 *a);
 static u32 memory_stream_call(ComObject *, unsigned, const u64 *);
 static void memory_stream_close(ComObject *);
+static u32 rt_buffer_method(ComObject *o, unsigned slot, const u64 *a);
 static u32 com_dispatch(unsigned method, const u64 *a) {
     u64 off = a[0] - COM_OBJECTS;
     unsigned kind = method / ComSlotCount, slot = method % ComSlotCount;
@@ -183,6 +200,11 @@ static u32 com_dispatch(unsigned method, const u64 *a) {
     ComObject *o = com_objects + off / 8;
     if (!o->refs || o->kind != kind)
         return ComPointer;
+    // Only the agile WinRT buffer and its factory may take this path.
+    // A class registration or shell link remains apartment-bound.
+    if (kind == ActivationFactoryKind || kind == BufferFactoryKind || kind == BufferKind ||
+        kind == BufferBytesKind)
+        return rt_buffer_method(o, slot, a);
     if (kind != MemoryStreamKind && o->owner != running)
         return ComSameThread;
     if (kind == ShellLinkWideKind || kind == ShellLinkAnsiKind || kind == PersistStreamKind ||

@@ -2,6 +2,7 @@
 set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki
+(cd tests/winbuffer && sha256sum --strict --quiet -c SHA256SUMS)
 (cd tests/winreplace && sha256sum --strict --quiet -c SHA256SUMS)
 (cd tests/winstring && sha256sum --strict --quiet -c SHA256SUMS)
 (cd tests/aptcom && sha256sum --strict --quiet -c SHA256SUMS)
@@ -10,6 +11,11 @@ for arch in x86_64 aarch64; do
     timeout 12 build/inchiki "tests/winreplace/$arch.exe" </dev/null
     trace=$(timeout 12 build/inchiki "tests/winstring/$arch.exe" </dev/null)
     [[ "$trace" == "$(cat tests/winstring/runtime.txt)" ]]
+    trace=$(timeout 12 build/inchiki "tests/winbuffer/$arch.exe" </dev/null)
+    [[ "$trace" == "$(cat tests/winbuffer/runtime.txt)" ]]
+    full=$(timeout 12 build/inchiki --args private "tests/winbuffer/$arch.exe" </dev/null)
+    [[ "$full" == "$trace" ]]
+    echo "WinRT guest=$arch Buffer identity, lifetime, cross-thread byte access and quotas passed"
     echo "WinRT guest=$arch HSTRING lifetime, buffers, trim, replace and COM apartments passed"
     echo "COM guest=$arch STA and MTA state on three threads passed"
 done

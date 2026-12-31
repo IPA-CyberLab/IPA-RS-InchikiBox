@@ -5392,3 +5392,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 ## 置換と端からの削除
 
 2026-12-31。手元 Linux x64 で `tests/com-apartments` の `winreplace` 両 PE が終了 0。API セットのインポート、両端からの削除、繰り返す文字、重なる候補、途中のゼロの置換、サロゲート対、参照元の寿命、空の検索文字列の拒否を検査。再生成時は `tools/abi-probe winreplace`。単体試験の arena で独立した逐次照合と 4,096 組を比較し、境界の目印、65,536 文字の繰り返し、展開後の長さ超過と割り当て不足も検査。nls、systems、`tests/installer-inspect`、`tests/installer-components` も成功。ARM64 用ランタイムはクロスビルド済み。`17fbee5c` の [英語版 Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52970599953/job/164005348444) は旧 `winstring` で x64 と同じ終了 12。
+
+## WinRT のバイトバッファ
+
+2026-12-31。手元 Linux x64、`tools/host x86_64 && tests/com-apartments`。`winbuffer` 両 PE で容量 19、論理長 6 のバッファを生成し、複数のインターフェイスで IUnknown が同一であることと、ゲストの別スレッドで更新したバイトを読み戻せることを確認。通常と `--args private` の 4 回とも終了 0、[記録](../tests/winbuffer/runtime.txt)は 27 項目一致。後者はランタイム専用で、初期化前、未知のクラス、2 MiB の容量要求、同時 127 個とファクトリで合計 256 インターフェイス、解放後の 8 KiB × 300 回の再利用を検査。再生成時は `tools/abi-probe winbuffer`。Windows 比較と ARM64 ホスト実行は結果待ち。
+
+同じ実装で `tests/ole-values`、`tests/shell-state`、`tests/stream-io`、`tests/install-shortcuts`、`tests/installer-components` が成功。日本語ファイルの再読込、同時読み取り、再起動後のショートカットの名前と CP932 を検査した。ARM64 用ランタイムはクロスビルド済み。

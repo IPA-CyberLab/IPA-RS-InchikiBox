@@ -35,7 +35,8 @@ enum {
     WorkAllocation,
     SessionAllocation,
     WinString,
-    WinStringBuffer
+    WinStringBuffer,
+    WinRtBuffer
 };
 typedef struct {
     u64 handle;

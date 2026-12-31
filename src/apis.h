@@ -83,6 +83,7 @@ enum {
     ComIdCall,
     TaskCall,
     WinStringCall,
+    WinActivationCall,
     FindCall,
     PipeCall,
     SectionCall,

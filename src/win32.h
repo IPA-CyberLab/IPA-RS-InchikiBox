@@ -128,6 +128,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "comid.h"
 #include "comfactory.h"
 #include "combridge.h"
+#include "winbuffer.h"
 #include "comstream.h"
 #include "comlink.h"
 #include "comfolder.h"
@@ -274,6 +275,9 @@ static void gateway(void) {
         break;
     case ComIdCall:
         reg[0] = com_id_api(id, a);
+        break;
+    case WinActivationCall:
+        reg[0] = rt_activation(id, a);
         break;
     case WinStringCall:
         reg[0] = win_string_api(id, a);
