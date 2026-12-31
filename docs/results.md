@@ -5277,3 +5277,17 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 [Windows 11 25H2 英語版 ARM64 26200.10251](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52941156352/job/163907441576) の `dcself`、`dibrows`、`dibband` は保存済みの実行結果と一致。[Windows Server 2025 x64 26100.34034](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52951662404/job/163942560098) の同一 SHA-256 の PE では `udpfields` の 4 / 14 件と `dibgap` の 2 / 48 件に戻り値の差があった。修正後は全件一致し、`dibedge` の 24 件、`ipinit` の 2 件とも一致。日本語版 Windows 11 26H2 での比較は未検証。
 
 同じ Linux x64 上で `tools/host x86_64` の後に `tests/bitmap-paint`、`tests/bitmap-rows`、`tests/display-modes`、`tests/network-services` を実行。新規の `udpaf` 32 件、`dibjoin` 72 件は両ゲストともローカルの期待値に一致。既存の 2 画面の転送も順序ごとに 30720 画素が一致。`tools/host aarch64` はクロスビルドのみ。
+
+### インストール先を変更してサービスを再起動
+
+2026-12-31、Linux x64。`tools/host x86_64 && tests/install-target`。クリーンな作業領域で試験データから作り直す場合は、`tools/msicost-probe --targets`、`tools/msiselectdll-probe --targets`、`tools/author-msi --target-dll` を各 1 回。通常の試験はリポジトリ内の PE と DLL を検算して再利用する。
+
+- `msitarget` は 2 ISA と通常・追加検査の組合せで `0,31/0,31/0,31/267,31/0,31` に一致。各組の後半はルート・子の照会、プロパティ、書式展開、元データの場所がすべて一致したビット列。子のパス長超過、子と同名の既存ファイル、異なるドライブ、相対指定で変更が残らないことも確認した。
+- `msitargetdll` は x64 と ARM64 の自作サービスをそれぞれ `Chosen` と `表 ソ` に導入。元の GuestApp が作られていないこと、サービス PE・ローカルキャッシュ・選択した文書の SHA-256 を両 ISA から再照会。取消時は 1602、保存領域全体のハッシュは不変。成功後は逆の ISA のコントローラーから別プロセスで起動して状態 4、停止後は状態 1 を確認した。
+- `tools/host aarch64` はクロスビルドのみ。実機と目標の日本語版 Windows 11 26H2 は未検証。Windows 比較には `msitarget` の照会専用モードだけを使う。
+
+[335876d2 の Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52953610707/job/163948998155) と [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52953610707/job/163948998495) で `tests/install-duplicates` の全組が成功。仮想環境の CI 記録で、物理マシンの合否とは分けている。
+
+[acda891a の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52954798387/job/163952965239) で `dibjoin` は 72 / 72 件、`dibgap` は 48 / 48 件、`dibedge` は 24 / 24 件、`udpfields` は 14 / 14 件が一致。`udpaf` では上位ビットを持つ family の 12 / 32 件に差が見つかったため、低位 16 ビットでの判定と、両アドレス種別で異なる入力・送信・待受数の照合を追加した。
+
+修正後の `tests/network-services` と `tests/install-target` は Linux x64 で通過した。`udpaf` の 32 件、`dibjoin` の 72 件を含む 6 組の出力を両 ISA 間で再照合し、Server 2025 の同じ x64 PE の出力とも全件一致した。[Windows 11 ARM64、英語版 25H2](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52949738948/job/163936159395) では `ipinit` の 2 件と `dibedge` の 24 件の一致を先行確認した。

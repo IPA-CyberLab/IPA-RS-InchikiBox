@@ -1,23 +1,26 @@
 #!/bin/bash
 set -euo pipefail
 source tools/workspace-env
+suite=msicost
+if [[ $# == 1 && $1 == --targets ]]; then suite=msitarget
+elif (($#)); then echo 'usage: tools/msicost-probe [--targets]' >&2; exit 2; fi
 tools/toolchain
-mkdir -p build/msicost
+mkdir -p build/$suite
 if [[ ! -e build/msipkg/PACKAGES.sha256 ]]; then tools/author-msi; fi
 cmp tests/msipkg/PACKAGES.sha256 build/msipkg/PACKAGES.sha256
 (cd build/msipkg && sha256sum -c --strict --quiet PACKAGES.sha256)
 for arch in x86_64 aarch64; do
-    out=build/msicost/$arch
+    out=build/$suite/$arch
     [[ ! -e $out.exe ]]
     m=i386:x86-64
     if [[ $arch == aarch64 ]]; then m=arm64; fi
     for lib in kernel32 msi ole32; do
-        llvm-dlltool -m "$m" -d "tests/msicost/$lib.def" -l "$out-$lib.lib"
+        llvm-dlltool -m "$m" -d "tests/$suite/$lib.def" -l "$out-$lib.lib"
     done
     clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
-        -I"build/msipkg/$arch" -c tests/msicost/client.c -o "$out.obj"
+        -I"build/msipkg/$arch" -c tests/$suite/client.c -o "$out.obj"
     lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
         "$out.obj" "$out-kernel32.lib" "$out-msi.lib" "$out-ole32.lib"
 done
-(cd build/msicost && sha256sum *.exe >SHA256SUMS)
-cmp tests/msicost/SHA256SUMS build/msicost/SHA256SUMS
+(cd build/$suite && sha256sum *.exe >SHA256SUMS)
+cmp tests/$suite/SHA256SUMS build/$suite/SHA256SUMS

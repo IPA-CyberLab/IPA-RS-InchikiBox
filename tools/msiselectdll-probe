@@ -1,20 +1,23 @@
 #!/bin/bash
 set -euo pipefail
 source tools/workspace-env
+suite=msiselectdll
+if [[ $# == 1 && $1 == --targets ]]; then suite=msitargetdll
+elif (($#)); then echo 'usage: tools/msiselectdll-probe [--targets]' >&2; exit 2; fi
 tools/toolchain
 for arch in x86_64 aarch64; do
-    out=build/msiselectdll/$arch
+    out=build/$suite/$arch
     mkdir -p "$out"
     [[ ! -e "$out/Actions.dll" ]]
     m=i386:x86-64
     if [[ $arch == aarch64 ]]; then m=arm64; fi
     for library in msi; do
-        llvm-dlltool -m "$m" -d "tests/msiselectdll/$library.def" -l "$out/$library.lib"
+        llvm-dlltool -m "$m" -d "tests/$suite/$library.def" -l "$out/$library.lib"
     done
     clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
-        -fno-stack-protector -c tests/msiselectdll/actions.c -o "$out/actions.obj"
+        -fno-stack-protector -c tests/$suite/actions.c -o "$out/actions.obj"
     lld-link /nodefaultlib /dll /entry:DllMain /timestamp:0 /out:"$out/Actions.dll" \
         "$out/actions.obj" "$out/msi.lib"
 done
-(cd build/msiselectdll && sha256sum */Actions.dll >SHA256SUMS)
-cmp tests/msiselectdll/SHA256SUMS build/msiselectdll/SHA256SUMS
+(cd build/$suite && sha256sum */Actions.dll >SHA256SUMS)
+cmp tests/$suite/SHA256SUMS build/$suite/SHA256SUMS

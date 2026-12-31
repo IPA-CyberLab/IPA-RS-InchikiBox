@@ -82,7 +82,7 @@ static void check_table(unsigned index) {
     CHECK(count && count == expected && (sparse_exports(index) ? span > count : span == count));
     if (index == Msi) {
         CHECK(load(dir + 16, 4) == 1);
-        CHECK(count == 125 && span == 294);
+        CHECK(count == 127 && span == 294);
         CHECK(numbered_service(Msi, 15) == ApiMsiConfigureProductA);
         CHECK(numbered_service(Msi, 16) == ApiMsiConfigureProductW);
         CHECK(numbered_service(Msi, 189) == ApiMsiConfigureProductExA);
@@ -118,6 +118,8 @@ static void check_table(unsigned index) {
         CHECK(numbered_service(Msi, 138) == ApiMsiSetFeatureStateA);
         CHECK(numbered_service(Msi, 139) == ApiMsiSetFeatureStateW);
         CHECK(numbered_service(Msi, 140) == ApiMsiSetInstallLevel);
+        CHECK(numbered_service(Msi, 146) == ApiMsiSetTargetPathA);
+        CHECK(numbered_service(Msi, 147) == ApiMsiSetTargetPathW);
         CHECK(numbered_service(Msi, 161) == ApiMsiViewGetErrorA);
         CHECK(numbered_service(Msi, 162) == ApiMsiViewGetErrorW);
         CHECK(numbered_service(Msi, 167) == ApiMsiRecordClearData);

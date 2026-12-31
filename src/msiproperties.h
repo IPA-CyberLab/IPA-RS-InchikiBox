@@ -20,7 +20,7 @@ typedef struct {
 typedef struct {
     u32 token, restricted, index, count, used, restart_flags;
     u32 machine_source, assignment;
-    u32 cost_step, cost_size, cost_features, cost_folders;
+    u32 cost_step, cost_size, cost_features, cost_folders, changed_targets;
     u64 cost_enabled;
     MsiChoices choices;
     MsiDirectoryCost cost_paths[FileCount];

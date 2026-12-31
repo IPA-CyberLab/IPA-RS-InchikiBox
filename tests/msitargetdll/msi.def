@@ -1,0 +1,7 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiGetPropertyW
+MsiGetTargetPathW
+MsiSetTargetPathW
+MsiSetTargetPathA
+MsiSetFeatureStateW

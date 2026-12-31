@@ -1,0 +1,14 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiCloseHandle
+MsiCreateRecord
+MsiRecordSetStringW
+MsiFormatRecordW
+MsiOpenPackageExW
+MsiGetPropertyW
+MsiSetPropertyW
+MsiDoActionW
+MsiGetTargetPathW
+MsiGetSourcePathW
+MsiSetTargetPathW
+MsiSetTargetPathA

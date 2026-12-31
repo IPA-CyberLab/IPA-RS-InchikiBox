@@ -4451,3 +4451,15 @@ Kubernetes v1.38 向けに、通信モニターは 1 個の不変 [ConfigMap](ht
 [GetUdpStatisticsEx](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getudpstatisticsex) と [Ex2](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getudpstatisticsex2) の公開仕様には無効な family で 87 とある。Windows Server 2025 の 26100.34034 は 7 を渡すと両 API とも 50 を返して出力を変更しなかったため、16 ビット内の未対応の値はこの観測に合わせた。上位ビットを含む値の扱いは `udpaf` で比較する。ホストの統計値・アドレス・ポートは採録しない。
 
 [SetDIBitsToDevice](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-setdibitstodevice) では、ボトムアップ画像の供給帯の終端が要求範囲の先頭に一致すると 0 が返った。間に 1 行以上のすき間があれば供給行数が返る。どちらも画素は変化しない。`dibjoin` では 24 / 32 ビット、正負の高さ、3 種類の要求開始位置、境界の前後と一致、1 行と 2 行を区別した。
+
+### Windows Installer の導入先変更
+
+2026-12-31。Windows Installer 5.0 の [MsiSetTargetPath](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msisettargetpatha)、[MsiGetTargetPath](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigettargetpathw)、[Directory 表](https://learn.microsoft.com/en-us/windows/win32/msi/directory-table) を参照。日本語版 Windows 11 26H2 向けに A / W を実装した。公開番号は [以前の照合](../tests/msiplanslots/observed.txt) の [11・12 項目目](../tests/msiplanslots/entries.inc) に基づき W が 147、A が 146。
+
+- `CostFinalize` 後、`InstallValidate` 前に限り、区切りで終わる仮想ドライブ内の絶対パスを受け付ける。A は CP932 から変換してから区切りを処理する。比較は末尾区切りを含む正規化済みの名前で行い、同じ場所とその配下の行を一緒に変更する。
+- 変更候補は全件を別領域で検査する。既存ファイルと衝突する場合、読み取り専用の場所、子を含めると長すぎる場合、認められないドライブの場合は旧設定を残す。検査は仲介プロセスの属性照会で行う。照会・書式展開・即時実行 DLL の変更は同じセッションの値を参照し、ソース側のパスと不変の MSI は書き換えない。
+- 導入開始時に変更された行と Directory 表のキーを照合し、確定した導入先で既存の全ファイルの検証を行う。保留実行中、既に導入済みの機能の移動、他のドライブや共有、未解決のフォルダーは非対応。照会専用に開いたハンドルに導入権限を与えない。
+
+### UDP 統計の family 引数
+
+[追加の観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52954798387/job/163952965239) で `GetUdpStatisticsEx` と `GetUdpStatisticsEx2` は 0x10002、0x10017 を受け入れ、0xffffffff を 50 で拒否した。両関数では呼び出し側の DWORD を ADDRESS_FAMILY の幅に変換してから選択する。比較環境から取得するのは成功・失敗と自作バッファへの書込範囲まで。どちらの統計を返すかは、セッション内で異なる値の通信量を作って検査する。

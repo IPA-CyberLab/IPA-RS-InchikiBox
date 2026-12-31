@@ -113,7 +113,7 @@ static u32 msi_cost_sequence(MsiPlan *plan) {
         unsigned row = plan->order[plan->leading];
         MsiText key = msi_field(plan, t, row, 0);
         if (msi_same(key, MSI_LITERAL("InstallValidate")))
-            return 0;
+            return msi_bind_targets(plan);
         unsigned match = msi_condition(plan->session, msi_field(plan, t, row, 1));
         if (!match) {
             skipped++;

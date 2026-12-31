@@ -199,6 +199,9 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #elif defined(SHORTCUT_FILES)
 #define PACKAGE_X64 "{23017835-B88E-483A-A93C-4702FAC87543}"
 #define PACKAGE_A64 "{DB5508AA-7D66-43C3-8D9D-BED0A6ED2950}"
+#elif defined(TARGET_DLL)
+#define PACKAGE_X64 "{F20F55E7-A744-44BC-BB27-DC32256A3206}"
+#define PACKAGE_A64 "{6731CFC5-122C-422F-87F2-CEB051DE1D0A}"
 #elif defined(CHOICE_DLL)
 #define PACKAGE_X64 "{4F6E797D-5EE7-4FE2-A1A1-0C1CD26BB9A2}"
 #define PACKAGE_A64 "{B55D5902-C323-4085-80B0-55C6C8B56A14}"
@@ -523,7 +526,9 @@ static void rows(int arm) {
     TABLE(Binary, binaries);
 #endif
     static const char *const setters[] = {
-#ifdef CHOICE_DLL
+#ifdef TARGET_DLL
+        "ChooseFolder", "1", "GuestActions", "SelectFolder",
+#elif defined(CHOICE_DLL)
         "ChooseNotes", "1", "GuestActions", "SelectNotes",
 #endif
 #ifdef DUAL_EXE
@@ -994,7 +999,9 @@ static void rows(int arm) {
 #ifdef COST_PHASE
         "CheckChoice", "&Main=3 AND $Documents=3 AND NOT PREVIOUS", "1397",
         "MigrateFeatureStates", 0, "1200",
-#ifdef CHOICE_DLL
+#ifdef TARGET_DLL
+        "ChooseFolder", 0, "1250",
+#elif defined(CHOICE_DLL)
         "ChooseNotes", 0, "1250",
 #endif
         "SaveFolder", 0, "1001",
@@ -1053,7 +1060,10 @@ static void rows(int arm) {
         "LaterAction", "NOT HELD", "1502",
         "KeepName", "CHOICEOK", "1501",
         "LateChange", "MOVEIT", "1503",
-#ifdef LINK_APPLICATION
+#ifdef TARGET_DLL
+        "InstallFiles", "HELD = \"C:\\Inchiki\\Chosen\\job.exe\" OR "
+                        "HELD = \"C:\\Inchiki\\\x95\x5c \x83\x5c\\job.exe\"", "4000",
+#elif defined(LINK_APPLICATION)
         "InstallFiles", "HELD = \"C:\\Inchiki\\GuestApp\\" APP_LONG_NAME "\"", "4000",
 #elif defined(FINAL_SCRIPT)
         "InstallFiles", "HELD = \"C:\\Inchiki\\GuestApp\\job.exe\" AND ($NoSuch=3 OR $Documents=3)", "4000",
@@ -1276,7 +1286,11 @@ void boot(u64 *args) {
             break;
         dll->size += n;
     }
+#ifdef TARGET_DLL
+    REQUIRE(dll->size == (arm ? 2560u : 2048u));
+#else
     REQUIRE(dll->size == 3072);
+#endif
 #endif
 #if defined(WITH_CABINET) && !defined(DUAL_EXE)
     make_cabinet();

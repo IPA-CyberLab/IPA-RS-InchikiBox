@@ -39,6 +39,8 @@ static u64 installer_api(unsigned id, const u64 *a) {
         case ApiMsiGetFeatureInfoW:
         case ApiMsiGetSourcePathA:
         case ApiMsiGetSourcePathW:
+        case ApiMsiSetTargetPathA:
+        case ApiMsiSetTargetPathW:
         case ApiMsiGetTargetPathA:
         case ApiMsiGetTargetPathW:
             return 50;
@@ -145,6 +147,9 @@ static u64 installer_api(unsigned id, const u64 *a) {
     case ApiMsiGetComponentStateA:
     case ApiMsiGetComponentStateW:
         return cost_query(id, a);
+    case ApiMsiSetTargetPathA:
+    case ApiMsiSetTargetPathW:
+        return msi_set_target(id, a);
     case ApiMsiSetInstallLevel:
     case ApiMsiSetFeatureStateA:
     case ApiMsiSetFeatureStateW:

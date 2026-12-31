@@ -26,8 +26,10 @@ static unsigned udp_snapshot(Message *m, unsigned af, u32 *keys, int order) {
     return n;
 }
 static u32 udp_statistics(unsigned id, const u64 *a) {
-    unsigned af = id == ApiGetUdpStatistics ? NetInet : (u32)a[1];
-    if (!a[0] || af > 0xffff)
+    // Windows 26100.34034 narrows the DWORD to ADDRESS_FAMILY
+    // for both APIs before dispatching to the per-family counters.
+    unsigned af = id == ApiGetUdpStatistics ? NetInet : (u16)a[1];
+    if (!a[0])
         return IpInvalid;
     if (!ip_family(af))
         return 50; // Unsupported ADDRESS_FAMILY, no output written.

@@ -17,7 +17,8 @@ static u32 cost_action(MsiPlan *p, unsigned action) {
     if (action != CostStart && s->cost_step + 1 != action)
         return 1627;
     if (action == CostStart)
-        s->cost_step = s->cost_size = s->cost_features = s->cost_enabled = s->cost_folders = 0;
+        s->cost_step = s->cost_size = s->cost_features = s->cost_enabled = s->cost_folders =
+            s->changed_targets = 0;
     u32 status = cost_load(p);
     if (status)
         return status;
@@ -69,6 +70,7 @@ static u32 cost_action(MsiPlan *p, unsigned action) {
     return 0;
 }
 #include "msilevel.h"
+#include "msitarget.h"
 // Keep this standalone cost plan off the shared Installer API dispatch stack.
 static __attribute__((noinline)) u32 cost_query(unsigned id, const u64 *a) {
     MsiSession *s = msi_session(a[0]);

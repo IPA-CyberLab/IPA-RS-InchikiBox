@@ -72,7 +72,7 @@ static void tables(void) {
 void start(void) {
     CHECK(!WSAStartup(0x202, &data), 15);
     CHECK(GetUdpTable(0, 0, 0) == 87 && GetUdp6Table(0, 0, 1) == 87, 16);
-    CHECK(GetUdpStatistics(0) == 87 && GetUdpStatisticsEx2(&wide, 0x10002) == 87, 17);
+    CHECK(GetUdpStatistics(0) == 87 && GetUdpStatisticsEx2(&wide, 0xffffffffu) == 50, 17);
     S a = socket(2, 2, 17), b = socket(2, 2, 17), c = socket(2, 2, 17);
     S d = socket(23, 2, 17), e = socket(23, 2, 17), stream = socket(2, 1, 6);
     CHECK(a != BAD && b != BAD && c != BAD && d != BAD && e != BAD && stream != BAD, 18);
@@ -95,6 +95,9 @@ void start(void) {
     CHECK(recv(b, &byte, 1, 2) == 1 && byte == 'y' && recv(b, &byte, 1, 0) == 1, 24);
     CHECK(!connect(e, (const Addr *)&six, 28) && !send(e, "", 0, 0), 25);
     tally(23, 1, 0, 0, 1, 2);
+    // Both widths must read the correct family even with nonzero high bits.
+    tally(0x10002, 8, 1, 1, 10, 3);
+    tally(0x10017, 1, 0, 0, 1, 2);
     CHECK(!recv(d, &byte, 1, 0), 26);
     tally(2, 8, 1, 1, 10, 3);
     D size = sizeof v6;

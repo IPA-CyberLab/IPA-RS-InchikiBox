@@ -1,0 +1,79 @@
+#!/bin/bash
+# Query a self-contained package, then install a separate authored
+# service on an empty private volume. No network or external installer.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C.UTF-8
+tools/preflight build/inchiki
+for dir in tests/{msitarget,msitargetdll,services,msioption,scquery,installstate} guest/option; do
+    (cd "$dir" && sha256sum -c --strict --quiet SHA256SUMS)
+done
+if [[ ! -f build/msitargetdll/PACKAGES.sha256 ]]; then tools/author-msi --target-dll; fi
+cmp build/msitargetdll/PACKAGES.sha256 tests/msitargetdll/PACKAGES.sha256
+(cd build/msitargetdll && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+trap 'find "$work" -depth -delete' EXIT
+expect() {
+    local code=$1 output=$2 rc=0
+    shift 2
+    timeout 16 build/inchiki "$@" </dev/null >"$work/out" 2>"$work/log" || rc=$?
+    if [[ $rc != "$code" || ($code == 0 && -s $work/log) ]] ||
+        ! printf %s "$output" | cmp -s - "$work/out"; then
+        echo "Target $cpu expected [$output] exit $code, got $rc" >&2
+        cat "$work/log" "$work/out" >&2
+        exit 1
+    fi
+}
+inspect() {
+    expect 0 "matches=1 installed=1 service-state=1 $2" "${scope[@]}" --inspect-state "$disk" \
+        --args "\"InchikiBox Machine Product\" $name \"$1\"" "tests/installstate/$reader.exe"
+}
+scope=(--state-scope fixture/target --package-mib 4)
+name=IBoxTest-F64A19D5
+read -r note_hash _ < <(printf 'hello guest' | sha256sum)
+for cpu in x86_64 aarch64; do
+    expected='0,31/0,31/0,31/267,31/0,31'
+    expect 0 "$expected" "tests/msitarget/$cpu.exe"
+    expect 0 "$expected" --args private "tests/msitarget/$cpu.exe"
+    guid='{F20F55E7-A744-44BC-BB27-DC32256A3206}'
+    peer=aarch64
+    if [[ $cpu == aarch64 ]]; then
+        guid='{6731CFC5-122C-422F-87F2-CEB051DE1D0A}'
+        peer=x86_64
+    fi
+    exe=tests/services/$cpu/job.exe
+    media=$work/$cpu.msi
+    install -m400 "build/msitargetdll/$cpu/Files.msi" "$media"
+    setup=(--assign-msi "$guid" --msi-media "$media" --msi-action GuestActions
+           --dynamic --peer-dll "tests/msitargetdll/$cpu/Actions.dll")
+    client=(--install-service "tests/msioption/$cpu.exe" "guest/option/$cpu.exe")
+    read -r job_hash _ < <(sha256sum "$exe")
+    read -r media_hash _ < <(sha256sum "$media")
+    for pick in 0 1; do
+        loc=Chosen
+        if ((pick)); then loc='表 ソ'; fi
+        disk="$work/$cpu.$pick.ibs"
+        expect 0 '' "${scope[@]}" --create-state "$disk"
+        state=("${scope[@]}" --state "$disk")
+        before=$(sha256sum <"$disk")
+        expect 1 MsiInstallProduct=1602 "${state[@]}" "${setup[@]}" --msi-property "PICK=$pick" \
+            --msi-property CANCEL=1 --args "PICK=$pick CANCEL=1" "${client[@]}"
+        grep -Fq 'MSI action=ChooseFolder sequence=1250 type=1 status=1602' "$work/log"
+        [[ $(sha256sum <"$disk") == "$before" ]]
+        expect 0 MsiInstallProduct=0 "${state[@]}" "${setup[@]}" --msi-property "PICK=$pick" \
+            --args "PICK=$pick" "${client[@]}"
+        before=$(sha256sum <"$disk")
+        for reader in x86_64 aarch64; do
+            inspect "GuestApp\job.exe" file-error=3
+            inspect "$loc\job.exe" "bytes=$(stat -c%s "$exe") sha256=$job_hash"
+            inspect "Installer\Local.msi" "bytes=$(stat -c%s "$media") sha256=$media_hash"
+            if ((pick)); then inspect "$loc\Note.txt" "bytes=11 sha256=$note_hash"
+            else inspect "$loc\Note.txt" file-error=2; fi
+        done
+        [[ $(sha256sum <"$disk") == "$before" ]]
+        expect 0 "DR$name state 4"$'\nPSX' "${state[@]}" --peer-image-dir "$loc" --args "$name" \
+            --boot-installed-service "tests/scquery/$peer.exe" "$exe"
+        expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "tests/scquery/$peer.exe"
+        echo "MSI folder=$loc guest=$cpu rollback, bytes, cache, optional document and restart via $peer"
+    done
+done
