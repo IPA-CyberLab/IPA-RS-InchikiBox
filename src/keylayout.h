@@ -148,19 +148,23 @@ static u64 convert_key(unsigned id, const u64 *a) {
         return error(87);
     if (flags & ~(wide ? 7u : 1u))
         return error(50);
-    if ((a[1] & 0x8000) && !(flags & 2))
-        return 0;
-    const u8 *state = a[2] ? access_at(a[2], 256, R) : queues[running].keys;
-    int v = key_character(a[0], state);
-    if (v == UnsupportedKeyChar)
-        return error(50);
-    // For this single-character subset, the comparison system clears
-    // the next UTF-16 unit when available. A no-character result
-    // also clears the first unit. ToAscii leaves the high byte alone.
+    if (wide && (u32)a[4] > ConversionLimit)
+        return error(8);
+    int v = NoKeyChar;
+    if (!(a[1] & 0x8000) || (flags & 2)) {
+        const u8 *state = a[2] ? access_at(a[2], 256, R) : queues[running].keys;
+        v = key_character(a[0], state);
+        if (v == UnsupportedKeyChar)
+            return error(50);
+    }
+    // The comparison systems clear the entire requested UTF-16
+    // extent even for a break code. ToAscii preserves the high byte.
     if (wide) {
-        unsigned extent = (u32)a[4] == 1 ? 2 : 4;
+        unsigned extent = (u32)a[4] * 2;
         u8 *out = access_at(a[3], extent, W);
-        encode(out, extent, v == NoKeyChar ? 0 : (u32)v);
+        memset(out, 0, extent);
+        if (v != NoKeyChar)
+            encode(out, 2, v);
     } else if (v != NoKeyChar)
         save(a[3], 1, v);
     return v != NoKeyChar;

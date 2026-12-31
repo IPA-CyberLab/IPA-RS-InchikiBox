@@ -60,8 +60,15 @@ void start(void) {
     W w = 99;
     CHECK(!ToUnicodeEx(65, 30, state, &w, 1, 4, (H)3) && w == 99 && GetLastError() == 50, 11);
     CHECK(!ToUnicodeEx(65, 30, state, &w, 0, 4, layout) && w == 99 && GetLastError() == 87, 12);
-    CHECK(!ToUnicodeEx(65, 30 | 0x8000, state, &w, 1, 4, layout) && w == 99, 13);
+    CHECK(!ToUnicodeEx(65, 30 | 0x8000, state, &w, 1, 4, layout) && !w, 13);
     CHECK(ToUnicodeEx(65, 30 | 0x8000, state, &w, 1, 6, layout) == 1 && w == 1, 14);
+    W dest[9];
+    for (U j = 0; j < 9; j++)
+        dest[j] = 88;
+    CHECK(ToUnicode(65, 30, state, dest, 8, 4) == 1 && dest[0] == 1 && dest[8] == 88, 35);
+    for (U j = 1; j < 8; j++)
+        CHECK(!dest[j], 36);
+    CHECK(!ToUnicode(65, 30, state, dest, 65537, 4) && GetLastError() == 8 && dest[0] == 1, 37);
     H last = (H)1;
     CHECK(!GetKeyboardLayoutList(-1, &last) && last == (H)1 && GetLastError() == 87, 15);
     CHECK(!GetKeyboardLayoutNameW(0) && GetLastError() == 87, 16);

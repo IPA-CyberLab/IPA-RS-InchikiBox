@@ -30,13 +30,20 @@ static int ime_field(u16 *out, unsigned *units, u64 address, unsigned bytes, int
     *units = count;
     return count != 0 || error(87);
 }
+#include "immclauses.h"
 static u32 ime_set_string(const u64 *a, int ansi) {
-    // SCS_SETSTR. Attribute changes, manual clause boundaries and
-    // reconversion requests have different wire formats.
-    if ((u32)a[1] != (CompString | ReadString))
-        return error(50);
     if (!ime.open || !ime.mode)
         return error(50);
+    switch ((u32)a[1]) {
+    case CompAttributes | ReadAttributesIme:
+        return ime_set_attributes(a, ansi);
+    case CompClauses | ReadClauses:
+        return ime_set_boundaries(a, ansi);
+    case CompString | ReadString:
+        break;
+    default:
+        return error(50);
+    }
     KanaPhrase next = {0};
     unsigned text = 0, read = 0;
     if (!ime_field(next.text, &text, a[2], a[3], ansi) ||

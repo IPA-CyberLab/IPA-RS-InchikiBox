@@ -8,7 +8,7 @@ done
 tools/preflight build/inchiki
 for left in x86_64 aarch64; do
     timeout 10 build/inchiki "tests/keyextent/$left.exe" </dev/null |
-        cmp - <(printf '%s' "$(cat tests/keyextent/runtime.txt)")
+        cmp - <(printf '%s' "$(cat tests/keyextent/observed.txt)")
     for model in 101 106; do
         for p in keywhere keyconvert keypairs; do
             record=runtime-$model

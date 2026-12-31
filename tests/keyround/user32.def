@@ -15,6 +15,7 @@ VkKeyScanExW
 MapVirtualKeyExA
 MapVirtualKeyExW
 ToUnicodeEx
+ToUnicode
 TranslateMessage
 PeekMessageW
 CreateCaret

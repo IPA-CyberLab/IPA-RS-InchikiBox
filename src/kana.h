@@ -76,7 +76,7 @@ static unsigned kana_reading(const char *s, unsigned n, u16 *out, int finalize) 
 typedef struct {
     u16 reading[KanaLimit], text[KanaLimit];
     u8 from[KanaLimit + 1], to[KanaLimit + 1], choice[KanaLimit];
-    unsigned count, target;
+    unsigned count, target, input_target;
     int converted;
 } KanaPhrase;
 static const u16 *kana_match(const u16 *s, unsigned n, unsigned *span) {
@@ -136,7 +136,7 @@ static void kana_render(KanaPhrase *p) {
 // Longest match, keeping a consecutive unrecognized run as one clause.
 // No external IME dictionary or locale state participates in conversion.
 static void kana_clauses(KanaPhrase *p, unsigned n, unsigned variant) {
-    p->count = p->target = p->from[0] = 0;
+    p->count = p->target = p->input_target = p->from[0] = 0;
     p->converted = variant == 1;
     for (unsigned i = 0; i < n;) {
         unsigned span = n;

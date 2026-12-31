@@ -55,7 +55,8 @@ static u32 ime_data(const u64 *a, int ansi) {
             if (ansi)
                 length = ime_bytes(text + start, length, 1, bytes);
             if (attributes) {
-                unsigned value = p->converted ? (j == p->target ? 1 : 2) : 0;
+                unsigned value =
+                    p->converted ? (j == p->target ? 1 : 2) : (j + 1 == p->input_target ? 3 : 0);
                 memset(data + index, value, length);
             } else
                 encode(data + 4 * j, 4, index);

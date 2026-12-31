@@ -4713,3 +4713,11 @@ Microsoft の [ImmSetCompositionStringW](https://learn.microsoft.com/en-us/windo
 開いている自作の日本語 IME に SCS_SETSTR を実装した。W も長さはバイト数で受け取る。入力は CP932 か CP932 で表現できる BMP 文字を各 64 単位までとし、超過分は文字境界で切る。片側を省略した場合は同じ値で補う。指定された読みを先頭に保持し、続くローマ字の入力、削除、変換を同じ制限内で処理する。変換操作なしで確定するとアプリが指定した表示文字列を保つ。この挙動と辞書の順位は自作 IME の設定。
 
 両方の入力と通知キューの空きを検査してから状態を変更する。入力コンテキストを保持する UI スレッド以外の操作は拒否。EDIT は確定時の文字列を写して置換する。通常のウィンドウでは、確定通知を既定の手続きに渡した場合に WM_IME_CHAR を送り、未処理分を WM_CHAR としてキューへ渡す。ANSI の WM_IME_CHAR は上位バイトが先頭の 1 通知で受け取り、WM_CHAR の受信時に別々のバイトに分ける。常駐する既定 IME ウィンドウの見た目、全角英数字モード、外部の辞書や学習データは範囲外。
+
+### 日本語 IME の変換対象と文節の編集
+
+[ImmSetCompositionStringW](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immsetcompositionstringw) と [A](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immsetcompositionstringa)（2023-02-09）、[Composition String](https://learn.microsoft.com/en-us/windows/win32/intl/composition-string)（2021-01-07）に基づく。SCS_CHANGEATTR で未変換の入力全体を選択または解除し、変換済みなら 1 文節だけを対象にする。入力と表示の両側に属性を渡すときは同じ文節を指す必要がある。CP932 の 2 バイトを別々に選択する要求は拒否する。
+
+SCS_CHANGECLAUSE では変換対象の左右どちらか 1 か所を変更する。読みが指定されれば隣接する 2 文節を再変換し、その後に続く表示の位置も計算し直す。表示側だけからの変更は、移す部分を含む文節が読みと同じ長さの場合に限る。漢字から読みの区切りを推測できない場合はエラー 50。長さ、各位置、再変換結果との整合性、通知枠を検査してから切り替える。文節数の増減と再変換要求は未対応。
+
+[ToUnicodeEx](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-tounicodeex)（2023-02-02）の戻り値の範囲外はアプリが文字として使えない。補助参照機での観測に合わせ、変換後の余白を指定範囲内でゼロにする。上限 65,536 単位はランタイムの資源制限。
