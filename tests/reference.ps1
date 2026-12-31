@@ -532,6 +532,14 @@ foreach ($opt in $testOrder) {
                 if ($opt -in 'pathslots','shlparts','msimaint','cchrange','cchforms','cchsteps','setupnone' -and $reported -cne (Get-Content "$folder/server.txt")) {
                     throw "$opt record differs from the Server 2025 x64 comparison"
                 }
+                if ($opt -eq 'wtsremote') {
+                    # Session IDs and protocol can differ by host. The size of
+                    # the WTSIsRemoteSession BOOLEAN is independent of them.
+                    $fields = $reported.Split('/')
+                    if ($fields[4] -cnotmatch '^1,0,1,[01]$' -or $fields[8] -cnotmatch '^1,0,1,[01]$') {
+                        throw 'Expected a one-byte WTSIsRemoteSession result for A and W'
+                    }
+                }
                 if ($opt -eq 'wtsself' -and $reported -cne (Get-Content "$folder/runtime.txt")) {
                     throw 'Process, PEB and WTS session identity comparison'
                 }

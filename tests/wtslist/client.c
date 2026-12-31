@@ -20,8 +20,9 @@ API void Sleep(D);
 static D scalar(D kind) {
     D bytes;
     void *value;
-    CHECK(WTSQuerySessionInformationW(0, -1, kind, &value, &bytes) && bytes == 4, 12);
-    D result = *(D *)value;
+    CHECK(WTSQuerySessionInformationW(0, -1, kind, &value, &bytes), 12);
+    CHECK(bytes == (kind == 29 ? 1 : 4), 27);
+    D result = kind == 29 ? *(unsigned char *)value : *(D *)value;
     WTSFreeMemory(value);
     return result;
 }

@@ -5119,3 +5119,9 @@ Windows Server 2025 x64 の参照試験で [丸め](https://github.com/IPA-Cyber
 | 32 ビット、非圧縮 | 38 | 30,864 | 124,240 |
 | 32 ビット、RLE、アルファあり | 38 | 30,864 | 23,707 |
 | 32 ビット、RLE、アルファ省略 | 38 | 30,864 | 22,802 |
+
+### WTSIsRemoteSession の返却サイズ
+
+[284b5a77 の Server 2025 x64 26100.34034 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52933989641/job/163883460634) で [wtsremote](../tests/wtsremote/SHA256SUMS) を実行。ANSI、Unicode とも接続状態 4、プロトコル 2、リモート判定 1 バイト。返却値の真偽だけでは最初の 4 バイト実装と区別できないため、[wtslist](../tests/wtslist/client.c) は幅を先に検査してから 1 バイトだけを読む。比較用 Windows でも A、W の成功とこの幅を照合する。対象の Windows 11 日本語版の値は未検証。
+
+手元の x86-64 Linux で `2037e68f` のランタイムは変更後の wtslist の x64、ARM64 とも終了値 27（サイズ不一致）。修正後は `tools/host x86_64 && timeout 55 tests/terminal-services` が成功。両 PE で wtsremote の全出力が上記の比較記録と一致し、wtslist はローカル、接続待ち、接続中に成功。`tools/host aarch64` はクロスビルド。

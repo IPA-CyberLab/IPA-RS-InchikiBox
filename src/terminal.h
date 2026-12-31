@@ -93,7 +93,7 @@ static int terminal_query(const u64 *a, unsigned stride) {
         if (!process_session)
             return error(50);
         scalar = !!seat_events;
-        bytes = 4;
+        bytes = 1; // WTSIsRemoteSession returns a single BOOLEAN, even for W.
         break;
     default:
         return error(50);
