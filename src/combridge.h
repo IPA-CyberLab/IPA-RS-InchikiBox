@@ -18,6 +18,8 @@ enum {
     BufferBytesKind,
     PropertyStaticsKind,
     PropertyKind,
+    ValueReferenceKind,
+    ArrayReferenceKind,
     ComKinds,
     ComSlotCount = 64,
     ComObjectStart = Page / 2,
@@ -71,6 +73,8 @@ static unsigned com_arity(unsigned method) {
         return buffer[slot];
     if (kind == BufferBytesKind && slot < sizeof bytes)
         return bytes[slot];
+    if ((kind == ValueReferenceKind || kind == ArrayReferenceKind) && slot < 7)
+        return slot < 6 ? activation[slot] : kind == ValueReferenceKind ? 2 : 3;
     if (kind == PropertyStaticsKind || kind == PropertyKind) {
         if (slot < 6)
             return activation[slot];
@@ -232,8 +236,7 @@ static u32 com_dispatch(unsigned method, const u64 *a) {
         return ComPointer;
     // These WinRT objects and factories are agile within one worker.
     // Shell and directory objects remain bound to their original thread.
-    if (kind == ActivationFactoryKind || kind == BufferFactoryKind || kind == BufferKind ||
-        kind == BufferBytesKind || kind == PropertyStaticsKind || kind == PropertyKind)
+    if (kind >= ActivationFactoryKind && kind < ComKinds)
         return rt_method(o, slot, a);
     if (kind != MemoryStreamKind && o->owner != running)
         return ComSameThread;

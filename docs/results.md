@@ -5430,3 +5430,11 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 `2d59047c` の [Windows Server x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52976897883/job/164026273811) で `winmeta` が 8 で終了。UInt32 に対する IsNumericScalar の HRESULT、値、後続 3 バイトの一括判定のいずれかに差がある。原因はこの時点では未確定。`winmeta`、`winproperty`、`winarray` の末尾に検査した型、HRESULT が非ゼロの型、真偽値が異なる型、後続が異なる型の 4 ビットマスクと、最後の HRESULT・4 バイトの生値を出力するよう変更した。個々の試験は独立に記録し、Windows でも異常終了と出力形式違反は最終的に失敗にする。
 
 手元の Linux x86-64、`tools/host x86_64 && tests/com-apartments`。両 PE は終了 0。配列 19 種類で入力と 2 回分の取得結果を独立に変更・解放した。`--args private` では 600 要素の途中で文字列の確保に失敗させ、その後 320 要素を取得して個別に解放。さらに 2 つの要素が同じオブジェクトを参照する配列を容量まで入れ子にして解放し、3 回繰り返した。`tests/arena.c` では内部配列を読む命令と書く命令にそれぞれアクセス違反が届くことを確認。`tests/stream-io`、`tests/guard-reload`、`tests/ole-values` と単体試験 arena、systems、nls にも成功。ARM64 ホスト版はクロスビルドと ELF 検査まで。再生成には清浄なツリーで `tools/abi-probe winarray winmeta winproperty` を使う。変更後の Windows 比較は未検証。
+
+## 両 Windows の型判定と Linux の 4 通り
+
+2026-12-31。`2d59047c` では [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52976897883/job/164026273519) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52976897883/job/164026273940) の両方で `tests/com-apartments` の両 PE が成功。[Windows 11 ARM64 25H2、26200.10251、en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52976897883/job/164026273841) も `winstring` と Installer の 633 項目は同じだったが、続く `winmeta` は Windows Server x64 と同じく 8 で終了。この版の Windows ジョブは両方とも不合格。
+
+手元の Linux x86-64 上では `tools/host x86_64 && tests/com-apartments`。追加の [winref](../tests/winref/SHA256SUMS) は両 PE とも終了 0。Int32、Rect、String と各配列について別の型を拒否し、IUnknown の同一性を維持して元の参照を解放後も取得できた。ゲストに書いた GUID は本体の定数表とは独立している。[winnum](../tests/winnum/client.c) は 9 種類を相互に取得する 81 組と、整数の境界、丸め、無限大、非数、Char16、Boolean、文字列など 29 件。1 件ごとに HRESULT、64 ビット出力領域の下位・上位 32 ビット、末尾に型判定の 6 項目を記録。両 PE は同じ 336 項目になり、初回の内訳は成功 10、未実装 94、型不一致 6。数値の変換に合格した扱いにはしない。ホスト ARM64 はクロスビルド。追加 2 件の Windows 参照と日本語ビルドは未検証。
+
+`96806a00` を別に展開して `tests/traffic-sessions`、`tests/pod-traffic` と `tests/pod-traffic --rdp` も成功した。2 つの作業領域で同じ名前のイベントとポートを使う自作 PE の組を同時に動かした。切断前後でカウンターは別々に変わり、保存領域は不変。相手の接続コードと保存領域を拒否し、保存領域の再開時に CPU の組を入れ替えても成功した。Pod 設定から取り出したコマンドを手元で実行した結果で、Kubernetes や外部からの隔離試験は残る。

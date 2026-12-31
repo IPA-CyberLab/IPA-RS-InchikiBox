@@ -76,7 +76,7 @@ static RtObject *rt_new(unsigned type) {
     unsigned first = base - com_objects;
     base->principal = first;
     RtObject *object = rt_objects + first;
-    *object = (RtObject){.refs = 1, .type = type, .first = first};
+    *object = (RtObject){.refs = 1, .type = type, .first = first, .other = ComObjectCount};
     if (c->other) {
         ComObject *other = com_allocate(c->other);
         if (!other) {
@@ -165,18 +165,21 @@ static u32 rt_name_string(u64 out, const RtClass *c) {
     memcpy(pool + block->offset + HsPrefix, c->name, 2 * c->length);
     return hstr_out(out, address_of(block), 0);
 }
-static u32 rt_iids(const RtClass *c, u64 count, u64 out) {
+static unsigned pv_reference(const RtObject *object, RtIid *id);
+static u32 rt_iids(const RtObject *object, u64 count, u64 out) {
+    const RtClass *c = rt_classes + object->type;
     if (!count || !out)
         return ComPointer;
     save(count, 4, 0);
     save(out, 8, 0);
-    unsigned n = c->other ? 2 : 1;
+    RtIid ids[] = {c->ids[0], c->ids[1]};
+    unsigned n = c->other || pv_reference(object, ids + 1) ? 2 : 1;
     u64 storage = task_alloc(16 * n);
     if (!storage)
         return ComNoMemory;
     for (unsigned i = 0; i < n; ++i) {
-        save(storage + 16 * i, 8, c->ids[i].first);
-        save(storage + 16 * i + 8, 8, c->ids[i].last);
+        save(storage + 16 * i, 8, ids[i].first);
+        save(storage + 16 * i + 8, 8, ids[i].last);
     }
     save(count, 4, n);
     save(out, 8, storage);
@@ -191,7 +194,7 @@ static void rt_collect(RtPending *dead) {
             rt_buffer_destroy(object);
         else if (object->type == RtValue)
             rt_value_destroy(object, dead);
-        if (rt_classes[object->type].other)
+        if (object->other != ComObjectCount)
             com_forget(com_objects + object->other);
         com_forget(com_objects + object->first);
         *object = (RtObject){0};
@@ -203,8 +206,24 @@ static u32 rt_method(ComObject *o, unsigned slot, const u64 *a) {
     if (slot == 0) {
         if (!a[1] || !a[2])
             return ComPointer;
-        int face = rt_face(c, rt_read_iid(a[1]));
+        RtIid requested = rt_read_iid(a[1]);
+        int face = rt_face(c, requested);
         save(a[2], 8, 0);
+        if (face < 0 && object->type == RtValue) {
+            RtIid id;
+            unsigned kind = pv_reference(object, &id);
+            if (kind && rt_iid_equal(id, requested)) {
+                // Allocate a typed view only when actually requested.
+                if (object->other == ComObjectCount) {
+                    ComObject *view = com_allocate(kind);
+                    if (!view)
+                        return ComNoMemory;
+                    view->principal = object->first;
+                    object->other = view - com_objects;
+                }
+                face = 1;
+            }
+        }
         if (face < 0)
             return ComNoInterface;
         if (object->refs == ~0u)
@@ -226,7 +245,7 @@ static u32 rt_method(ComObject *o, unsigned slot, const u64 *a) {
     if (o->kind == BufferBytesKind)
         return rt_buffer_method(object, o->kind, slot, a);
     if (slot == 3)
-        return rt_iids(c, a[1], a[2]);
+        return rt_iids(object, a[1], a[2]);
     if (slot == 4)
         return rt_name_string(a[1], c);
     if (slot == 5) {
@@ -245,5 +264,7 @@ static u32 rt_method(ComObject *o, unsigned slot, const u64 *a) {
         return rt_value_create(slot, a);
     if (o->kind == PropertyKind)
         return rt_value_get(object, slot, a);
+    if (o->kind == ValueReferenceKind || o->kind == ArrayReferenceKind)
+        return pv_exact(object, a);
     return rt_buffer_method(object, o->kind, slot, a);
 }

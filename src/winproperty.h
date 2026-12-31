@@ -30,6 +30,23 @@ static const u8 pv_order[] = {PvEmpty, PvByte,    PvI16,    PvU16,         PvI32
                               PvChar,  PvBoolean, PvString, PvInspectable, PvGuid,
                               PvDate,  PvSpan,    PvPoint,  PvSize,        PvRect};
 static const u8 pv_width[] = {0, 1, 2, 2, 4, 4, 8, 8, 4, 8, 2, 1, 8, 8, 8, 8, 16, 8, 8, 16};
+// Parameterized IIDs depend on the complete element type, not its width.
+// The table contains ABI bytes only, derived by tools/winrt-iids.cjs.
+static const RtIid pv_ids[][2] = {
+#include "winids.inc"
+};
+_Static_assert(sizeof pv_ids / sizeof *pv_ids == PvRect + 1, "WinRT type identifiers");
+static unsigned pv_reference(const RtObject *object, RtIid *id) {
+    if (object->type != RtValue)
+        return 0;
+    unsigned type = object->value.type, array = type >= PvArray;
+    if (array)
+        type -= PvArray;
+    if (!type || type > PvRect || (!array && type == PvInspectable))
+        return 0;
+    *id = pv_ids[type][array];
+    return array ? ArrayReferenceKind : ValueReferenceKind;
+}
 static u32 pv_retain_object(u64 object) {
     // Only retain a live inspectable interface in this worker.
     if (!object)
@@ -111,6 +128,19 @@ static u32 rt_value_create(unsigned slot, const u64 *a) {
 static int pv_numeric(unsigned type) {
     return type >= PvByte && type <= PvDouble;
 }
+static u32 pv_exact(const RtObject *object, const u64 *a) {
+    if (!a[1])
+        return ComPointer;
+    unsigned type = object->value.type;
+    if (type >= PvArray)
+        return pv_array_get(object, type - PvArray, a);
+    const u8 *src = object->value.data;
+    if (type == PvString)
+        return hstr_duplicate(hstr_view(decode(src, 8)), a[1]);
+    unsigned width = pv_width[type];
+    memcpy(access_at(a[1], width, W), src, width);
+    return 0;
+}
 static u32 rt_value_get(const RtObject *object, unsigned slot, const u64 *a) {
     if (!a[1])
         return ComPointer;
@@ -128,10 +158,5 @@ static u32 rt_value_get(const RtObject *object, unsigned slot, const u64 *a) {
     unsigned want = pv_order[slot - (slot >= 20 ? 6 : 7)];
     if (want != type)
         return pv_numeric(type) && pv_numeric(want) ? ComNotImplemented : PvMismatch;
-    const u8 *src = object->value.data;
-    if (type == PvString)
-        return hstr_duplicate(hstr_view(decode(src, 8)), a[1]);
-    unsigned width = pv_width[type];
-    memcpy(access_at(a[1], width, W), src, width);
-    return 0;
+    return pv_exact(object, a);
 }

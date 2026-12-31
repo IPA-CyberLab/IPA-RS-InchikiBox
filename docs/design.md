@@ -4587,3 +4587,11 @@ Windows 参照側の `msiattrset` は、試験用の親が空の専用ディレ�
 ## HSTRING の文書と観測値の相違
 
 [WindowsCreateStringReference、2026-03-27](https://learn.microsoft.com/en-us/windows/win32/api/winstring/nf-winstring-windowscreatestringreference) は終端の欠落に E_INVALIDARG、[WindowsDeleteStringBuffer、2024-02-22](https://learn.microsoft.com/en-us/windows/win32/api/winstring/nf-winstring-windowsdeletestringbuffer) は NULL に E_POINTER を記載。自作 PE で確認した Windows Server 2025 x64 の振る舞いに合わせ、指定長の直後に文字が続く場合は `0x80000017`、空のバッファを解放する場合は解放対象がないため 0 とした。書き込み可能なバッファの終端を失った [WindowsPromoteStringBuffer](https://learn.microsoft.com/en-us/windows/win32/api/winstring/nf-winstring-windowspromotestringbuffer) は従来どおり E_INVALIDARG。対象ビルドの仕様として確定するには日本語 Windows 11 での同一 PE の観測が残る。
+
+## WinRT で要素の型を指定した問い合わせ
+
+2026-12-31。Windows 11 26H2 日本語を目標に、Microsoft の [WinRT 型システム](https://learn.microsoft.com/en-us/uwp/winrt-cref/winrt-type-system) と WinRT 26100 版の [IReference](https://learn.microsoft.com/en-us/uwp/api/windows.foundation.ireference-1?view=winrt-26100)、[IReferenceArray](https://learn.microsoft.com/en-us/uwp/api/windows.foundation.ireferencearray-1?view=winrt-26100) を確認した。型を指定する前の識別子は Microsoft 公開メタデータ投影 7f2c6a82 の [単独値](https://github.com/microsoft/windows-rs/blob/7f2c6a82fd8ea57a6860b35c3b1642442424e451/crates/libs/reference/src/bindings.rs#L1057) と [配列](https://github.com/microsoft/windows-rs/blob/7f2c6a82fd8ea57a6860b35c3b1642442424e451/crates/libs/windows/src/Windows/Foundation/mod.rs#L1228) で照合した。
+
+単独値 18 種類と配列 19 種類の IID は名前空間と型の署名から公開規約に従って計算する。署名の文字列では構造体の完全名とフィールド順、ABI 上の GUID では先頭 3 要素のバイト順を区別する。定数表をビルド前に作っておくため、ゲストから問い合わせを受けた時に文字列を組み立てたり UUID を生成したりしない。型が一致した場合に限り専用のメソッド表への参照を割り当てる。元の IUnknown と参照数を共有し、型を指定した取得にも前節の複製と寿命の処理を使う。整数と同じ幅の符号なし整数は別の型として扱う。
+
+検査時は `tools/rdp-node verify` の後に `env -i PATH=/usr/bin:/bin build/rdp-node/node --no-global-search-paths --no-addons tools/winrt-iids.cjs | cmp src/winids.inc -` で表を再生成して照合する。一般の WinRT 型を稼働中に解決する機能は含まない。
