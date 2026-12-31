@@ -15,9 +15,11 @@ mkdir "$stage/fonts"
 install -m644 fonts/IB16.ibf fonts/OFL.txt "$stage/fonts/"
 install -m644 LICENSE THIRD_PARTY_NOTICES "$stage/"
 for part in inchiki seat; do
-    src=main
-    if [[ $part == seat ]]; then src=seat; fi
-    clang --target="$arch-linux-gnu" -std=gnu11 -O2 -fstack-usage -Wall -Wextra -Werror -ffreestanding -nostdinc -nostdlib -fno-stack-protector -static -fuse-ld=lld -Wl,-z,noexecstack "src/$src.c" -o "$stage/$part-$arch"
+    # Leave room for the compact 26 MiB image in the worker's existing
+    # 32 MiB address limit, including hosts that charge the initial stack.
+    src=main opt=-Os
+    if [[ $part == seat ]]; then src=seat opt=-O2; fi
+    clang --target="$arch-linux-gnu" -std=gnu11 "$opt" -fstack-usage -Wall -Wextra -Werror -ffreestanding -nostdinc -nostdlib -fno-stack-protector -static -fuse-ld=lld -Wl,-z,noexecstack "src/$src.c" -o "$stage/$part-$arch"
     if [[ $part == inchiki ]]; then
         LC_ALL=C awk -f tools/msi-stack.awk "$stage/$part-$arch.su" >&2
     fi

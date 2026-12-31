@@ -33,6 +33,10 @@ static void check_legends(void) {
     for (U f = 1; f <= 24; f++) {
         U vk = 0x6f + f, scan = MapVirtualKeyExW(vk, 4, layout);
         CHECK(scan && MapVirtualKeyExW(scan, 3, layout) == vk, 40);
+        if (f > 12) {
+            CHECK(!GetKeyNameTextW(scan << 16, w, 5) && !GetKeyNameTextA(scan << 16, a, 5), 51);
+            continue;
+        }
         int n = f < 10 ? 2 : 3;
         CHECK(GetKeyNameTextW((scan << 16) | 2, w, 5) == n && !w[n], 41);
         CHECK(GetKeyNameTextA(scan << 16, a, 5) == n && !a[n], 42);
@@ -41,6 +45,18 @@ static void check_legends(void) {
             CHECK(w[i] == (B)a[i], 44);
     }
     CHECK(w[5] == 0x9876 && a[5] == '!', 45);
+    // Private-runtime contract, including zero capacity. The reference
+    // probe uses positive sizes and records the visible result separately.
+    for (U n = 0; n <= 11; n++) {
+        W wide[12];
+        char narrow[12];
+        for (U i = 0; i < 12; i++)
+            narrow[i] = wide[i] = 35;
+        GetKeyNameTextW(0x0e0001, wide, n);
+        GetKeyNameTextA(0x0e0001, narrow, n);
+        for (U i = n; i < 12; i++)
+            CHECK(wide[i] == 35 && narrow[i] == 35, 52);
+    }
     // Unmapped names and invalid destinations leave the buffer intact.
     w[0] = 0x1234;
     CHECK(!GetKeyNameTextW(0xff0000, w, 5) && w[0] == 0x1234 && GetLastError() == 50, 46);

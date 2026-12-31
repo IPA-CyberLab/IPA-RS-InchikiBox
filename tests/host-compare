@@ -1,0 +1,68 @@
+#!/bin/bash
+# Native ELF comparison. Alternate the order, keeping the PE and input
+# identical between runs. Neither executable replaces build/inchiki.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/toolchain >&2
+tools/preflight build/measure
+host=$(uname -m)
+commit=$(git rev-parse HEAD)
+dir=$(mktemp -d)
+trap 'rm -rf -- "$dir"' EXIT
+declare -A runtime size
+for opt in O2 Os; do
+    path=$dir/$opt
+    clang --target="$host-linux-gnu" -std=gnu11 "-$opt" -fstack-usage -Wall -Wextra -Werror \
+        -ffreestanding -nostdinc -nostdlib -fno-stack-protector -static -fuse-ld=lld \
+        -Wl,-z,noexecstack src/main.c -o "$path"
+    awk -f tools/msi-stack.awk "$path.su" >&2
+    tools/preflight "$path"
+    tools/audit "$path" >&2
+    runtime[$opt]=$(sha256sum <"$path" | cut -d' ' -f1)
+    size[$opt]=$(stat -c%s "$path")
+done
+printf 'commit\thost\tguest\tfile\tpe_sha256\tinput_sha256\tstdout_sha256\trc\thost_opt\thost_sha256\telf_bytes\ttrial\telapsed_ns\tmaxrss_kib\tcpu_us\n'
+for name in pe pixelmix lanemath; do
+    (cd tests/"$name" && sha256sum -c --strict --quiet SHA256SUMS)
+    expected=0
+    if [[ $name == pe ]]; then
+        printf '%0128d' 0 | tr 0 Z >"$dir/in"
+        printf '%s' $((128 * 90)) >"$dir/want"
+        expected=$((128 * 90 % 251))
+    else
+        mapfile -t rows <"tests/$name/vectors.txt"
+        [[ ${#rows[@]} == 2 ]]
+        for i in 0 1; do
+            [[ ${rows[i]} =~ ^([0-9a-f]{2})+$ ]]
+            printf '%b' "$(sed 's/../\\x&/g' <<<"${rows[i]}")" >"$dir/$i"
+        done
+        mv "$dir/0" "$dir/in"
+        mv "$dir/1" "$dir/want"
+    fi
+    input=$(sha256sum <"$dir/in" | cut -d' ' -f1)
+    output=$(sha256sum <"$dir/want" | cut -d' ' -f1)
+    for guest in x86_64 aarch64; do
+        pe=tests/$name/$guest.exe
+        if [[ $name == pe ]]; then pe=tests/pe/$guest-O2.exe; fi
+        digest=$(sha256sum <"$pe" | cut -d' ' -f1)
+        for ((trial=1; trial<=12; ++trial)); do
+            if ((trial % 2)); then order=(Os O2); else order=(O2 Os); fi
+            for opt in "${order[@]}"; do
+                rc=0
+                cat "$dir/in" | timeout 15 build/measure "$dir/$opt" "$pe" \
+                    >"$dir/out" 2>"$dir/stats" || rc=$?
+                if ((rc != expected)) || ! cmp -s "$dir/out" "$dir/want"; then
+                    echo "$pe -$opt failed trial $trial, exit $rc" >&2
+                    cat "$dir/stats" >&2
+                    exit 1
+                fi
+                read -r elapsed rss cpu extra <"$dir/stats"
+                [[ $elapsed =~ ^[1-9][0-9]*$ && $rss =~ ^[0-9]+$ && $cpu =~ ^[0-9]+$ && -z $extra ]]
+                printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\t%s\t%d\t%s\t%s\t%s\n' \
+                    "$commit" "$host" "$guest" "$pe" "$digest" "$input" "$output" "$rc" "$opt" \
+                    "${runtime[$opt]}" "${size[$opt]}" "$trial" "$elapsed" "$rss" "$cpu"
+            done
+        done
+    done
+done

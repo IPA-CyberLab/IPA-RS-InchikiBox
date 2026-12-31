@@ -13,6 +13,7 @@ for left in x86_64 aarch64; do
         for p in keywhere keyconvert keypairs keylabels keycaps keyextra; do
             record=runtime-$model
             if [[ $p == keycaps || $p == keyextra ]]; then record=runtime; fi
+            if [[ $model == 101 && $p == keylabels ]]; then record=observed-101; fi
             if [[ $model == 101 && $p == keywhere ]]; then record=runtime; fi
             if [[ $model == 101 && $p == keyconvert ]]; then record=observed; fi
             timeout 10 build/inchiki --keyboard "$model" "tests/$p/$left.exe" </dev/null |
@@ -25,8 +26,10 @@ for left in x86_64 aarch64; do
     # Exercise the default on the 0x73 position too, where the
     # virtual Japanese and 101-key arrangements have different VKs.
     for p in keypairs keylabels; do
+        record=runtime-101
+        if [[ $p == keylabels ]]; then record=observed-101; fi
         timeout 10 build/inchiki "tests/$p/$left.exe" </dev/null |
-            cmp - <(printf '%s' "$(cat "tests/$p/runtime-101.txt")")
+            cmp - <(printf '%s' "$(cat "tests/$p/$record.txt")")
     done
     right=aarch64
     if [[ $left == aarch64 ]]; then right=x86_64; fi

@@ -377,7 +377,7 @@ foreach ($opt in $testOrder) {
                 } elseif ($opt -eq 'keylabels') {
                     '^(?:-|(?:[0-9a-f]{4}){1,38})(?:,(?:-|(?:[0-9a-f]{4}){1,38})){71}$'
                 } elseif ($opt -eq 'keycaps') {
-                    '^[0-9]{1,10}(?:,[0-9]{1,10}){95}$'
+                    '^[0-9]{1,10}(?:,[0-9]{1,10}){111}$'
                 } elseif ($opt -eq 'keyextra') {
                     '^[0-9]{1,10}(?:,[0-9]{1,10}){143}$'
                 } elseif ($opt -eq 'keypairs') {

@@ -86,7 +86,9 @@ static unsigned edit_at_x(GuestWindow *c, int x) {
     for (unsigned i = e->origin; i < v->length;) {
         unsigned next = edit_next(v, i);
         int width = edit_width(v->value + i, next - i, e->password, c->box.w);
-        if (x < pos + width / 2)
+        // With an odd advance the lower integer half is nearer the
+        // current character. An exact tie goes to the next one.
+        if (x < pos + (width + 1) / 2)
             return i;
         pos += width;
         if (pos >= (int)c->box.w)

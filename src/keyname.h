@@ -91,7 +91,9 @@ static const char *keyboard_legend(u32 bits, char *scratch) {
     // GetKeyNameText reports the label on the character key even when
     // the message was a release, an autorepeat, or sent with Shift.
     unsigned vk = key_from_scan(scan, 1);
-    if (vk >= 0x70 && vk <= 0x87) {
+    // F13..F24 have physical positions, but these layouts do not
+    // provide a display name for them.
+    if (vk >= 0x70 && vk <= 0x7b) {
         unsigned f = vk - 0x70 + 1, length = 0;
         scratch[length++] = 'F';
         if (f >= 10)

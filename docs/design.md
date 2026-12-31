@@ -4742,3 +4742,11 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 [GetKeyNameTextW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getkeynametextw) と [GetKeyNameTextA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getkeynametexta)（Microsoft Learn 2024-06-26 版）のビット定義に従う。16～23 ビットで位置、24 ビットで拡張キー、25 ビットで左右修飾キーを区別するかを判断する。文字キーには配列の通常側の文字を、英字には大文字を使う。返す長さは末尾の NUL を含まない。名前が未対応の場合はエラー 50、出力先が空または容量が正でない場合は 87 を返す。現在の名前は ASCII の範囲に限り、特殊キー名の日本語表記やデッドキーは未対応。
 
 [キーボード入力のスキャンコード表](https://learn.microsoft.com/en-us/windows/win32/inputdev/about-keyboard-input)（2025-07-14 版）、[仮想キー](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes)（2025-10-17 版）、[MapVirtualKeyExW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-mapvirtualkeyexw)（2024-02-21 版）を参照。テンキーの数字・演算子、F13～F24、Windows キー、アプリケーションキー等の位置を追加した。テンキーと移動キーに同じ下位バイトがあるため、順引きと逆引きは独立に試験する。RDP からのハードウェア入力、Num Lock の状態による切り替え、すべての言語での表示名は別に検証する。
+
+### 大型 PE とホストのアドレス空間
+
+[Linux man-pages 6.20 の getrlimit(2)](https://man7.org/linux/man-pages/man2/getrlimit.2.html) では RLIMIT_AS は仮想アドレス空間を制限し、上限に達した mmap は ENOMEM で失敗し得る。常駐量だけでは空き容量を判断できない。手元の gVisor 上で `--large-exe` による 26 MiB の自作 PE 用領域の確保が両 ISA とも失敗した。上限を据え置いて同じソースのホスト ELF を小さくすると両方で起動できた。[Clang 18.1.3 の最適化オプション](https://github.com/llvm/llvm-project/blob/llvmorg-18.1.3/clang/docs/CommandGuide/clang.rst) に従い `inchiki` のみ両ホストで `-Os` にする。`seat`、補助ツール、ゲスト PE、32 MiB の制限、ランチャーのスタック制限は維持する。`-Oz` は未解決の組み込み関数が残るため不採用。新たなランタイムライブラリはリンクしない。
+
+### EDIT とキー名の比較範囲
+
+単一行 EDIT で境界の座標を文字の前後に振り分けるときは、文字送りの半分を切り上げる。これは [EM_CHARFROMPOS](https://learn.microsoft.com/en-us/windows/win32/controls/em-charfrompos)（2022-11-19 版）が指定しない丸め方を英語版の実測で補ったもの。キー名と仮想キーの変換も区別する。F13～F24 のスキャンコードから仮想キーへの変換は残す。101 配列で F13、F23、F24 に名前が返らなかったため、当面はこの範囲の表示名を未対応とする。他の 9 キー、106 配列や日本語版での挙動は個別に確認する。

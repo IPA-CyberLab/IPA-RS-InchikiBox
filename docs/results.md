@@ -5591,3 +5591,24 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 [df132f9e の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53006862677/job/164126619633) と [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53006862677/job/164126619910) の英語版では、[keypairs](../tests/keypairs/client.c) の位置 `0x73` は仮想キー 193、文字なし。修正前の 101 は仮想キー 0。修正中に明示指定と既定値で出力がずれたため、引数解析後に指定なしを 101 に確定し両方で試験した。修正後、101 の 98 項目のうち 97 項目が両参照と一致し、言語 ID は参照 1033、仮想環境 1041。106 は別の位置対応を保つ。[0b9dc919 の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53008481440/job/164132088118) で editcaret 146 項目、keyextent 60 項目の PE ハッシュ・出力・終了値も照合した。
 
 `91aa6f81` の手元での `tests/rdp-check` は 24 回の再起動確認を含めて完走。文書とファイル選択の追加 4 試験も通過。配布物と OCI の SHA-256 を照合後に `tests/traffic-sessions`、`tests/pod-traffic`、`tests/pod-traffic --rdp` を実行。2 セッションのカウンター、再接続、別セッション用のコードと保存領域の拒否、再起動後の ISA 入れ替えを確認した。物理ノード間、Kubernetes クラスター、対外ネットワークは未検証。
+
+### 大型 PE の再試験とホスト ELF の比較
+
+手元の Linux x86-64（gVisor）で `91aa6f81` の `tools/check` は `tests/large-image` で停止。`40b80985` の `-O2` でも `tools/large-exe --args private tests/serviceimage/{ISA}.exe` の領域確保が両 ISA で失敗（ENOMEM、終了 255）。同一ソースで `-Os` に変えると `tests/large-image`、`tests/run-paged`、`tests/inspect-paged` が通った。変更後の通常ビルドでも `tests/large-image` と `tests/run-paged` を再実行した。Linux ARM64 向けはこの手元ではクロスビルドのみ。
+
+`40b80985` の [144 回の記録](host-40b80985.tsv)。`tools/unit` の後に今回追加した `tests/host-compare >host.tsv` を実行。比較するコミットの作業ツリーで実行し、過去版にはこのスクリプトだけを持ち込む。既存の自作 PE をインタープリターで各条件 12 回、毎回実行順を入れ替え、入力、標準出力、終了コードを照合した。ホスト ELF は 2,652,064 バイトから 1,943,456 バイトに縮小。表はプロセス生成から終了までの時間、ピーク RSS、CPU 時間それぞれの中央値。各欄の左が `-O2`、右が `-Os`。並行作業と CPU 時間の計測粒度の影響がある。継続操作中のレイテンシーや全般的な高速化は未確認。
+
+| 自作 PE | ゲスト | 経過 ms | ピーク KiB | CPU ms |
+|---|---|---:|---:|---:|
+| pe（Z を 128 個） | x64 | 23.80 → 20.15 | 9816 → 9288 | 30 → 25 |
+| pe（同上） | ARM64 | 22.33 → 20.38 | 9986 → 9410 | 30 → 25 |
+| pixelmix | x64 | 28.06 → 26.97 | 9918 → 8992 | 30 → 30 |
+| pixelmix | ARM64 | 22.90 → 21.24 | 10488 → 9488 | 30 → 25 |
+| lanemath | x64 | 28.94 → 24.45 | 10244 → 9256 | 30 → 30 |
+| lanemath | ARM64 | 20.30 → 19.59 | 9900 → 9146 | 30 → 30 |
+
+### 英語版でのキー名と文字境界
+
+- [91aa6f81 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53022655401/job/164179396612)（26100.34034）で `editascii` の 95 文字の送りが一致。奇数幅の 18 文字で中央の直前の座標が異なり、丸めを修正して観測値に一致した。
+- [40b80985 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53024577006/job/164185794675) と [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53024577006/job/164185794757)（25H2、26200.10251）で `keylabels` の 72 件が両者間で一致、終了 0。3 件の差を反映した。両ジョブとも続く旧 `keycaps` は出力先の検査で終了 3、詳細未確定。新版では正の容量での戻り値、エラー、先頭・末尾の値と F13～F24 の戻り値を記録する。容量ゼロを含む書き込み範囲の自己検査は `keyround` に残した。
+- 手元で `tests/key-input`、`tests/caret-screen`、`tests/ime-query`、`tests/multiline-edit`、`tests/common-dialog`、`tests/owned-document`、`tests/japanese` が通った。参照値は最新日本語版 Windows 11 では未検証。
