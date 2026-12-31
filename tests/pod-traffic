@@ -1,0 +1,49 @@
+#!/bin/bash
+# Share guest bytes and port numbers, never a volume, event or socket.
+set -euo pipefail
+project=traffic
+profile=traffic
+apps=(traffic)
+source tests/panels/exercise.sh
+source tests/traffic/exercise.sh
+check_application() {
+    local first=$1 second=$2
+    if [[ $phase == new && $arch == any ]]; then
+        if tools/desktop-plan "$image" any "$session" new "$variant" >"$dir/unbound" 2>/dev/null; then exit 1; fi
+        [[ ! -s $dir/unbound ]]
+    fi
+    cmp <(printf '%s\0' build/seat --state-scope "$target/$session" --workspace --interactive \
+        serve "$dir/exchange/private" build/inchiki "$dir/pe/$first.exe" \
+        "$dir/pe/$second.exe" fonts/IB16.ibf --state "$dir/data/desktop.ibs") \
+        <(printf '%s\0' "${command[@]}")
+    [[ $(find "$dir/pe" -mindepth 1 | wc -l) == 2 ]]
+    if grep -q '^        items:' "$dir/pod"; then exit 1; fi
+}
+open_note() {
+    local dir=$base/$owner
+    open_view
+    expect_frame empty
+    press_traffic 258 small
+    if [[ $owner == east ]]; then
+        press_traffic 619 ipv6
+        press_traffic 930 large
+        press_traffic 352 middle
+    fi
+    close_view
+}
+paste_note() {
+    local dir=$base/$owner
+    open_view
+    if [[ $owner == east ]]; then
+        expect_frame reattach
+        press_traffic 566 ipv4
+        press_traffic 752 return
+    else
+        expect_frame small
+        press_traffic 619 ipv6
+        press_traffic 930 large
+    fi
+    send 0 27
+    close_view
+}
+source tests/pod-pair.sh

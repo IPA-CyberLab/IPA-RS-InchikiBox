@@ -59,6 +59,19 @@ static u32 ip_interface_table(u32 level, u64 result) {
     save(result, 8, table->handle);
     return 0;
 }
+// Win64 InitializeIpInterfaceEntry prepares an input row, distinct
+// from the populated row returned by GetIpInterfaceEntry. 26100.34034
+// writes all-ones defaults even in the padding on both tested fills.
+static void ip_family_defaults(u8 *p) {
+    memset(p, 0xff, IpFamilyBytes);
+    encode(p, 2, 0);       // AF_UNSPEC
+    encode(p + 8, 8, 0);   // InterfaceLuid
+    encode(p + 16, 4, 0);  // InterfaceIndex
+    encode(p + 60, 4, 0);  // BaseReachableTime
+    encode(p + 64, 4, 0);  // RetransmitTime
+    encode(p + 68, 4, 0);  // PathMtuDiscoveryTimeout
+    encode(p + 152, 4, 0); // NlMtu
+}
 // MIB_IPINTERFACE_ROW is per address family. The route table has no
 // gateway and the two loopback addresses use the same fixed metric.
 static void ip_family_row(u8 *p, unsigned af) {

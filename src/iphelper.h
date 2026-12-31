@@ -247,7 +247,7 @@ static u64 iphelper_api(unsigned id, const u64 *a) {
     case ApiGetIpInterfaceEntry:
         return ip_family_entry(a[0]);
     case ApiInitializeIpInterfaceEntry:
-        memset(access_at(a[0], IpFamilyBytes, W), 0, IpFamilyBytes);
+        ip_family_defaults(access_at(a[0], IpFamilyBytes, W));
         return 0;
     case ApiGetIfEntry2:
         return ip_interface_entry(0, a[0]);

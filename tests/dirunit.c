@@ -680,7 +680,8 @@ void boot(long *args) {
         history((const char *)args[3], 0);
     else if (args[0] == 3 && argument((const char *)args[2], "ViewerNote"))
         verify_notes((const char *)args[3], 21);
-    else if (args[0] == 3 && argument((const char *)args[2], "EmptyOrders"))
+    else if (args[0] == 3 && (argument((const char *)args[2], "EmptyOrders") ||
+                              argument((const char *)args[2], "NoFiles")))
         verify_notes((const char *)args[3], 20);
     else if (args[0] == 3 && argument((const char *)args[2], "HistoryNext"))
         history((const char *)args[3], 1);

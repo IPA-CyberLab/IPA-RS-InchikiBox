@@ -21,9 +21,10 @@ const paper = notebook || process.argv[4] === 'paper';
 const meter = process.argv[4] === 'meter';
 const inventory = process.argv[4] === 'inventory';
 const hardware = meter || inventory;
-const bar = diary || apps || paper || panel || hardware;
+const traffic = process.argv[4] === 'traffic';
+const bar = diary || apps || paper || panel || hardware || traffic;
 assert.equal(process.argv.length, bar ? 5 : 4);
-const suite = panel ? 'msipanel' : notebook ? 'msiiconapp' :
+const suite = traffic ? 'traffic' : panel ? 'msipanel' : notebook ? 'msiiconapp' :
     paper ? 'msipaper' : apps ? 'appdesk' : diary ? 'daybook' : 'inkpad';
 const basis = paper ? 'pod' : tall ? 'frames720' : 'frames';
 const ui = fresh ? 'aarch64' : 'x86_64';
@@ -42,7 +43,10 @@ for (const line of list) {
 const hash = b => createHash('sha256').update(b).digest('hex');
 const ctrl = key => [scan(29), scan(key), scan(key, 0x8000), scan(29, 0x8000)];
 const next = [scan(56), scan(15), scan(15, 0x8000), scan(56, 0x8000)];
-const pair = inventory ? ['east', 'west'].map((name, i) => ({
+const pair = traffic ? [
+    {name: 'east', saved: 'middle', restart: 'empty'},
+    {name: 'west', saved: 'small', restart: 'empty'}
+] : inventory ? ['east', 'west'].map((name, i) => ({
     name, value: 42 + i,
     saved: (fresh ? 'save' : 'confirm') + (42 + i),
     restart: fresh ? 'blank' : 'loaded' + (42 + i)
@@ -93,7 +97,7 @@ async function access(desk, i, resume) {
     const display = desk.display = new Display(stream, 24, height, apps && i === 0, extra);
     await display.full();
     if (bar) await display.expectStrip(false);
-    const first = (paper || panel || hardware) ? desk.restart : bar ? 'start' : 'initial';
+    const first = (paper || panel || hardware || traffic) ? desk.restart : bar ? 'start' : 'initial';
     const expected = frames[resume ? desk.saved : (fresh || diary) ? first : desk.restart];
     assert.match(expected, /^[0-9a-f]{64}$/);
     assert.notEqual(hash(display.frame), expected);
@@ -238,6 +242,22 @@ async function restore(desk) {
     desk.display.input(scan(61), scan(61, 0x8000));
     await desk.display.expect(frames['restored' + desk.value]);
 }
+async function transfer(desk, resume) {
+    const screen = desk.display;
+    const press = async (x, state) => {
+        screen.input(pointer(0x9000, x, 152), pointer(0x1000, x, 152));
+        await screen.expect(frames[state]);
+    };
+    if (!resume) await press(258, 'small');
+    if ((!resume && desk.name === 'east') || (resume && desk.name === 'west')) {
+        await press(619, 'ipv6');
+        await press(930, 'large');
+        if (!resume) await press(352, 'middle');
+    } else if (resume) {
+        await press(566, 'ipv4');
+        await press(752, 'return');
+    }
+}
 async function finish(desk) {
     const closed = once(desk.stream, 'close');
     desk.display.input(scan(1));
@@ -251,21 +271,28 @@ async function run() {
     await Promise.all(pair.map(setup));
     assert.ok(pair[0].pin !== pair[1].pin && pair[0].secret !== pair[1].secret);
     await Promise.all(pair.map((d, i) => access(d, i, false)));
-    if (hardware || panel) {
-        await Promise.all(pair.map(hardware ? device : probe));
+    const interactive = traffic || hardware || panel;
+    if (interactive) {
+        await Promise.all(pair.map(traffic ? d => transfer(d, false) : hardware ? device : probe));
         await Promise.all(pair.map(disconnect));
+    } else {
+        await Promise.all(pair.map(openDocument));
+        if (fresh) {
+            await Promise.all(pair.map(copy));
+            await Promise.all(pair.map(paste));
+        }
+    }
+    if (interactive || fresh) {
         await delay(120);
         await Promise.all(pair.map((d, i) => access(d, i, true)));
-        await Promise.all(pair.map(hardware ? restore : async d => {
+    }
+    if (traffic) await Promise.all(pair.map(d => transfer(d, true)));
+    if (hardware) await Promise.all(pair.map(restore));
+    if (panel) {
+        await Promise.all(pair.map(async d => {
             d.display.input(scan(60), scan(60, 0x8000));
             await d.display.expect(frames[d.service + 'details']);
         }));
-    } else await Promise.all(pair.map(openDocument));
-    if (fresh && !panel && !hardware) {
-        await Promise.all(pair.map(copy));
-        await Promise.all(pair.map(paste));
-        await delay(120);
-        await Promise.all(pair.map((d, i) => access(d, i, true)));
     }
     if (tall) {
         const {calendar} = require('./appdesk.cjs');
@@ -273,7 +300,8 @@ async function run() {
             pointer(0x9000, 117, 267), pointer(0x1000, 117, 267))));
     }
     await Promise.all(pair.map(finish));
-    const outcome = hardware ? 'verified saved device values after reconnect' : panel ? 'verified independent replies after reconnect' :
+    const outcome = traffic ? 'verified independent UDP counters before and after reconnect' :
+        hardware ? 'verified saved device values after reconnect' : panel ? 'verified independent replies after reconnect' :
         fresh ? 'saved independent documents, reauthenticated' : 'reopened both documents';
     console.log('RDP ' + (bar ? process.argv[4] + ' ' : '') + 'pair ' + outcome +
         ', opposite codes rejected, both relays removed');

@@ -51,6 +51,7 @@ fixtures() {
         if [[ $app == livedriver || $app == nodedriver ]]; then ext=sys; fi
         for cpu in x86_64 aarch64; do
             key="$app-$cpu.$ext"
+            if (( $# == 1 )); then key="$cpu.$ext"; fi
             grep -F "  $key: " "$dir/apps" | cut -d'"' -f2 | base64 -d >"$source/$key"
             cmp "tests/$app/$cpu.$ext" "$source/$key"
         done
@@ -136,6 +137,7 @@ start_session() {
     manifest "$owner" "$phase" "$variant" any
     step private-socket seat
     if [[ $phase == new ]]; then step provision-state inchiki; fi
+    if [[ $profile == traffic ]]; then sha256sum "$dir/data/desktop.ibs" >"$dir/baseline"; fi
     read_command runtime seat
     build/seat --notify "${command[@]:1}" >"$dir/ready" &
     seats[$owner]=$!
@@ -157,6 +159,11 @@ finish_session() {
     fi
     wait "${seats[$owner]}"
     rmdir "$dir/exchange/private" "$dir/exchange"
+    if [[ $profile == traffic ]]; then
+        sha256sum -c --quiet "$dir/baseline"
+        build/dirunit --state-scope "$owner/$session" NoFiles "$dir/data/desktop.ibs"
+        return
+    fi
     local check="${checker}${owner^}"
     if [[ $profile == meter ]]; then check=Meter${meter_values[$owner]}; fi
     if [[ $profile == inventory ]]; then check=Node${unit_values[$owner]}; fi
@@ -176,6 +183,8 @@ for phase in new resume; do
     for owner in east west; do finish_session; done
     if [[ $phase == resume ]]; then
         echo "Two $profile plans reopened (RDP=$rdp), opposite volumes denied and all guest ISAs swapped"
+    elif [[ $profile == traffic ]]; then
+        echo "Two traffic plans verified independent counters and unchanged disks (RDP=$rdp)"
     else
         echo "Two $profile plans saved independent state (RDP=$rdp)"
     fi

@@ -5218,3 +5218,20 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 `tools/host && tests/display-modes && tests/bitmap-paint && tests/bitmap-rows` で再現する。画面サイズ 6 種の A / W、短い領域と拡張領域、末尾の番兵、上向きと下向きの画像を検査した。`dibedge` は両 PE の切り出し・クリップ 24 例で戻り値と画素を記録。追加の単体試験では帯が要求範囲に重ならないときに描画先が変わらないことも確認した。Linux ARM64 用本体は手元ではクロスビルドまで。
 
 `8590312f` の [両 Linux ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52947474320) は手順書内の一時ディレクトリー設定の検査で中断。通信モニターの例の先頭に環境設定と失敗時の終了を加え、`tests/workspace-env` で再検査した。
+
+### IP 設定の初期化と 2 顧客の通信モニター
+
+2026-12-31。[Windows Server 2025 x64 26100.34034](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52947474320/job/163928534103) にて `ipinit` の異なる 2 種類の埋め値に対する 168 バイトを比較。ゼロ 30 バイトと 0xff 138 バイトの位置が一致。`ipdefaults` と `ifname` は [前回](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52944455363/job/163918458179) とも同じ。手元の Linux x86-64 の両 ISA の PE で `tools/host && tests/network-services && tests/system-services` が通過。Linux ARM64 版は手元ではクロスビルド。別の [Windows 11 ARM64 25H2](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52936316742/job/163891257299) で `wtsremote` の 9 組も一致。
+
+`tools/oci && tools/unit --dirunit && tests/pod-traffic`。OCI 索引と ConfigMap を使う [配備手順](deploy.md#通信モニターの切断と再起動)。ホスト選択 3 通り、状態 3 通り、プロセス順 2 通りでコマンド、PE、制限を検査した。手元の Linux x86-64 で `any` の初回と再起動を 2 セッション同時実行した。事前に `tools/rdp-node fetch` を済ませた環境の `tests/pod-traffic --rdp` と既存の `tests/pod-inventory --rdp` も通過。
+
+| 項目 | 手元での確認結果 |
+|---|---|
+| 起動・操作 | 各セッションで x64 と ARM64 の両 PE が起動し、IPv4 と IPv6 で受信側が内容を検査 |
+| 切断・再接続 | 東の 1,304 B と西の 24 B が別々に復元。続けて各画面から送信し、東 1,328 B、西 1,048 B を確認 |
+| 保存・再読込 | 通信履歴は保存しない。前後で保存領域の SHA-256 が一致しファイル数ゼロ |
+| 再起動 | 同じ PVC を模した領域で起動順を逆にし、双方がゼロから再開 |
+| 同時利用・顧客境界 | 同じポートとイベント名を使う 2 組の表示が独立。相手の識別子での再開は両方向で拒否、領域は不変 |
+| 未検証 | Kubernetes 実機の NetworkPolicy、マウント、リソース制限、任意の顧客コードの安全性 |
+
+最初の終了検査ではフォルダーが 1 件残るメモ帳用の条件を使ってしまった。保存を行わない通信モニターでは `NoFiles` としてファイル数ゼロと未更新を検証した。

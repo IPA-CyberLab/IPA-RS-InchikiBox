@@ -4417,3 +4417,9 @@ Windows 11 26H2 を想定し 2026-12-31 に確認した資料は [WTSEnumerateSe
 2026-12-31。Windows 11 26H2 の [WSAEventSelect](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaeventselect)、[WSAEnumNetworkEvents](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaenumnetworkevents)、[MsgWaitForMultipleObjectsEx](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-msgwaitformultipleobjectsex)、[send](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-send)、[recv](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-recv) を参照。自作アプリは Win32 のイベントで双方の準備を待ち、IPv4 / IPv6 の UDP 受信、両プロセスの終了通知、UI メッセージをまとめて待機する。ソケットと機器情報は仮想セッション内に限る。各 PE は同じソースの別ビルドで、起動順にかかわらず x64 は左、ARM64 は右を担当する。
 
 自分の送受信の件数とバイト数は各プロセスで数え、受信側で連番を基に 24 / 256 / 1,024 バイトの内容を検証する。機器全体の送信量と破棄件数は GetIfEntry2 から得る。履歴は各ウィンドウのメモリーに 3 件まで保持。VPN 接続、物理機器、外部アドレスは扱わない。
+
+### IP 設定の初期値とデスクトップごとのループバック
+
+2026-12-31。[InitializeIpInterfaceEntry](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-initializeipinterfaceentry) の初期値の説明と [MIB_IPINTERFACE_ROW](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/ns-netioapi-mib_ipinterface_row) に対する実測には差があった。補助環境の 26100.34034 では Family、LUID、Index、BaseReachableTime、RetransmitTime、PathMtuDiscoveryTimeout、NlMtu がゼロ。残る各バイトはパディングも含めて全ビットが 1。照会前の初期化と照会後の値の組み立てを分けた。日本語版 26H2 で同じかは未検証。
+
+Kubernetes v1.38 向けに、通信モニターは 1 個の不変 [ConfigMap](https://kubernetes.io/docs/concepts/configuration/configmap/) を各顧客の名前空間に作り、2 ファイルとも同じ Pod に渡す。状態の識別子を必須とし、ホスト ISA の指定にかかわらず両方を起動する。再開用の起動順変更でも入力ファイルは共通。仮想 UDP のキュー、イベント、接続状態を PVC に書かない。比較用のローカル試験で使う RDP 中継は運用者側に置く。

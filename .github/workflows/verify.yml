@@ -46,6 +46,7 @@ jobs:
           timeout 180 tests/pod-daybook --rdp
           timeout 180 tests/pod-meter --rdp
           timeout 180 tests/pod-inventory --rdp
+          timeout 180 tests/pod-traffic --rdp
           timeout 180 tests/pod-appdesk --rdp
           timeout 180 tests/pod-appdesk --tall --rdp
           timeout 300 tests/rdp-package
