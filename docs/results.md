@@ -4864,3 +4864,47 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 | 顧客間の隔離 | 相手のコードを拒否。保存先の交換も拒否しファイルのハッシュ不変。実際の Pod、CNI、CSI と実機ドライバーは未検証 |
 
 `b1c98bf2` の [Windows Server の検査](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52908728797/job/163800759906) は管理スクリプトに 2 画面を追加した後、変更前の照合値を検出して停止した。変更箇所を確認して `tests/rdp-windows.ps1` を更新し、`tests/rdp-check` に同じ照合の事前検査を追加した。Windows 側での再試験とは分けて扱う。
+
+### 同一 PE の再照合と仮想デバイスの 1・2・4 画面
+
+2026-12-31。次の記録では GitHub Actions の仮想マシン、手元の Linux x64、物理ホストの実証を区別する。物理ホストと指定の Windows 11 日本語版は未検証。
+
+[97f4cb0a の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52902122408) は [Linux の 352 件](console-97f4cb0a-linux.tsv) と [Windows の 104 件](console-97f4cb0a-windows.tsv) を保存した。`tools/compare` で同一バイナリ・入力の比較対象 208 組の標準出力と終了値が一致した。各行のメモリは Linux の最大 RSS と Windows の最大ワーキングセットを個別に記録。時間の中央値は `tools/console-summary "$(git rev-parse 97f4cb0a)" docs/console-97f4cb0a-{linux,windows}.tsv` で再計算できる。
+
+| CI ホスト | Windows PE | 件数 | 方式 | 時間中央値 ms | 最大 RSS KiB |
+| --- | --- | ---: | --- | ---: | ---: |
+| Linux x64 | x64 | 88 | インタープリター | 0.855 | 1544 |
+| Linux x64 | ARM64 | 88 | インタープリター | 0.846 | 1544 |
+| Linux ARM64 | x64 | 88 | インタープリター | 0.772 | 1552 |
+| Linux ARM64 | ARM64 | 88 | インタープリター | 0.782 | 1404 |
+| Server 2025 x64 en-US 26100.34034 | x64 | 52 | Windows | 3.534 | |
+| Windows 11 ARM64 en-US 26200.10251 | ARM64 | 52 | Windows | 4.766 | |
+
+[919e12fe の Linux 2 ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52909210931) と手元で [計測手順](rdp.md#仮想デバイスの応答時間と同時起動) を実行。`meter` は ARM64 アプリ・x64 SYS、`meterarm` は逆。各画面 32 操作。列の時間はローカル RDP クライアントで画像を復号して照合するまで。CPU は操作区間の全プロセス合計、RSS は区間末の合計で共有ページを重複して含む。起動・再接続は同時実行グループ全体の経過時間。接続中の待機と切断の実測値も TSV に記録した。外部の通信遅延と PSS は未測定。
+
+| 記録 | Linux | 画面数 | 起動 ms | 操作 p95 ms | CPU ms | RSS KiB | 再接続 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [meter ci](meter-919e12fe-ci.tsv) | x86_64 | 1 | 284.5 | 3.04 | 50 | 95992 | 34.2 |
+| [meter ci](meter-919e12fe-ci.tsv) | x86_64 | 2 | 326.1 | 3.49 | 120 | 190176 | 45.2 |
+| [meter ci](meter-919e12fe-ci.tsv) | x86_64 | 4 | 501.1 | 5.07 | 260 | 381472 | 80.9 |
+| [meter ci](meter-919e12fe-ci.tsv) | aarch64 | 1 | 311.9 | 3.69 | 70 | 89360 | 37.6 |
+| [meter ci](meter-919e12fe-ci.tsv) | aarch64 | 2 | 354.2 | 2.93 | 120 | 184188 | 45.9 |
+| [meter ci](meter-919e12fe-ci.tsv) | aarch64 | 4 | 415.3 | 4.32 | 260 | 370824 | 75.9 |
+| [meter local](meter-919e12fe-local.tsv) | x86_64 | 1 | 2723.3 | 18.46 | 680 | 190620 | 161.1 |
+| [meter local](meter-919e12fe-local.tsv) | x86_64 | 2 | 3378.3 | 34.54 | 1140 | 393404 | 243.2 |
+| [meter local](meter-919e12fe-local.tsv) | x86_64 | 4 | 6128.3 | 62.94 | 2120 | 800684 | 424.9 |
+| [meterarm ci](meterarm-919e12fe-ci.tsv) | x86_64 | 1 | 300.0 | 2.93 | 70 | 96492 | 31.4 |
+| [meterarm ci](meterarm-919e12fe-ci.tsv) | x86_64 | 2 | 313.4 | 3.06 | 150 | 192584 | 49.7 |
+| [meterarm ci](meterarm-919e12fe-ci.tsv) | x86_64 | 4 | 503.2 | 5.13 | 300 | 386648 | 80.4 |
+| [meterarm ci](meterarm-919e12fe-ci.tsv) | aarch64 | 1 | 322.2 | 3.00 | 60 | 91776 | 38.6 |
+| [meterarm ci](meterarm-919e12fe-ci.tsv) | aarch64 | 2 | 392.2 | 3.03 | 130 | 184724 | 47.4 |
+| [meterarm ci](meterarm-919e12fe-ci.tsv) | aarch64 | 4 | 444.3 | 4.80 | 260 | 363944 | 74.7 |
+| [meterarm local](meterarm-919e12fe-local.tsv) | x86_64 | 1 | 2842.9 | 24.76 | 680 | 194464 | 180.8 |
+| [meterarm local](meterarm-919e12fe-local.tsv) | x86_64 | 2 | 3533.2 | 53.46 | 1160 | 395236 | 293.1 |
+| [meterarm local](meterarm-919e12fe-local.tsv) | x86_64 | 4 | 5711.8 | 70.63 | 1980 | 774028 | 439.3 |
+
+この版の Windows Server ジョブは接続スクリプトの照合値が古く途中で停止した。上のコンソール表は全ジョブが完了した別のコミットに限定している。
+
+[Windows 11 ARM64 の待機試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52899120805/job/163769318659) は `wndwait` の出力が `8,25`。`4e1733c5`、`97f4cb0a` でも同じ。さらに [e9a14871 の ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52905419444/job/163789931989) で `ifacenone` の 6 組を [出力](../tests/ifacenone/runtime.txt) と照合し一致した。仮想デバイスが存在しない場合の検査に限る。
+
+[`e0d717c1` の Linux CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52911072551) は自作の `meter.cjs` を読める箇所を登録し忘れて `tools/rdp-audit` が両 CPU とも停止した。参照先と使用箇所 2 本を確認し固定の読取先だけを登録。ソース一覧のハッシュ検査とモジュール検査を個別に再実行した。

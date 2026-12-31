@@ -1,0 +1,16 @@
+commit	host	sessions	phase	wall_ns	cpu_ticks	hz	processes	rss_kib	pss_kib	inputs	p50_ns	p95_ns	max_ns	bitmap_bytes
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	1	meterarm-startup	2842916130		100	7	192636		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	1	meterarm-connected	500586761	0	100	7	194628		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	1	meterarm-interactive	543038806	68	100	7	194464		32	15969841	24761204	27423113	147232
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	1	meterarm-disconnected	500814254	0	100	6	190596		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	1	meterarm-reconnect	180827934		100	7	199708		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	2	meterarm-startup	3533157172		100	14	395628		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	2	meterarm-connected	500534835	0	100	14	395388		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	2	meterarm-interactive	737181273	116	100	14	395236		64	16371915	53464567	62662020	278192
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	2	meterarm-disconnected	501140795	0	100	12	382884		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	2	meterarm-reconnect	293146322		100	14	395988		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	4	meterarm-startup	5711763961		100	28	774952		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	4	meterarm-connected	500737035	0	100	28	778688		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	4	meterarm-interactive	1180243066	198	100	28	774028		128	21695840	70634932	75396334	566256
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	4	meterarm-disconnected	500351887	0	100	24	756964		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	4	meterarm-reconnect	439267713		100	28	784104		0				

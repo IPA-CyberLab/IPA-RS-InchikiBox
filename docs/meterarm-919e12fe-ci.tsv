@@ -1,0 +1,31 @@
+commit	host	sessions	phase	wall_ns	cpu_ticks	hz	processes	rss_kib	pss_kib	inputs	p50_ns	p95_ns	max_ns	bitmap_bytes
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	1	meterarm-startup	300007858		100	7	93980		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	1	meterarm-connected	500690124	0	100	7	95988		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	1	meterarm-interactive	78959530	7	100	7	96492		32	2373831	2932133	3851721	147232
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	1	meterarm-disconnected	500745551	0	100	6	93804		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	1	meterarm-reconnect	31396908		100	7	98368		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	2	meterarm-startup	313417986		100	14	185432		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	2	meterarm-connected	500834535	0	100	14	192636		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	2	meterarm-interactive	86843770	15	100	14	192584		64	2465363	3059661	4177680	278192
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	2	meterarm-disconnected	499683470	0	100	12	187360		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	2	meterarm-reconnect	49687592		100	14	191372		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	4	meterarm-startup	503161127		100	28	373196		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	4	meterarm-connected	500760513	0	100	28	385292		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	4	meterarm-interactive	132947534	30	100	28	386648		128	3273884	5133634	7926839	566256
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	4	meterarm-disconnected	500734284	0	100	24	376348		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	x86_64	4	meterarm-reconnect	80378656		100	28	388032		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	aarch64	1	meterarm-startup	322222865		100	7	89320		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	aarch64	1	meterarm-connected	500763359	0	100	7	91676		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	aarch64	1	meterarm-interactive	83251151	6	100	7	91776		32	2539350	2997661	3719981	147232
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	aarch64	1	meterarm-disconnected	500833295	0	100	6	86716		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	aarch64	1	meterarm-reconnect	38645448		100	7	90996		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	aarch64	2	meterarm-startup	392230253		100	14	177428		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	aarch64	2	meterarm-connected	499727699	0	100	14	184040		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	aarch64	2	meterarm-interactive	91836518	13	100	14	184724		64	2687643	3029702	3541191	278192
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	aarch64	2	meterarm-disconnected	500630298	0	100	12	174740		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	aarch64	2	meterarm-reconnect	47401701		100	14	182736		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	aarch64	4	meterarm-startup	444333858		100	28	357548		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	aarch64	4	meterarm-connected	500878826	0	100	28	363464		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	aarch64	4	meterarm-interactive	131774943	26	100	28	363944		128	3191220	4797618	5839925	566256
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	aarch64	4	meterarm-disconnected	500719533	0	100	24	351792		0				
+919e12febb10012c0ce2dfcf90ee5d8a774dafbf	aarch64	4	meterarm-reconnect	74703389		100	28	369932		0				
