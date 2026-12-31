@@ -23,6 +23,8 @@ static u32 cch_join(CchText left, CchText right, int append, CchText *path) {
         start = 1;
     else if (cch_at(right, 0) == '\\') {
         CchRoot root = cch_root(left);
+        if (!root.root)
+            return CchInvalid;
         count = root.root;
         if (count && cch_at(left, count - 1) == '\\')
             --count;
@@ -43,51 +45,60 @@ static u32 cch_join(CchText left, CchText right, int append, CchText *path) {
     *path = (CchText){(const u8 *)joined, length};
     return 0;
 }
-// Keep drive and UNC roots outside the portion that ".." can remove.
+// Parse components without coalescing separators. The UNC introducer
+// survives a parent step, but the share can itself be its operand.
+// These lexical results never authorize a new mount or a file open.
 static u32 cch_reduce(CchText input, u32 flags, unsigned *length) {
     CchRoot root = cch_root(input);
     u16 *out = text_work->paths.result;
-    unsigned floor = root.skip, used = floor;
+    unsigned floor = root.server ? root.server : root.skip, used = floor;
     if (floor)
         memcpy(out, input.data, 2 * floor);
     for (unsigned i = floor; i < input.n;) {
-        if (cch_at(input, i) == '\\') {
-            ++i;
-            continue;
-        }
         unsigned first = i;
         while (i < input.n && cch_at(input, i) != '\\')
             ++i;
         unsigned n = i - first;
-        if (cch_at(input, first) == '.') {
-            if (n == 1)
-                continue;
-            if (n == 2 && cch_at(input, first + 1) == '.') {
+        int more = i < input.n;
+        if (more)
+            ++i;
+        int dot = n && cch_at(input, first) == '.';
+        if (dot && (n == 1 || (n == 2 && cch_at(input, first + 1) == '.'))) {
+            if (n == 2 && used > floor) {
+                // A previous segment includes its own following slash.
+                --used;
                 while (used > floor && out[used - 1] != '\\')
                     --used;
-                if (used > floor)
-                    --used;
-                continue;
+                if (!used) {
+                    // "a\..\b" becomes "\b", whereas "..\b" has
+                    // no preceding segment to cancel and reduces to "b".
+                    out[used++] = '\\';
+                    floor = 1;
+                }
             }
+            if (!more && used > floor && out[used - 1] == '\\')
+                --used;
+            continue;
         }
         if (n > 256 && !(flags & (CchAllowLong | CchExtended)))
             return CchTooLong;
-        if (used > floor)
-            out[used++] = '\\';
-        if (used + n >= CchMax)
+        unsigned count = n + more;
+        if (used + count >= CchMax)
             return CchTooLong;
-        memcpy(out + used, input.data + 2 * first, 2 * n);
-        used += n;
+        memcpy(out + used, input.data + 2 * first, 2 * count);
+        used += count;
     }
-    if (!(flags & (CchKeep | CchExtended))) {
-        while (used > floor && (out[used - 1] == '.' || out[used - 1] == ' ')) {
-            if (used > floor + 1 && out[used - 1] == '.' && out[used - 2] == '*')
+    // Requesting a trailing slash makes the final component nonterminal.
+    // Spaces remain literal. The wildcard form "*." keeps its first dot.
+    if (!(flags & (CchKeep | CchExtended | CchTrailing))) {
+        while (used > floor && out[used - 1] == '.') {
+            if (used > floor + 1 && out[used - 2] == '*')
                 break;
             --used;
         }
     }
-    int trailing = (flags & CchTrailing) || (input.n && cch_at(input, input.n - 1) == '\\');
-    if (!used || (used == 2 && cch_drive_at(input, 0)) || (trailing && out[used - 1] != '\\')) {
+    if (!used || (used == 2 && cch_drive_at(input, 0)) ||
+        ((flags & CchTrailing) && out[used - 1] != '\\')) {
         if (used + 1 >= CchMax)
             return CchTooLong;
         out[used++] = '\\';
@@ -98,10 +109,9 @@ static u32 cch_reduce(CchText input, u32 flags, unsigned *length) {
             return CchTooLong;
         extended = !(flags & CchForceLong);
     }
-    if (extended && !cch_prefix(input, u"\\\\?\\")) {
+    if (extended && !cch_prefix(input, u"\\\\?\\") &&
+        (root.server || (cch_drive_at(input, 0) && cch_at(input, 2) == '\\'))) {
         unsigned skip = root.server ? 2 : 0;
-        if (!skip && !(cch_drive_at(input, 0) && cch_at(input, 2) == '\\'))
-            return CchInvalid;
         unsigned prefix = skip ? 8 : 4;
         if (used + prefix - skip >= CchMax)
             return CchTooLong;

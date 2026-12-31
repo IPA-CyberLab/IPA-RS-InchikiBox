@@ -30,6 +30,7 @@ static _Noreturn void fail(const char *what, u64 n) {
     } while (0)
 #include "tempdir/unit.h"
 #include "shellpath/unit.h"
+#include "cchforms/unit.h"
 #include "argvfirst/unit.h"
 static void check_installed_path(void) {
     CHECK(env_machine_node(&env_machine_root) && env_machine_node(&env_machine_key));
@@ -128,6 +129,7 @@ void boot(void) {
         CHECK(load(OUTPUT + 2, 2) == (arm ? 'R' : 'M'));
     }
     test_shell();
+    test_pathcch();
     test_argv();
     test_temporary();
     check_installed_path();

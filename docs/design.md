@@ -4061,7 +4061,7 @@ Windows 11 日本語向けに [MS-SHLLINK 10.0（2025-11-21）の LinkInfo](http
 | 連結 | [PathCchCombine](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchcombine)、[PathCchCombineEx](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchcombineex)、[PathAllocCombine](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathalloccombine) |
 | 追記と解放 | [PathCchAppend](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchappend)、[PathCchAppendEx](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchappendex)、[LocalFree](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-localfree) |
 
-[連結処理](../src/cchcompose.h) は 2 入力とも読み終えてから結果を出力する。出力がどちらかの入力を兼ねてもよい。先頭に区切りが 1 個あるとき、Combine は基準パスの根を使い、Append はその区切りを読み飛ばす。文字列を左から走査し、`..` では直前の成分を取り除く。共有名とドライブの根は残す。`/` は変換しない。相対表記の整理結果はアクセス許可の根拠に使わない。
+[連結処理](../src/cchcompose.h) は 2 入力とも読み終えてから結果を出力する。出力がどちらかの入力を兼ねてもよい。先頭に区切りが 1 個あるとき、Combine は基準パスの根を使い、Append はその区切りを読み飛ばす。文字列を左から走査し、`..` では直前の成分を取り除く。ドライブの根を保持する。UNC では先頭の区切り 2 個を保ち、共有名も親をたどる対象とする。`/` は変換しない。相対表記の整理結果はアクセス許可の根拠に使わない。
 
 一時領域はワーカーごとの [TextWork](../src/textwork.h) の既存サイズに収めており、ゲスト側の可変長配列をホストスタックに置かない。PathAlloc 系は別途ゲストの固定ローカルメモリに終端を含めて複製する。フラグの矛盾、容量不足、上限超過、ヒープ不足を区別する。連結時点で終端込み 32,768 単位を超える場合、短縮できる文字列でも上限超過で止める。OS の長いパス設定やマニフェストの反映、名前の末尾や区切りが重なる全組み合わせは未確認。
 
@@ -4102,6 +4102,10 @@ Windows 11 日本語向けに [MS-SHLLINK 10.0（2025-11-21）の LinkInfo](http
 - アプリ終了時には最後のハンドルを閉じてから [取り外し通知](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/removing-a-device-in-a-function-driver) を送る。無効化、[スタック位置の引き渡し](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-ioskipcurrentirpstacklocation)、[下位への通知](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-iocalldriver)、切り離し、[文字列の解放](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-rtlfreeunicodestring)、FDO の削除を確認してから Unload を呼ぶ。開始や終了の不一致は診断して停止する。
 - この 2 層のモデルは同期バッファー I/O 専用。複数装置、再起動後の登録保持、フィルター、動的な着脱、電源、割り込み、DMA、実機、KMDF、UMDF は未検証または未実装。自作 SYS は Windows と Linux のカーネルにロードしない。第三者の署名付きドライバーや OS 本体に依存する機能については配布権と独自実装の可否を別途確認する。
 
-### 画像ごとのページ権限表（2026-12-31）
+### PE イメージごとのページ権限表（2026-12-31）
 
 仮想装置向け DLL を追加したビルドでは、大型 PE 用の 26 MiB の領域を予約する起動試験で、子のマッピングに失敗した。1 プロセス 32 MiB の上限を維持し、[権限表](../src/imagepages.h) の持ち方を変更した。従来は 64 KiB のシステム DLL にも 8 MiB 分の表があった。各 Module には 4 KiB 単位で 16 ページ分を置き、EXE と自作 DLL 4 個には従来の各上限まで独立した残りを持たせる。ゼロ領域を除いた密なページ番号とゲストの仮想ページ番号を分け、書き戻しには前者を使う。全 14,848 ページに別のパターンを書いて読み戻し、上限と 64 ビット最大値の範囲外も確認する。
+
+### 正規化した文字列の照合（2026-12-31）
+
+[PathCchCanonicalizeEx](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchcanonicalizeex) と [PathCchCombineEx](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchcombineex) を対象とする。連続する区切りや末尾の空白を保持し、終端のピリオドは末尾区切りの指定時に残す。相対表記の `a\..\b` は最初の成分を打ち消して `\b` になる。先頭から親をたどる `..\..\b` とは結果が異なる。拡張形式を指定した場合にドライブ絶対表記または UNC 表記であれば接頭辞を付ける。根のない基準とルート相対の第 2 引数の組み合わせは拒否する。OS のファイル解決、共有先への接続、ボリュームの検査はこの文字列操作から独立させている。

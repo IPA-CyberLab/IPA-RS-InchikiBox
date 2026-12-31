@@ -4573,3 +4573,7 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 - [仲介側](../tests/irp.c) では任意の 32 種類の GUID から各 16 バイト位置の 1 ビットだけを変えた 512 件を拒否。開始前と終了後、旧方式と新方式の取り違え、[NT 名](../tests/ntname.c) の長さも検査した。別顧客間の隔離保証、実機での着脱、実機ドライバーの署名と実行、Windows 側での SYS 実行は判定外。Linux ARM64 はここではクロスビルドのみ。
 - 大型 MSI の回帰試験 `tests/install-coupled --cache-start` で最初は `worker mapping 0xc` と子プロセス終了 255 を観測。[権限表](../src/imagepages.h) を縮小し、同じ制限のまま両ゲストで 164 MiB のキャッシュ全体、CRC、製品、サービス、異種 ISA の相手を照合できた。`llvm-size -A` で測った ib_guest は Linux x86-64 用で 974,160 → 909,136 バイト、ARM64 用で 973,669 → 908,645 バイト。どちらも ELF 内の領域サイズで RSS とは異なる。
 - 別試験の [b213d28f の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52866972782/job/163662563789) は pathslots の 32 組、shlparts の 18 組が Windows Server x64 の記録に一致した。[1069bdab の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52876761814/job/163695378189) では模擬相手の起動と応答が PowerShell 7.6.11 で 434 ms と 128 ms、5.1.26100.34029 で 345 ms と 186 ms。実際の接続遅延を測る試験とは別に各 1 回記録した。
+
+### パスの字句処理（2026-12-31）
+
+[1069bdab の Windows Server x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52876761814/job/163695378189) で [採録した 40 件](../tests/cchforms/server.txt) のうち、当初の Linux 実装との差は 12 件。`tests/native-entrypoints --pathcch` で修正後の Linux x86-64 上の両 PE が全件一致した。既存の 45 組の長さ試験と 145 項目も一致した。[単体試験](../tests/cchforms/unit.h) では 5 記号で長さ 0～7 の全 97,656 文字列について 4 種類のオプションで入出力の番兵と終端を確認した。最大長の前後と入出力の重複も試した。全列挙は境界の検査に限る。別の [55 件](../tests/cchsteps/client.c) は Windows 採録用で、手元では x64 と ARM64 の出力が互いに一致した。
