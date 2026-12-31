@@ -85,16 +85,38 @@ static u32 hstr_copy(HStringView first, HStringView second, u64 result) {
                2 * second.count);
     return hstr_out(result, address_of(b), 0);
 }
+// A retained reference must outlive the caller's header and source.
+// The output here is private worker storage, never a guest address.
+static u32 hstr_retain(HStringView text, u64 *out) {
+    *out = 0;
+    if (!text.count)
+        return 0;
+    if (text.owner) {
+        if (text.owner->string_refs == ~0u)
+            return HsMemory;
+        text.owner->string_refs++;
+        *out = address_of(text.owner);
+        return 0;
+    }
+    const u8 *src = access_at(text.data, 2 * text.count, R);
+    Block *b;
+    u32 status = hstr_allocate(text.count, 0, &b);
+    if (status)
+        return status;
+    memcpy(pool + b->offset + HsPrefix, src, 2 * text.count);
+    *out = address_of(b);
+    return 0;
+}
+static void hstr_release(HStringView text) {
+    if (text.owner && !--text.owner->string_refs)
+        discard(text.owner);
+}
 static u32 hstr_duplicate(HStringView text, u64 result) {
     if (!result)
         return HsInvalid;
-    // A copy of a fast-pass string must outlive the source and its header.
-    if (!text.owner)
-        return hstr_copy(text, (HStringView){0}, result);
-    if (text.owner->string_refs == ~0u)
-        return hstr_out(result, 0, HsMemory);
-    text.owner->string_refs++;
-    return hstr_out(result, address_of(text.owner), 0);
+    u64 copy;
+    u32 status = hstr_retain(text, &copy);
+    return hstr_out(result, copy, status);
 }
 static u32 hstr_create(const u64 *a, int reference) {
     u64 result = a[reference ? 3 : 2];
@@ -299,8 +321,7 @@ static u64 win_string_api(unsigned id, const u64 *a) {
     case ApiWindowsDuplicateString:
         return hstr_duplicate(s, a[1]);
     case ApiWindowsDeleteString:
-        if (s.owner && !--s.owner->string_refs)
-            discard(s.owner);
+        hstr_release(s);
         return 0;
     case ApiWindowsConcatString: {
         HStringView second = hstr_view(a[1]);

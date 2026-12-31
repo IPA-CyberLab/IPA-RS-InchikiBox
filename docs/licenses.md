@@ -1605,3 +1605,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。WinRT の Buffer、IInspectable、ファクトリの呼び出し、`tests/winbuffer` は自作 MIT。Microsoft Learn と Microsoft の公開メタデータを ABI の数値、名前、引数順の照合に使用。SDK の IDL、ヘッダー、生成バインディング、DLL、実装断片は組み込んでいない。既存のビルド専用 LLVM 18.1.3 で作成した CRT なしの 2 PE は 18 個のインポートを定義と照合した。ホスト・サーバー・顧客向けの新規依存なし。
 
 2026-12-31。COM のページ登録、Installer の照会順序、文字列の境界処理、`tests/winempty` と期待値の検査は自作 MIT。既存のビルド専用 LLVM 18.1.3 で CRT なしの自作 PE を生成、インポート 12 名を照合。補助 Windows 環境から採用するのは自作 PE が書いた数値だけ。追加依存なし。
+
+2026-12-31。WinRT の共通管理、PropertyValue、比較用の `winproperty` と `winmeta` は自作 MIT。公開 IDL で確認したのは ABI の識別子、型、メソッド順だけで、SDK のヘッダー、生成コードや DLL は収録しない。既存のビルド専用 LLVM 18.1.3 から CRT なしの 2 種の PE を各 CPU ごとに作成し、インポート 11 個と 12 個を自作宣言と突き合わせた。新たな依存・第三者表示・顧客向け同梱物はない。

@@ -16,6 +16,8 @@ enum {
     BufferFactoryKind,
     BufferKind,
     BufferBytesKind,
+    PropertyStaticsKind,
+    PropertyKind,
     ComKinds,
     ComSlotCount = 64,
     ComObjectStart = Page / 2,
@@ -69,6 +71,20 @@ static unsigned com_arity(unsigned method) {
         return buffer[slot];
     if (kind == BufferBytesKind && slot < sizeof bytes)
         return bytes[slot];
+    if (kind == PropertyStaticsKind || kind == PropertyKind) {
+        if (slot < 6)
+            return activation[slot];
+        if (slot >= 45)
+            return 0;
+        if (kind == PropertyKind)
+            return slot < 26 ? 2 : 3;
+        // Empty, 19 scalar constructors and 19 arrays. On ARM64 a
+        // GUID occupies two argument registers. Homogeneous floating
+        // aggregates use vector registers, handled by the constructor.
+        if (slot >= 26 || (arm && slot == 20))
+            return 4;
+        return slot == 6 ? 2 : 3;
+    }
     if (kind == PersistFileKind && slot < sizeof file)
         return file[slot];
     if (kind == PersistStreamKind && slot < sizeof persist)
@@ -205,7 +221,7 @@ static u32 desktop_method(unsigned slot, const u64 *a);
 static u32 ads_method(const ComObject *o, unsigned slot, const u64 *a);
 static u32 memory_stream_call(ComObject *, unsigned, const u64 *);
 static void memory_stream_close(ComObject *);
-static u32 rt_buffer_method(ComObject *o, unsigned slot, const u64 *a);
+static u32 rt_method(ComObject *o, unsigned slot, const u64 *a);
 static u32 com_dispatch(unsigned method, const u64 *a) {
     u64 off = a[0] - COM_OBJECTS;
     unsigned kind = method / ComSlotCount, slot = method % ComSlotCount;
@@ -214,11 +230,11 @@ static u32 com_dispatch(unsigned method, const u64 *a) {
     ComObject *o = com_objects + off / 8;
     if (!o->refs || o->kind != kind)
         return ComPointer;
-    // Only the agile WinRT buffer and its factory may take this path.
-    // A class registration or shell link remains apartment-bound.
+    // These WinRT objects and factories are agile within one worker.
+    // Shell and directory objects remain bound to their original thread.
     if (kind == ActivationFactoryKind || kind == BufferFactoryKind || kind == BufferKind ||
-        kind == BufferBytesKind)
-        return rt_buffer_method(o, slot, a);
+        kind == BufferBytesKind || kind == PropertyStaticsKind || kind == PropertyKind)
+        return rt_method(o, slot, a);
     if (kind != MemoryStreamKind && o->owner != running)
         return ComSameThread;
     if (kind == ShellLinkWideKind || kind == ShellLinkAnsiKind || kind == PersistStreamKind ||

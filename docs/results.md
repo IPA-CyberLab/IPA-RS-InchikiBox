@@ -5411,3 +5411,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 | [msivalid](../tests/msivalid/observed.txt) | 310/310 | 310/310 | 照会順序を変えた 10 条件と省略位置 |
 
 前回の差を許容する比較を廃止し、`tests/installer-components` は実測の全項目と照合する。`msiattrset` は [Windows 11 ARM64 の前回の参照](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52964723307/job/163985916825) も同じ出力。手元で `tests/com-apartments`、`tests/guard-reload`、`tests/installer-choice`、`tests/install-cost-phase`、`tests/install-choice-dll`、`tests/install-target`、`tests/install-shortcuts` が成功。再生成時は `tools/abi-probe winempty`。追加の `winempty` は両 PE で同じ 21 項目、Windows 参照待ち。以上はいずれも対象の日本語版 26H2 実機と分けた結果。
+
+## WinRT の値とインターフェイスの比較
+
+2026-12-31。`a5dabdf0` の [Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52973495188/job/164014952534) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52973495188/job/164014953048) で `winbuffer` の両 PE が通った。[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52973495188/job/164014952871) で同一 SHA-256 の x64 PE が終了 0。公開インターフェイス一覧を示す 3 項目に差がある。ファクトリの件数と分類は Windows が 3 と 35、手元が 2 と 3。バッファの分類は 36 と 12。残る 24 項目は一致した。未識別の IID を憶測で追加せず、[winmeta](../tests/winmeta/client.c) で公開一覧をバイト順に出力し、列挙されたすべての IID を問い合わせ直す。
+
+手元の Linux x86-64 で `tools/host x86_64 && tests/com-apartments` を実行。両方の自作インタープリターで [winproperty](../tests/winproperty/SHA256SUMS) は 17 個の数値・構造体などと、埋め込み NUL のある文字列を元の型で取り出せた。引数の幅、後続バイト、呼び出し元の参照の解放も検査。空値、既存オブジェクト、異なる型の取得を含む [41 項目](../tests/winproperty/runtime.txt) は両 PE とも同じで終了 0。`winmeta` の [出力](../tests/winmeta/runtime.txt) も一致。ここでの比較対象は手元の両 PE。新規 2 件の Windows 参照、物理 ARM64、対象の日本語版は未検証。ARM64 ホスト向けはクロスビルドまで。`tests/guard-reload`、`tests/ole-values`、単体試験 systems、arena、nls も成功。

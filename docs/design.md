@@ -4569,3 +4569,11 @@ Windows 参照側の `msiattrset` は、試験用の親が空の専用ディレ�
 ## HSTRING の境界
 
 2026-12-31。開始位置の範囲を先に調べ、その後で指定長の加算超過を [534](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--500-999-) を含む HRESULT で返す。[指定長の切り出し](https://learn.microsoft.com/en-us/windows/win32/api/winstring/nf-winstring-windowssubstringwithspecifiedlength)の文書上の E_INVALIDARG とは差がある。[事前確保](https://learn.microsoft.com/en-us/windows/win32/api/winstring/nf-winstring-windowspreallocatestringbuffer)は長さ 0 でも有効な書き込み領域と破棄可能なハンドルが観測された。通常の空文字列と区別する。確定後の値、空ハンドルの[破棄](https://learn.microsoft.com/en-us/windows/win32/api/winstring/nf-winstring-windowsdeletestringbuffer)、終端が不正な場合は `winempty` で追加比較する。
+
+## WinRT で型を保った値を渡す
+
+2026-12-31。対象は Windows 11 26H2 日本語 26300.10253。Microsoft の [PropertyValue](https://learn.microsoft.com/en-us/uwp/api/windows.foundation.propertyvalue?view=winrt-26100)、[IPropertyValue](https://learn.microsoft.com/en-us/uwp/api/windows.foundation.ipropertyvalue?view=winrt-26100)、[PropertyType](https://learn.microsoft.com/en-us/uwp/api/windows.foundation.propertytype?view=winrt-26100) は WinRT 26100 版を確認した。識別子と引数の順序は [Windows.Foundation の公開 IDL、5a6e088a](https://github.com/microsoft/win32metadata/blob/5a6e088a7e520ebb6688e2fb98dddd1e293c52fc/generation/WinSDK/RecompiledIdlHeaders/winrt/windows.foundation.idl#L581) による。列挙値とメソッドの順序が異なる GUID・日時・期間は対応表で扱う。値型の取得には Inspectable の単独の項目がない。
+
+呼出規約は MSVC 17.0 の [x64](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention?view=msvc-170) と [Windows ARM64](https://learn.microsoft.com/en-us/cpp/build/arm64-windows-abi-conventions?view=msvc-170) を参照。暗黙の this を含む。x64 の第 2 引数の浮動小数点は XMM1、16 バイトの構造体は間接渡し。ARM64 は整数と浮動小数点を別に数え、Rect は v0 から v3 の下位 32 ビット、GUID は x1 と x2 から受ける。静的な型の幅で読み書きし、浮動小数点のビットを保つ。
+
+同じクラスの複数のインターフェイスで参照数を共有する。値を保持する間に参照元の HSTRING_HEADER が消えるため、参照形式の文字列は作成時に内容を複製し、所有形式は参照を増やす。取得時は呼び出し側が個別に解放できるようにする。外部 COM サーバーの起動は行わない。今回の段階では未照合の数値間変換、配列の生成は E_NOTIMPL。IReference の派生型は未実装。
