@@ -10,7 +10,11 @@ elif [[ $# == 1 && $1 == --notebook ]]; then
     profile=notebook
     if [[ ! -f build/msiiconapp/PACKAGES.sha256 ]]; then tools/author-msi --icon-application; fi
     (cd tests/installstate && sha256sum --strict --quiet -c SHA256SUMS)
-elif (($#)); then echo 'usage: tools/rdp-profile [--desk720|--notebook]' >&2; exit 2; fi
+elif [[ $# == 1 && ($1 == --panel || $1 == --panelarm) ]]; then
+    profile=${1#--}
+    if [[ ! -f build/msipanel/PACKAGES.sha256 ]]; then tools/author-msi --service-panel; fi
+    (cd tests/scquery && sha256sum --strict --quiet -c SHA256SUMS)
+elif (($#)); then echo 'usage: tools/rdp-profile [--desk720|--notebook|--panel|--panelarm]' >&2; exit 2; fi
 tools/rdp-node verify
 tools/preflight build/inchiki build/seat build/dirunit
 exec env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TEMP="$TMPDIR" TMP="$TMPDIR" HOME="$TMPDIR" \

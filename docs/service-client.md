@@ -60,3 +60,19 @@ build/inchiki "${state[@]}" --args IBoxTest-F64A19D5 \
 [Linux 側の準備](../deploy/rdp-linux.md) と [接続手順](../deploy/rdp-windows.txt) に従う。両方の Linux ホストで共通のコマンドを使う。ソースから起動する場合は `tools/host`、`tools/unit`、`tools/author-msi --service-panel` と検証済みの Node.js の準備後に `tools/rdp-notes new panel` または `tools/rdp-notes new panelarm`。保存領域は個別に作る。接続情報や秘密鍵を検証記録には残さない。
 
 自動試験は `tests/rdp-check`。F5、再接続、詳細と応答ボタンの順に [同じ画面のハッシュ](../tests/msipanel/frames.sha256) を比較する。再起動後は F2 と Enter も照合する。各終了後、読み取り専用で別の自作 PE に状態を問い合わせ、停止済みの 1 と保存領域のハッシュを検査する。実際の RDP クライアントからの接続と日本語版 Windows 11 上の比較は別に確認が必要。
+
+### 応答までの時間を測る
+
+`tests/rdp-check` が通った環境で実行する。各設定で 1、2 セッションを順に測る。
+
+```bash
+set -eo pipefail
+for name in panel panelarm; do
+    tools/rdp-profile "--$name" | tee "build/$name-profile.tsv"
+    tests/rdp-records "--$name"
+done
+```
+
+- 起動には保存領域作成、自作 MSI 導入、操作側とサービス起動、TLS 接続、最初の画面取得が含まれる。
+- 予備操作の後に接続中のアイドル、各画面で F5 を 32 回押す間、切断中のアイドル、再接続を計測する。応答時間は試験クライアントが入力を送り始めてから、回数の数字と残りの画素をすべて照合し終えるまで。2 セッション同時なら 64 回の分布になる。回数をずらして開始し、再接続時にも各画面に対応する最終回数を確認する。
+- `cpu_ticks / hz` がプロセス群の CPU 秒。短いアイドルで計測単位未満の処理を判別できない。RSS は同一時点の合計で共有分を重複して数え得る。PSS が得られなければ空欄。試験クライアント、インターネットや SSH での伝送は含めない。

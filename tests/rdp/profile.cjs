@@ -1,6 +1,6 @@
 // Measure the complete private station, not the test client. No production
 // listener is added. The client reconstructs every bitmap before accepting
-// a save. The two reference frame buffers are populated by untimed writes.
+// a save or service reply. Warm-up data are outside the measured intervals.
 'use strict';
 const fs = require('node:fs');
 const {once} = require('node:events');
@@ -11,10 +11,12 @@ const {setTimeout: delay} = require('node:timers/promises');
 const assert = require('node:assert/strict');
 const {open, handshake, keyboard, scan, unicode, Display} = require('./client.cjs');
 const [commit, host, profile] = process.argv.slice(2);
-assert.ok(process.argv.length === 5 && ['notes', 'desk720', 'notebook'].includes(profile));
+assert.ok(process.argv.length === 5 && ['notes', 'desk720', 'notebook', 'panel', 'panelarm'].includes(profile));
 const tall = profile === 'desk720';
 const notebook = profile === 'notebook';
-const dirName = notebook ? /^build\/notebook\.[a-zA-Z0-9]{8}$/ : tall ? /^build\/desk720\.[a-zA-Z0-9]{8}$/ : /^build\/notes\.[a-zA-Z0-9]{8}$/;
+const panel = profile === 'panel' || profile === 'panelarm';
+const service = profile === 'panelarm' ? 'aarch64' : 'x86_64';
+const dirName = new RegExp('^build/' + profile + '\\.[a-zA-Z0-9]{8}$');
 const rows = tall ? 768 : 432;
 const fast = tall ? 0x401 : 0;
 const attachedCount = tall ? 9 : 7;
@@ -34,10 +36,12 @@ assert.match(host, /^(x86_64|aarch64)$/);
 assert.ok(Number.isSafeInteger(hz) && hz > 0);
 const now = () => process.hrtime.bigint();
 const frames = {};
-const reference = notebook ? 'tests/msiiconapp/frames.sha256' : tall ? 'tests/appdesk/frames720.sha256' : 'tests/inkpad/frames.sha256';
+const reference = panel ? 'tests/msipanel/frames.sha256' :
+    notebook ? 'tests/msiiconapp/frames.sha256' : tall ? 'tests/appdesk/frames720.sha256' : 'tests/inkpad/frames.sha256';
 for (const line of fs.readFileSync(reference, 'ascii').trim().split('\n')) {
+    if (panel && !line.includes('  msipanel-' + service + '-')) continue;
     if (notebook && !line.includes('  msiiconapp-x86_64-')) continue;
-    const [, hash, name] = line.match(/^([a-f0-9]{64})  (?:appdesk|inkpad|msiiconapp-x86_64)-(\w+)\.ppm$/);
+    const [, hash, name] = line.match(/^([a-f0-9]{64})  (?:appdesk|inkpad|msiiconapp-x86_64|msipanel-(?:x86_64|aarch64))-(\w+)\.ppm$/);
     frames[name] = hash;
 }
 const ctrl = key => [scan(29), scan(key), scan(key, 0x8000), scan(29, 0x8000)];
@@ -99,6 +103,10 @@ class Station {
     constructor(index) {
         this.inputs = notes;
         this.check = 'InkInstalledEast';
+        if (panel) {
+            this.reply = index + 1;
+            this.pulse = [scan(63), scan(63, 0x8000)];
+        }
         if (notebook) {
             const {text} = require('./appdesk.cjs');
             this.lines = index ? ['西の予定', '西の計算'] : ['東の予定', '東の計算'];
@@ -139,6 +147,11 @@ class Station {
         await display.full();
         await display.expectStrip(false);
         display.input(...keyboard(this.code), scan(28));
+        if (panel) {
+            await display.expect(first ? frames.start : this.finalReply);
+            await display.expectStrip(true);
+            return;
+        }
         if ((tall || notebook) && !first) {
             const saved = createHash('sha256').update(this.expected[0]).digest('hex');
             await display.expect(saved);
@@ -188,6 +201,15 @@ class Station {
         throw new Error('missing installed memo save');
     }
     async warm() {
+        if (panel) {
+            // Different initial counts make a stale or interchanged display observable.
+            for (const name of ['first', 'second'].slice(0, this.reply)) {
+                this.display.input(...this.pulse);
+                await this.display.expect(frames[name]);
+            }
+            this.baseline = Buffer.from(this.display.frame);
+            return;
+        }
         this.expected = [];
         for (const i of [1, 0]) {
             if (tall) await this.primeLine(i);
@@ -198,6 +220,26 @@ class Station {
             }
             this.expected[i] = Buffer.from(this.display.frame);
         }
+    }
+    async probe() {
+        const {label} = require('./appdesk.cjs');
+        const digits = String(++this.reply).padEnd(2, ' ');
+        assert.equal(digits.length, 2);
+        const begin = now();
+        this.display.input(...this.pulse);
+        for (let i = 0; i < 128; i++) {
+            await this.display.update();
+            const frame = this.display.frame;
+            // Each of the two independently checked glyphs is 8 by 16 pixels.
+            // Outside that field the entire image must equal the known good frame.
+            if (!label(frame, 639, 242, digits, 0x152a45, 0xf0f5fa)) continue;
+            for (let y = 242; y < 258; ++y) {
+                const start = 16 + 3 * (1024 * y + 639);
+                frame.copy(this.baseline, start, start, start + 3 * 16);
+            }
+            if (this.baseline.equals(frame)) return now() - begin;
+        }
+        throw new Error('no complete service reply frame');
     }
     async save(i) {
         const begin = now();
@@ -225,7 +267,10 @@ class Station {
                 assert.equal(status, 0);
                 const owner = profile === 'notes' ? 'rdp' : 'rdp-' + profile;
                 const scope = owner + '/' + Buffer.from(this.volume.slice(-8), 'ascii').toString('hex');
-                if (notebook) {
+                if (panel) {
+                    const {readService} = require('./workspaces.cjs');
+                    assert.equal(readService(process.cwd(), this.volume, scope, service), 'IBoxTest-F64A19D5 state 1\n');
+                } else if (notebook) {
                     const {readMemo} = require('./workspaces.cjs');
                     const bytes = Buffer.from('\ufeff' + this.lines[0] + '\r\n'.repeat(5), 'utf16le');
                     const digest = createHash('sha256').update(bytes).digest('hex');
@@ -270,8 +315,10 @@ async function run(n) {
         const received = () => stations.reduce((v, s) => v + s.display.received, 0);
         const startBytes = received(), times = [];
         begin = now();
-        for (let i = 1; i <= rounds; i++) times.push(...await all(s => s.save(i & 1)));
+        for (let i = 1; i <= rounds; i++) times.push(...await all(s => panel ? s.probe() : s.save(i & 1)));
         record(n, 'interactive', now() - begin, before, sample(stations, true), times, received() - startBytes);
+        if (panel) for (const station of stations)
+            station.finalReply = createHash('sha256').update(station.baseline).digest('hex');
         await all(s => s.disconnect());
         await idle(false);
         begin = now();

@@ -5,7 +5,7 @@ tmp=$(mktemp -d)
 trap 'find "$tmp" -depth -delete' EXIT
 reader=(tools/rdp-records)
 sample=build/rdp-profile.tsv
-if [[ $# == 1 && ($1 == --desk720 || $1 == --notebook) ]]; then
+if [[ $# == 1 && ($1 == --desk720 || $1 == --notebook || $1 == --panel || $1 == --panelarm) ]]; then
     reader+=("$1")
     sample="build/${1#--}-profile.tsv"
     if [[ $1 == --notebook ]]; then

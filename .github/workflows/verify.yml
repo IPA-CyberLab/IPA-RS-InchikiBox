@@ -51,6 +51,10 @@ jobs:
           tests/rdp-records --desk720
           timeout 240 tools/rdp-profile --notebook | tee build/notebook-profile.tsv
           tests/rdp-records --notebook
+          for profile in panel panelarm; do
+            timeout 240 tools/rdp-profile "--$profile" | tee "build/$profile-profile.tsv"
+            tests/rdp-records "--$profile"
+          done
       - name: Verify isolated browser transport and inventory the comparison client
         run: |
           timeout 90 tests/browser-bridge
