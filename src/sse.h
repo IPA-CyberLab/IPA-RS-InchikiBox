@@ -28,9 +28,27 @@ static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex
         Round41,
         Blend41,
         Sad41,
-        StreamLoad
+        StreamLoad,
+        UnalignedLoad,
+        Duplicate3,
+        Horizontal3,
+        Dot41
     } special = Basic;
-    if ((!prefix || prefix == 0x66) && (op == 0xc6 || op == 0x50 || op == 0x14 || op == 0x15)) {
+    if (prefix == 0xf2 && op == 0xf0) {
+        special = UnalignedLoad;
+        aligned = 0;
+        load_v = 1;
+    } else if ((prefix == 0xf3 && (op == 0x12 || op == 0x16)) || (prefix == 0xf2 && op == 0x12)) {
+        special = Duplicate3;
+        width = prefix == 0xf2 ? 8 : 4;
+        high = op == 0x16;
+        operand_bytes = width == 8 ? 8 : 16;
+        aligned = operand_bytes == 16;
+    } else if ((prefix == 0x66 || prefix == 0xf2) && (op == 0x7c || op == 0x7d || op == 0xd0)) {
+        special = Horizontal3;
+        width = prefix == 0x66 ? 8 : 4;
+    } else if ((!prefix || prefix == 0x66) &&
+               (op == 0xc6 || op == 0x50 || op == 0x14 || op == 0x15)) {
         width = prefix ? 8 : 4;
         shuffle = op == 0xc6;
         mask = op == 0x50;
@@ -69,6 +87,11 @@ static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex
                 width = third == 12 ? 4 : third == 13 ? 8 : 2;
                 break;
             }
+            if (op == 0x3a && (third == 0x40 || third == 0x41)) {
+                special = Dot41;
+                width = third == 0x40 ? 4 : 8;
+                break;
+            }
             if (op == 0x3a && third == 0x42) {
                 special = Sad41;
                 break;
@@ -94,7 +117,6 @@ static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex
             if (!ssse3_opcode(op, third))
                 fail("unsupported x64 SIMD opcode", (op << 8) | third);
             special = Supplemental;
-            shuffle = op == 0x3a;
             break;
         case 0x6f:
             load_v = 1;
@@ -226,6 +248,8 @@ static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex
     unsigned byte = FETCH(1);
     unsigned dst = ((byte >> 3) & 7) + 2 * (rex & 4);
     u8 *xmm = vectors[dst];
+    if (special == UnalignedLoad && byte >= 0xc0)
+        fail("x64 LDDQU requires memory", byte);
     if (special == StreamLoad && byte >= 0xc0)
         fail("x64 MOVNTDQA requires memory", byte);
     if (mask && byte < 0xc0)
@@ -259,6 +283,17 @@ static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex
         return;
     if (special == Supplemental)
         ssse3(xmm, v, third, order);
+    else if (special == Horizontal3)
+        sse_horizontal(xmm, v, op, width);
+    else if (special == Duplicate3) {
+        // A source may be XMMd itself. Read each pair before the first write.
+        for (unsigned i = 0; i < 16; i += 2 * width) {
+            u64 value = decode(v + i + high * width, width);
+            encode(xmm + i, width, value);
+            encode(xmm + i + width, width, value);
+        }
+    } else if (special == Dot41)
+        sse41_dot(xmm, v, width, order);
     else if (special == Blend41)
         sse41_blend(xmm, v, width, op == 0x38, order);
     else if (special == Sad41)

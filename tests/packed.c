@@ -42,6 +42,7 @@ static void amd(u64 value, unsigned len) {
 #include "lanemove/unit.h"
 #include "laneround/unit.h"
 #include "laneselect/unit.h"
+#include "lanemath/unit.h"
 static void bit_selection(void) {
     // 14000114c in nchitmain/aarch64.exe: BSL v1.8b,v2.8b,v3.8b.
     encode(vectors[1], 8, 0x00000000fffffffful);
@@ -417,6 +418,10 @@ static void single_structures(void) {
 }
 static void denied(char test) {
     switch (test) {
+    case 'z':
+        rejected = 0xc1;
+        amd(0xc1f00ff2ul, 4); // LDDQU requires memory
+        break;
     case 'k':
         rejected = 0xc0;
         amd(0xc02a380f66ul, 5); // MOVNTDQA requires memory
@@ -571,5 +576,7 @@ void boot(long *args) {
     round_bounds();
     select_lanes();
     sad_windows();
+    dot_masks();
+    horizontal_bounds();
     quit(0);
 }

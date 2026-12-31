@@ -88,6 +88,24 @@ static void sse41_sad(u8 *dst, const u8 *src, unsigned imm) {
     move_vector(dst, out, 16);
 }
 
+// Input masking happens before multiplication. Never fuse the products
+// into the additions. Even a fully masked output still updates MXCSR.
+static void sse41_dot(u8 *dst, const u8 *src, unsigned w, unsigned imm) {
+    u64 products[4] = {0};
+    unsigned n = 16 / w;
+    for (unsigned lane = 0; lane < n; lane++)
+        if (imm & (16u << lane))
+            products[lane] =
+                fp_binary(FpMul, w, decode(dst + lane * w, w), decode(src + lane * w, w));
+    u64 sum = fp_binary(FpAdd, w, products[0], products[1]);
+    if (n == 4) {
+        u64 hi = fp_binary(FpAdd, w, products[2], products[3]);
+        sum = fp_binary(FpAdd, w, sum, hi);
+    }
+    for (unsigned lane = 0; lane < n; lane++)
+        encode(dst + lane * w, w, imm & (1u << lane) ? sum : 0);
+}
+
 // The legacy PEXTRW (0F C5) reverses the register roles of 0F 3A 15
 // and does not accept a memory destination. For all other forms ModRM.reg
 // names the vector. An immediate is part of the RIP-relative base.

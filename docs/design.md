@@ -4307,3 +4307,9 @@ RDP で既存の再起動試験に削除を加えた際、保存ファイル不�
 Windows 11 26H2 の AMD64 PE 向けに 2026-12-31 に参照した [Intel SDM 2A 253666-093 BLEND 系](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf#page=197)、[2B 253667-093 PBLEND 系](https://cdrdv2-public.intel.com/929354/253667-093-sdm-vol-2b.pdf#page=239)、[MPSADBW](https://cdrdv2-public.intel.com/929354/253667-093-sdm-vol-2b.pdf#page=140)、[MOVNTDQA](https://cdrdv2-public.intel.com/929354/253667-093-sdm-vol-2b.pdf#page=98) のレガシー形式を実装。ARM64 PE では [Arm Neon Intrinsics Reference ad4d77f](https://arm-software.github.io/acle/neon_intrinsics/advsimd.html) の BSL、UABDL、UABAL などを使い、両 PE と独立したバイト単位の照合を行う。
 
 選択対象を即値または XMM0 の各レーンの符号ビットで決める。宛先が XMM0 でも変更前の値を使い、ビット列のまま転記する。差の合計は元のバイト列の重なりを保って 8 個を作ってから宛先へ書く。MOVNTDQA の通常のゲスト RAM 読み取りには既存の 16 バイト境界検査を使う。書き込み結合メモリ、実機キャッシュや機器のタイミングを再現するものではない。
+
+### 横方向の加減算と内積
+
+2026-12-31。Windows 11 26H2 の AMD64 PE を対象に Intel SDM 253666-093 の [ADDSUB](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf#page=147)、[HADD・HSUB](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf#page=554)、[DPPD・DPPS](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf#page=395)、[LDDQU](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf#page=655)、253667-093 の [MOVDDUP](https://cdrdv2-public.intel.com/929354/253667-093-sdm-vol-2b.pdf#page=55) と [MOVSHDUP・MOVSLDUP](https://cdrdv2-public.intel.com/929354/253667-093-sdm-vol-2b.pdf#page=119) を確認した。ARM64 は [Arm Neon Intrinsics Reference ad4d77f](https://arm-software.github.io/acle/neon_intrinsics/advsimd.html) の FMUL と FADDP などで比較する。
+
+内積では選択された入力だけを乗算し、選択されなかった積を正のゼロとする。積ごとにゲストの規則で丸め、左右の組ごとに加算した後で合算する。出力のマスクは最後に適用する。水平方向の加減算も両方のレジスターを読み終えてから結果を書き戻す。複数の NaN が競合する場合の伝播順は仕様上実装依存のため、演算順に既存の二項演算の規則を使う。比較用の PE は厳密に表現できる符号付きバイトを使用し、例外や丸め順による差は命令単体で検査する。MOVDDUP のメモリ入力では 8 バイト、LDDQU では指定された 16 バイトのみを検査する。

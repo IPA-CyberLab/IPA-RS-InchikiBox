@@ -5023,3 +5023,9 @@ Windows は Server 2025 x64 と Windows 11 Enterprise ARM64 の補助比較。�
 手元の Linux x64 で `tests/laneselect` の [PE](../tests/laneselect/SHA256SUMS) を実行した。修正前の AMD64 は `0x14000113c` の MOVNTDQA で停止した。修正後、両 ISA とも `tests/pixels` の固定入力と未知の 16 入力を通過した。各入力は 256 バイト、出力は 2,944 バイト。固定出力の照合には [独立した計算](../tests/laneselect/expected.awk) を使用した。
 
 `tests/packed.c` で選択の即値 768 組、3 本のレジスターの組み合わせ 81 組、差の和の即値と同一レジスター使用の 512 組を検査した。絶対差の和 1020、末尾での整列読み取り、要素を選択しない場合の読み取り失敗、未整列メモリとレジスター指定の MOVNTDQA の拒否も通過した。ARM64 は UABDL と UABAL2 を連続して検査した。
+
+### 横方向の演算と内積
+
+手元の Linux x64 で [lanemath](../tests/lanemath/SHA256SUMS) の x64 版が修正前に `0x14000113c` の LDDQU で停止した。修正後は ARM64 版とともに、固定 1 組とランダム 16 組について [整数で求めた期待値](../tests/lanemath/expected.awk) と各 2,944 バイトが一致した。`tests/pixels --measure` で再現できる。
+
+[命令単体の試験](../tests/lanemath/unit.h) は DPPS と DPPD の即値 512 組を検査し、演算順、積和の分離、無効にした入力の SNaN、出力がない場合の例外状態、符号付きゼロ、同一レジスター内の複製、メモリ末尾の 8 バイトの複製と領域外エラーを確認した。LDDQU のレジスター入力も拒否した。非マスク例外と VEX は引き続き未対応。

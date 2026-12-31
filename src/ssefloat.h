@@ -1,4 +1,19 @@
 #include "float.h"
+// Legacy SSE3: horizontal operations consume both operands left-to-right.
+// ADDSUB instead subtracts in even lanes and adds in odd lanes.
+static void sse_horizontal(u8 *dst, const u8 *src, unsigned op, unsigned w) {
+    u8 result[16];
+    for (unsigned i = 0; i < 16; i += w) {
+        int alternating = op == 0xd0;
+        const u8 *pair = (i < 8 ? dst : src) + 2 * (i % 8);
+        u64 a = decode(alternating ? dst + i : pair, w);
+        u64 b = decode(alternating ? src + i : pair + w, w);
+        int add = alternating ? (int)((i / w) & 1) : op == 0x7c;
+        encode(result + i, w, fp_binary(add ? FpAdd : FpSub, w, a, b));
+    }
+    move_vector(dst, result, 16);
+}
+
 // Legacy SSE instructions. Scalar arithmetic retains the other lanes,
 // while scalar loads from memory clear them. MMX forms are separate.
 static int sse_float_opcode(unsigned op, unsigned prefix) {
