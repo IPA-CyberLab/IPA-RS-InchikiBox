@@ -166,22 +166,13 @@ static u64 describe_icon(const PrivateIcon *icon, u64 out) {
     encode(p + 24, 8, mono ? 0 : color->id);
     return 1;
 }
-static u64 icon_handle(unsigned id, const u64 *a) {
-    PrivateIcon *icon = icon_by_id(a[0]);
-    if (!icon)
-        return error(BadIcon);
-    if (id == ApiDestroyIcon) {
-        icon->id = 0;
-        return 1;
-    }
-    if (id == ApiGetIconInfo)
-        return describe_icon(icon, a[1]);
+static PrivateIcon *duplicate_icon(const PrivateIcon *icon) {
     unsigned count = icon->width * icon->height;
     if (!raster_cost(count))
-        return error(8);
+        return 0;
     PrivateIcon *copy = allocate_icon(icon->width, icon->height, icon->bits);
     if (!copy)
-        return error(8);
+        return 0;
     if (icon->mask_only) {
         // CopyIcon materializes the same compatible color plane exposed
         // by GetIconInfo, even when the original lacks an XOR plane.
@@ -193,7 +184,20 @@ static u64 icon_handle(unsigned id, const u64 *a) {
         copy->alpha = icon->alpha;
         memcpy(icon_image(copy), icon_image(icon), icon_bytes(count));
     }
-    return copy->id;
+    return copy;
+}
+static u64 icon_handle(unsigned id, const u64 *a) {
+    PrivateIcon *icon = icon_by_id(a[0]);
+    if (!icon)
+        return error(BadIcon);
+    if (id == ApiDestroyIcon) {
+        icon->id = 0;
+        return 1;
+    }
+    if (id == ApiGetIconInfo)
+        return describe_icon(icon, a[1]);
+    PrivateIcon *copy = duplicate_icon(icon);
+    return copy ? copy->id : error(8);
 }
 static u32 icon_pixel(const PrivateIcon *icon, unsigned i, unsigned mode, u32 background) {
     if (mode == 1)

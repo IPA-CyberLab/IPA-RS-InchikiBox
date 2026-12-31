@@ -80,14 +80,21 @@ static u32 extract_icon_bitmap(LinkInput *file, const IconGroup *group, unsigned
     }
     return 0;
 }
-static u32 extract_icon_file(u64 handle, const u64 *a, PrivateIcon **large, PrivateIcon **small,
-                             unsigned *count) {
+// Keep each private handle unpublished until both the extraction and
+// file close have succeeded. The shell return count can differ from the
+// number of handles written to the two arrays.
+enum { ExtractSlots = 2 };
+typedef struct {
+    PrivateIcon *icons[2][ExtractSlots];
+    unsigned count;
+} IconBatch;
+static u32 extract_icon_file(u64 handle, const u64 *a, IconBatch *batch) {
     Message m = {.op = SizeDisk, .value = handle};
     if (!rpc(&m))
         return last_error;
     if (m.b)
         return 50;
-    FileLink view = {.handle = handle, .length = m.a, .compact = 1};
+    FileLink view = {.handle = handle, .length = m.a, .scratch = &m};
     LinkInput input = {.source = &view, .read = file_link_read};
     IconGroup group;
     u8 prefix[2];
@@ -98,63 +105,83 @@ static u32 extract_icon_file(u64 handle, const u64 *a, PrivateIcon **large, Priv
                 : standalone_icons(&input, view.length, &group)))
         return view.status ? view.status : 50;
     if (!a[2] && !a[3]) {
-        *count = 1;
+        batch->count = 1;
         return 0;
     }
-    unsigned index = a[1];
-    if (!(u32)a[4] || (index && ((int)index > 0 || 0u - index != group.id)))
+    unsigned index = a[1], requested = a[4];
+    if (!requested || (index && ((int)index > 0 || 0u - index != group.id)))
         return 0;
-    u32 error = 0;
-    if (a[2])
-        error = extract_icon_bitmap(&input, &group, system_metric(11, LogicalDpi), large);
-    if (!error && a[3])
-        error = extract_icon_bitmap(&input, &group, system_metric(49, LogicalDpi), small);
-    if (!error)
-        *count = !!*large + !!*small;
-    return view.status ? view.status : error;
+    // A standalone ICO supplies only the first entry in each requested
+    // array. For PE extraction, support the measured one- and two-slot
+    // layouts. Do not silently truncate a larger PE request.
+    if (image && requested > ExtractSlots)
+        return 50;
+    unsigned slots = image && !index ? requested : 1;
+    unsigned span = 8 * slots;
+    u64 distance = a[2] < a[3] ? a[3] - a[2] : a[2] - a[3];
+    if (a[2] && a[3] && distance < span)
+        return 87;
+    for (unsigned side = 0; side < 2; ++side)
+        if (a[2 + side])
+            access_at(a[2 + side], span, W);
+
+    PrivateIcon *compact = 0;
+    for (unsigned side = 0; side < 2; ++side) {
+        if (!a[2 + side])
+            continue;
+        for (unsigned i = 0; i < slots; ++i) {
+            PrivateIcon **dest = &batch->icons[side][i];
+            // On the single-group PE, the extra slot has small metrics
+            // even in the large-only array. Each icon is independently owned.
+            int small = side || i;
+            if (small && compact) {
+                *dest = duplicate_icon(compact);
+                if (!*dest)
+                    return 8;
+            } else {
+                unsigned size = system_metric(small ? 49 : 11, LogicalDpi);
+                u32 status = extract_icon_bitmap(&input, &group, size, dest);
+                if (view.status || status)
+                    return view.status ? view.status : status;
+                if (small)
+                    compact = *dest;
+            }
+        }
+    }
+    batch->count = slots == 1 ? !!a[2] + !!a[3] : slots;
+    return 0;
 }
 static u32 extract_error(u32 reason) {
     error(reason);
     return ~0u;
 }
 static u32 extract_icon_ex(const u64 *a, int wide) {
-    u64 distance = a[2] < a[3] ? a[3] - a[2] : a[2] - a[3];
-    if (!a[0] || (!a[2] && !a[3] && (int)a[1] != -1) || (a[2] && a[3] && distance < 8))
+    if (!a[0] || (!a[2] && !a[3] && (int)a[1] != -1))
         return extract_error(87);
     ResolvedPath path;
     if (!resolve_path(a[0], wide, 0, &path))
         return ~0u;
     if (!path.relative.ch[0] || path.trailing)
         return extract_error(5);
-    // We support one icon group. Preflight both output slots before
-    // reserving handles, and publish neither if the second decode fails.
-    if ((u32)a[4]) {
-        if (a[2])
-            access_at(a[2], 8, W);
-        if (a[3])
-            access_at(a[3], 8, W);
-    }
     Message m = {.op = OpenDisk, .a = disk_access(0x80000000), .b = 1, .c = 3};
     put_path(&m, &path.relative);
     u64 handle = rpc(&m);
     if (handle == ~0ul)
         return ~0u;
-    unsigned count = 0;
-    PrivateIcon *large = 0, *small = 0;
-    u32 status = extract_icon_file(handle, a, &large, &small, &count);
+    IconBatch batch = {0};
+    u32 status = extract_icon_file(handle, a, &batch);
     m = (Message){.op = CloseObject, .value = handle};
     if (!rpc(&m) && !status)
         status = last_error;
-    if (status) {
-        if (large)
-            large->id = 0;
-        if (small)
-            small->id = 0;
-        return extract_error(status);
-    }
-    if (large)
-        save(a[2], 8, large->id);
-    if (small)
-        save(a[3], 8, small->id);
-    return count;
+    for (unsigned side = 0; side < 2; ++side)
+        for (unsigned i = 0; i < ExtractSlots; ++i) {
+            PrivateIcon *icon = batch.icons[side][i];
+            if (!icon)
+                continue;
+            if (status)
+                icon->id = 0;
+            else
+                save(a[2 + side] + 8 * i, 8, icon->id);
+        }
+    return status ? extract_error(status) : batch.count;
 }

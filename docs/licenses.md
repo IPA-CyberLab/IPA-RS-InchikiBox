@@ -1465,3 +1465,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 `tests/iconbatch` と共通ヘッダーは自作 MIT。[比較用 PE](../tests/iconbatch/SHA256SUMS) は既審査の LLVM 18.1.3 による CRT なしの構成で両 ISA とも 17 インポート。単体試験と Windows での比較専用で配布物に含めない。`tests/iconslots/windows.txt` は自作の比較用 PE の観測値。
 
 2026-12-31。`src/devpropkey.h`、`tests/devkeys`、`tests/keydriver`、`tests/keynone` は自作 MIT。公開宣言は型、定数、呼出規約の確認に限り、Windows ヘッダーを組み込まない。既審査の LLVM 18.1.3 で CRT なしの試験アプリ、SYS、空の情報集合の照会用 PE を各 ISA ごとに作成し、インポート 11、11、9 個をそれぞれ確認した。リポジトリの試験専用で、運用用の配布物には追加しない。`docs/notebook-fb73f293-local.tsv` は既存の自作 PE と RDP 試験による手元の観測値。
+
+2026-12-31。アイコンの一括取得・作成中断・出力配列の比較は自作 MIT。[枠数の比較](../tests/iconruns/SHA256SUMS) と [失敗時の後始末](../tests/icontransaction/SHA256SUMS) は既存の Ubuntu LLVM 18.1.3 で CRT なしに生成した。各 CPU のインポートを自作 def と照合した。寸法と色の数値は自作 PE の実測で、OS の画像データを配布しない。新しい依存はない。

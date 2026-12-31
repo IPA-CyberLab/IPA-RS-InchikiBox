@@ -256,11 +256,21 @@ static void check_file_reads(void) {
     CHECK(reads == FileLinkReads);
     f = (FileLink){.length = FileBytes};
     CHECK(!file_link_read(&f, 0, b, 1) && f.status == 5);
-    f = (FileLink){.handle = 2, .length = 24 * FileBytes + 3, .compact = 1};
+    CHECK(!file_link_read(&f, 0, b, 1) && f.status == 5 && f.reads == 2);
+    Message scratch;
+    f = (FileLink){.handle = 2, .length = 24 * FileBytes + 3, .scratch = &scratch};
     CHECK(file_link_read(&f, FileBytes / 2 - 2, b, 4));
     CHECK(b[0] == 254 && b[1] == 255 && !b[2] && b[3] == 1);
     CHECK(f.reads == 2 && f.cache[0].size + f.cache[1].size == FileBytes);
     CHECK(file_link_read(&f, FileBytes / 2, b, 2) && f.reads == 2);
+    // Revisit the first half-pages after following two distant RVAs,
+    // including one page ending at a short EOF. No extra IPC is needed.
+    for (unsigned pass = 0; pass < 3; pass++) {
+        CHECK(file_link_read(&f, 7 * FileBytes, b, 1) && b[0] == 7);
+        CHECK(file_link_read(&f, f.length - 3, b, 3) && b[0] == 24 && b[2] == 26);
+        CHECK(file_link_read(&f, FileBytes / 2 - 2, b, 4) && b[0] == 254 && b[3] == 1);
+        CHECK(f.reads == 4);
+    }
     for (unsigned i = 1; f.reads < FileLinkReads; ++i)
         CHECK(file_link_read(&f, FileBytes * i, b, 1) && *b == i);
     CHECK(!file_link_read(&f, 23 * FileBytes, b, 1) && f.status == 50);

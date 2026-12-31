@@ -4165,3 +4165,9 @@ Windows 11 26H2 日本語の Win64 ABI を対象に、2026-12-31 に以下を確
 - [IoGetDevicePropertyData](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-iogetdevicepropertydata)（2024-02-22）。自作ドライバーが AddDevice で受け取る PDO を確認し、NTSTATUS を返す。言語中立と日本語に限定し、他のロケールは未対応として停止理由を返す。
 - [キーの宣言](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/shared/devpkey.h)、[型とサイズ](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/shared/devpropdef.h)、[CONFIGRET](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/um/cfgmgr32.h) は Microsoft win32metadata の同一コミットを参照。20 バイトの DEVPROPKEY を読み、同じ番号でも GUID の異なるキーを区別する。クラス GUID は 16 バイト、排他設定は 1 バイト、装置の種類と特性は各 4 バイト。文字列リストの末尾の二重 NUL も必要量に含む。
 - 仮想装置 1 件の読み取り専用モデル。装置の作成、属性の書き換え、ホストのハードウェアへの照会、INF の適用、実機の割り込みと DMA の検証は含まない。
+
+### PE からのアイコン一括取得
+
+- 2026-12-31。[ExtractIconExW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-extracticonexw) と [ExtractIconExA](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-extracticonexa) の `nIcons` は出力配列の要素数。呼出元には各 [HICON の破棄](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-destroyicon) が必要になる。戻り値と実際の要素数の関係を一律に扱うと、比較機と合わなかった。
+- グループが 1 個で先頭から 2 枠を指定する PE では、比較機で 2 枠目は大きい方の配列でも小アイコンの寸法になった。返り値は片方でも両方でも 2。これは [自作画像による実測](../tests/iconbatch/windows.txt) に基づく暫定規則。単独 ICO、複数のグループ、別の DPI に一般化しない。PE の 3 枠以上はエラー 50 とし、[比較用 PE](../tests/iconruns/client.c) で 3・4 枠と ID 指定を別に確かめる。
+- [処理](../src/extracticon.h) は実際に書く範囲と重複を先に確認する。画像を 1 度だけ復号し、同サイズが必要なら CopyIcon と同じ処理で複製し、ファイルを閉じた後で全枠を渡す。作成失敗時は途中の画像も解放する。再読込で 64 KiB の通信上限に達したため、呼出中だけ使う 8 KiB のキャッシュを 2 KiB × 4 に再配分した。通常の PE 診断は 4 KiB × 2 のまま。別ファイルや別の呼出しとキャッシュを共有せず、読取回数・容量・課金の上限も変更しない。

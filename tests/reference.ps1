@@ -26,7 +26,7 @@ if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne T
 & "$PSScriptRoot/shelllink.ps1"
 & "$PSScriptRoot/triolaunch/reference.ps1"
 $testOrder = 'exportreport','ordgap','0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
-$testOrder += 'machinever','msiver','msieight','msicurrent','fls','screenio','linkcheck','msitag','msitablelist','msimask','msiclientslots','msialertfield','msimaskfield','msifilepath','msialert','msislots','msiplanslots','msichoiceref','msipid','msistates','msinames','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','atomname','processview','messages','sidcheck','tokenview','sdcheck','trustee','syswide','sdstring','netlocal','policyview','popupview','serviceid','sdlength','assocslot','pathslots','shlparts','msimaint','cchrange','cchforms','cchsteps','cfglists','setupnone','keynone','iconextract','iconslots','iconbatch','netstation','entryback','sdlabels','classid','factory','comfolder','jumpback','fileacl','sdrights','shellclass','faultmode','unwindbuf','threadstate','ctrlsignal','waitalarm','crtmem','crtlock','crtwrite','crtprint','unwinddepth','threadrank','zeroimage','debugdir','gscookie','gsunused','cfguard','endwalk','callret','armframes','splitwalk','langcall','langentry','ctxclear','manyframes','gspreset','gsother','gsformat','latinclass','latindir','userlevel','threadspace','sharedcpu','sharedtime','widereserve','lazycommit','ntclock','threadcopy','packetaccess','rtladdress','rtlvectors','manywait','debugout','ntdequeue','randomapi','ntlookup','currentpeb','waitpacket','cpclass','singlejp','largeimage','ordstatus','serviceimage','appsettings','cfdispatch','cng','sspicatalog','cfslots','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','net6','wsabuf','wsanotify','wsaover','sockopt','iptext','wslookup','wsname','iphelper','iproutes','ipaddresses','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','endnotify','records','stock','delayreplay','delay','countbits','pixelmix','lanes','lanewidth','lanemove','flagstate','flagparts'
+$testOrder += 'machinever','msiver','msieight','msicurrent','fls','screenio','linkcheck','msitag','msitablelist','msimask','msiclientslots','msialertfield','msimaskfield','msifilepath','msialert','msislots','msiplanslots','msichoiceref','msipid','msistates','msinames','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','atomname','processview','messages','sidcheck','tokenview','sdcheck','trustee','syswide','sdstring','netlocal','policyview','popupview','serviceid','sdlength','assocslot','pathslots','shlparts','msimaint','cchrange','cchforms','cchsteps','cfglists','setupnone','keynone','iconextract','iconslots','iconbatch','iconruns','netstation','entryback','sdlabels','classid','factory','comfolder','jumpback','fileacl','sdrights','shellclass','faultmode','unwindbuf','threadstate','ctrlsignal','waitalarm','crtmem','crtlock','crtwrite','crtprint','unwinddepth','threadrank','zeroimage','debugdir','gscookie','gsunused','cfguard','endwalk','callret','armframes','splitwalk','langcall','langentry','ctxclear','manyframes','gspreset','gsother','gsformat','latinclass','latindir','userlevel','threadspace','sharedcpu','sharedtime','widereserve','lazycommit','ntclock','threadcopy','packetaccess','rtladdress','rtlvectors','manywait','debugout','ntdequeue','randomapi','ntlookup','currentpeb','waitpacket','cpclass','singlejp','largeimage','ordstatus','serviceimage','appsettings','cfdispatch','cng','sspicatalog','cfslots','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','net6','wsabuf','wsanotify','wsaover','sockopt','iptext','wslookup','wsname','iphelper','iproutes','ipaddresses','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','endnotify','records','stock','delayreplay','delay','countbits','pixelmix','lanes','lanewidth','lanemove','flagstate','flagparts'
 $testOrder += 'exportpool','ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','keylife','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','lockpool','text','transfer','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','quartet','zgroup','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic','pageperm','guardload'
 foreach ($opt in $testOrder) {
     if ($opt -eq 'records') {
@@ -42,7 +42,7 @@ foreach ($opt in $testOrder) {
     }
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
-    if ($opt -in 'machinever','msiver','fls','screenio','linkcheck','msitag','msitablelist','msimask','msiclientslots','msialertfield','msimaskfield','msifilepath','msialert','msislots','msiplanslots','msichoiceref','msipid','msistates','msinames','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','atomname','processview','messages','sidcheck','tokenview','sdcheck','trustee','syswide','sdstring','netlocal','policyview','popupview','serviceid','sdlength','assocslot','pathslots','shlparts','msimaint','cchrange','cchforms','cchsteps','cfglists','setupnone','keynone','iconextract','iconslots','iconbatch','netstation','entryback','sdlabels','classid','factory','comfolder','jumpback','fileacl','sdrights','shellclass','faultmode','unwindbuf','threadstate','ctrlsignal','waitalarm','crtmem','crtlock','crtwrite','crtprint','unwinddepth','threadrank','zeroimage','debugdir','gscookie','gsunused','cfguard','endwalk','callret','armframes','splitwalk','langcall','langentry','ctxclear','manyframes','gspreset','gsother','gsformat','latinclass','latindir','userlevel','threadspace','sharedcpu','sharedtime','widereserve','lazycommit','ntclock','threadcopy','packetaccess','rtladdress','rtlvectors','manywait','debugout','ntdequeue','randomapi','ntlookup','currentpeb','waitpacket','cpclass','singlejp','largeimage','ordstatus','serviceimage','appsettings','cfdispatch','cng','sspicatalog','cfslots','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','net6','wsabuf','wsanotify','wsaover','sockopt','iptext','wslookup','wsname','iphelper','iproutes','ipaddresses','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','countbits','pixelmix','lanes','lanewidth','lanemove','flagstate','flagparts') {
+    if ($opt -in 'machinever','msiver','fls','screenio','linkcheck','msitag','msitablelist','msimask','msiclientslots','msialertfield','msimaskfield','msifilepath','msialert','msislots','msiplanslots','msichoiceref','msipid','msistates','msinames','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','atomname','processview','messages','sidcheck','tokenview','sdcheck','trustee','syswide','sdstring','netlocal','policyview','popupview','serviceid','sdlength','assocslot','pathslots','shlparts','msimaint','cchrange','cchforms','cchsteps','cfglists','setupnone','keynone','iconextract','iconslots','iconbatch','iconruns','netstation','entryback','sdlabels','classid','factory','comfolder','jumpback','fileacl','sdrights','shellclass','faultmode','unwindbuf','threadstate','ctrlsignal','waitalarm','crtmem','crtlock','crtwrite','crtprint','unwinddepth','threadrank','zeroimage','debugdir','gscookie','gsunused','cfguard','endwalk','callret','armframes','splitwalk','langcall','langentry','ctxclear','manyframes','gspreset','gsother','gsformat','latinclass','latindir','userlevel','threadspace','sharedcpu','sharedtime','widereserve','lazycommit','ntclock','threadcopy','packetaccess','rtladdress','rtlvectors','manywait','debugout','ntdequeue','randomapi','ntlookup','currentpeb','waitpacket','cpclass','singlejp','largeimage','ordstatus','serviceimage','appsettings','cfdispatch','cng','sspicatalog','cfslots','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','net6','wsabuf','wsanotify','wsaover','sockopt','iptext','wslookup','wsname','iphelper','iproutes','ipaddresses','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','countbits','pixelmix','lanes','lanewidth','lanemove','flagstate','flagparts') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -235,7 +235,7 @@ foreach ($opt in $testOrder) {
             } finally { $p.Dispose() }
             continue
         }
-        if ($opt -in 'msiver','msieight','msicurrent','fls','screenio','linkcheck','msitag','msitablelist','msimask','msiclientslots','msialertfield','msimaskfield','msifilepath','msialert','msislots','msiplanslots','msichoiceref','msipid','msistates','msinames','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','atomname','processview','messages','sidcheck','tokenview','sdcheck','trustee','syswide','sdstring','netlocal','policyview','popupview','serviceid','sdlength','assocslot','pathslots','shlparts','msimaint','cchrange','cchforms','cchsteps','cfglists','setupnone','keynone','iconextract','iconslots','iconbatch','netstation','entryback','sdlabels','classid','factory','comfolder','jumpback','fileacl','sdrights','shellclass','faultmode','unwindbuf','threadstate','ctrlsignal','waitalarm','crtmem','crtlock','crtwrite','crtprint','unwinddepth','threadrank','zeroimage','debugdir','gscookie','gsunused','cfguard','endwalk','callret','armframes','splitwalk','langcall','langentry','ctxclear','manyframes','gspreset','gsother','gsformat','latinclass','latindir','userlevel','threadspace','sharedcpu','sharedtime','widereserve','lazycommit','ntclock','threadcopy','packetaccess','rtladdress','rtlvectors','manywait','debugout','ntdequeue','randomapi','ntlookup','currentpeb','waitpacket','cpclass','singlejp','largeimage','ordstatus','serviceimage','appsettings','cfdispatch','cng','sspicatalog','cfslots','msiui','msitext','msiord','msishape','strprofile') {
+        if ($opt -in 'msiver','msieight','msicurrent','fls','screenio','linkcheck','msitag','msitablelist','msimask','msiclientslots','msialertfield','msimaskfield','msifilepath','msialert','msislots','msiplanslots','msichoiceref','msipid','msistates','msinames','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','atomname','processview','messages','sidcheck','tokenview','sdcheck','trustee','syswide','sdstring','netlocal','policyview','popupview','serviceid','sdlength','assocslot','pathslots','shlparts','msimaint','cchrange','cchforms','cchsteps','cfglists','setupnone','keynone','iconextract','iconslots','iconbatch','iconruns','netstation','entryback','sdlabels','classid','factory','comfolder','jumpback','fileacl','sdrights','shellclass','faultmode','unwindbuf','threadstate','ctrlsignal','waitalarm','crtmem','crtlock','crtwrite','crtprint','unwinddepth','threadrank','zeroimage','debugdir','gscookie','gsunused','cfguard','endwalk','callret','armframes','splitwalk','langcall','langentry','ctxclear','manyframes','gspreset','gsother','gsformat','latinclass','latindir','userlevel','threadspace','sharedcpu','sharedtime','widereserve','lazycommit','ntclock','threadcopy','packetaccess','rtladdress','rtlvectors','manywait','debugout','ntdequeue','randomapi','ntlookup','currentpeb','waitpacket','cpclass','singlejp','largeimage','ordstatus','serviceimage','appsettings','cfdispatch','cng','sspicatalog','cfslots','msiui','msitext','msiord','msishape','strprofile') {
             # Report bounded comparisons from our fixtures. Package tests
             # create their own MSI and never call an install action.
             $p = [Diagnostics.Process]::new()
@@ -243,7 +243,7 @@ foreach ($opt in $testOrder) {
                 $p.StartInfo.FileName = $path
                 $p.StartInfo.UseShellExecute = $false
                 $p.StartInfo.RedirectStandardOutput = $true
-                if ($opt -in 'iconextract','iconslots','iconbatch') {
+                if ($opt -in 'iconextract','iconslots','iconbatch','iconruns') {
                     # Only a hash-pinned, data-only image. Execute the probe,
                     # never the .exe named by its argument.
                     $badge = "tests/msibadge/$guest/Badge.exe"
@@ -400,7 +400,9 @@ foreach ($opt in $testOrder) {
                 } elseif ($opt -eq 'iconslots') {
                     '^2,[0-4],[0-4]/2,[0-4],[0-4]/2,[0-4],1/2,1,[0-4]$'
                 } elseif ($opt -eq 'iconbatch') {
-                    '^[0-9]{1,10}(?:,[0-9]{1,10}){13,93}$'
+                    '^[0-9]{1,10}(?:,[0-9]{1,10}){93}$'
+                } elseif ($opt -eq 'iconruns') {
+                    '^[0-9]{1,10}(?:,[0-5]){8}(?:/[0-9]{1,10}(?:,[0-5]){8}){7}$'
                 } elseif ($opt -eq 'iconextract') {
                     '^1,1,2,1,1,0(?:,[0-9]{1,10}){36}$'
                 } elseif ($opt -eq 'keynone') {
@@ -516,34 +518,12 @@ foreach ($opt in $testOrder) {
                 if ($opt -in 'pathslots','shlparts','msimaint','cchrange','cchforms','cchsteps','setupnone' -and $reported -cne (Get-Content "$folder/server.txt")) {
                     throw "$opt record differs from the Server 2025 x64 comparison"
                 }
-                # Compare all 42 fields including both unused output slots.
-                if ($opt -in 'iconextract','iconslots' -and $reported -cne (Get-Content "$folder/windows.txt")) {
-                    throw "Icon extraction comparison"
+                if ($opt -eq 'keynone' -and $reported -cne (Get-Content "$folder/runtime.txt")) {
+                    throw 'Private device property comparison'
                 }
-                if ($opt -eq 'iconbatch') {
-                    # One count per request, one tag per slot. A distinct icon
-                    # is followed by its dimensions, center and four colors.
-                    $fields = $reported.Split(',')
-                    $index = 0
-                    foreach ($layout in 'LS','LL','SS','LSLS') {
-                        $total = [int]$fields[$index]
-                        $index++
-                        if ($total -lt 1 -or $total -gt 4) { throw 'Icon count' }
-                        for ($j = 0; $j -lt $layout.Length; $j++) {
-                            $kind = [int]$fields[$index]
-                            $index++
-                            if ($kind -gt 6) { throw 'Icon tag' }
-                            $first = $layout.IndexOf($layout[$j]) -eq $j
-                            if ($first -and $kind -ne 1) { throw 'First icon missing' }
-                            if ($kind -ne 1) { continue }
-                            if ($index + 8 -gt $fields.Count) { throw 'Truncated icon' }
-                            $size = if ($layout[$j] -ceq 'L') { 32 } else { 16 }
-                            if ($first -and ([int]$fields[$index] -ne $size -or
-                                [int]$fields[$index + 1] -ne $size)) { throw 'First icon dimensions' }
-                            $index += 8
-                        }
-                    }
-                    if ($index -ne $fields.Count) { throw 'Icon batch length' }
+                # All four batches include dimensions and sampled pixel colors.
+                if ($opt -in 'iconextract','iconslots','iconbatch' -and $reported -cne (Get-Content "$folder/windows.txt")) {
+                    throw "Icon extraction comparison for $opt"
                 }
                 if ($opt -eq 'cfglists') {
                     # The comparison OS varied the two spare bytes after

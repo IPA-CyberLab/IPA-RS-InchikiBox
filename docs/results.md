@@ -4658,7 +4658,7 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 
 | 入力 | パッケージ ISA × 読取 ISA | 照合内容 |
 |---|---|---|
-| [画像専用 PE](../tests/iconextract/pe.txt) | 2 × 2 全件一致 | 42 値。大小同時取得、個別取得、ID 17、幅・高さ・中心座標・描画色を含む |
+| [画像専用 PE](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/blob/fb73f293/tests/iconextract/pe.txt) | 2 × 2 全件一致 | 42 値。大小同時取得、個別取得、ID 17、幅・高さ・中心座標・描画色を含む |
 | [単独の ICO](../tests/iconextract/ico.txt) | 2 × 2 全件一致 | 34 値。ID 17 の画像なし、サイズと色、範囲外の番号も検査 |
 
 [上限試験](../tests/iconlimit/client.c) は 16 個中 15 個を占有後、大小 2 個の取得がエラー 8 となり、両出力の値が保存されることを確認した。直後の 1 個取得、二重解放の拒否、再利用、共有違反の検査も通った。当初は同一プロセスからの繰り返し読み取りで仲介の上限に達したため、画像の先読み量を半減して再試験した。ARM64 向けランタイムはクロスビルド。Windows での比較は自作の画像専用 PE に限定し、参照側で MSI の導入やサービスの起動を行わない。
@@ -4706,3 +4706,22 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 | 2 | 4206.0 | 64 | 164.5 / 229.9 | 6.02 | 412980 / 408024 / 399296 | 266.4 |
 
 待機時・切断中の各約 0.5 秒間は、両条件で CPU 刻みの増分が 0。計測粒度は 10 ms。配布物は `tests/rdp-package` で Linux 両 ISA の収録物と Windows 用の設定を照合し、手元の x64 で 14 種類の画面と再開を検査した。
+
+### 配布版のメモ帳を RDP から操作した結果
+
+[fb73f293 の Linux CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52893494972) は x64・ARM64 の両方で成功。[CI の 20 件](notebook-fb73f293-ci.tsv) と [手元の 10 件](notebook-fb73f293-local.tsv) を分離した。下表は仮想ランナー同士の比較。導入から初回描画まで、保存操作から描画一致まで、切断後の再接続から復元までをミリ秒で示す。メモリは各区間の RSS 合計 KiB。1 行につき接続待機、操作、切断の順に並べた。CPU の単位は 1/100 秒で、待機と切断の観測は各約 0.5 秒。0 は測定刻み未満を含む。
+
+| Linux CI | 同時利用数 | 初回 ms | 操作 p50 / p95 ms | 再接続 ms | CPU 刻み | RSS KiB |
+|---|---:|---:|---:|---:|---|---|
+| x64 | 1 | 430.7 | 9.6 / 12.3 | 43.6 | 0 / 62 / 0 | 96732 / 95240 / 92764 |
+| x64 | 2 | 448.7 | 11.4 / 15.8 | 66.5 | 0 / 117 / 0 | 193848 / 192648 / 185072 |
+| ARM64 | 1 | 439.9 | 9.1 / 11.4 | 39.1 | 0 / 46 / 0 | 91008 / 91196 / 88728 |
+| ARM64 | 2 | 473.2 | 8.9 / 13.6 | 54.4 | 0 / 86 / 0 | 187460 / 184960 / 180040 |
+
+再検査は `tools/rdp-records --notebook saved-ci fb73f293aba8697310f21a7b2565785ca5c41b79 <docs/notebook-fb73f293-ci.tsv`。同じコミットで生成した [導入済みメモ帳](../tools/rdp-start) を 1 または 2 組立ち上げ、各 32 操作した。外部回線とベアメタルは未測定。
+
+### 一括取得と空の装置集合の再検査
+
+- [fb73f293](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52893494972/job/163750965693) と [5947f18d](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52894802468/job/163755276586) の Windows Server 2025 x64 で [一括取得 94 値](../tests/iconbatch/windows.txt) が一致した。先頭の大小、大小の各 2 枠、両方 2 枠の順で、生成されたハンドル数は 2、2、2、4。戻り値は全て 2。最後の組は大 32、小 16、大 16、小 16 ピクセル。
+- 手元 Linux x64 で `tools/host && tests/install-badge && tests/install-shortcuts`。2 種の自作 PE 画像をそれぞれ x64 と ARM64 の読取側に渡し、[42 値](../tests/iconextract/windows.txt)、[出力配列の 4 組](../tests/iconslots/windows.txt)、94 値を Windows 比較と同じファイルで照合した。4 通りとも一致。ICO 既存試験を維持。16 中 13 枠を占有後、4 枠の要求は 8 で失敗し、未変更の出力と残り 3 枠の再利用を確認した。
+- キャッシュの変更時、ページをまたぐ 4 バイトの読み出し試験と RDP 最初のメモ帳描画が失敗した。コピー後に読み取り位置も進めるよう修正し、[境界試験](../tests/peinventory.c)、RDP 保存・再起動、1 組と 2 組の計測検査を再実行して成功。Windows Server での [空の装置集合の比較](../tests/keynone/runtime.txt) も 4 件一致。対象の日本語 Windows 11 実機では未検証。

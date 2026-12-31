@@ -5,51 +5,62 @@ enum { FileLinkReads = 12 };
 _Static_assert(FileLinkReads *FileBytes <= 3 * PipeBurst / 4, "leave room for other RPCs");
 typedef struct {
     u32 offset, size;
-    Message page;
 } LinkPage;
 typedef struct {
     u64 handle;
     u32 length, status, reads, next;
-    int compact;
-    LinkPage cache[2];
+    // Ordinary PE checks use two full inline buffers. For compact
+    // directories the caller lends a message for I/O, allowing the same
+    // storage to hold four half-pages without caching across file opens.
+    Message *scratch;
+    Message pages[2];
+    LinkPage cache[4];
 } FileLink;
 static int file_link_read(void *arg, unsigned offset, void *dest, unsigned n) {
     FileLink *f = arg;
     if (offset > f->length || n > f->length - offset)
         return 0;
     u8 *p = dest;
+    unsigned compact = f->scratch != 0;
+    unsigned window = FileBytes >> compact, entries = 2u << compact;
     while (n) {
-        // Import thunks and their strings can occupy separate pages.
-        // Keep the most recently used page of each alternating pair.
         unsigned i = 0;
-        while (i < 2 && offset - f->cache[i].offset >= f->cache[i].size)
+        while (i < entries && offset - f->cache[i].offset >= f->cache[i].size)
             i++;
-        if (i == 2) {
+        int miss = i == entries;
+        if (miss) {
             if (f->reads == FileLinkReads) {
                 f->status = 50;
                 return 0;
             }
             f->reads++;
             i = f->next;
-            LinkPage *q = f->cache + i;
-            // Icon directories and image rows are usually far apart.
-            // Bound read-ahead for those queries without changing the
-            // maximum request count or the broker credit per byte.
-            unsigned window = f->compact ? FileBytes / 2 : FileBytes;
+            f->next = (i + 1) % entries;
+        }
+        // Alternate full-size pages so a thunk and its name can be
+        // traversed together. Compact reads use FIFO within the same 8 KiB.
+        if (!compact)
+            f->next = 1 - i;
+        LinkPage *q = f->cache + i;
+        Message *page = f->pages + (i >> compact);
+        u8 *data = page->data + (compact && (i & 1) ? window : 0);
+        if (miss) {
             q->offset = offset - offset % window;
             q->size = f->length - q->offset;
             if (q->size > window)
                 q->size = window;
-            f->status = binary_read(&q->page, f->handle, q->offset, q->size);
-            if (f->status)
+            f->status = binary_read(compact ? f->scratch : page, f->handle, q->offset, q->size);
+            if (f->status) {
+                q->size = 0;
                 return 0;
+            }
+            if (compact)
+                memcpy(data, f->scratch->data, q->size);
         }
-        f->next = 1 - i;
-        const LinkPage *q = f->cache + i;
         unsigned at = offset - q->offset, part = q->size - at;
         if (part > n)
             part = n;
-        memcpy(p, q->page.data + at, part);
+        memcpy(p, data + at, part);
         offset += part;
         p += part;
         n -= part;
