@@ -1,6 +1,10 @@
 // DC attributes and graphics object identity in the interpreter process.
 // Stock objects are shared locally, issued handles never recycle.
 enum {
+    DcOrdinary = 0,
+    DcCommon,
+    DcCreated,
+    DcInfo,
     AdapterDepth = 32,
     AdapterRefresh = 0,
     BrushSlots = 32,
@@ -18,10 +22,21 @@ typedef struct {
     int brush_x, brush_y;
     u64 brush;
     Surface *bitmap;
-    unsigned owner, screen, width, height, restricted;
+    unsigned owner, screen, width, height, restricted, kind;
+    u64 target;
     u64 visible;
 } ContextDC;
-// Only live display DCs are present. A memory DC has screen == 0.
+static const char adapter_name[] = "\\\\.\\DISPLAY1";
+static int display_name(u64 in, unsigned unit, const char *expected) {
+    for (unsigned i = 0;; ++i) {
+        if (fold_path(load(in + i * unit, unit)) != fold_path(expected[i]))
+            return 0;
+        if (!expected[i])
+            return 1;
+    }
+}
+// Only live per-window display DCs have a screen index. The desktop
+// device has dimensions but no screen index, pixels or RPC target.
 static ContextDC *display_context[ChildLimit + 1];
 #include "syscolors.h"
 static ColorBrush colors[BrushSlots];

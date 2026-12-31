@@ -42,6 +42,11 @@ static u64 graphics_api(unsigned id, const u64 *a) {
     exclusive_bytes = 0;
     ContextDC *dc = dc_by_id(a[0]);
     switch (id) {
+    case ApiCreateICA:
+    case ApiCreateICW:
+    case ApiCreateDCA:
+    case ApiCreateDCW:
+        return display_dc(id, a);
     case ApiGetDeviceCaps:
         return display_caps(dc, (int)a[1]);
     case ApiGdiFlush:
@@ -79,13 +84,13 @@ static u64 graphics_api(unsigned id, const u64 *a) {
     case ApiCreateDIBSection:
         return create_dib(a);
     case ApiDeleteDC:
-        if (!dc || dc->screen)
-            return 0;
+        if (!dc || dc->screen || dc->kind == DcCommon)
+            return error(InvalidHandle);
         dc->id = 0;
         return 1;
     case ApiGetObjectType:
         if (dc)
-            return dc->screen ? ObjDC : ObjMemory;
+            return dc->screen || dc->kind ? ObjDC : ObjMemory;
         if (a[0] == MonoPixel)
             return ObjBitmap;
         if (brush_by_id(a[0]))
@@ -116,6 +121,36 @@ static u64 graphics_api(unsigned id, const u64 *a) {
             return 0xffffffffu;
         return error(InvalidHandle);
     }
+    // This station only grants desktop metadata. Keep the set of
+    // operations explicit, including when new drawing APIs are added.
+    if (dc->kind) {
+        switch (id) {
+        case ApiGetCurrentObject:
+        case ApiGetTextExtentPoint32A:
+        case ApiGetTextExtentPoint32W:
+        case ApiGetTextMetricsA:
+        case ApiGetTextMetricsW:
+        case ApiGetBkMode:
+        case ApiSetBkMode:
+        case ApiGetBkColor:
+        case ApiSetBkColor:
+        case ApiGetTextColor:
+        case ApiSetTextColor:
+        case ApiGetClipBox:
+        case ApiPtVisible:
+        case ApiGetStretchBltMode:
+        case ApiSetStretchBltMode:
+        case ApiGetBrushOrgEx:
+        case ApiSetBrushOrgEx:
+            break;
+        case ApiGetPixel:
+        case ApiSetPixel:
+            error(5);
+            return 0xffffffffu;
+        default:
+            return error(5);
+        }
+    }
     if (dc->screen && running != window.owner)
         return error(5);
     switch (id) {
@@ -127,7 +162,7 @@ static u64 graphics_api(unsigned id, const u64 *a) {
     case ApiGetCurrentObject:
         if ((u32)a[1] == ObjBrush)
             return dc->brush;
-        if ((u32)a[1] == ObjBitmap && !dc->screen)
+        if ((u32)a[1] == ObjBitmap && !dc->screen && !dc->kind)
             return dc_bitmap(dc);
         return error(50);
     case ApiTextOutA:

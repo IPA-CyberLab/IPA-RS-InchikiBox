@@ -548,8 +548,11 @@ static u64 enable_root(u64 hwnd, u32 enabled, int defer_focus) {
     }
     return previous;
 }
+static u64 desktop_dc(unsigned id, u64 hwnd, u64 handle);
 static u64 window_api(unsigned id, const u64 *a) {
     queues[running].active = 1;
+    if ((id == ApiGetDC || id == ApiReleaseDC) && (!a[0] || a[0] == DesktopHandle))
+        return desktop_dc(id, a[0], id == ApiReleaseDC ? a[1] : 0);
     switch (id) {
     case ApiSetForegroundWindow:
         return bring_forward(a[0], 0);

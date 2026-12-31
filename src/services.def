@@ -1776,4 +1776,8 @@ SERVICE(GetDIBits, Gdi32, 7, GraphicsCall)
 SERVICE(SetDIBits, Gdi32, 7, GraphicsCall)
 SERVICE(StretchDIBits, Gdi32, 13, GraphicsCall)
 SERVICE(SetDIBitsToDevice, Gdi32, 12, GraphicsCall)
+SERVICE(CreateICA, Gdi32, 4, GraphicsCall)
+SERVICE(CreateICW, Gdi32, 4, GraphicsCall)
+SERVICE(CreateDCA, Gdi32, 4, GraphicsCall)
+SERVICE(CreateDCW, Gdi32, 4, GraphicsCall)
 #undef SERVICE

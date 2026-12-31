@@ -63,10 +63,12 @@ static unsigned transfer_rows(ContextDC *dc, const u64 *a, int get) {
     u8 *array = access_at(a[4], bytes, get ? W : R);
     if (dib_alias(b, a[4], bytes) || (a[4] < a[5] + 40 && a[5] < a[4] + bytes))
         return error(87);
-    // Only the requested rows are in the caller's array. The source
-    // section's own orientation is resolved separately by bitmap_row.
+    // start counts from the bottom even for negative biHeight. Only
+    // the order within the clipped band follows the caller's format.
+    // bitmap_row resolves the storage direction of the DIB section.
+    unsigned top = b->height - start - count;
     for (unsigned j = 0; j < count; ++j) {
-        unsigned y = height == b->height ? b->height - 1 - start - j : start + j;
+        unsigned y = top + (height == b->height ? count - 1 - j : j);
         u8 *p = array + pitch * j;
         if (depth == b->bits) {
             u8 *row = bitmap_row(b, y);

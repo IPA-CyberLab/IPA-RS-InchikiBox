@@ -1,0 +1,18 @@
+LIBRARY GDI32.dll
+EXPORTS
+CreateDCA
+CreateDCW
+CreateICA
+CreateICW
+DeleteDC
+GetDeviceCaps
+CreateCompatibleDC
+CreateCompatibleBitmap
+DeleteObject
+GetPixel
+SetPixel
+SetPixelV
+GetClipBox
+PtVisible
+SelectObject
+BitBlt

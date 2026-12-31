@@ -18,18 +18,45 @@ static ContextDC *dc_by_id(u64 id) {
             return memory_dc + i;
     return 0;
 }
-static u64 compatible_dc(u64 source) {
+static u64 pooled_dc(u64 source, unsigned kind, u64 target) {
     if (source && !dc_by_id(source))
         return error(InvalidHandle);
     for (unsigned i = 0; i < MemoryDCs; i++) {
         ContextDC *dc = memory_dc + i;
         if (dc->id)
             continue;
-        init_dc(dc, 1, 1);
+        init_dc(dc, kind ? ScreenWidth : 1, kind ? ScreenHeight : 1);
+        dc->kind = kind;
+        dc->target = target;
         dc->owner = source ? 0 : 1u << running;
         return dc->id;
     }
     return error(8);
+}
+static u64 compatible_dc(u64 source) {
+    return pooled_dc(source, DcOrdinary, 0);
+}
+static u64 desktop_dc(unsigned id, u64 hwnd, u64 handle) {
+    retire_contexts();
+    if (id == ApiGetDC)
+        return pooled_dc(0, DcCommon, hwnd);
+    ContextDC *dc = dc_by_id(handle);
+    if (!dc || dc->kind != DcCommon || hwnd != dc->target)
+        return error(InvalidHandle);
+    if (dc->owner != (1u << running))
+        return error(5);
+    dc->id = 0;
+    return 1;
+}
+static u64 display_dc(unsigned id, const u64 *a) {
+    unsigned unit = id == ApiCreateICA || id == ApiCreateDCA ? 1 : 2;
+    if (!a[0] || a[2] || a[3])
+        return error(50);
+    const char *name = display_name(a[0], unit, "DISPLAY") ? "DISPLAY" : adapter_name;
+    if (!display_name(a[0], unit, name) || (a[1] && !display_name(a[1], unit, name)))
+        return error(50);
+    unsigned kind = id == ApiCreateICA || id == ApiCreateICW ? DcInfo : DcCreated;
+    return pooled_dc(0, kind, 0);
 }
 static u64 compatible_bitmap(ContextDC *dc, int width, int height) {
     if (!dc)
@@ -40,9 +67,9 @@ static u64 compatible_bitmap(ContextDC *dc, int width, int height) {
         return error(87);
     const Surface *src = dc->bitmap;
     Surface *b = allocate_bitmap(width, height,
-                                 src          ? src->bits
-                                 : dc->screen ? 32
-                                              : 1,
+                                 src                        ? src->bits
+                                 : (dc->screen || dc->kind) ? AdapterDepth
+                                                            : 1,
                                  src && src->dib, 0);
     return b ? b->id : error(8);
 }
@@ -96,7 +123,7 @@ static u64 select_gdi(ContextDC *dc, u64 id) {
         return old;
     }
     Surface *b = surface_by_id(id);
-    if (dc->screen || (!b && id != MonoPixel) || (b && uses_bitmap(b, dc)))
+    if (dc->screen || dc->kind || (!b && id != MonoPixel) || (b && uses_bitmap(b, dc)))
         return 0;
     // A device-dependent color bitmap must match this display's
     // 32-bit color format. A DIB section carries its own format.

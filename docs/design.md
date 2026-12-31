@@ -4385,3 +4385,15 @@ Windows 11 26H2 を想定し 2026-12-31 に確認した資料は [WTSEnumerateSe
 2026-12-31。Windows 11 26H2 向けに [StretchDIBits](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-stretchdibits)、[SetDIBitsToDevice](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-setdibitstodevice)、[BITMAPINFO](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-bitmapinfo) を確認。入力画像の複製を作らず、同期呼び出し中に検証したゲストのバイト列を既存の拡縮処理から読み取る。入力にハンドルを発行しない。描画先がウィンドウなら従来どおりブローカーが許可する領域だけを更新する。直接描画でも既存の描画量の上限を適用する。
 
 24 / 32 ビット無圧縮、色指定 DIB_RGB_COLORS、40 バイトのヘッダー、縦横最大 2,048。StretchDIBits は正の矩形と SRCCOPY、SetDIBitsToDevice は画像の一部の走査行を渡す場合に対応する。画像の高さの符号と矩形の大きさの符号は別に扱う。反転する矩形、範囲外の切り出し、カラーインデックス、描画先と入力画素の重複は拒否する。Windows での切り出し時の戻り値などは比較対象。
+
+### 仮想画面のデバイス情報
+
+2026-12-31。Windows 11 26H2 向けに Microsoft Learn の [GetDC](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getdc)、[ReleaseDC](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-releasedc)、[CreateDCW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createdcw)、[CreateICW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createicw)、[DeleteDC](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-deletedc)、[CreateCompatibleBitmap](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createcompatiblebitmap) を確認。
+
+`GetDC(NULL)` とデスクトップ HWND の共通 DC は元の呼出スレッドと HWND を照合して `ReleaseDC` で返す。`CreateDC` / `CreateIC` の A・W は DISPLAY または列挙した仮想アダプターの名前を受け、`DeleteDC` で解放する。特定プリンター、モード変更、ポート指定は未対応。表示 DC は作成元スレッドの終了時に失効する。DC に表示用バッファーを割り当てず、メモリー DC と合わせて 8 個までとした。互換画像は 32 ビット、互換メモリー DC の初期画像は 1 ビット。
+
+この実装では画面全体の DC に対する要求を機器情報、文字寸法、属性とクリップ範囲の照会などに制限する。画面を転送元にする操作も拒否。既存の自プロセスのウィンドウ、私有画像への描画は継続。Windows の通常のデスクトップ描画の一部を制限しており、顧客間隔離の合格条件は別途検証を要する。
+
+### 部分転送の開始行と並び
+
+`GetDIBits` / `SetDIBits` の開始行を常に下端から数える。残り行数で要求を切り詰め、転送領域の上端を画像の高さ − 開始行 − 実際の行数で求める。負の高さの配列はこの範囲の上から順に並ぶ。DIB セクション自体の格納方向は別に扱う。これは上記の公開仕様を読んだうえで、自作 PE の [Server 2025 x64 の観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52938439189/job/163898329557) に合わせた判断。`SetDIBitsToDevice` の座標規則は独立に比較する。

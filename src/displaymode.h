@@ -1,18 +1,11 @@
 // One immutable virtual adapter and its primary monitor. The guest draws
 // into 32-bit surfaces even if a viewer negotiates RGB565 or BGR24.
-static const char adapter_name[] = "\\\\.\\DISPLAY1";
 static void display_text(u8 *out, unsigned unit, const char *s) {
     for (unsigned i = 0;; ++i) {
         encode(out + i * unit, unit, s[i]);
         if (!s[i])
             return;
     }
-}
-static int primary_name(u64 in, unsigned unit) {
-    for (unsigned i = 0; i < sizeof adapter_name; ++i)
-        if (fold_path(load(in + i * unit, unit)) != fold_path(adapter_name[i]))
-            return 0;
-    return 1;
 }
 static int enum_device(const u64 *a, unsigned unit) {
     if ((u32)a[3])
@@ -22,7 +15,7 @@ static int enum_device(const u64 *a, unsigned unit) {
     unsigned size = 8 + 416 * unit;
     if (load(a[2], 4) != size)
         return error(87);
-    if ((u32)a[1] || (a[0] && !primary_name(a[0], unit)))
+    if ((u32)a[1] || (a[0] && !display_name(a[0], unit, adapter_name)))
         return 0;
     u8 *out = access_at(a[2], size, W);
     memset(out, 0, size);
@@ -44,7 +37,7 @@ static int enum_mode(const u64 *a, unsigned unit, int extended) {
         return error(87);
     if (load(a[2] + name + 6, 2))
         return error(50); // No driver-private data.
-    if (a[0] && !primary_name(a[0], unit))
+    if (a[0] && !display_name(a[0], unit, adapter_name))
         return 0;
     u32 which = a[1];
     // Mode 0, ENUM_CURRENT_SETTINGS and ENUM_REGISTRY_SETTINGS. The

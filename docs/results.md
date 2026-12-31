@@ -5151,3 +5151,15 @@ Windows Server 2025 x64 の参照試験で [丸め](https://github.com/IPA-Cyber
 ### 表示設定のサイズ比較
 
 Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52937178884/job/163894119622) と [5a6b5875](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52937845901/job/163896354244) で modeshape の 7 番目のみ 0。ANSI と Unicode の両方で dmSize が入力と同じという仮定は成立しなかった。ほかの 13 項目は 1。どちらのサイズがどう異なるかを計測する [modebytes](../tests/modebytes/client.c) を追加した。前者のジョブは別の qceof が 2 回とも即時 EOF で非同期完了を確認できず失敗。後者のジョブは同じ PE の非同期完了と 96 語の一致を確認して成功。試験の合格条件は据え置いた。
+
+### 全画面の機器情報と私有画像
+
+2026-12-31。Linux x86-64 の手元で `tools/host x86_64 && tests/display-modes` を実行。6 通りの仮想画面寸法で [dcself](../tests/dcself/SHA256SUMS) を x64 と ARM64 の順に実行し、各回でデスクトップの 2 経路と CreateDC / CreateIC の A・W、各 14 項目が [期待値](../tests/dcself/runtime.txt) と一致。文字寸法には `--font build/fonts/IB16.ibf` が必要。Windows 比較では画面を読み書きせず関係式だけを記録する。
+
+[dcguard](../tests/dcguard/SHA256SUMS) は仮想画面に限定して、画素の照会・変更・双方向コピー、他スレッドからの解放、ハンドル失効、8 個の上限、互換画像の読み書きを検査。両 PE とも `guarded88`、終了 0。作り直す場合は新しい作業ツリーで `tools/abi-probe dcself dcguard dibband` を 1 度実行する。顧客間の隔離とリモート端末の実機での画面操作はこの試験では判定しない。
+
+### 部分転送での Windows 比較と再現
+
+[2c66ccb2 の Windows Server 2025 x64 ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52938439189/job/163898329557) と手元の Linux x86-64 で同一の [dibrows x64](../tests/dibrows/SHA256SUMS) を比較。旧実装では、上から並べた配列で 1 行を差し替えた後の画素が `1934`、Windows で `1294`。上から並べる読み出しの開始を 3 にして 2 行要求すると、いずれも戻り値は 1 行で、その値が 1 と 4、または 4 と 1 で食い違っていた。開始番号を下端から数える修正後に [3 種類 × 27 項目](../tests/dibrows/runtime.txt) が一致した。ARM64 PE は同じ Linux で同値。Windows ARM64 との照合は別。
+
+`tools/host && tests/bitmap-rows` に [dibband](../tests/dibband/SHA256SUMS) を追加。5 行のすべての連続区間 15 通りに対し、24 / 32 ビット × 高さの正負で読み書き、戻り値、前後の番兵を照合する。負の高さで旧実装の不一致ビット列は 24 / 32 ビットとも読み書き各 32111。修正後は両 ISA で全区間の不一致が 0。日本語 Windows 11 26H2 の実機評価は未検証。
