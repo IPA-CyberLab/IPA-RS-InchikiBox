@@ -122,7 +122,7 @@ foreach ($invalid in @('', $valid.ToLowerInvariant(), $valid.Substring(1), $tria
     try { & $openerPath @openArgs -TlsSha256 $invalid | Out-Null } catch { $refused = $true }
     if (!$refused) { throw 'Invalid preflight fingerprint accepted' }
 }
-foreach ($entry in 'notes','desk','desk720','diary','calendar','sticky','tray','stamp','courier','journal','worklog','iconarea','paper','notebook') {
+foreach ($entry in 'notes','desk','desk720','diary','calendar','sticky','tray','stamp','courier','journal','worklog','iconarea','paper','notebook','panel','panelarm') {
     Test-TrialStart $entry
 }
 & {

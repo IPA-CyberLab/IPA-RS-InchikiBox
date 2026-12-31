@@ -49,3 +49,14 @@ build/inchiki "${state[@]}" --args IBoxTest-F64A19D5 \
 - F5 または Enter で自動リセットのイベントを通知し、サービスが返す別のイベントを待つ。一度の応答で一度だけ回数を増やす。2 秒で応答が届かなければ失敗を表示し、後着の通知を次の要求に使わない。
 - F2 でサービスの種類、停止要求の受け付け、終了コードを確認する。マウスでのボタン操作にも対応する。切断中は両プロセスを残し、再接続時に直前の画面を比較する。Esc で操作側を終了し、仲介側からサービスに停止を通知する。再起動で応答回数は 0 に戻る。
 - [自動試験の引数](../tests/install-service-panel) と同様、`build/seat --workspace` の `serve` に `--boot-service-client GUID` を渡す。単体起動は `build/inchiki` の `--boot-service-client GUID --workspace monitor.exe job.exe` を使用する。サービスには表示、クリップボード、キー入力、ファイルの一般操作、外部ネットワーク、別プロセス起動を許可しない。待機を含む許可操作を [仲介側の単体試験](../tests/boundary.c) で確認する。文字出力を行うコンソール用のサービスはこのモードでは拒否する。
+
+## RDP からの操作
+
+| 配布物での新規起動 | Windows からの指定 | サービス | 操作画面 |
+|---|---|---|---|
+| `tools/rdp-start new panel` | `-Desktop panel` | x64 | ARM64 |
+| `tools/rdp-start new panelarm` | `-Desktop panelarm` | ARM64 | x64 |
+
+[Linux 側の準備](../deploy/rdp-linux.md) と [接続手順](../deploy/rdp-windows.txt) に従う。両方の Linux ホストで共通のコマンドを使う。ソースから起動する場合は `tools/host`、`tools/unit`、`tools/author-msi --service-panel` と検証済みの Node.js の準備後に `tools/rdp-notes new panel` または `tools/rdp-notes new panelarm`。保存領域は個別に作る。接続情報や秘密鍵を検証記録には残さない。
+
+自動試験は `tests/rdp-check`。F5、再接続、詳細と応答ボタンの順に [同じ画面のハッシュ](../tests/msipanel/frames.sha256) を比較する。再起動後は F2 と Enter も照合する。各終了後、読み取り専用で別の自作 PE に状態を問い合わせ、停止済みの 1 と保存領域のハッシュを検査する。実際の RDP クライアントからの接続と日本語版 Windows 11 上の比較は別に確認が必要。

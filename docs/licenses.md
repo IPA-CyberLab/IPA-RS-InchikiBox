@@ -1473,3 +1473,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。[サービス](../tests/scbeacon/SHA256SUMS)、[操作画面](../tests/scpanel/SHA256SUMS)、[待機比較](../tests/wndwait/SHA256SUMS)、[試験 MSI](../tests/msipanel/PACKAGES.sha256) は自作 MIT。既存の Ubuntu LLVM 18.1.3、手書きの宣言と def のみで生成した。CRT なし。両 CPU で 9・34・22 インポートを照合した。既存の自作画像と表示用の IB16 を再利用した。フォントの OFL 表示、サーバーと接続用ツールの依存関係は従来どおり。
 
 - 2026-12-31。`iconruns/windows.txt` と `service-client-932b503f.tsv` は自作試験から得た数値、識別子、ハッシュと自作 PE の出力。検算処理も自作 MIT。既存ランタイムと同じビルドで、外部コード、画像、配布用依存の追加なし。
+
+- 2026-12-31。RDP 試験配布物の Linux x64 と ARM64 に、自作 MIT の `scpanel`、`scbeacon` の審査済み 2 形式（各 1 本）と、それらを格納した `msipanel` の MSI 2 本を共通で含める。出所は各 `tests` ディレクトリの C と `tests/msipkg`、照合値は `SHA256SUMS` と `PACKAGES.sha256`。Windows 接続用は自作スクリプトの選択肢を増やした。検査専用の `scquery` は配布物に含めない。追加依存なし。

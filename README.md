@@ -260,6 +260,8 @@ Windows の比較は、破棄できるプロファイルに限り `./tests/refer
 
 `tools/host && tests/install-requirements --service-command` は自作 MSI の `ServiceInstall` で保存した引数を調べます。サービスは起動のたびに `--approve-service-args '--label "日本 Offline"'` で承認した文字列を受け取ります。起動時だけ渡る引数との区別、再起動後の日本語の照会、承認が異なる場合に保存内容が変わらないことも検査します。
 
+RDP 配布物で `tools/rdp-start new panel` を選ぶと x64 サービスと ARM64 の操作画面、`tools/rdp-start new panelarm` を選ぶとその逆を起動します。Windows 接続用スクリプトでは `-Desktop panel` または `-Desktop panelarm` を指定します。
+
 `tools/host && tools/unit && tests/install-service-panel` で、異なる CPU 向けの日本語画面と自作サービスを同時に動かします。F5 で応答を確認し、F2 で詳細を表示します。[画面操作と試験条件](docs/service-client.md) を参照してください。
 
 `tools/host && tests/install-service-client` で、自作サービスと別 CPU 用の照会プログラムを一つの MSI から導入します。媒体を外し、保存した 2 本を起動して、稼働と停止を 2 回確かめます。[対象・実行方法と制約](docs/service-client.md) を参照してください。

@@ -20,7 +20,8 @@ Get-Content .\InchikiBox-768.rdp
 $Kit は Linux の展開先で pwd -P が表示する短い絶対パスです。空白は使えません。
 Linux が ARM64 の場合は InchikiBox-Linux-aarch64 の展開先です。
 -Desktop には notes、desk、desk720、calendar、diary、sticky、tray、stamp、courier、journal（共有日記）、worklog（作業記録）、
-iconarea（通知領域）、paper（導入済みのメモ帳）、notebook（画像付きメモ帳）を指定できます。
+iconarea（通知領域）、paper（導入済みのメモ帳）、notebook（画像付きメモ帳）、
+panel と panelarm（サービスの応答確認）を指定できます。
 最初は Linux で Node.js の取得と照合を行います。-CheckOnly は通信も起動もしません。
 -CheckTls を追加すると、SSH で受け取った証明書の SHA-256 と転送先が一致するか
 接続前に照合します。失敗時は接続を中止します。信頼ストアには登録しません。
@@ -127,3 +128,9 @@ Ctrl+S で全種類の直近 16 件までを保存します。Esc は両方の�
 画像付きのメモ帳は -Desktop notebook を選びます。ARM64 の起動元で
 Enter を押すと x64 のメモ帳が開きます。Ctrl+S で保存し、次回は
 -Resume build/notebook.XXXXXXXX で再開します。XXXXXXXX は起動時の表示に従います。
+
+サービスの応答確認は -Desktop panel で x64 サービスと ARM64 操作画面、
+-Desktop panelarm で ARM64 サービスと x64 操作画面を起動します。
+F5 で応答回数を増やし、F2 で詳細を表示します。同じ画面へ再接続すると回数は残ります。
+終了後は -Resume build/panel.XXXXXXXX または -Resume build/panelarm.XXXXXXXX で
+再開します。XXXXXXXX は起動時の表示に従います。応答回数は 0 に戻ります。

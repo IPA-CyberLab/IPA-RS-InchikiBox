@@ -11,6 +11,7 @@ tools/preflight build/inchiki build/seat
 # Keep the existing scope for saved notes. Other applications cannot
 # consume that state even if a directory is renamed to change the profile.
 layout=--workspace mode=ephemeral display=display media_suite=
+install_mode=--install-application
 case "$profile" in
     notes)    suites=(inksetup letterbox inkpad) ;;
     paper)
@@ -23,6 +24,16 @@ case "$profile" in
         parent=aarch64 child=x86_64
         package_id='{BC5A1FB3-5E81-4C7E-93BE-44619B62A658}'
         suites=("$media_suite" notedesk msisetup) ;;
+    panel|panelarm)
+        media_suite=msipanel
+        install_mode=--install-service
+        parent=aarch64 child=x86_64
+        package_id='{530CC1D0-B2F4-4A41-9D80-A774F837BF16}'
+        if [[ $profile == panelarm ]]; then
+            parent=x86_64 child=aarch64
+            package_id='{49CB06BA-16C5-450F-827C-CCF6BD202EC1}'
+        fi
+        suites=(scpanel scbeacon msisetup) ;;
     desk)     suites=(appdesk notedesk pocketcalc monthgrid) ;;
     desk720)  suites=(appdesk notedesk pocketcalc monthgrid)
               layout=--workspace-720 mode=ephemeral720 display=display720 ;;
@@ -128,8 +139,10 @@ case "$profile" in
         images=("$dir/Inbox.exe" "$dir/Note Pad.exe")
         options+=(--defer-child --installed)
         ;;
-    paper|notebook)
+    paper|notebook|panel|panelarm)
         if ((new)); then
+            system=$child
+            if [[ $media_suite == msipanel ]]; then system=$parent; fi
             # The broker accepts exactly one private, read-only source.
             install -m400 "$packages/$child/Files.msi" "$dir/Files.msi"
             digest=
@@ -139,16 +152,23 @@ case "$profile" in
             [[ $digest =~ ^[0-9a-f]{64}$ ]]
             printf '%s  %s\n' "$digest" "$dir/Files.msi" | sha256sum -c --quiet --strict -
             build/inchiki "${state[@]}" --assign-msi "$package_id" \
-                --msi-media "$dir/Files.msi" --install-application "tests/msisetup/$child.exe" \
-                "guest/system/$child.exe" 8<&- </dev/null >"$dir/result"
+                --msi-media "$dir/Files.msi" "$install_mode" "tests/msisetup/$child.exe" \
+                "guest/system/$system.exe" 8<&- </dev/null >"$dir/result"
             printf MsiInstallProduct=0 | cmp - "$dir/result"
             unlink "$dir/Files.msi"
             unlink "$dir/result"
         fi
-        cp "tests/$media_suite/$parent.exe" "$dir/Home.exe"
-        cp "tests/notedesk/$child.exe" "$dir/メモ帳.exe"
-        images=("$dir/Home.exe" "$dir/メモ帳.exe")
-        options+=(--application-child --peer-image-dir GuestApp)
+        if [[ $media_suite == msipanel ]]; then
+            install -m400 "tests/scpanel/$parent.exe" "$dir/monitor.exe"
+            install -m400 "tests/scbeacon/$child.exe" "$dir/job.exe"
+            images=("$dir/monitor.exe" "$dir/job.exe")
+            options+=(--boot-service-client "$package_id" --image-dir GuestApp --peer-image-dir GuestApp)
+        else
+            cp "tests/$media_suite/$parent.exe" "$dir/Home.exe"
+            cp "tests/notedesk/$child.exe" "$dir/メモ帳.exe"
+            images=("$dir/Home.exe" "$dir/メモ帳.exe")
+            options+=(--application-child --peer-image-dir GuestApp)
+        fi
         ;;
     desk|desk720)
         # A fixed local allowlist. Only Home starts immediately. Each

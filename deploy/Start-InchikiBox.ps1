@@ -31,7 +31,7 @@ if ($Kit -cnotmatch '\A(?:/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)+\z' -or $testSocket.Len
     throw 'Expected a short absolute kit path, with no spaces or shell characters.'
 }
 # Reuse the login, socket and pinned client checks before opening either SSH connection.
-$apps = @('notes','desk','desk720','calendar','diary','sticky','tray','stamp','courier','journal','worklog','iconarea','paper','notebook')
+$apps = @('notes','desk','desk720','calendar','diary','sticky','tray','stamp','courier','journal','worklog','iconarea','paper','notebook','panel','panelarm')
 if ($PSCmdlet.ParameterSetName -eq 'Continue') {
     if ($Resume -cnotmatch '\Abuild/([a-z]+|desk720)\.[a-zA-Z0-9]{8}\z' -or $Matches[1] -cnotin $apps) {
         throw 'Invalid saved desktop. Use the build/ name shown at startup.'

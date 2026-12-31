@@ -2,7 +2,7 @@
 'use strict';
 const fs = require('node:fs');
 const {once} = require('node:events');
-const {spawn, execFileSync} = require('node:child_process');
+const {spawn, spawnSync, execFileSync} = require('node:child_process');
 const {X509Certificate, createHash} = require('node:crypto');
 const {createInterface} = require('node:readline');
 const assert = require('node:assert/strict');
@@ -12,7 +12,7 @@ const root = require('node:path').resolve(__dirname, '../..');
 const kit = process.argv[2] === '--kit';
 const managed = process.argv[4] === '--managed';
 const launcher = kit ? 'tools/rdp-start' : 'tools/rdp-notes';
-const {profiles, exercise, resume, readMemo} = require('./workspaces.cjs');
+const {profiles, exercise, resume, readMemo, readService} = require('./workspaces.cjs');
 const profile = process.argv[3] || 'notes';
 assert.ok(Object.hasOwn(profiles, profile));
 const {suite, owner, child: installed, check, first, again, after = check} = profiles[profile];
@@ -223,7 +223,7 @@ async function station(start) {
         // The guest name is stable on disk. Neither its value nor state
         // contents go into the reference log or the four-line SSH record.
         if (managed) {
-            const down = require('node:child_process').spawnSync(launcher, ['resume', volume],
+            const down = spawnSync(launcher, ['resume', volume],
                 {encoding: 'ascii', timeout: 15000});
             assert.ok(down.status > 0 && !down.stdout && down.stderr.includes('Reopen this desktop with managed TLS'));
         }
@@ -242,8 +242,15 @@ async function station(start) {
         }
         if (installed) {
             const scope = owner + '/' + Buffer.from(volume.slice(-8), 'ascii').toString('hex');
-            assert.equal(readMemo(root, volume, scope), 'matches=1 installed=1 service-error=1060 bytes=42 sha256=' +
-                '752a8b846ec3ef63b2a83b239ee111923e0d016f81901b11a02fd9f68c47df20');
+            if (suite === 'msipanel') {
+                // A separate, approved query PE runs only in the test harness.
+                const state = volume + '/session';
+                assert.equal(readService(root, volume, scope, installed), 'IBoxTest-F64A19D5 state 1\n');
+                assert.equal(createHash('sha256').update(fs.readFileSync(state)).digest('hex'), savedMemo);
+            } else {
+                assert.equal(readMemo(root, volume, scope), 'matches=1 installed=1 service-error=1060 bytes=42 sha256=' +
+                    '752a8b846ec3ef63b2a83b239ee111923e0d016f81901b11a02fd9f68c47df20');
+            }
         }
         if (check) {
             const scope = owner + '/' + Buffer.from(volume.slice(-8), 'ascii').toString('hex');

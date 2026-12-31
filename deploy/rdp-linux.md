@@ -42,3 +42,11 @@ Linux の端末は開いたままにします。Windows では同梱の `Inchiki
 `tools/rdp-start new paper` は専用の保存領域を作り、自作 MSI から ARM64 のメモ帳を導入します。x64 の起動元で Enter を押すと開きます。Ctrl+S で保存し、Ctrl+W で閉じます。再起動時は最初に表示された `tools/rdp-start resume build/paper.XXXXXXXX` を実行してください。`new` を使うたびに別の保存先を作ります。Windows から開始する場合の指定は `-Desktop paper`、再開は `-Resume build/paper.XXXXXXXX` です。対象は同梱の自作アプリ 1 件です。
 
 `tools/rdp-start new notebook` は ARM64 の起動元で、ショートカットのアイコンと x64 のメモ帳を表示します。Enter で開いて Ctrl+S で保存します。次回は起動時に表示された `tools/rdp-start resume build/notebook.XXXXXXXX` で再開します。`paper` のメモとは別々に保存されます。
+
+### サービスの応答を確かめる
+
+`tools/rdp-start new panel` で x64 サービスと ARM64 操作画面、`tools/rdp-start new panelarm` で ARM64 サービスと x64 操作画面を起動します。どちらの Linux ホストでも選べます。初回だけ、同梱した自作の試験用 MSI から 2 本を専用領域に導入します。
+
+1. F5 か「応答を確認」で、別プロセスからの応答回数が増えることを確認します。
+2. F2 か「詳細を表示」で停止要求の受付状態を確認できます。
+3. 接続を切って同じ起動中の画面へ戻ると、応答回数が残ります。終了後、表示された `tools/rdp-start resume build/panel.XXXXXXXX` または `tools/rdp-start resume build/panelarm.XXXXXXXX` で開くと、登録したサービスが起動し、応答回数は 0 から始まります。

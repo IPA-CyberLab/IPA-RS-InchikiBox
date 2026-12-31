@@ -22,12 +22,13 @@ tools/rdp-audit >/dev/null
 tools/preflight "$(command -v clang)" "$(command -v ld.lld)"
 commit=$(git rev-parse --verify HEAD)
 cmp review.sha256 <(git show "$commit:review.sha256")
-suites=(inksetup letterbox inkpad almanac daybook appdesk notedesk pocketcalc monthgrid sticky traysetup tray stamp courier journal worklog iconarea winlabels msipaper msiiconapp msisetup)
+suites=(inksetup letterbox inkpad almanac daybook appdesk notedesk pocketcalc monthgrid sticky traysetup tray stamp courier journal worklog iconarea winlabels msipaper msiiconapp msisetup scpanel scbeacon)
 for suite in "${suites[@]}"; do (cd "tests/$suite" && sha256sum -c --strict --quiet SHA256SUMS); done
 (cd guest/system && sha256sum -c --strict --quiet SHA256SUMS)
-for suite in msipaper msiiconapp; do
+for suite in msipaper msiiconapp msipanel; do
     option=--desktop-application
     if [[ $suite == msiiconapp ]]; then option=--icon-application; fi
+    if [[ $suite == msipanel ]]; then option=--service-panel; fi
     if [[ ! -f build/$suite/PACKAGES.sha256 ]]; then tools/author-msi "$option"; fi
     cmp "tests/$suite/PACKAGES.sha256" "build/$suite/PACKAGES.sha256"
     (cd "build/$suite" && sha256sum -c --strict --quiet PACKAGES.sha256)
@@ -71,7 +72,8 @@ for arch in x86_64 aarch64; do
     # Preserve identical reviewed MSI files on both Linux hosts.
     mkdir -p "$dir/guest/system"
     install -m600 guest/system/{aarch64.exe,x86_64.exe,SHA256SUMS} "$dir/guest/system"
-    for suite in msipaper msiiconapp; do
+    for suite in msipaper msiiconapp msipanel; do
+        mkdir -p "$dir/tests/$suite"
         install -m600 "tests/$suite/PACKAGES.sha256" "$dir/tests/$suite"
         for cpu in x86_64 aarch64; do
             mkdir "$dir/tests/$suite/$cpu"

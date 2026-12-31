@@ -4758,3 +4758,7 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 ### 単一グループ PE の 3・4 枠と ID 指定
 
 [Windows Server 2025 での 1 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52896503787/job/163760830888) と [2 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52897351143/job/163763566344) の自作試験 8 組 72 値が一致した。Linux x64 手元の最適化ビルドで `tests/install-badge`、`tests/install-shortcuts`、`tests/native-entrypoints --icons`、`tests/install-service-panel` が完走。Linux ARM64 のローカル結果はクロスビルドのみ。
+
+### RDP からのサービス応答確認
+
+2026-12-31。手元の Linux x64（gVisor）で `tests/rdp/launch.cjs --src` の `panel`、`panelarm`、既存の `notebook` を実行した。自作 RDP クライアントを同じ環境の専用ソケットへ接続。サービスと操作側の両方向とも、初回の MSI 導入、F5 による初回応答、再接続、詳細表示、2 回目の応答と停止を確認した。再起動後は開始画面、F2、Enter で 1 回目の応答を確認した。2 回の終了後に読み取り専用の照会で停止状態 1 を確認し、保存領域のハッシュとコンピューター名が同一だった。日本語メモの保存と再読込も通過。物理機、Windows の標準クライアント、外部ネットワークの遅延、顧客間の隔離はこの試験の対象外。
