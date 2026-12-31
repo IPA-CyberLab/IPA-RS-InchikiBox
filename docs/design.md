@@ -4171,3 +4171,7 @@ Windows 11 26H2 日本語の Win64 ABI を対象に、2026-12-31 に以下を確
 - 2026-12-31。[ExtractIconExW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-extracticonexw) と [ExtractIconExA](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-extracticonexa) の `nIcons` は出力配列の要素数。呼出元には各 [HICON の破棄](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-destroyicon) が必要になる。戻り値と実際の要素数の関係を一律に扱うと、比較機と合わなかった。
 - グループが 1 個で先頭から 2 枠を指定する PE では、比較機で 2 枠目は大きい方の配列でも小アイコンの寸法になった。返り値は片方でも両方でも 2。これは [自作画像による実測](../tests/iconbatch/windows.txt) に基づく暫定規則。単独 ICO、複数のグループ、別の DPI に一般化しない。PE の 3 枠以上はエラー 50 とし、[比較用 PE](../tests/iconruns/client.c) で 3・4 枠と ID 指定を別に確かめる。
 - [処理](../src/extracticon.h) は実際に書く範囲と重複を先に確認する。画像を 1 度だけ復号し、同サイズが必要なら CopyIcon と同じ処理で複製し、ファイルを閉じた後で全枠を渡す。作成失敗時は途中の画像も解放する。再読込で 64 KiB の通信上限に達したため、呼出中だけ使う 8 KiB のキャッシュを 2 KiB × 4 に再配分した。通常の PE 診断は 4 KiB × 2 のまま。別ファイルや別の呼出しとキャッシュを共有せず、読取回数・容量・課金の上限も変更しない。
+
+### 同じ製品の操作側とサービス側
+
+- [起動規約、根拠と再現例](service-client.md)。既存のアプリ子プロセス用の起動経路にはサービスの自動開始や停止の取り決めがないため、`--boot-service-client` で明示する。2 つのプロセスの ISA はそれぞれの PE ヘッダーから決める。実行するのは保存済みのバイト列で、照合用の PE は各ワーカーへの転送時に置き換える。

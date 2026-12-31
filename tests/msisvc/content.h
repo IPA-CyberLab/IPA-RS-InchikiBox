@@ -5,7 +5,11 @@
 #undef PACKAGE_A64
 #undef PRODUCT_X64
 #undef PRODUCT_A64
-#ifdef SERVICE_COMMAND
+#ifdef SERVICE_CLIENT
+#define PRODUCT_NAME "InchikiBox Service Monitor"
+#define PRODUCT_X64 "{F06D60DC-573C-46DA-8094-0E1DB12406BA}"
+#define PRODUCT_A64 "{CD25DC38-3251-4C1F-BDA5-2F2DF2259755}"
+#elif defined(SERVICE_COMMAND)
 #define PRODUCT_NAME "InchikiBox Service Command"
 #define PRODUCT_X64 "{2070B784-A774-4219-9220-9FD54FDCA013}"
 #define PRODUCT_A64 "{B22DF0FF-D16F-45C5-A785-EBAFBF16CA85}"
@@ -103,7 +107,7 @@
 #define FIXTURE_WORD 2
 #define FIXTURE_CABINET "#Job.cab"
 // One more byte distinguishes EOF from overflow.
-#ifdef NOTE_APPLICATION
+#if defined(NOTE_APPLICATION) || defined(SERVICE_CLIENT)
 static u8 service_data[8704 + 1];
 #else
 static u8 service_data[6144 + 1];
@@ -125,7 +129,10 @@ static const char *read_service(int arm) {
             break;
         service_bytes += n;
     }
-#ifdef MATH_APPLICATION
+#ifdef SERVICE_CLIENT
+    REQUIRE(service_bytes == (arm ? 4608u : 4096u) + 3072u);
+    return arm ? "4608" : "4096";
+#elif defined(MATH_APPLICATION)
     (void)arm;
     REQUIRE(service_bytes == 2 * 2048u);
     return "2048";
@@ -166,7 +173,9 @@ static void make_cabinet(void) {
     encode(h + 16, 4, 44);
     h[24] = 3;
     h[25] = h[26] = h[28] = h[32] = h[40] = h[42] = 1;
-#ifdef MATH_APPLICATION
+#ifdef SERVICE_CLIENT
+    number(s, 4, service_bytes - 3072);
+#elif defined(MATH_APPLICATION)
     number(s, 4, 2048);
 #else
     number(s, 4, service_bytes);
@@ -177,9 +186,12 @@ static void make_cabinet(void) {
     number(s, 2, 0);
     number(s, 2, 0x20);
     bytes(s, "First", 6);
-#if defined(MATH_APPLICATION) || defined(SELECTED_CLIENT)
+#if defined(MATH_APPLICATION) || defined(SELECTED_CLIENT) || defined(SERVICE_CLIENT)
     h[28] = 2;
-#ifdef MATH_APPLICATION
+#ifdef SERVICE_CLIENT
+    number(s, 4, 3072);
+    number(s, 4, service_bytes - 3072);
+#elif defined(MATH_APPLICATION)
     number(s, 4, 2048);
     number(s, 4, 2048);
 #else

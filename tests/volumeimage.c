@@ -100,6 +100,50 @@ static void installed_archive(int application) {
     file_count = boot_from_volume = application_child = 0;
     read_archive = 0;
 }
+// The two registered files are independent. Deliver the same bytes to
+// each only through its own approval. Neither libraries nor a third slot
+// are permitted to use this path.
+static void service_client_images(void) {
+    static const u8 known[] = {7, 8, 9};
+    service_client_package[0] = '{';
+    read_archive = fetch_archive;
+    file_count = 2;
+    for (unsigned i = 0; i < 2; ++i) {
+        Approval *a = approved + i;
+        *a = (Approval){.name = {u"App\\a.exe"}, .reference = known, .bytes = 3};
+        a->name.ch[4] += i;
+        files[i] = (MemoryFile){.archive = 1, .name = a->name, .length = 3};
+        CHECK(pin_image(i) == 193);
+    }
+    boot_from_volume = 1;
+    CHECK(!boot_archive(2, approved + 2));
+    for (unsigned i = 0; i < 2; ++i) {
+        CHECK(!boot_archive(i, approved + (1 - i)));
+        CHECK(!boot_archive(i, approved_libraries[i]));
+        files[i].archive = 0;
+        CHECK(pin_image(i) == 193 && !files[i].image_owners);
+        files[i].archive = 1;
+        CHECK(!pin_image(i) && files[i].image_owners == (1u << i));
+    }
+    for (unsigned i = 0; i < 2; ++i) {
+        Message m = {.op = ReadImage, .n = 3};
+        immutable[1] = 0;
+        read_image(i, &m);
+        CHECK(!m.n && !m.value && m.error == 193 && !approved[i].consumed);
+        immutable[1] = 8;
+        m = (Message){.op = ReadImage, .n = 3};
+        read_image(i, &m);
+        CHECK(m.n == 3 && m.value && transfer_bytes[1] == 8 && approved[i].consumed);
+        read_image(i, &m);
+        CHECK(!m.n && !m.value && m.error == 5);
+        release_all(i);
+        CHECK(!files[i].image_owners);
+        files[i] = (MemoryFile){0};
+        approved[i] = (Approval){0};
+    }
+    read_archive = 0;
+    file_count = boot_from_volume = service_client_package[0] = 0;
+}
 // The EXE and up to four DLLs must be pinned atomically. A later read
 // is checked against the reference belonging to that particular slot.
 static u8 part[1 + LibraryLimit][3];
@@ -233,6 +277,7 @@ void boot(void) {
     archive_service();
     installed_archive(0);
     installed_archive(1);
+    service_client_images();
     archive_set();
     static const u8 known[] = {1, 2, 3};
     approved[1].name.ch[0] = 'a';

@@ -1423,6 +1423,22 @@ static _Noreturn void broker(void) {
         archive_pending = service_cache.data ? service_cache.window : reserve(archive_rows * ArchiveRow);
     restrict_syscalls();
     state_load();
+    if (service_client_package[0]) {
+        // Registration is checked in addition to the two immutable files'
+        // byte-for-byte checks below. No path from the MSI selects a worker.
+        const Name *package = saved_product.fields + ProductPackage;
+        for (unsigned i = 0; i < 38; ++i)
+            if (package->ch[i] != service_client_package[i])
+                fail("service client package does not match registration", 1625);
+        if (clients != 2 || !boot_from_volume || !saved_service.bound ||
+            !saved_service.name.ch[0] || saved_service.start != 2 || package->ch[38] ||
+            same_disk_name(&approved[0].name, &approved[1].name))
+            fail("service client requires a distinct automatic service", 193);
+        for (unsigned i = 0; i < 2; ++i)
+            if (!approved[i].reference || approved_library_count[i] ||
+                !product_executable(&approved[i].name))
+                fail("service client requires registered component files at index", i + 1);
+    }
     if (application_child) {
         if (saved_service.bound || !approved[1].reference ||
             approved_library_count[1] > LibraryLimit || !product_executable(&approved[1].name))

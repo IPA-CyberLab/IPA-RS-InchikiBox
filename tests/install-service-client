@@ -1,0 +1,121 @@
+#!/bin/bash
+# Each package contains the original service PE and the opposite machine's
+# status client. Boot is by registered component path and reference bytes.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+measure=0
+if [[ $# == 1 && $1 == --measure ]]; then
+    tools/preflight build/measure
+    measure=1
+elif (($#)); then
+    echo 'usage: tests/install-service-client [--measure]' >&2
+    exit 2
+fi
+tools/preflight build/inchiki
+for d in tests/{services,scquery,msibadge,pairlinks,msisetup,installstate} guest/system; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msisvcpair/PACKAGES.sha256 ]]; then tools/author-msi --service-client; fi
+cmp tests/msisvcpair/PACKAGES.sha256 build/msisvcpair/PACKAGES.sha256
+(cd build/msisvcpair && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+trap 'find "$work" -depth -delete' EXIT
+mkdir "$work/other"
+expect() {
+    local rc=0 want=$1 text=$2 phase= ns rss usec
+    local -a runner=()
+    shift 2
+    if ((measure)); then
+        if [[ $text == MsiInstallProduct=0 ]]; then phase=install
+        elif [[ $text == DR* && $attempt != 0 ]]; then phase=boot-$attempt
+        fi
+        if [[ -n $phase ]]; then runner=(build/measure); fi
+    fi
+    timeout 16 "${runner[@]}" build/inchiki "$@" </dev/null >"$work/out" 2>"$work/log" || rc=$?
+    if [[ $rc != "$want" ]] || ! printf %s "$text" | cmp - "$work/out"; then
+        echo "service and client $cpu exit=$rc expected=$want" >&2
+        cat "$work/out" "$work/log" >&2
+        exit 1
+    fi
+    if [[ -n $phase ]]; then
+        [[ $(wc -l <"$work/log") == 1 ]]
+        grep -Exq '[1-9][0-9]* [0-9]+ [0-9]+' "$work/log"
+        read -r ns rss usec <"$work/log"
+        if [[ $rss == 0 ]]; then rss=; fi
+        printf 'service-client-record\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+            "$(uname -m)" "$cpu" "$other" "$phase" "$original" "$client_sha" "$job_sha" "$rc" "$ns" "$rss" "$usec"
+    elif [[ $rc != 255 && -s $work/log ]]; then
+        cat "$work/log" >&2
+        exit 1
+    fi
+}
+reject() {
+    local reason=$1 before
+    shift
+    before=$(sha256sum "$disk")
+    expect 255 '' "$@"
+    grep -Fq -- "$reason" "$work/log" || { cat "$work/log" >&2; exit 1; }
+    [[ $(sha256sum "$disk") == "$before" ]]
+}
+name=IBoxTest-F64A19D5
+x64='{2EB3E6D2-0427-46C3-A71C-28F07C8BF1AB}'
+arm='{40C2A8D3-A536-480B-AAE8-1547B90F22AC}'
+for cpu in x86_64 aarch64; do
+    other=aarch64
+    guid=$x64
+    wrong=$arm
+    if [[ $cpu == aarch64 ]]; then other=x86_64; guid=$arm; wrong=$x64; fi
+    disk=$work/$cpu.vol
+    msi=$work/$cpu.msi
+    app=$work/monitor.exe
+    job=tests/services/$cpu/job.exe
+    install -m400 "build/msisvcpair/$cpu/Files.msi" "$msi"
+    install -m400 "tests/scquery/$other.exe" "$app"
+    install -m400 "tests/scquery/$cpu.exe" "$work/other/monitor.exe"
+    read -r original _ < <(sha256sum "$msi")
+    read -r client_sha _ < <(sha256sum "$app")
+    read -r job_sha _ < <(sha256sum "$job")
+    opts=(--state-scope fixture/pair --package-mib 4)
+    state=("${opts[@]}" --state "$disk")
+    cmd=(--args "$name" --image-dir GuestApp --peer-image-dir GuestApp --boot-service-client)
+    run=("${cmd[@]}" "$guid" "$app" "$job")
+    expect 0 '' "${opts[@]}" --create-state "$disk"
+    reject 'package does not match registration' "${state[@]}" "${run[@]}"
+    reject 'requires scoped storage' "${run[@]}"
+    reject 'requires scoped storage' "${state[@]}" --msi-media "$msi" "${run[@]}"
+    expect 0 'MsiInstallProduct=0' "${state[@]}" --assign-msi "$guid" --msi-media "$msi" \
+        --install-service "tests/msisetup/$cpu.exe" "guest/system/$other.exe"
+    unlink "$msi"
+    label="\"InchikiBox Service Monitor\" $name"
+    for reader in x86_64 aarch64; do
+        inspect=("${opts[@]}" --inspect-state "$disk")
+        for item in monitor.exe job.exe; do
+            file=$app
+            if [[ $item == job.exe ]]; then file=$job; fi
+            read -r hash _ < <(sha256sum "$file")
+            expected="matches=1 installed=1 service-state=1 bytes=$(stat -c%s "$file") sha256=$hash"
+            expect 0 "$expected" "${inspect[@]}" --args "$label GuestApp\\$item" "tests/installstate/$reader.exe"
+        done
+        expect 0 AW2 "${state[@]}" "tests/pairlinks/$reader.exe"
+    done
+    reject 'state scope mismatch' --state-scope other/pair --package-mib 4 --state "$disk" "${run[@]}"
+    reject 'package does not match registration' "${state[@]}" "${cmd[@]}" "$wrong" "$app" "$job"
+    reject 'distinct automatic service' "${state[@]}" "${cmd[@]}" "$guid" "$job" "$job"
+    reject 'registered service image' "${state[@]}" "${cmd[@]}" "$guid" "$job" "$app"
+    reject 'installed PE unavailable or not approved' "${state[@]}" "${cmd[@]}" "$guid" "$work/other/monitor.exe" "$job"
+    reject 'installed PE unavailable or not approved' "${state[@]}" "${cmd[@]}" "$guid" "$app" "tests/services/$other/job.exe"
+    reject 'registered component files' "${state[@]}" "${cmd[@]}" "$guid" "tests/scquery/$other.exe" "$job"
+    reject 'requires scoped storage' "${state[@]}" --peer-image-dir GuestApp --boot-service-client "$guid" "$app" "$job"
+    reject 'requires scoped storage' "${state[@]}" --dll "tests/dll/$other/math.dll" "${run[@]}"
+    reject 'application child requires' "${state[@]}" --peer-image-dir GuestApp --application-child "$app" "$job"
+    for attempt in 1 2; do
+        expect 0 "DR$name state 4"$'\nPSX' "${state[@]}" "${run[@]}"
+        expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "$app"
+    done
+    # The independently supplied controller mode must keep working.
+    attempt=0
+    expect 0 "DR$name state 4"$'\nPSX' "${state[@]}" --peer-image-dir GuestApp --args "$name" \
+        --boot-installed-service "$app" "$job"
+    echo "MSI service=$cpu client=$other registered, inspected, restarted and stopped"
+done

@@ -4725,3 +4725,15 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 - [fb73f293](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52893494972/job/163750965693) と [5947f18d](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52894802468/job/163755276586) の Windows Server 2025 x64 で [一括取得 94 値](../tests/iconbatch/windows.txt) が一致した。先頭の大小、大小の各 2 枠、両方 2 枠の順で、生成されたハンドル数は 2、2、2、4。戻り値は全て 2。最後の組は大 32、小 16、大 16、小 16 ピクセル。
 - 手元 Linux x64 で `tools/host && tests/install-badge && tests/install-shortcuts`。2 種の自作 PE 画像をそれぞれ x64 と ARM64 の読取側に渡し、[42 値](../tests/iconextract/windows.txt)、[出力配列の 4 組](../tests/iconslots/windows.txt)、94 値を Windows 比較と同じファイルで照合した。4 通りとも一致。ICO 既存試験を維持。16 中 13 枠を占有後、4 枠の要求は 8 で失敗し、未変更の出力と残り 3 枠の再利用を確認した。
 - キャッシュの変更時、ページをまたぐ 4 バイトの読み出し試験と RDP 最初のメモ帳描画が失敗した。コピー後に読み取り位置も進めるよう修正し、[境界試験](../tests/peinventory.c)、RDP 保存・再起動、1 組と 2 組の計測検査を再実行して成功。Windows Server での [空の装置集合の比較](../tests/keynone/runtime.txt) も 4 件一致。対象の日本語 Windows 11 実機では未検証。
+
+### 保存したサービスと操作側の 2 プロセス
+
+2026-12-31、手元 Linux x86_64、`tools/host && tools/unit && tests/install-service-client --measure` の自作プログラム。[再現例](service-client.md)。下表は初回の最適化ビルドでの経過時間 ms とピーク RSS KiB。各欄は導入、1 回目の起動、2 回目の起動の順。起動の計測には稼働確認から停止・終了までを含む。
+
+| サービス | 操作側 | 経過 ms | ピーク RSS KiB | 2 回の稼働照会 / 終了後の照会 |
+|---|---|---|---|---|
+| x64 | ARM64 | 139.6 / 66.8 / 42.3 | 15836 / 11428 / 11892 | 4 / 1 |
+| ARM64 | x64 | 156.7 / 40.4 / 42.4 | 13500 / 12652 / 12292 | 4 / 1 |
+
+- 媒体を外してから、2 本の実行ファイルのハッシュ、2 個のショートカットのリンク先と引数を両方の CPU 用 PE で照合した。各パッケージで別セッション、異なる GUID、実行ファイルの交換・重複・不一致など 13 通りを拒否した。いずれも標準出力は空でディスクの SHA-256 は不変。
+- [受け渡し単体試験](../tests/volumeimage.c) では起動前の確認後に読み出すデータが変化していれば渡さず、同じ内容に戻して再試行すると 1 回だけ渡した。従来のサービス、導入時起動と取り消し、アプリ、DLL、リンクの回帰試験を通した。ARM64 向けの Linux ランタイムもクロスビルドと監査済み。物理機、Windows 11 日本語版の照合、第三者製品の導入と実運用は未検証。

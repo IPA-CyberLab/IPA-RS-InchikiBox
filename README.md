@@ -260,6 +260,8 @@ Windows の比較は、破棄できるプロファイルに限り `./tests/refer
 
 `tools/host && tests/install-requirements --service-command` は自作 MSI の `ServiceInstall` で保存した引数を調べます。サービスは起動のたびに `--approve-service-args '--label "日本 Offline"'` で承認した文字列を受け取ります。起動時だけ渡る引数との区別、再起動後の日本語の照会、承認が異なる場合に保存内容が変わらないことも検査します。
 
+`tools/host && tests/install-service-client` で、自作サービスと別 CPU 用の照会プログラムを一つの MSI から導入します。媒体を外し、保存した 2 本を起動して、稼働と停止を 2 回確かめます。[対象・実行方法と制約](docs/service-client.md) を参照してください。
+
 `tools/host && tests/service-dispatch` は自作の制御プログラムと自作サービスを両形式で使います。ANSI 版の起動、登録名「日本語」の受け渡し、4 サービスを持つ共用プロセスでの個別の制御と停止を検査します。
 
 `tools/host && tests/service-enumeration` で、セッションに登録したサービスを列挙できます。自作の停止中サービス 1 件と起動中の 5 件を合わせた一覧で、種類・状態による選択、バッファ不足からの再開、UTF-16 と CP932 の表示名を検査します。試験は Linux 上の互換環境内で実行します。

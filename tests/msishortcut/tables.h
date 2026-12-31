@@ -16,6 +16,11 @@ static const Col Shortcut[] = {
     {"DisplayResourceDLL", 0x1dff}, {"DisplayResourceId", 0x1502},
     {"DescriptionResourceDLL", 0x1dff}, {"DescriptionResourceId", 0x1502}};
 static const char *const shortcuts[] = {
+#ifdef SERVICE_CLIENT
+    "Link1", "MENU", "LAUNCH|Launch utility", "Monitor", "[#Second]", "IBoxTest-F64A19D5",
+    "Guest utility", 0, BADGE_KEY, 0, 0, "APPDIR", 0, 0, 0, 0,
+    "Link2", "AUTORUN", "Startup", "Monitor", "[#Second]", "IBoxTest-F64A19D5",
+#else
 #ifdef NOTE_APPLICATION
     "Link1", "MENU", "NOTES|" PRODUCT_NAME, "Documents", "[HELD]", 0,
     // 文章を入力して保存 in the package code page.
@@ -26,6 +31,7 @@ static const char *const shortcuts[] = {
     "Guest utility", 0, BADGE_KEY, 0, 0, "APPDIR", 0, 0, 0, 0,
 #endif
     "Link2", "AUTORUN", "Startup", "Documents", "[#First]", "--instance",
+#endif
     0, 0, BADGE_KEY, "0", "7", "APPDIR", 0, 0, 0, 0};
 TABLE(Shortcut, shortcuts);
 #ifdef BADGE_IMAGE

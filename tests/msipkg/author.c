@@ -175,6 +175,9 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #define PACKAGE_A64 "{7A6CEC82-77DC-4073-A3A2-C3182F0A1998}"
 // CP932 for 表 ソ.exe. Both trail bytes are 0x5c.
 #define APP_LONG_NAME "\x95\x5c \x83\x5c.exe"
+#elif defined(SERVICE_CLIENT)
+#define PACKAGE_X64 "{2EB3E6D2-0427-46C3-A71C-28F07C8BF1AB}"
+#define PACKAGE_A64 "{40C2A8D3-A536-480B-AAE8-1547B90F22AC}"
 #elif defined(BADGE_IMAGE)
 #define PACKAGE_X64 "{CEDE9570-C9B4-43CE-AD50-EF4C2031B98C}"
 #define PACKAGE_A64 "{C5D03055-B5A9-4003-9B60-D086C7B9077A}"
@@ -643,7 +646,15 @@ static void rows(int arm) {
                                     {"Directory_", 0x0d48}, {"Attributes", 0x0502},
                                     {"Condition", 0x1dff},  {"KeyPath", 0x1d48}};
     const char *components[] = {"Documents",
-#ifdef MATH_APPLICATION
+#ifdef SERVICE_CLIENT
+                                arm ? "{8F3DCC4C-BBE9-47B1-812A-2B90802CA928}"
+                                    : "{9A083084-18C6-4749-B328-9FADECE668CA}",
+                                "APPDIR", "256", 0, "First",
+                                "Monitor",
+                                arm ? "{237DF71C-3797-4723-858C-A8500714DA38}"
+                                    : "{FB34BDBC-5FE8-440F-B19E-6D30A61D9D6E}",
+                                "APPDIR", "256", 0, "Second",
+#elif defined(MATH_APPLICATION)
                                 arm ? "{7D09F1D5-450E-4116-8F67-4E2A826AE74D}"
                                     : "{C6352DA3-FD6A-45BB-A1BA-7B107C29FCF8}",
                                 "APPDIR", "256", 0, "First",
@@ -791,7 +802,9 @@ static void rows(int arm) {
 #endif
     };
 #else
-#ifdef MATH_APPLICATION
+#ifdef SERVICE_CLIENT
+    static const char *const links[] = {"Main", "Documents", "Main", "Monitor"};
+#elif defined(MATH_APPLICATION)
     static const char *const links[] = {"Main", "Documents", "Main", "Arithmetic"};
 #elif defined(REGISTRY_WRITE)
     static const char *const links[] = {"Main", "Documents", "Main", "User", "Main", "Launch",
@@ -808,7 +821,10 @@ static void rows(int arm) {
                                {"FileSize", 0x0104},   {"Version", 0x1d48},    {"Language", 0x1d14},
                                {"Attributes", 0x1502}, {"Sequence", 0x0502}};
 #ifdef SERVICE_CABINET
-#ifdef MATH_APPLICATION
+#ifdef SERVICE_CLIENT
+    const char *files[] = {"First", "Documents", "job.exe", read_service(arm), 0, 0, "0", "1",
+                           "Second", "Monitor", "monitor.exe", "3072", 0, 0, "0", "2"};
+#elif defined(MATH_APPLICATION)
     const char *files[] = {"First", "Documents", APP_LONG_NAME, read_service(arm), 0, 0, "0", "1",
                            "Second", "Arithmetic", "math.dll", "2048", 0, 0, "0", "2"};
 #elif defined(LINK_APPLICATION)
@@ -849,7 +865,7 @@ static void rows(int arm) {
                                 {"DiskPrompt", 0x1f40},  {"Cabinet", 0x1dff},
                                 {"VolumeLabel", 0x1d20}, {"Source", 0x1d48}};
 #ifdef SERVICE_CABINET
-#if defined(SELECTED_CLIENT) || defined(DUAL_EXE) || defined(MATH_APPLICATION)
+#if defined(SELECTED_CLIENT) || defined(DUAL_EXE) || defined(MATH_APPLICATION) || defined(SERVICE_CLIENT)
     static const char *const media[] = {"1", "2", 0, FIXTURE_CABINET, 0, 0};
 #else
     static const char *const media[] = {"1", "1", 0, FIXTURE_CABINET, 0, 0};

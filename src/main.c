@@ -939,7 +939,21 @@ void boot(long *args) {
         configure_group("Dnscache,iphlpsvc,netprofm,WinHttpAutoProxySvc,msiserver");
     else if (network_services)
         configure_group("Dnscache,iphlpsvc,netprofm,WinHttpAutoProxySvc");
-    boot_from_volume = count == 3 && same_option((char *)files[0], "--boot-installed-service");
+    if (count && same_option((char *)files[0], "--boot-service-client")) {
+        if (count != 4 || !state_path || !state_scope[0] || !archive_capacity || media_path ||
+            inspect_state || inspect_action || installed || large_exe || application_child ||
+            !programs[0].directory || !programs[1].directory || programs[0].count ||
+            programs[1].count || ((char *)files[2])[0] == '-' || ((char *)files[3])[0] == '-' ||
+            !assign_package_code(service_client_package, (const char *)files[1]))
+            fail("--boot-service-client requires scoped storage, package GUID, both image "
+                 "directories and two EXE references",
+                 0);
+        // Retain the same two reference positions as --boot-installed-service.
+        files++;
+        count--;
+    }
+    boot_from_volume = service_client_package[0] ||
+                       (count == 3 && same_option((char *)files[0], "--boot-installed-service"));
     if (boot_from_volume && !archive_capacity)
         fail("installed service needs scoped package storage", 0);
     if (service_args && !(boot_from_volume || boot_network || start_installed))
@@ -999,6 +1013,7 @@ void boot(long *args) {
              "--service [NAME] a.exe b.exe | --persistent-service a.exe b.exe | --boot-service "
              "a.exe b.exe | "
              "--boot-installed-service a.exe b.exe | "
+             "--boot-service-client PACKAGE_GUID client.exe service.exe | "
              "[--service-pipe SERVICE/ENDPOINT] --boot-network-service client.exe host.exe "
              "service.exe | "
              "--service-group NAME[,NAME...] a.exe b.exe | "
@@ -1028,6 +1043,7 @@ void boot(long *args) {
     }
     if (device_mode && programs[1].count)
         fail("cannot load a user DLL into a driver", 1);
+    int primary_installed = installed || service_client_package[0];
     unsigned total_libraries = 0;
     for (unsigned i = 0; i < Clients; ++i) {
         if ((programs[i].directory || programs[i].count) && i >= processes)
@@ -1035,7 +1051,8 @@ void boot(long *args) {
         total_libraries += programs[i].count;
         if (suffix[i] && (i >= processes || (i && (child_mode || device_mode || service_mode))))
             fail("no independently launched process for arguments", i + 1);
-        int from_volume = installed || (i && (volume_child || boot_from_volume)) || job_worker(i);
+        int from_volume =
+            primary_installed || (i && (volume_child || boot_from_volume)) || job_worker(i);
         if (programs[i].directory && !from_volume)
             fail("image directory requires an installed program", i);
         if (from_volume && programs[i].count && !programs[i].directory)
@@ -1049,7 +1066,7 @@ void boot(long *args) {
         fail("--dynamic requires a DLL", 0);
     for (unsigned i = 0; i < processes; i++) {
         snapshot_program(i, files[i + (processes > 1)]);
-        if (installed || (i && (volume_child || boot_from_volume)) || job_worker(i))
+        if (primary_installed || (i && (volume_child || boot_from_volume)) || job_worker(i))
             select_volume_program(i);
         if (service_args && ((i == 1 && boot_from_volume) || job_worker(i))) {
             // The worker receives only the operator's literal text. The

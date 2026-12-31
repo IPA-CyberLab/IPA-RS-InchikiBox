@@ -7,7 +7,13 @@ static const W login[] = L"C:\\Inchiki\\StartUp\\Startup.lnk";
 #define BADGE_FILE "Badge.ico"
 #endif
 static const W badge[] = L"C:\\Inchiki\\Installer\\" BADGE_FILE;
-static const W target[] = L"C:\\Inchiki\\GuestApp\\job.exe";
+#ifndef LINK_PROGRAM
+#define LINK_PROGRAM "job.exe"
+#endif
+#ifndef LINK_OPTIONS
+#define LINK_OPTIONS (startup ? "--instance" : "")
+#endif
+static const W target[] = L"C:\\Inchiki\\GuestApp\\" LINK_PROGRAM;
 static void read_link(FileLink *p, Link *w, Narrow *a, int startup) {
     const W *name = startup ? login : launch;
     CHECK(!p->v->load(p, name, startup ? 0x20 : 0) && p->v->dirty(p) == 1, 21);
@@ -16,9 +22,9 @@ static void read_link(FileLink *p, Link *w, Narrow *a, int startup) {
     char raw[260];
     int index = 99;
     CHECK(!w->v->path(w, buf, 260, 0, 0) && equal(buf, target), 22);
-    CHECK(!a->v->path(a, raw, 260, 0, 4) && match(raw, "C:\\Inchiki\\GuestApp\\job.exe"), 23);
+    CHECK(!a->v->path(a, raw, 260, 0, 4) && match(raw, "C:\\Inchiki\\GuestApp\\" LINK_PROGRAM), 23);
     CHECK(!w->v->desc(w, buf, 260) && equal(buf, startup ? L"" : L"Guest utility"), 24);
-    CHECK(!a->v->args(a, raw, 260) && match(raw, startup ? "--instance" : ""), 25);
+    CHECK(!a->v->args(a, raw, 260) && match(raw, LINK_OPTIONS), 25);
     CHECK(!w->v->dir(w, buf, 260) && equal(buf, L"C:\\Inchiki\\GuestApp"), 26);
     CHECK(!a->v->icon(a, raw, 260, &index) && !index &&
               match(raw, "C:\\Inchiki\\Installer\\" BADGE_FILE),
