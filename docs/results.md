@@ -5047,3 +5047,11 @@ Windows は Server 2025 x64 と Windows 11 Enterprise ARM64 の補助比較。�
 | CI ARM64 | 1.341 ms / 1452 KiB | 1.261 ms / 1404 KiB |
 
 Windows Server 2025 x64 の参照試験で [丸め](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52922295739/job/163845056608) と [選択・差の和](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52923323263/job/163848400080) はそれぞれ固定出力 2,944 バイトと終了コード 0 が一致した。ベアメタル 4 セルと日本語版 Windows 11 との一致は未検証。
+
+### 検索位置とマスクの突合
+
+手元の Linux x64 で、修正前の [AMD64 PE](../tests/lanestring/SHA256SUMS) が `0x140001151` の PCMPGTQ で停止した。ARM64 版は Windows 用の独立した自作 C 実装。修正後は両版が固定 1 組・追加の乱数 16 組で `tests/lanestring/expected.awk` の全 2,944 バイトと一致した。11 種類の検索について位置、マスク、両命令のフラグまで照合した。UTF-16LE の「日本語」も含む。
+
+`tools/unit` の packed で、手元の x64 CPU で使用できる SSE4.2 とインタープリターを直接比較した。文字列比較の 4 命令 × 即値 256 通り × 入力 64 組の 65,536 件で出力とフラグが一致した。固定の比較命令列を持つ Linux 側の試験補助コードは x64 でのみビルドし、CPUID で利用不可ならその旨を記録する。Windows PE の実行には使わない。別に REX.W の長さ、RCX の上位ビット、同じ XMM0 への書き戻し、境界にまたがる部分一致、論理長 0 での領域外読み取りを検査した。
+
+[ff206994 の 36 行](vectors-ff206994.tsv) も `tests/vector-records` に追加した。[両 Linux CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52923323263) と手元の x64 で 6 組の各版についてハッシュと終了コードを確認した。ベアメタル 4 セルは未検証。

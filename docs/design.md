@@ -4319,3 +4319,9 @@ Windows 11 26H2 の AMD64 PE 向けに 2026-12-31 に参照した [Intel SDM 2A 
 2026-12-31 に [Intel SDM 2A 253666-093 の CRC32](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf#page=323)、[Arm ACLE ad4d77f の CRC32](https://arm-software.github.io/acle/main/acle.html#crc32-intrinsics) と [Arm Compiler armasm 6.9 の CRC32C](https://support.arm.com/documentation/100069/0609/A64-General-Instructions/CRC32CB--CRC32CH--CRC32CW--CRC32CX?lang=en)、[IsProcessorFeaturePresent の機能番号](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-isprocessorfeaturepresent) を確認した。対象は Windows 11 26H2。PC の機能照会は実行ホストに依存させない。
 
 AMD64 の CRC32 命令は CRC32C を計算する。ARM64 は CRC32 と CRC32C を区別し、各 4 幅を実装したため機能番号 31 を有効にした。AMD64 の SSE4.2 全体のビットは維持した。初期値と最後の反転はゲストの処理に従い、1 命令ごとに 32 ビットの結果だけを返す。AMD64 のデータ取得は既存のビット走査と共有し、REX の有無による上位バイトと下位バイトの区別を 1 バイト入力に適用する。ARM64 の幅指定と sf が矛盾する組は拒否する。
+
+### 文字列の SIMD 比較
+
+Windows 11 26H2 向けに 2026-12-31 に確認した [Intel SDM 2B 253667-093 の第 4.1 節](https://cdrdv2-public.intel.com/929354/253667-093-sdm-vol-2b.pdf#page=3)、[明示長](https://cdrdv2-public.intel.com/929354/253667-093-sdm-vol-2b.pdf#page=262)・[暗黙長と PCMPGTQ](https://cdrdv2-public.intel.com/929354/253667-093-sdm-vol-2b.pdf#page=272) を使用する。AMD64 でレガシーの PCMP(E/I)STR(I/M) と PCMPGTQ を実装。明示長は 32 ビット、REX.W なら 64 ビットで符号付きの絶対値を飽和させる。暗黙長は 1 バイトまたは 2 バイトの要素がゼロになる位置を使う。
+
+任意一致、範囲、各位置の一致、順序一致を分ける。末尾を越えた順序一致ではベクトルに存在する位置だけを比較する。一方、ベクトル内に存在しても有効長の外にある位置には表 4-7 を適用する。マスク付きの否定では第 2 入力の有効長までを反転する。XMM0 や RCX に出力する前に両入力を確定する。CPUID で拡張命令群を一括で広告する変更は含めていない。

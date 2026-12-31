@@ -671,3 +671,5 @@ RDP では `tools/rdp-start new meter` または `tools/rdp-start new meterarm` 
 [デバイスの管理](docs/rdp.md#デバイスの管理) では、仮想装置を選んで管理番号を登録できます。`tools/host && tools/unit && tests/device-inventory` で入力、切断、別 ISA での再起動、削除の取り消しと確定を試せます。RDP キットからは `tools/rdp-start new inventory` か `tools/rdp-start new inventoryarm` で開きます。
 
 [管理番号の保存と再開](docs/deploy.md#管理番号の保存と再開) では、2 人の利用者がそれぞれ保存した番号を、アプリと仮想装置の ISA を入れ替えて再表示します。`tests/pod-inventory --rdp` でローカル試験を再現できます。
+
+[丸めと内積](docs/design.md#横方向の加減算と内積)、[CRC32C](docs/design.md#crc32-系命令と機能照会)、[文字列比較](docs/design.md#文字列の-simd-比較) は `tools/host && tools/unit && tests/pixels --measure` で検査できます。固定入力の記録は `tests/vector-records` で、配布済みの両 PE と入力・出力に照らして確認できます。

@@ -44,6 +44,7 @@ static void amd(u64 value, unsigned len) {
 #include "laneselect/unit.h"
 #include "lanemath/unit.h"
 #include "lanecrc/unit.h"
+#include "lanestring/unit.h"
 static void bit_selection(void) {
     // 14000114c in nchitmain/aarch64.exe: BSL v1.8b,v2.8b,v3.8b.
     encode(vectors[1], 8, 0x00000000fffffffful);
@@ -596,5 +597,9 @@ void boot(long *args) {
     dot_masks();
     horizontal_bounds();
     crc_instructions();
+    string_controls();
+#if defined(__x86_64__)
+    compare_strings_native();
+#endif
     quit(0);
 }

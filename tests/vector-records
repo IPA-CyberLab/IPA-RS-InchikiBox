@@ -43,3 +43,5 @@ records() {
 }
 suites=(pixelmix lanes lanewidth lanemove laneround)
 records f02816403da83494d4ac2f43e5fd2f09fbaebc62 163845056544 163845056321 "${suites[@]}"
+suites+=(laneselect)
+records ff2069943ba6a7efa6beb912385e466cb6959ab1 163848400053 163848400079 "${suites[@]}"

@@ -3,6 +3,7 @@
 #include "sseint.h"
 #include "ssse3.h"
 #include "sse41.h"
+#include "sse42.h"
 // Mandatory prefixes have already been consumed. Unsupported encodings
 // must be rejected before reading any guest operands.
 static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex) {
@@ -32,7 +33,8 @@ static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex
         UnalignedLoad,
         Duplicate3,
         Horizontal3,
-        Dot41
+        Dot41,
+        String42
     } special = Basic;
     if (prefix == 0xf2 && op == 0xf0) {
         special = UnalignedLoad;
@@ -71,6 +73,14 @@ static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex
         case 0x38:
         case 0x3a:
             third = FETCH(1);
+            if (op == 0x3a && third >= 0x60 && third <= 0x63) {
+                special = String42;
+                break;
+            }
+            if (op == 0x38 && third == 0x37) {
+                packed = (PackedSse){.operation = LaneGreater, .width = 8};
+                break;
+            }
             if (op == 0x38 && third == 0x2a) {
                 // MOVNTDQA: ordinary guest RAM, no WC mapping or device access.
                 special = StreamLoad;
@@ -283,6 +293,8 @@ static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex
         return;
     if (special == Supplemental)
         ssse3(xmm, v, third, order);
+    else if (special == String42)
+        sse_string_compare(xmm, v, third, order, rex);
     else if (special == Horizontal3)
         sse_horizontal(xmm, v, op, width);
     else if (special == Duplicate3) {
