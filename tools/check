@@ -8,6 +8,7 @@ tools/verify-records
 tests/console-records
 tests/application-records
 tests/device-records
+tests/badge-records
 tests/profile-records
 tests/ci-log
 uname -a
@@ -261,6 +262,7 @@ timeout 120 tests/install-shortcuts
 timeout 120 tests/install-badge --measure
 timeout 120 tests/install-application --measure
 timeout 120 tests/install-application-ui
+timeout 120 tests/install-application-ui --icon
 timeout 120 tests/install-application-dll
 timeout 120 tests/install-application-path
 timeout 150 tests/remove-application

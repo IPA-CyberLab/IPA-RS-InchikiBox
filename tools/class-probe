@@ -81,7 +81,7 @@ for suite in "$@"; do
         ncbase|ncover|ncresizable|ncfixed|nctitle|ncborder|ncbox|nccontrol|ncvisible|ncpopup|ncbar|ncthick|nccaption|ncpopmenu|ncpopthick|ncdialog|ncnormaltool|ncedged|ncraised|ncsheet|ncstat|ncsmalltitle|ncmax|ncicon|ncstart|nchitmain|nchitmax|ncmsgmain1|ncmsgmain2|ncmsgmain3|nchittitle|ncmsgtitle1|ncmsgtitle2|ncmsgtitle3|nchitfixed|ncmsgfixed1|ncmsgfixed2|ncmsgfixed3|nchitraw|ncmsgraw1|ncmsgraw2|ncmsgraw3|nchittool|ncmsgtool1|ncmsgtool2|ncmsgtool3|ncmovemain|nctinymain|ncmovetitle|nctinytitle|ncmovepop|nctinypop) defs=ncbase; dlls=(kernel32 user32) ;;
         dmbase|dmstep58|dmstep68|dmstep78|dmstep88|dmstep98|dmstep108|dmstep118|dmstep128|dmstep138|dmstep148|dmstep158|dmstep168|dmstep178|dmstep188|dmstep198|dmstep208|dmstep218|dmstep228|dmstep238|dmstep248|dmstep258|dmstep268|dmstep278|dmstep288|dmstep298|dmstep308|dmstep318|dmstep328|dmstep338|dmstep348|dmstep358|dmstep368|dmstep378|dmfirst0|dmfirst4|dmfirst28|dmfirst30|dmfirst31|dmfirst71|dmedge96|dmedge110|dmedge144) defs=dzbase; dlls=(kernel32 user32) ;;
         daybook) subsystem=windows; defs=daybook; dlls=(kernel32 user32 gdi32) ;;
-        msipaper) subsystem=windows; defs=appdesk; dlls=(kernel32 user32 gdi32 shell32 ole32 msi) ;;
+        msipaper|msiiconapp) subsystem=windows; defs=appdesk; dlls=(kernel32 user32 gdi32 shell32 ole32 msi) ;;
         appdesk) subsystem=windows; defs=appdesk; dlls=(kernel32 user32 gdi32 shell32 ole32) ;;
         notedesk|pocketcalc|monthgrid) subsystem=windows; defs=appdesk; dlls=(kernel32 user32 gdi32) ;;
         triolaunch) defs=triolaunch; dlls=(kernel32) ;;
@@ -171,15 +171,16 @@ for suite in "$@"; do
         m=i386:x86-64
         if [[ $arch == aarch64 ]]; then m=arm64; fi
         libs=()
-        if [[ $suite == msipaper && $arch == aarch64 ]]; then
+        if [[ ($suite == msipaper || $suite == msiiconapp) && $arch == aarch64 ]]; then
             clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
-                -fno-stack-protector -c "tests/$suite/copy.c" -o "$out-copy.obj"
+                -fno-stack-protector -c tests/msipaper/copy.c -o "$out-copy.obj"
             libs+=("$out-copy.obj")
         fi
         for dll in "${dlls[@]}"; do
             libs+=("$out-$dll.lib")
             owner=$defs
-            if [[ $suite == msipaper && $dll == msi ]]; then owner=msipaper; fi
+            if [[ ($suite == msipaper || $suite == msiiconapp) && $dll == msi ]]; then owner=msipaper; fi
+            if [[ $suite == msiiconapp && ($dll == user32 || $dll == shell32) ]]; then owner=msiiconapp; fi
             if [[ $defs == gdiscale && $dll == kernel32 ]]; then owner=raster; fi
             llvm-dlltool -m "$m" -d "tests/$owner/$dll.def" -l "$out-$dll.lib"
         done

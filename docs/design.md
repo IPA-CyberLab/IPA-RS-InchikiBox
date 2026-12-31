@@ -4148,3 +4148,10 @@ Windows 11 26H2 日本語の Win64 ABI を対象に、2026-12-31 に以下を確
 - Win32 [ExtractIconExW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-extracticonexw) と [ExtractIconExA](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-extracticonexa)（2024-02-22 版）の個数照会、番号と負のリソース ID、大小の別配列、エラー時の `UINT_MAX` を実装した。対象は前節のデータ専用 PE と単一グループの ICO。画像に含まれる命令を実行する経路は設けない。
 - [LookupIconIdFromDirectoryEx](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-lookupiconidfromdirectoryex) の寸法選択を参考に、希望寸法に収まる最も近い画像を優先する。収まる候補がなければ寸法差が最小の画像を使う。色と AND マスクを同じ座標から最近傍で読み取る。大小の両方を指定した場合の返り値は作成したハンドル数とした。Windows の全ての選択規則や補間結果との一致は未確認。
 - [ファイル読み取り](../src/filelink.h) は通常の共有規則を適用する。画像では 2 KiB ずつ 2 枠で先読みする。個々の読み取り上限 12 回とセッション全体の上限を維持するため、範囲が離れすぎた画像は読めないことがある。[実装](../src/extracticon.h) は両出力を先に検査し、片方の作成やファイルのクローズで失敗した場合は予約を戻す。返却後は呼び出し元が [DestroyIcon](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-destroyicon) で解放する。
+
+### 保存したショートカットの図柄でメモ帳を開く
+
+- 2026-12-31、[Shortcut 表](https://learn.microsoft.com/en-us/windows/win32/msi/shortcut-table)、[Icon 表](https://learn.microsoft.com/en-us/windows/win32/msi/icon-table)（Windows Installer、各 2021-01-07 版）、[IShellLinkW::GetIconLocation](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ishelllinkw-geticonlocation)（2024-02-22 版）、[DrawIconEx](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-drawiconex)（2023-03-11 版）を参照。
+- [起動元 PE](../tests/msiiconapp/client.c) が `IPersistFile::Load` でメモ帳のリンクを開き、登録済みの画像パスと番号を照会する。画像の取得に失敗した場合は「再読込」を表示する。画像ハンドルは F5 で更新する前と終了時に破棄する。取得はファイル仲介のあるシェル側から呼び、描画は既存の GDI と USER32 に任せる。画像に含まれるパスをホストのファイル名として使わない。
+- 新しい MSI は既存のメモ帳と同じ ProductCode、別の PackageCode を持つ自作の試験用媒体。対象を新規導入、指定した媒体の完全削除、同じ媒体の再導入に限定する。既存のメモ帳の上書き更新は未実装。アプリの PE は [既存のもの](../tests/notedesk/SHA256SUMS) をそのまま使う。
+- 画像を保持した削除要求は仲介側で拒否し、ボリューム全体のハッシュを比較する。削除後の検査には [読取専用の照会 PE](../tests/installstate) を使う。保守用 PE のディレクトリ属性照会は読取専用モードの許可範囲外のため、登録状態と個々のファイルを別々に照会する。

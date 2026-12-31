@@ -287,6 +287,10 @@ static void gateway(void) {
         reg[0] = shell_path_call(id, a);
         break;
     case ShellCall:
+        if (id == ApiExtractIconExW || id == ApiExtractIconExA) {
+            reg[0] = extract_icon_ex(a, id == ApiExtractIconExW);
+            break;
+        }
         if (id == ApiSHCreateMemStream) {
             reg[0] = shell_memory_stream(a[0], a[1]);
             break;

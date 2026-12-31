@@ -1,0 +1,62 @@
+#!/bin/bash
+# Cross-check every saved measurement against the same approved package,
+# its embedded images and the two PEs on either side of the broker.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+awk -F '\t' '
+function fail(reason) {
+    print FILENAME ":" FNR ": " reason > "/dev/stderr"
+    bad=1
+    exit 1
+}
+BEGIN {
+    env["local"]="gvisor:x86_64"
+    env["163735141417"]="actions:x86_64"
+    env["163735141333"]="actions:aarch64"
+    opposite["aarch64"]="x86_64"
+    opposite["x86_64"]="aarch64"
+}
+NF==1 {
+    split($0, a, /  /)
+    split(a[2], b, /[.\/]/)
+    if (FILENAME==ARGV[1]) msi[b[1]]=a[1]
+    if (FILENAME==ARGV[2]) image[b[1]]=a[1]
+    if (FILENAME==ARGV[3] && b[2]=="job") job[b[1]]=a[1]
+    if (FILENAME==ARGV[4]) setup[b[1]]=a[1]
+    if (FILENAME==ARGV[5]) query[b[1]]=a[1]
+    if (FILENAME==ARGV[6]) system_pe[b[1]]=a[1]
+    if (FILENAME==ARGV[7]) fail("record")
+    next
+}
+FNR==1 {
+    if ($0!="commit\tenvironment\tjob\thost\tpackage\tpartner\tphase\tmsi_sha256\timage_sha256\tservice_sha256\tlauncher_sha256\tpeer_sha256\tstdout\trc\telapsed_ns\tmaxrss_kib\tcpu_us") fail("header")
+    next
+}
+{
+    if(NF!=17 || $1!="98020334fe7fc464b438afb65bcb354b9bbd9821") fail("revision")
+    if(!($3 in env) || env[$3]!=$2 ":" $4 || !($5 in opposite) || opposite[$5]!=$6) fail("host or pair")
+    if($7!~/^(install|boot-1|boot-2)$/ || seen[$3,$5,$7]++) fail("phase or duplicate")
+    if($8!=msi[$5] || $9!=image[$5] || $10!=job[$5]) fail("package or input")
+    fresh=($7=="install")
+    if($11!=(fresh?setup[$5]:query[$6]) || $12!=(fresh?system_pe[$6]:job[$5])) fail("client or peer")
+    if($13!=(fresh?"MsiInstallProduct=0":"DRIBoxTest-F64A19D5 state 4\\nPSX") || $14!~/^0$/) fail("guest result")
+    if($15!~/^[1-9][0-9]*$/ || ($16!="" && $16!~/^[1-9][0-9]*$/) || $17!~/^[0-9]+$/) fail("measurement")
+    key=$2 " " $4 " " (fresh?"install":"boot")
+    if(!n[key] || $15+0<low[key]) low[key]=$15+0
+    if($15+0>high[key]) high[key]=$15+0
+    if($16!="" && $16+0>rss[key]) rss[key]=$16+0
+    n[key]++
+    rows++
+}
+END {
+    if(bad)exit 1
+    if(rows!=18)fail("expected 18 package trials")
+    for(k in n) {
+        printf "%s n=%d %.3f..%.3f ms",k,n[k],low[k]/1000000,high[k]/1000000
+        if(k in rss)printf " peak %d KiB",rss[k]
+        print ""
+    }
+}
+' tests/msibadge/{PACKAGES.sha256,SHA256SUMS} tests/{services,msisetup,scquery}/SHA256SUMS \
+    guest/system/SHA256SUMS docs/badge-98020334.tsv | sort

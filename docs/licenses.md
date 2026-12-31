@@ -1457,3 +1457,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。`tests/msibadge` の C ソース、独自の 2 サイズの図柄、RC 宣言、アイコン用 PE、MSI 作成処理、検査処理、`tests/msibadgelink` と装置の集計は自作 MIT。[生成手順](../tools/msibadge-probe) は既審査の LLVM 18.1.3 で自作の画像だけをリソース化し、`/noentry /nodefaultlib` で結合した。両ファイルともインポート、入力ライブラリ、CRT、実行コードなし。SDK 標準画像や外部素材は含まない。ソースと試験 PE はリポジトリ、MSI は試験時の生成物に限定し、運用用の配布物への追加はない。既存サービス PE、リンク読取用 PE の宣言と入力の SHA-256 も検査する。`docs/devices-91f9a158.tsv` は自作プログラムの実測値。
 
 2026-12-31。`src/extracticon.h`、`tests/iconextract`、`tests/iconlimit` は自作 MIT。既審査の LLVM 18.1.3 と手書きのインポート宣言だけで CRT なしの比較用 PE を生成した。画像は既存の自作 MSI 用入力をそのまま利用する。試験プログラムはリポジトリ限定。外部の画像、変換ライブラリ、DLL、SDK のコードは追加していない。
+
+2026-12-31。`tests/msiiconapp`、`tests/msiiconremove`、`tests/iconslots` と計測検査は自作 MIT。既審査の LLVM 18.1.3 で自作宣言と自作の ARM64 用コピー処理を使用した。両 ISA の実インポートは起動元 48、削除処理 16、配列の比較用 9。外部ライブラリ、SDK、CRT は組み込まない。MSI 内の画像とメモ帳は既存の自作成果物。これらの MSI は試験時にのみ生成する。比較用 PE とハッシュはリポジトリに収録した。`tests/iconextract/windows.txt` と `docs/badge-98020334.tsv` は自作 PE の観測値。

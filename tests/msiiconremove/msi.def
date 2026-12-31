@@ -1,0 +1,10 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiConfigureProductA
+MsiConfigureProductExA
+MsiConfigureProductExW
+MsiConfigureProductW
+MsiEnumProductsA
+MsiEnumProductsW
+MsiQueryProductStateW
+MsiSetInternalUI

@@ -17,7 +17,9 @@ typedef struct {
     U (*arguments)(DeskLink *, W *, int);
     void *other[3];
     U (*show)(DeskLink *, int *);
-    void *properties[5];
+    void *set_show;
+    U (*icon)(DeskLink *, W *, int, int *);
+    void *properties[3];
     U (*set_path)(DeskLink *, const W *);
 } DeskLinkTable;
 struct DeskLink {
@@ -43,7 +45,8 @@ typedef struct {
     U key;
     H icon, process;
 } DeskOpen;
-_Static_assert(sizeof(DeskOpen) == 112 && __builtin_offsetof(DeskLinkTable, set_path) == 160 &&
+_Static_assert(sizeof(DeskOpen) == 112 && __builtin_offsetof(DeskLinkTable, icon) == 128 &&
+                   __builtin_offsetof(DeskLinkTable, set_path) == 160 &&
                    __builtin_offsetof(DeskFileTable, load) == 40,
                "Windows Shell Link ABI");
 API U CoInitializeEx(H, U);

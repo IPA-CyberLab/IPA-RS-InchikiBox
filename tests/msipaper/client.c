@@ -46,6 +46,23 @@ static int inspect(const W *name) {
     size_text[places + 2] = 0;
     return 1;
 }
+#ifdef LINK_PICTURE
+API U ExtractIconExW(const W *, int, H *, H *, U);
+API int DestroyIcon(H);
+API int DrawIconEx(H, int, int, H, int, int, U, H, U);
+static H image;
+static void clear_picture(void) {
+    if (image)
+        CHECK(DestroyIcon(image), 30);
+    image = 0;
+}
+static int read_picture(DeskLink *link) {
+    W location[260];
+    int index;
+    return !link->v->icon(link, location, COUNT(location), &index) && location[0] &&
+           ExtractIconExW(location, index, &image, 0, 1) == 1 && image;
+}
+#endif
 static int read_entry(void) {
     static const DeskId cls = {0x21401, 0x46000000000000c0ull},
                         wide_id = {0x214f9, 0x46000000000000c0ull},
@@ -69,7 +86,11 @@ static int read_entry(void) {
                 do {
                     file[i] = leaf[i];
                 } while (leaf[i++]);
+#ifdef LINK_PICTURE
+                ok = read_picture(link);
+#else
                 ok = 1;
+#endif
             }
         }
         f->v->release(f);
@@ -78,6 +99,9 @@ static int read_entry(void) {
     return ok;
 }
 static int load(void) {
+#ifdef LINK_PICTURE
+    clear_picture();
+#endif
     W key[39];
     U n = COUNT(title), v = COUNT(version);
     if (MsiEnumProductsW(0, key) || MsiQueryProductStateW(key) != 5 ||
@@ -88,6 +112,9 @@ static int load(void) {
 }
 
 static void notebook(H dc, int x, int y) {
+#ifdef LINK_PICTURE
+    CHECK(DrawIconEx(dc, x + 3, y + 5, image, 32, 32, 0, 0, 3), 31);
+#else
     block(dc, x + 5, y + 4, 38, 42, 0x9dd3c4);
     block(dc, x, y, 39, 42, green);
     block(dc, x + 6, y + 4, 29, 34, paper);
@@ -96,6 +123,7 @@ static void notebook(H dc, int x, int y) {
         block(dc, x + 11, y + 10 + j * 7, j == 2 ? 11 : 19, 2, 0x44877c);
     }
     block(dc, x + 27, y + 29, 5, 9, 0xf6b55e);
+#endif
 }
 static void paint(H dc, Rect r) {
     int x = (r.right - 212) / 2, y = (r.bottom - 313) / 2;
@@ -185,6 +213,9 @@ static void setup(void) {
     CHECK(wake, 23);
 }
 static void finish(void) {
+#ifdef LINK_PICTURE
+    clear_picture();
+#endif
     if (process) {
         U code;
         CHECK(!WaitForSingleObject(process, 4000) && GetExitCodeProcess(process, &code) &&
