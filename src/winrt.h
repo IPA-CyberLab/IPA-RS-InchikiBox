@@ -75,12 +75,14 @@ static const RtClass rt_classes[RtTypes] = {
 #undef RT_ACTIVATION
 #undef RT_NAME
 typedef struct {
-    unsigned refs, type;
+    unsigned refs, type, holds;
     u16 faces[RtFaces], peer;
     union {
         struct {
             u64 data;
             u32 capacity, length;
+            u16 parent;
+            u8 closing;
         } buffer;
         struct {
             u8 data[16];
@@ -167,7 +169,7 @@ typedef struct {
     u16 index[ComObjectCount];
 } RtPending;
 static void rt_drop(RtObject *object, RtPending *dead) {
-    if (!object->refs)
+    if (object->refs <= object->holds)
         fail("WinRT reference underflow", object->faces[0]);
     if (!--object->refs) {
         if (dead->count == ComObjectCount)
@@ -328,6 +330,8 @@ static u32 rt_weak(RtObject *object, unsigned kind, const u64 *a) {
 }
 static u32 rt_method(ComObject *o, unsigned slot, const u64 *a) {
     RtObject *object = rt_objects + o->principal;
+    if (!object->refs)
+        fail("WinRT object released during callback", a[0]);
     const RtClass *c = rt_classes + object->type;
     if (slot == 0) {
         if (!a[1] || !a[2])

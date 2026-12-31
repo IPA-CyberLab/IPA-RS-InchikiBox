@@ -4607,3 +4607,11 @@ Windows 参照側の `msiattrset` は、試験用の親が空の専用ディレ�
 [GetInt32](https://learn.microsoft.com/en-us/uwp/api/windows.foundation.ipropertyvalue.getint32?view=winrt-26100)、[GetUInt64](https://learn.microsoft.com/en-us/uwp/api/windows.foundation.ipropertyvalue.getuint64?view=winrt-26100)、[IsNumericScalar](https://learn.microsoft.com/en-us/uwp/api/windows.foundation.ipropertyvalue.isnumericscalar?view=winrt-26100) を確認した。Windows Server 2025 の実測で数値間の変換ができる場合でも、組み込みの型付き参照は IsNumericScalar の出力が偽で、後続バイトは保たれた。変換できるかどうかをこの値で判定せず、元と先の型で決める。符号と幅を変えるときは符号なしの絶対値で先に範囲を確認し、浮動小数点では既存の命令実装で用いる演算を利用する。要素ごとの検査に失敗した配列を部分的に返さない。
 
 [同一 x64 PE の比較結果](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52979973979/job/164036462699) では、小数部のある値から整数への取得と、下位ビットが失われる整数から浮動小数点への取得で `0x8002000A`。丸めて結果を返すと不一致になる。変換中の例外フラグを使って精度の低下を検出し、ゲストの演算状態は呼び出し前に戻す。型不一致とオーバーフローでは出力先の型の幅だけゼロを書いた。`IReference` と `IReferenceArray` は Int32 のクラス名を照合済み。他の型名は同じ形式で組み立て、順次試験する。
+
+## MemoryBuffer を閉じる際の通知
+
+2026-12-31。WinRT 26100 版の [IMemoryBufferReference.Closed](https://learn.microsoft.com/en-us/uwp/api/windows.foundation.imemorybufferreference.closed?view=winrt-26100)、[MemoryBuffer.Close](https://learn.microsoft.com/en-us/uwp/api/windows.foundation.memorybuffer.close?view=winrt-26100)、[TypedEventHandler](https://learn.microsoft.com/en-us/uwp/api/windows.foundation.typedeventhandler-2?view=winrt-26100)、[登録識別子](https://learn.microsoft.com/en-us/uwp/cpp-ref-for-winrt/event-token) と [Microsoft 公開ヘッダーの型識別子](https://github.com/microsoft/win32metadata/blob/5a6e088a7e520ebb6688e2fb98dddd1e293c52fc/generation/WinSDK/RecompiledIdlHeaders/winrt/windows.foundation.h#L762) を参照した。
+
+親を閉じたとき、参照からまだ内容を取得できるうちにゲストの Invoke を呼ぶ。登録中はゲストの AddRef と Release で受信側を保持する。処理中の登録を表から外してから呼び出し、再入時に解除された登録や解放中の参照を呼ばない。登録番号は作業プロセス内で再利用せず、メモリ位置を含めない。既存のインタープリターを経由し、ホストから PE 内を直接実行しない。
+
+受信側を保持する枠は作業プロセス単位で 256。スレッド間のマーシャリングは未実装。別スレッドで登録済みの通知の解除や Close が必要な場合は `RPC_E_WRONG_THREAD`、戻り値のない最終解放なら診断停止。親の最終解放時の通知と複数の参照間の順序は比較待ち。参照を明示的に閉じる処理、親を閉じる処理、最後の外部参照を解放する処理を分けて測る。

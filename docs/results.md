@@ -5454,3 +5454,7 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 `winnum` は成功 39 件、オーバーフロー 65 件、型不一致 6 件。初版の変換では 25 件の戻り値が異なり、失敗時の書き込みを含めると 71 件で相違した。精度を失う変換と失敗時の初期化を修正した。[単体試験](../tests/numberbox.c) は 8 ビット、16 ビットの全入力、32 ビット、64 ビットの境界付近の整数を 7 種の整数に変換し（重複を含め 930,048 回）、128 ビット演算で別に計算した結果と照合。浮動小数点の精度、非数、無限大とゲストの状態保存も両命令セットの設定で確認。
 
 [winmemory](../tests/winmemory/runtime.txt) の 28 項目と [winweak](../tests/winweak/runtime.txt) の 17 項目は手元の両 PE で一致。共有した内容の変更、独立したコピー、二重の Close、弱い参照が 600 回の再割り当て中に別の値を指さないことを確認。`winbuffer` は以前の x64 PE の Windows 記録 27 項目に一致し、実装固有の上限試験を更新した。新しい PE の Windows 実行、日本語の対象ビルドと物理機は未検証。`b02da5e8` の [Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52979973979/job/164036462780) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52979973979/job/164036462399) の CI は両方成功した。
+
+## MemoryBuffer の通知、解除と解放
+
+2026-12-31。手元の Linux x86-64 で `tools/host x86_64 && tests/com-apartments`。[winclose](../tests/winclose/SHA256SUMS) は実装前の両 PE とも登録時に終了 30。追加後は両方が終了 0 となり [38 項目](../tests/winclose/runtime.txt) が一致した。親を閉じる前に解除した 2 番は呼ばれず、通知時に送信元の一致、ゲストのスレッド、保持中の参照と内容を確認した。実装固有の [winrevoke](../tests/winrevoke/client.c) は登録枠を使い切った後の回復と古い登録番号の無効化を確認。通知中の解除と最後の参照の解放を交互に計 100 回試し、開始前後に 256 枠ずつ利用できた。こちらは参照 Windows の合否に含めない。通知順の Windows 照合は未実施。

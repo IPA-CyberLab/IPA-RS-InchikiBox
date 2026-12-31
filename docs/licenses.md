@@ -1613,3 +1613,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。WinRT の型別の参照、数値比較、`winref` と `winnum` は自作 MIT。Microsoft の公開資料と投影では型の署名、IID、メソッドの ABI を確認した。Rust の実装や生成ヘッダーを取り込んでいない。`tools/winrt-iids.cjs` は既に監査した Node.js 24.21.0 と内蔵 node:crypto を開発側の UUID 生成と CI 照合にだけ使う。`src/winids.inc` に残るのは数値定数。ランタイムや顧客配布物への Node.js、OpenSSL の追加はない。既存 LLVM 18.1.3 で生成した両 ISA の自作 PE は CRT なし、インポートはそれぞれ自作宣言の 12 個と 11 個のみ。
 
 2026-12-31。MemoryBuffer、弱い参照、数値の変換、`tests/numberbox.c`、`winmemory` と `winweak` は自作 MIT。公開 IDL とヘッダーは識別子・型・引数順の確認だけに使用。ソース、宣言の断片、Windows 本体のコードは収録しない。自作の浮動小数点演算とヒープを再使用した。確認済みのビルド専用 LLVM 18.1.3 で各 PE を生成し、x64 と ARM64 のインポートは両試験とも 11 個、容量試験を更新した `winbuffer` は 18 個。CRT、依存追加、外部配布範囲の変更はない。
+
+2026-12-31。WinRT の通知処理、`winmemory/api.h`、`winclose`、`winrevoke` は自作 MIT。公開仕様から確認した引数の並びと型識別子に基づき、試験側も独立した C の宣言を使用。既存の LLVM 18.1.3 による CRT なしの試験 PE 2 組で、両 CPU とも通知試験のインポート 12 件、実装上限の試験 10 件を .def と照合した。SDK、外部ライブラリ、配布用資産の追加なし。

@@ -1,6 +1,7 @@
 // Storage is distinct from the COM identities which keep it alive. Each
 // open buffer or reference holds one share, irrespective of its views.
 enum { RtClosed = 0x80000013u };
+#include "winclose.h"
 static Block *rt_buffer_block(u64 handle) {
     Block *block = by_handle(handle);
     if (!block || block->kind != WinRtBuffer || !block->rt_refs)
@@ -10,6 +11,12 @@ static Block *rt_buffer_block(u64 handle) {
 static void rt_buffer_destroy(RtObject *object) {
     if (!object->buffer.data)
         return;
+    if (object->type == RtMemory || object->type == RtMemRef) {
+        if (rt_close_thread(object))
+            fail("WinRT final release across callback threads", object->faces[0]);
+        object->buffer.closing = 1;
+        rt_drain(object);
+    }
     Block *b = rt_buffer_block(object->buffer.data);
     if (!--b->rt_refs)
         discard(b);
@@ -45,7 +52,7 @@ static u32 rt_buffer_share(unsigned type, RtObject *source, u64 out) {
     if (!out)
         return ComPointer;
     save(out, 8, 0);
-    if (!source->buffer.data)
+    if (!source->buffer.data || source->buffer.closing)
         return RtClosed;
     Block *block = rt_buffer_block(source->buffer.data);
     if (block->rt_refs == ~0u)
@@ -54,6 +61,8 @@ static u32 rt_buffer_share(unsigned type, RtObject *source, u64 out) {
     if (!object)
         return ComNoMemory;
     ++block->rt_refs;
+    if (type == RtMemRef)
+        object->buffer.parent = source->faces[0];
     object->buffer.data = source->buffer.data;
     object->buffer.capacity = source->buffer.capacity;
     save(out, 8, rt_address(object, 0));
@@ -84,11 +93,18 @@ static u32 rt_buffer_method(RtObject *b, unsigned kind, unsigned slot, const u64
     if (kind == MemoryKind)
         return rt_buffer_share(RtMemRef, b, a[1]);
     if (kind == ClosableKind) {
+        if (b->buffer.closing || !b->buffer.data)
+            return 0;
+        u32 status = rt_close_thread(b);
+        if (status)
+            return status;
+        rt_hold(b);
         rt_buffer_destroy(b);
+        rt_unhold(b);
         return 0;
     }
     if (kind == MemoryReferenceKind && slot != 6)
-        return ComNotImplemented; // Closed event callbacks need an apartment dispatcher.
+        return slot == 7 ? rt_subscribe(b, a[1], a[2]) : rt_unsubscribe(b, a[1]);
     if (kind == MemoryBytesKind) {
         if (!a[1] || !a[2])
             return ComPointer;
