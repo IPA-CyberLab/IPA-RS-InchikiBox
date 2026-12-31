@@ -40,6 +40,7 @@ static void amd(u64 value, unsigned len) {
 #include "lanes/unit.h"
 #include "lanewidth/unit.h"
 #include "lanemove/unit.h"
+#include "laneround/unit.h"
 static void bit_selection(void) {
     // 14000114c in nchitmain/aarch64.exe: BSL v1.8b,v2.8b,v3.8b.
     encode(vectors[1], 8, 0x00000000fffffffful);
@@ -415,6 +416,10 @@ static void single_structures(void) {
 }
 static void denied(char test) {
     switch (test) {
+    case 't':
+        rejected = reg[0] = STACK + 4;
+        amd(0x0000083a0f66ul, 6); // unaligned packed ROUNDPS
+        break;
     case 'w':
         rejected = 0;
         amd(0x0000c50f66ul, 5); // the old PEXTRW cannot write memory
@@ -553,5 +558,7 @@ void boot(long *args) {
     element_bytes();
     element_mask();
     element_bounds();
+    round_lanes();
+    round_bounds();
     quit(0);
 }

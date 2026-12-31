@@ -20,7 +20,7 @@ typedef struct {
 } Real;
 enum { FpAdd, FpSub, FpMul, FpDiv, FpMin, FpMax, FpMinNumber, FpMaxNumber };
 enum { FpEqual, FpLess, FpGreater, FpUnordered };
-static Real unpack_fp(const Format *f, u64 bits) {
+static Real unpack_operand(const Format *f, u64 bits, int report_denormal) {
     u64 hidden = 1ul << f->fraction;
     unsigned exponent = (bits & f->inf) >> f->fraction;
     u64 fraction = bits & (hidden - 1);
@@ -30,11 +30,14 @@ static Real unpack_fp(const Format *f, u64 bits) {
             fraction = 0;
             if (arm)
                 fp_status(FpDenormal);
-        } else if (!arm)
+        } else if (!arm && report_denormal)
             fp_status(FpDenormal);
     }
     int scale = (int)(exponent ? exponent : 1) - f->bias - (int)f->fraction;
     return (Real){bits, fraction | (exponent ? hidden : 0), scale, !!(bits & f->sign)};
+}
+static Real unpack_fp(const Format *f, u64 bits) {
+    return unpack_operand(f, bits, 1);
 }
 static int fp_nan(const Format *f, Real x) {
     return (x.bits & (f->sign - 1)) > f->inf;
@@ -299,7 +302,9 @@ static u64 fp_to_integer(unsigned width, unsigned bytes, int unsig, u64 bits, un
 }
 static u64 fp_integral(unsigned width, u64 bits, unsigned mode, int exact) {
     const Format *f = format(width);
-    Real a = unpack_fp(f, bits);
+    // SSE4.1 ROUND* honors DAZ but never raises the denormal operand flag.
+    // ARM's input denormal flag under FZ is independent of that rule.
+    Real a = unpack_operand(f, bits, 0);
     if (fp_nan(f, a))
         return propagate_nan(f, a, a);
     if (a.scale >= 0 || !a.significand || fp_infinite(f, a))

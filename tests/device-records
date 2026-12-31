@@ -13,11 +13,15 @@ function fail(reason) {
 BEGIN {
     legacy="91f9a1582e2394dcda58fbd9371b93c4067e9ef0"
     live="e9a148714d270ac33f7522902e390281ef26aa0a"
-    env[legacy,"local"]=env[live,"local"]="gvisor:x86_64"
+    ids="28d1f01040958c619775599c8e67d7f4a65875c2"
+    env[legacy,"local"]=env[live,"local"]=env[ids,"local"]="gvisor:x86_64"
     env[legacy,"163718350060"]="actions:x86_64"
     env[legacy,"163718350081"]="actions:aarch64"
     env[live,"163789932049"]="actions:x86_64"
     env[live,"163789931663"]="actions:aarch64"
+    env[ids,"163829580814"]="actions:x86_64"
+    env[ids,"163829580715"]="actions:aarch64"
+    driver["cfgids"]=driver["setupedit"]="pnp"
     driver["setupdev"]=driver["pnp"]="pnp"
     driver["devprops"]="propdriver"
     driver["devkeys"]="keydriver"
@@ -33,13 +37,14 @@ FILENAME~/\/SHA256SUMS$/ {
     next
 }
 FNR==1 {
-    expected=(FILENAME=="docs/devices-91f9a158.tsv" ? legacy : live)
+    expected=(FILENAME=="docs/devices-91f9a158.tsv" ? legacy : FILENAME=="docs/devices-e9a14871.tsv" ? live : ids)
     if ($0!="commit\tenvironment\tjob\thost\tclient\tguest\tsys\tpe_sha256\tsys_sha256\tstdout\trc\telapsed_ns\tmaxrss_kib\tcpu_us") fail("header")
     next
 }
 {
     if(NF!=14 || $1!=expected) fail("revision")
     if(!(($1,$3) in env) || env[$1,$3]!=$2 ":" $4 || !($6 in arch) || !($7 in arch)) fail("architecture or job")
+    if ($1!=ids && ($5=="cfgids" || $5=="setupedit")) fail("client absent in revision")
     if (!($5 in driver) || ($1==legacy && driver[$5]!="pnp")) fail("unknown client")
     if (!(($5,$6) in client) || $8!=client[$5,$6] ||
         !((driver[$5],$7) in sys) || $9!=sys[driver[$5],$7]) fail("guest PE or driver")
@@ -55,7 +60,7 @@ FNR==1 {
 }
 END {
     if(bad)exit 1
-    if(rows[legacy]!=24 || rows[live]!=60)fail("expected 24 and 60 device trials")
+    if(rows[legacy]!=24 || rows[live]!=60 || rows[ids]!=84)fail("expected 24, 60 and 84 device trials")
     for(k in n) {
         if(n[k]!=4)fail("missing ISA pair")
         printf "%s %.3f..%.3f ms",k,low[k]/1000000,high[k]/1000000
@@ -63,5 +68,5 @@ END {
         print ""
     }
 }
-' tests/{pnp,setupdev,devprops,propdriver,devkeys,keydriver,ifacekeys,ifacedriver}/SHA256SUMS \
-    docs/devices-{91f9a158,e9a14871}.tsv | sort
+' tests/{pnp,setupdev,devprops,propdriver,devkeys,keydriver,ifacekeys,ifacedriver,cfgids,setupedit}/SHA256SUMS \
+    docs/devices-{91f9a158,e9a14871,28d1f010}.tsv | sort

@@ -1521,3 +1521,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 この版の Linux 試験用 RDP キットに限り、両 CPU の管理用 PE と既存の nodedriver SYS およびハッシュ一覧を同梱する。従来のリポジトリ内試験用から配布範囲を拡張した。通常 OCI と Windows 接続用キットには 4 本とも入れない。Windows 起動用 PowerShell の許可名を更新し、検査用の固定 SHA-256 も両方更新した。既存の Node.js は管理側で別途準備する。
 
 2026-12-31。`tools/tenant-plan` の inventory で、既に審査した自作 MIT の管理アプリと nodedriver を両 ISA ごとにサーバー側の試験用 ConfigMap に収録する。OCI 本体への組み込みはない。画面の照合値は自作の PE とフォントによる描画から生成。設定出力、検査と計測に使うシェル、awk、C、Node.js の追加コードも自作 MIT。実行・配布に新しい第三者部品はない。
+
+2026-12-31。ROUNDPS・ROUNDPD・ROUNDSS・ROUNDSD の実装、`tests/laneround` の両アセンブリ、awk の検査と固定データは自作 MIT。既存の `tests/lanes/client.c` と審査済みの LLVM 18.1.3 の clang、llvm-dlltool、lld-link で生成した。CRT なし。両 PE のインポートは KERNEL32 の ExitProcess、GetStdHandle、ReadFile、WriteFile だけ。試験用のリポジトリ成果物と CI で使用する。手引書や命令表のコードの取り込み、同梱物や依存の追加はない。

@@ -18,7 +18,7 @@ static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex
     int load_v = 0, store_v = 0, aligned = 1, scalar = 0, shuffle = 0;
     int high = 0, unpack = 0, mask = 0;
     unsigned third = 0, operand_bytes = 16;
-    enum { Basic, Narrow, Product, Shift, Supplemental, Integer41 } special = Basic;
+    enum { Basic, Narrow, Product, Shift, Supplemental, Integer41, Round41 } special = Basic;
     if ((!prefix || prefix == 0x66) && (op == 0xc6 || op == 0x50 || op == 0x14 || op == 0x15)) {
         width = prefix ? 8 : 4;
         shuffle = op == 0xc6;
@@ -42,6 +42,13 @@ static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex
         case 0x38:
         case 0x3a:
             third = FETCH(1);
+            if (op == 0x3a && third >= 8 && third <= 11) {
+                special = Round41;
+                width = third & 1 ? 8 : 4;
+                aligned = third < 10;
+                operand_bytes = aligned ? 16 : width;
+                break;
+            }
             if (op == 0x3a &&
                 ((third >= 0x14 && third <= 0x17) || (third >= 0x20 && third <= 0x22))) {
                 sse_element(view, third, rex);
@@ -194,7 +201,7 @@ static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex
     modrm(view, byte, rex, &other);
     if (pending_trap)
         return;
-    unsigned order = shuffle ? FETCH(1) : 0;
+    unsigned order = (shuffle || special == Round41) ? FETCH(1) : 0;
     if (other.rip)
         other.addr += pc;
     if (scalar) {
@@ -219,7 +226,13 @@ static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex
         return;
     if (special == Supplemental)
         ssse3(xmm, v, third, order);
-    else if (special == Integer41)
+    else if (special == Round41) {
+        unsigned mode = order & 4 ? fp_rounding() : order & 3;
+        for (unsigned i = 0; i < operand_bytes; i += width) {
+            u64 value = fp_integral(width, decode(v + i, width), mode, !(order & 8));
+            encode(xmm + i, width, value);
+        }
+    } else if (special == Integer41)
         sse41_integer(xmm, v, third);
     else if (special == Shift)
         sse_shift(xmm, 1u << (op & 3), ((op >> 4) - 12) * 2, decode(v, 8));

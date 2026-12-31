@@ -4983,3 +4983,24 @@ RDP の inventory と inventoryarm は各 4 起動。初回の保存、削除の
 `tools/rdp-profile` の inventory と inventoryarm で、同時数 1・2・4、各 32 操作の計 448 操作を照合した。[追加の画面ハッシュ](../tests/inventory/steps.sha256) は各 ISA で管理番号 42 から 45 の入力、保存、加算、復元、削除確認の 5 場面を独立に採取したもの。
 
 [28d1f010 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52917540082/job/163829580734) は [cfgempty](../tests/cfgempty/runtime.txt) の 12 組が一致した。参照試験でこの一致を必須にする。日本語版 Windows 11 実機との比較は未検証。
+
+### 丸め命令とメモリの境界
+
+2026-12-31。手元の Linux x64 で [x64 と ARM64 の PE](../tests/laneround/SHA256SUMS) を実行した。修正前の x64 は `0x140001157` の ROUNDPS で停止、ARM64 は 2,944 バイトを返した。修正後は `tests/pixels` で両方の PE が固定 1 入力とビルド後の乱数 16 入力について全 2,944 バイトで期待値と一致した。`pixelmix`、`lanes`、`lanewidth`、`lanemove` の回帰試験も通過。両ホストの ELF をビルドした。ARM64 ホストのローカル実行と日本語版 Windows 11 実機は未検証。
+
+`tests/packed.c` は 4 命令 × MXCSR 4 方向 × 即値 256 通りの組合せを検査した。別に負のゼロ、SNaN、例外抑制、既存フラグの保持、RIP 相対、末尾までの読み出し、領域外エラーで状態を更新しないこと、未整列パックの拒否を確認した。`floatops` と `ieee` も通過した。
+
+再現には `source tools/workspace-env` の後で `tools/host && tools/unit && tests/pixels --measure` を使う。固定入力の各行にコミット、ホスト、試験名、ゲスト、PE・入力・標準出力の SHA-256、終了コード、経過 ns、最大 RSS KiB、CPU µs を記録する。CLI 全体を計測し、取得できない最大 RSS は空欄。ゲストを生成する場合だけ、空の出力先に `tools/lanes-probe laneround` で各 ISA の PE を 1 回ずつ生成して検査する。
+
+### デバイス列挙とコンソールの照合
+
+[28d1f010 の 84 行](devices-28d1f010.tsv) を `tests/device-records` で検証した。手元の Linux x64 と [Linux x64・ARM64 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52917540082) の各環境で、7 種の自作アプリをアプリと SYS の全 4 組で実行。空の stdout、終了コード 0、ビルド済みの同一 PE と SYS のハッシュを確認した。
+
+[ec498265](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52912298867) で [Linux 352 件](console-ec498265-linux.tsv) と [Windows 104 件](console-ec498265-windows.tsv) を照合し、共通入力の 208 組が一致した。Linux はインタープリターで各セル 88 件。括弧内は最大 RSS KiB、時間は CLI 実行の中央値。
+
+| CI ホスト | Windows x64 PE | Windows ARM64 PE |
+| --- | ---: | ---: |
+| Linux x64 | 0.731 ms (1488) | 0.724 ms (1464) |
+| Linux ARM64 | 1.306 ms (1560) | 1.294 ms (1532) |
+
+Windows は Server 2025 x64 と Windows 11 Enterprise ARM64 の補助比較。ベアメタル 4 セルと指定の日本語版の比較は未検証。再集計は `tools/console-summary "$(git rev-parse ec498265)" docs/console-ec498265-{linux,windows}.tsv`。

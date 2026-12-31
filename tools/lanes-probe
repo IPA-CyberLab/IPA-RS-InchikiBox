@@ -4,7 +4,7 @@ set -euo pipefail
 source tools/workspace-env
 tools/toolchain
 suite=${1:-lanes}
-case $suite in lanes|lanewidth|lanemove) ;; *) exit 2;; esac
+case $suite in lanes|lanewidth|lanemove|laneround) ;; *) exit 2;; esac
 out=build/$suite-probe
 mkdir "$out"
 for arch in x86_64 aarch64; do

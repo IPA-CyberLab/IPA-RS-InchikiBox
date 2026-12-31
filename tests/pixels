@@ -2,10 +2,20 @@
 set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
+measure=0
+if [[ $# == 1 && $1 == --measure ]]; then
+    tools/preflight build/measure
+    measure=1
+    host=$(uname -m)
+    commit=$(git rev-parse HEAD)
+elif (( $# )); then
+    echo 'usage: tests/pixels [--measure]' >&2
+    exit 2
+fi
 tools/preflight build/inchiki
 dir=$(mktemp -d)
 clean() {
-    for f in input expected result; do
+    for f in input expected result stats; do
         if [[ -f $dir/$f ]]; then unlink "$dir/$f"; fi
     done
     rmdir "$dir"
@@ -14,7 +24,8 @@ trap clean EXIT
 check_vectors() {
     local name=$1 bytes=$2 out=$3 iterations=$4 guest run
     local folder=tests/$name
-    local -a samples
+    local -a samples cmd
+    local ns rss cpu extra
     (cd "$folder" && sha256sum -c --quiet SHA256SUMS)
     mapfile -t samples <"$folder/vectors.txt"
     [[ ${#samples[@]} == 2 && ${#samples[0]} == $((2*bytes)) && ${#samples[1]} == $((2*out)) &&
@@ -28,12 +39,24 @@ check_vectors() {
         od -An -v -tu1 "$dir/input" | awk -f "$folder/expected.awk" >"$dir/expected"
         if ((!run)); then grep -Fxq "${samples[1]}" "$dir/expected"; fi
         for guest in x86_64 aarch64; do
-            if ! timeout 6 build/inchiki "$folder/$guest.exe" <"$dir/input" >"$dir/result" ||
+            cmd=(build/inchiki "$folder/$guest.exe")
+            if ((measure && !run)); then cmd=(build/measure "${cmd[@]}"); fi
+            if ! timeout 6 "${cmd[@]}" <"$dir/input" >"$dir/result" 2>"$dir/stats" ||
                 [[ $(stat -c%s "$dir/result") != "$out" ]] ||
                 ! od -An -v -tx1 "$dir/result" | tr -d ' \n' | grep -Fxf "$dir/expected" >/dev/null; then
+                cat "$dir/stats" >&2
                 echo "$guest $name failed in run $run. Input follows in hex." >&2
                 od -An -v -tx1 "$dir/input" >&2
                 exit 1
+            fi
+            if ((measure && !run)); then
+                read -r ns rss cpu extra <"$dir/stats"
+                [[ $ns =~ ^[1-9][0-9]*$ && $rss =~ ^[0-9]+$ && $cpu =~ ^[0-9]+$ && -z $extra ]]
+                if ((rss==0)); then rss=; fi
+                printf 'pixel-record\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t0\t%s\t%s\t%s\n' \
+                    "$commit" "$host" "$name" "$guest" "$(sha256sum "$folder/$guest.exe" | cut -d' ' -f1)" \
+                    "$(sha256sum "$dir/input" | cut -d' ' -f1)" "$(sha256sum "$dir/result" | cut -d' ' -f1)" \
+                    "$ns" "$rss" "$cpu"
             fi
         done
     done
@@ -43,3 +66,4 @@ check_vectors pixelmix 771 2313 9
 check_vectors lanes 256 2944 17
 check_vectors lanewidth 256 2944 17
 check_vectors lanemove 256 2944 17
+check_vectors laneround 256 2944 17
