@@ -1,6 +1,6 @@
 // PATHCCH uses 64-bit size_t counts including the terminator. Operate on
 // validated guest spans so a long input need not be copied to the stack.
-enum { CchInvalid = 0x80070057u, CchShort = 0x8007007au };
+enum { CchInvalid = 0x80070057u, CchShort = 0x8007007au, CchTooLong = 0x800700ceu };
 typedef struct {
     const u8 *data;
     unsigned n;
@@ -133,7 +133,8 @@ static u32 cch_extension(unsigned id, const u64 *a, CchText p) {
     }
     // Finding an extension is a read-only scan. Editing an ordinary
     // path has a separate length check (cchfile, cchrange).
-    if (p.n >= ShellPathLimit && !cch_prefix(p, u"\\\\?\\"))
+    int extended = cch_prefix(p, u"\\\\?\\");
+    if (p.n >= ShellPathLimit && !extended)
         return CchInvalid;
     if (id == ApiPathCchRemoveExtension) {
         if (start == p.n)
@@ -158,6 +159,8 @@ static u32 cch_extension(unsigned id, const u64 *a, CchText p) {
         return 0;
     }
     unsigned count = ext.n - skip;
+    if (!extended && start + 1 + count >= ShellPathLimit)
+        return CchTooLong;
     if (start + 1 + count >= a[1])
         return CchShort;
     u8 *out = access_at(a[0] + 2 * start, 2 * (count + 2), W);

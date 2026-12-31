@@ -337,3 +337,7 @@ Linux の配布物で `tools/rdp-start new journal`、Windows の起動補助で
 3. 次回は起動時に表示された `tools/rdp-start resume build/paper.XXXXXXXX` を使います。Windows 側からは `-Resume build/paper.XXXXXXXX` です。XXXXXXXX は保存先ごとに変わります。再開時には MSI を再実行しません。
 
 パッケージの保管枠は 4 MiB。管理側で指定した 1 件の製品とショートカットを使う動作試験です。ほかのインストーラーやユーザー指定の PE を受け取る機能、サービス登録とドライバーの検証は含みません。
+
+### オフラインで起動待ちと応答待ちを分ける
+
+[Windows 11 ARM64 での試験記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52862537803/job/163647445087) で PowerShell 5.1 の模擬応答が時間内に完了しなかった。どの段階で時間を要したか当該記録では分からない。[試験](../tests/rdp-control.ps1) では子プロセスが準備完了の 1 バイトを送るまで最長 60 秒、続く 4 行の読み取りには従来通り最長 20 秒を割り当て、所要時間を別々に出力する。準備前の EOF と別の値は拒否する。試験専用のバイトは実際の SSH 上には送らず、接続時の制限も変更しない。参照は .NET Framework 4.8.1 の [Stream.ReadAsync](https://learn.microsoft.com/en-us/dotnet/api/system.io.stream.readasync?view=netframework-4.8.1)、[Task.Wait](https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task.wait?view=netframework-4.8.1)、[Stopwatch](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.stopwatch?view=netframework-4.8.1)。

@@ -13,6 +13,10 @@ $trialCode = 'CODE ' + ('b' * 32)
 # as SSH. Send only fixed synthetic records, never a network address.
 if ($TestPipe) {
     $outgoing = [Console]::OpenStandardOutput()
+    # One test-only byte separates this host's process startup from
+    # delivery of the unchanged four records. Never sent over SSH.
+    $outgoing.WriteByte(6)
+    $outgoing.Flush()
     foreach ($part in 'RESUME tools/rdp-start resume build/diary.AbCd1234', $trialPin,
         "RDP $trialSocket", $trialCode) {
         $bytes = [Text.Encoding]::ASCII.GetBytes($part + [char]10)
@@ -22,6 +26,29 @@ if ($TestPipe) {
     }
     if ([Console]::In.Read() -ne -1) { throw 'Expected input shutdown' }
     return
+}
+function Wait-TrialPeer([IO.Stream]$Stream) {
+    $ready = [byte[]]::new(1)
+    $read = $Stream.ReadAsync($ready, 0, 1)
+    if (!$read.Wait(60000)) { throw 'Offline PowerShell peer startup timed out' }
+    if ($read.Result -ne 1 -or $ready[0] -ne 6) { throw 'Offline PowerShell peer not ready' }
+}
+foreach ($marker in -1, 5, 6) {
+    $mock = [IO.MemoryStream]::new()
+    if ($marker -ge 0) {
+        $mock.WriteByte($marker)
+        $mock.Position = 0
+    }
+    $accepted = $false
+    try {
+        Wait-TrialPeer $mock
+        $accepted = $true
+    } catch {
+        if ($_.Exception.Message -cne 'Offline PowerShell peer not ready') { throw }
+    } finally { $mock.Dispose() }
+    if ($accepted -ne ($marker -eq 6)) {
+        throw 'Offline readiness check'
+    }
 }
 function Get-TrialLines([string]$Name) {
     return @("RESUME tools/rdp-start resume $Name",$trialPin,"RDP $trialSocket",$trialCode,'') -join ([char]10)
@@ -122,9 +149,14 @@ foreach ($entry in 'notes','desk','desk720','diary','calendar','sticky','tray','
     $child.StartInfo.RedirectStandardOutput = $true
     $running = $false
     try {
+        $elapsed = [Diagnostics.Stopwatch]::StartNew()
         $running = $child.Start()
         if (!$running) { throw 'Offline stream peer could not start' }
+        Wait-TrialPeer $child.StandardOutput.BaseStream
+        $startup = $elapsed.ElapsedMilliseconds
+        $elapsed.Restart()
         $data = Read-InchikiStart $child.StandardOutput.BaseStream 20000
+        Write-Host "Offline PowerShell peer startup_ms=$startup handshake_ms=$($elapsed.ElapsedMilliseconds)"
         if ($data.Session -cne 'build/diary.AbCd1234' -or $data.Code -cne $trialCode -or $child.HasExited) {
             throw 'Offline stream handshake'
         }

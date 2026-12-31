@@ -4087,3 +4087,7 @@ Windows 11 日本語向けに [MS-SHLLINK 10.0（2025-11-21）の LinkInfo](http
 - 操作者は `--state-scope`、`--package-mib`、`--state` に続いて `--remove-application PACKAGE_GUID client.exe` で 1 プロセスを明示する。PackageCode は媒体の署名やハッシュの代用にはならない。独立に検証した自作物専用。仲介は照会用の操作と削除要求だけを受け付ける。通常のファイル変更、参照用の `--inspect-state` との併用、複数プロセスでの実行は許可しない。
 - [削除](../src/appremove.h) では製品コード、管理側の PackageCode、記録した ID、アーカイブの所属、ファイル種別、開いた参照の有無を最初に検査する。開かれたファイルがあれば、この試作では削除を中断して 1603 を返す。ゲスト側の再起動による後処理やロック解除は行わない。検査に通った後、アーカイブ内の静的なアプリ、リンク、キャッシュ、空になった所有ディレクトリと製品登録を一つの世代で保存する。利用者が作ったファイルは残す。ディスク上の旧世代やアーカイブの未参照バイトの消去は保証しない。
 - この方式は汎用の MSI 保守シーケンスの再評価、共有コンポーネントの参照数管理、複数製品の競合、実機の UI、ロールバック用のカスタムアクションには未対応。Windows で比較するのは関数の公開番号のみ。製品の変更試験は仮想ボリューム内に限定した。
+
+### PathCch の長さ判定を行う段階（2026-12-31）
+
+[PathCchAddExtension](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchaddextension) と [PathCchCanonicalizeEx](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchcanonicalizeex) の Win32 公開仕様に加え、cchrange で HRESULT の差を確認した。通常の 258、259 文字の入力に `.文` を加えると 0x800700CE、入力が既に 260 文字以上なら 0x80070057 となる。拡張子の検索は独立に扱う。正規化で拡張形式の出力を要求しない場合は作業領域でドライブと UNC の拡張接頭辞を通常表記にしてから長さを判定する。正規化された本文の違いも検出できるよう [cchforms](../tests/cchforms/client.c) は固定の 35 入力と連結 5 組を公開可能な文字だけに符号化する。

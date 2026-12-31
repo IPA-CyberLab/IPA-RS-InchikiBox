@@ -7,7 +7,6 @@ enum {
     CchKeep = 8,
     CchExtended = 16,
     CchTrailing = 32,
-    CchTooLong = 0x800700ceu,
     CchNoMemory = 0x8007000eu
 };
 static int cch_options(u32 flags) {
@@ -140,6 +139,19 @@ static u32 cch_build(unsigned id, const u64 *a, int alloc, u64 dest) {
     u32 status = cch_join(left, right, append, &joined);
     if (status)
         return status;
+    // Apply MAX_PATH to the canonical DOS or UNC spelling. Work only
+    // in the private copy. The extended output option retains its prefix.
+    if (!(flags & CchExtended) && cch_prefix(joined, u"\\\\?\\")) {
+        unsigned skip = 0;
+        if (cch_drive_at(joined, 4))
+            skip = 4;
+        else if (cch_prefix(joined, u"\\\\?\\UNC\\")) {
+            skip = 6;
+            text_work->paths.joined[skip] = '\\';
+        }
+        joined.data += 2 * skip;
+        joined.n -= skip;
+    }
     unsigned n;
     status = cch_reduce(joined, flags, &n);
     if (status)

@@ -4553,3 +4553,7 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 - スコープ不一致、PackageCode 不一致、対象外の製品、通常のディレクトリ変更、無効な引数、部分削除、開いたままの EXE またはキャッシュを含む拒否試験の前後でボリュームの SHA-256 は一致した。削除アクションのない従来の製品も変更されなかった。
 - [単体試験](../tests/removeunit.c) で 32 ビットを超える ID、配列の順序、ディレクトリの再作成、保持対象と所有情報の不一致、個数と整数の上限を確認した。`tools/host aarch64` はクロスビルド。物理機、対象 Windows での実際の削除、顧客間隔離は未検証。
 - [Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52872120763/job/163679907987) の同一 PE では [公開番号](../tests/msimaint/server.txt) を確認した。MsiConfigureProduct は A が 15、W が 16。Ex は A が 189、W が 190。同じジョブでパス関数の cchfile、cchroot、cchjoin、cchalloc の計 145 項目も一致した。
+
+### パス長と接頭辞の比較（2026-12-31）
+
+[自作 cchrange](../tests/cchrange/client.c) は相対、ドライブ、拡張ドライブ、UNC、拡張 UNC の 5 種類を、終端を除き 32、257、258、259、260、261、262、266、321 UTF-16 単位に調整する。拡張子の追加と結果の末尾、検索位置、改名、削除、末尾区切りの追加と削除、通常と拡張の正規化を比較した。[76b03fea の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52872120763/job/163679907987) で採録した [45 組の各 9 項目](../tests/cchrange/server.txt) に修正後の手元の Linux x86-64 で両 ISA の PE が一致した。`tests/native-entrypoints --pathcch` で再現する。文字列だけの試験で共有先や実ファイルへのアクセスはない。Windows 11 日本語版の判定は保留。

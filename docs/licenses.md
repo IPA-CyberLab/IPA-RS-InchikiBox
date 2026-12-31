@@ -1441,3 +1441,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。cchrange と msimaint は独自の比較試験で MIT。既審査の LLVM 18.1.3 と自作宣言を使い、各 ISA の実インポートを照合。Windows 上のモジュールから取り込むコードや素材はなく、新しい配布依存なし。
 
 2026-12-31。製品の所有記録と削除、msiremove、removeunit、msimaintapp の MSI 生成部分は自作 MIT。[既存の自作 PE](../tests/msilinkapp) を再コンパイルせずに同梱した。既審査の LLVM 18.1.3 と独自の宣言・DEF で削除元をビルドし、CRT の生成断片や追加の SDK ライブラリを使用していない。公開番号は自作の msimaint の測定値。依存追加なし。試験用 MSI と削除元を運用向け OCI には追加していない。
+
+2026-12-31。cchforms の両 ISA の自作 PE、cchrange で観測した数値、オフライン RDP 試験の計測は MIT。既審査の LLVM 18.1.3 と自作宣言を使い PE のインポートを照合した。Windows の PowerShell と .NET の既設機能は試験先で利用し、配布物には追加しない。参照 OS のコードとファイルは採取しない。

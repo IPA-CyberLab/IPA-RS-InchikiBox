@@ -113,9 +113,9 @@ observe() {
         grep -Fqx "$fields" "tests/$suite/$expected.txt"
     done
 }
-shell_paths() {
+path_records() {
     local suite guest out
-    for suite in pathslots shlparts; do
+    for suite in "$@"; do
         (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
         for guest in x86_64 aarch64; do
             out="build/$suite-$guest.txt"
@@ -124,7 +124,16 @@ shell_paths() {
             echo "$guest $suite matches the full Server path record"
         done
     done
+}
+shell_paths() {
+    local suite
+    path_records pathslots shlparts
     for suite in shltext shljoin shldirs shlcp; do observe "$suite" 96; done
+}
+cch_paths() {
+    local suite
+    path_records cchrange
+    for suite in cchfile cchroot cchjoin cchalloc; do observe "$suite" 96; done
 }
 # The Windows records retain unsuccessful conversions and output guards.
 # Allow quick reproduction of just these imports on either physical host.
@@ -134,7 +143,7 @@ usage() {
 }
 (( $# <= 1 )) || usage
 case ${1:-} in
-    --pathcch) observe cchfile 96; observe cchroot 96; observe cchjoin 96; observe cchalloc 96; exit 0 ;;
+    --pathcch) cch_paths; exit 0 ;;
     --shell-paths) shell_paths; exit 0 ;;
     --paths) observe longfile 96; observe findpaths 96; observe findjp 96; exit 0 ;;
     --streams) observe memstream 96; observe memseek 96; observe linkedit 96; exit 0 ;;
@@ -303,10 +312,7 @@ observe longfile 96
 observe findpaths 96
 observe findjp 96
 shell_paths
-observe cchfile 96
-observe cchroot 96
-observe cchjoin 96
-observe cchalloc 96
+cch_paths
 observe iconmono 96
 observe iconcolor 96
 observe iconplanes 96
