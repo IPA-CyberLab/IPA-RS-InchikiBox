@@ -16,9 +16,11 @@ static u32 cost_action(MsiPlan *p, unsigned action) {
     MsiSession *s = p->session;
     if (action != CostStart && s->cost_step + 1 != action)
         return 1627;
-    if (action == CostStart)
+    if (action == CostStart) {
+        memset(s->feature_attributes, 0, sizeof s->feature_attributes);
         s->cost_step = s->cost_size = s->cost_features = s->cost_enabled = s->cost_folders =
             s->changed_targets = 0;
+    }
     u32 status = cost_load(p);
     if (status)
         return status;

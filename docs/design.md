@@ -4481,3 +4481,9 @@ Kubernetes v1.38 向けに、通信モニターは 1 個の不変 [ConfigMap](ht
 ### RDP の差分画像で比較する範囲
 
 2026-12-31。[自作の転送形式](../src/updates.h) のコピー命令は直前の画像の同じ位置を参照する。デコーダーではコピー以外で更新した範囲の左右端を各行について保持し、画像全体の検証が終わってから送信側に渡す。全画面の再送、操作欄、遅延で中間の画像が省略された場合など、送信元と比較元の両方が一致しない限り全域を比較対象にする。比較範囲は RGB の画素単位で右端を含めず、従来の 8 画素ごとの比較単位に広げる。同値の再描画もあるため、その中で実際に異なる画素を調べる。[MS-RDPBCGR 63.0 TS_BITMAP_DATA](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/84a3d4d2-5523-4e49-9a48-33952c559485) の送信矩形は右端と下端を含む。クライアントの変更は不要。
+
+### 機能ごとの既定属性を変更する
+
+2026-12-31。Windows Installer 5.0 の [MsiSetFeatureAttributesW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msisetfeatureattributesw)、[MsiGetFeatureInfoW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetfeatureinfow) と [Feature 表](https://learn.microsoft.com/en-us/windows/win32/msi/feature-table) を参照。変更範囲は `CostInitialize` の後から `CostFinalize` の前まで。表と公開 API のビット割り当てが異なるため、各セッションで受けた属性を表の値に変換し、照会と機能選択の両方に使う。UI だけの不在禁止属性を保存し、読み取り専用のデータベースや別のハンドルは変更しない。ローカル配置が明示された場合のみ対応する。ソース実行、広告、親に追従する選択は未対応。
+
+容量調査用の `msidiskreq` は自作パッケージを通常モードと機械状態を無視するモードで順に開く。[MsiGetFeatureCostA](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetfeaturecosta) の呼出順と [InstallValidate](https://learn.microsoft.com/en-us/windows/win32/msi/installvalidate-action)、[CostingComplete](https://learn.microsoft.com/en-us/windows/win32/msi/costingcomplete) を参照し、検証の前後で 5 種の要求を照会する。比較環境ではインストールや登録を実行しない。`InstallValidate` 単独の呼び出しと、一連の導入処理内の検証は試験を分ける。

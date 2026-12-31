@@ -23,6 +23,8 @@ typedef struct {
     u32 cost_step, cost_size, cost_features, cost_folders, changed_targets;
     u64 cost_enabled;
     MsiChoices choices;
+    // Zero preserves the authored flags. Edits belong to this session.
+    u8 feature_attributes[ChoiceFeatures];
     MsiDirectoryCost cost_paths[FileCount];
     MsiProperty entries[MsiPropertyCount];
     u16 text[MsiPropertyUnits];

@@ -1,0 +1,9 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+CreateFileW
+WriteFile
+CloseHandle
+DeleteFileW
+GetFullPathNameW
+GetStdHandle

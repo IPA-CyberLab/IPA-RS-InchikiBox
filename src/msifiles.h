@@ -311,6 +311,16 @@ static int msi_costed_components(MsiPlan *p) {
     }
     return !!p->enabled;
 }
+// Translate the supported runtime defaults back to the Feature table
+// layout. UIDisallowAbsent has no public setter and must be preserved.
+static unsigned msi_feature_flags(MsiSession *s, MsiTable *t, unsigned row) {
+    unsigned flags = msi_int(t, row, 7);
+    if (row < ChoiceFeatures && s->feature_attributes[row]) {
+        unsigned value = s->feature_attributes[row];
+        return (flags & 16) | ((value & 16) >> 1) | (value & 32);
+    }
+    return flags;
+}
 static int msi_select_components(MsiPlan *p) {
     if (p->costed)
         return msi_costed_components(p);
@@ -325,7 +335,8 @@ static int msi_select_components(MsiPlan *p) {
     for (unsigned i = 0; i < p->features->rows; i++) {
         int needed = msi_int(p->features, i, 5);
         unsigned folder = msi_raw(p->features, i, 6);
-        if (msi_raw(p->features, i, 1) || needed < 0 || msi_int(p->features, i, 7) ||
+        if (msi_raw(p->features, i, 1) || needed < 0 ||
+            (msi_feature_flags(p->session, p->features, i) & ~56u) ||
             (folder && msi_row_key(p->dirs, folder) == p->dirs->rows))
             return 0;
         p->choices.levels[i] = needed;

@@ -72,12 +72,12 @@ static u32 cost_media_features(MsiPlan *p, unsigned *selected) {
     unsigned parent[ChoiceFeatures], count = p->features->rows;
     for (unsigned i = 0; i < count; i++) {
         unsigned up = msi_raw(p->features, i, 1), folder = msi_raw(p->features, i, 6);
-        unsigned flags = msi_int(p->features, i, 7);
+        unsigned flags = msi_feature_flags(s, p->features, i);
         parent[i] = up ? msi_row_key(p->features, up) : count;
         levels[i] = msi_int(p->features, i, 5);
         // Local only. Disallow-advertise and UI absence restrictions
         // require no run-from-source or advertised components.
-        if ((flags & ~24u) || levels[i] > 32767 || (up && parent[i] == count) ||
+        if ((flags & ~56u) || levels[i] > 32767 || (up && parent[i] == count) ||
             (folder && msi_row_key(p->dirs, folder) == p->dirs->rows))
             return 50;
     }

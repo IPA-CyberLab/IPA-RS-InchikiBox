@@ -1,3 +1,31 @@
+// CostInitialize loads and validates the Feature table. Do not mutate
+// pooled data shared with other sessions or read-only database views.
+static u32 msi_set_feature_attributes(unsigned id, const u64 *a) {
+    MsiSession *s = msi_session(a[0]);
+    if (!s)
+        return 6;
+    if (s->cost_step != CostStart && s->cost_step != CostFiles)
+        return 1627;
+    MsiData *db = msi_books + s->index;
+    MsiTable *features = msi_table(db, MSI_LITERAL("Feature"));
+    if (!features || !features->data || features->rows > ChoiceFeatures)
+        return MsiInvalid;
+    unsigned i;
+    u32 status =
+        msi_selection_index(db, features, a[1], id == ApiMsiSetFeatureAttributesW, 1606, &i);
+    if (status)
+        return status;
+    u32 attrs = a[2], preference = attrs & 7;
+    if ((attrs & ~63u) || (preference & (preference - 1)) ||
+        ((attrs & 4) && !msi_raw(features, i, 1)) || (attrs & 24) == 24)
+        return 87;
+    // Support explicit local choices. Source, advertising, and inherited
+    // selection need different costing and installation rules.
+    if (preference != 1 || (attrs & 8) || ((unsigned)msi_int(features, i, 7) & ~63u))
+        return 50;
+    s->feature_attributes[i] = attrs;
+    return 0;
+}
 // The read-only product cache and package session have separate handle
 // types. Neither title lookup nor querying attributes changes selection.
 static u32 msi_feature_info(const u64 *a, int wide) {
@@ -37,7 +65,7 @@ static u32 msi_feature_info(const u64 *a, int wide) {
     for (unsigned i = 0; i < features->rows; i++) {
         if (!msi_same(key, db->strings[msi_raw(features, i, 0)]))
             continue;
-        unsigned flags = msi_int(features, i, 7);
+        unsigned flags = msi_feature_flags(session, features, i);
         if (flags & ~63u)
             return 50;
         MsiText title = db->strings[msi_raw(features, i, 2)];
