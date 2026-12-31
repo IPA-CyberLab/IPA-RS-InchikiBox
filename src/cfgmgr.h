@@ -1,6 +1,6 @@
 // CFGMGR32 returns CONFIGRET, independent of the Win32 last-error slot.
 // A snapshot contains no guest pointer, host device or physical machine ID.
-enum { CmPointer = 3, CmFlags = 4, CmSmall = 26, CmBadId = 30 };
+enum { CmPointer = 3, CmFlags = 4, CmSmall = 26 };
 static int interface_snapshot(ComGuid *id) {
     if (!pnp_mode)
         return 0;
@@ -10,31 +10,113 @@ static int interface_snapshot(ComGuid *id) {
     memcpy(id->data, m.data, m.n);
     return 1;
 }
-static int instance_filter(u64 address, unsigned stride) {
-    if (!address || !load(address, stride))
-        return 1;
-    for (unsigned i = 0; i < sizeof pnp_instance / 2; ++i) {
-        u32 ch = load(address + stride * i, stride);
-        if (fold_ascii_name(ch) != fold_ascii_name(pnp_instance[i]))
+// Identifiers are session-local tokens for the virtual root and its one
+// child. No host hardware identifiers enter a PE or an RPC response.
+enum { CmNoNode = 13, CmRoot = 1, CmDevice = 2 };
+static const u16 cm_root[] = u"HTREE\\ROOT\\0";
+static int config_text_is(u64 p, unsigned stride, const u16 *wanted) {
+    for (unsigned i = 0;; ++i) {
+        unsigned a = load(p + i * stride, stride);
+        if (fold_ascii_name(a) != fold_ascii_name(wanted[i]))
             return 0;
+        if (!a)
+            return 1;
     }
-    return 1;
+}
+// Every machine-generated identifier is in the ASCII subset of CP932.
+static void device_text(u64 p, unsigned stride, const u16 *text, unsigned count) {
+    if (!count)
+        return;
+    u8 *out = access_at(p, stride * count, W);
+    for (unsigned i = 0; i < count; ++i)
+        encode(out + i * stride, stride, text[i]);
+}
+static u32 locate_node(const u64 *a, unsigned stride) {
+    if (!a[0])
+        return CmPointer;
+    if ((u32)a[2] & ~1u)
+        return CmFlags;
+    unsigned id;
+    if (!a[1] || !load(a[1], stride) || config_text_is(a[1], stride, cm_root))
+        id = CmRoot;
+    else {
+        ComGuid guid;
+        if (!config_text_is(a[1], stride, pnp_instance) || !interface_snapshot(&guid))
+            return CmNoNode;
+        id = CmDevice;
+    }
+    save(a[0], 4, id);
+    return 0;
+}
+static u32 config_relative(unsigned id, const u64 *a) {
+    if (!a[0])
+        return CmPointer;
+    if ((u32)a[2])
+        return CmFlags;
+    ComGuid guid;
+    unsigned node = a[1];
+    if (!interface_snapshot(&guid))
+        return CmNoNode;
+    if (id == ApiCM_Get_Parent && node == CmDevice)
+        save(a[0], 4, CmRoot);
+    else if (id == ApiCM_Get_Child && node == CmRoot)
+        save(a[0], 4, CmDevice);
+    else
+        return CmNoNode;
+    return 0;
+}
+static u32 config_node(unsigned id, const u64 *a) {
+    if (id == ApiCM_Locate_DevNodeW || id == ApiCM_Locate_DevNodeA)
+        return locate_node(a, id == ApiCM_Locate_DevNodeW ? 2 : 1);
+    if (id == ApiCM_Get_Parent || id == ApiCM_Get_Child || id == ApiCM_Get_Sibling)
+        return config_relative(id, a);
+    int status = id == ApiCM_Get_DevNode_Status;
+    int size = id == ApiCM_Get_Device_ID_Size;
+    unsigned node = a[status ? 2 : size ? 1 : 0];
+    u64 output = a[status || size ? 0 : 1];
+    if (!output || (status && !a[1]))
+        return CmPointer;
+    if ((u32)a[size ? 2 : 3])
+        return CmFlags;
+    ComGuid guid;
+    if (node != CmRoot && (node != CmDevice || !interface_snapshot(&guid)))
+        return CmNoNode;
+    if (status) {
+        // DN_ROOT_ENUMERATED, DN_DRIVER_LOADED, DN_STARTED. Only the
+        // synthetic root enumerates children (DN_ENUM_LOADED).
+        save(a[0], 4, node == CmRoot ? 0xf : 0xb);
+        save(a[1], 4, 0);
+        return 0;
+    }
+    unsigned count = node == CmRoot ? sizeof cm_root / 2 : sizeof pnp_instance / 2;
+    if (size) {
+        save(output, 4, count - 1);
+        return 0;
+    }
+    unsigned n = (u32)a[2] < count ? (u32)a[2] : count;
+    device_text(output, id == ApiCM_Get_Device_IDW ? 2 : 1, node == CmRoot ? cm_root : pnp_instance,
+                n);
+    return n == count ? 0 : CmSmall;
 }
 static u32 config_manager(unsigned id, const u64 *a) {
+    if (id >= ApiCM_Locate_DevNodeW && id <= ApiCM_Get_Sibling)
+        return config_node(id, a);
     int size =
         id == ApiCM_Get_Device_Interface_List_SizeW || id == ApiCM_Get_Device_Interface_List_SizeA;
     unsigned stride =
         id == ApiCM_Get_Device_Interface_List_SizeW || id == ApiCM_Get_Device_Interface_ListW ? 2
                                                                                               : 1;
     u64 out = size ? a[0] : a[2];
-    if (!out || !a[size])
+    if (!out || !a[size] || (!size && !(u32)a[3]))
         return CmPointer;
     if ((u32)a[size ? 3 : 4] & ~1u)
         return CmFlags;
     ComGuid query, found;
     memcpy(query.data, access_at(a[size], sizeof query.data, R), sizeof query.data);
-    int present = instance_filter(a[1 + size], stride) && interface_snapshot(&found) &&
-                  interface_equal(&query, &found);
+    u64 instance = a[1 + size];
+    int present =
+        (!instance || !load(instance, stride) || config_text_is(instance, stride, pnp_instance)) &&
+        interface_snapshot(&found) && interface_equal(&query, &found);
     // One final list terminator in addition to the string's own terminator.
     unsigned count = present ? PnpUnits + 2 : 1;
     if (size)
@@ -45,9 +127,9 @@ static u32 config_manager(unsigned id, const u64 *a) {
         u16 text[PnpUnits + 2] = {0};
         if (present)
             pnp_name(&found, 0, text);
-        u8 *buf = access_at(out, stride * count, W);
-        for (unsigned j = 0; j < count; ++j)
-            encode(buf + j * stride, stride, text[j]);
+        // Only the returned list is defined. The spare bytes after
+        // an empty list differed between two Windows observations.
+        device_text(out, stride, text, count);
     }
     return 0;
 }

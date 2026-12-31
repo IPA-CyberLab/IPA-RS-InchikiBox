@@ -314,6 +314,8 @@ build/inchiki --service-group S1,S3,S2,S0 tests/scgroup/x86_64/controller.exe te
 
 `build/inchiki --pnp-device tests/pnp/x86_64/client.exe tests/pnp/aarch64/pad.sys` は、仮想装置を起動し、アプリから一覧を取得して開きます。`tests/pnp-devices` でアプリと SYS の両 ISA、装置の追加・起動・取り外し、排他使用、再度開いた後の日本語データの一致を試します。ホストにはドライバーを登録しません。[専用モードの範囲](docs/design.md#仮想装置の追加と取り外し) を参照してください。
 
+`build/inchiki --pnp-device tests/setupdev/aarch64.exe tests/pnp/x86_64/pad.sys` では SetupAPI と構成マネージャーで同じ装置を探します。`tests/pnp-devices --measure` は両方の試験を実行し、最後に 8 通りを個別に計測します。事前に `tools/unit` でホスト用の計測プログラムを生成してください。
+
 `tests/driver-service` では仮想サービスを介して装置を 2 回起動・停止します。1 組の実行例です。
 
 ```bash

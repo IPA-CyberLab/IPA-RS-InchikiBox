@@ -31,7 +31,8 @@ static const char *const module_names[SystemLimit] = {[Kernel32] = "kernel32.dll
                                                       [Ucrt] = "ucrtbase.dll",
                                                       [Comdlg32] = "comdlg32.dll",
                                                       [Normaliz] = "normaliz.dll",
-                                                      [CfgMgr32] = "cfgmgr32.dll"};
+                                                      [CfgMgr32] = "cfgmgr32.dll",
+                                                      [SetupApi] = "setupapi.dll"};
 static int owner_of(u64 name) {
     for (unsigned i = 1; i < SystemLimit; i++)
         if (matches(name, module_names[i], 1))

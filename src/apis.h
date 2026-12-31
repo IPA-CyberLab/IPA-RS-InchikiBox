@@ -89,7 +89,8 @@ enum {
     EnvironmentCall,
     IoCall,
     DriverCall,
-    ConfigManagerCall
+    ConfigManagerCall,
+    SetupCall
 };
 enum {
 #define SERVICE_AS(id, name, module, count, group) Api##id,

@@ -1,0 +1,12 @@
+LIBRARY CFGMGR32.dll
+EXPORTS
+CM_Locate_DevNodeW
+CM_Locate_DevNodeA
+CM_Get_Device_ID_Size
+CM_Get_Device_IDW
+CM_Get_Device_IDA
+CM_Get_DevNode_Status
+CM_Get_Parent
+CM_Get_Child
+CM_Get_Sibling
+CM_Get_Device_Interface_ListW

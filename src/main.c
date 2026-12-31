@@ -46,6 +46,7 @@
 #include "iphelper.h"
 #include "driver.h"
 #include "cfgmgr.h"
+#include "setupdi.h"
 #include "rtl.h"
 #include "guestentropy.h"
 #include "bcrypt.h"

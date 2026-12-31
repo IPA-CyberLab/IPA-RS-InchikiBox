@@ -4577,3 +4577,23 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 ### パスの字句処理（2026-12-31）
 
 [1069bdab の Windows Server x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52876761814/job/163695378189) で [採録した 40 件](../tests/cchforms/server.txt) のうち、当初の Linux 実装との差は 12 件。`tests/native-entrypoints --pathcch` で修正後の Linux x86-64 上の両 PE が全件一致した。既存の 45 組の長さ試験と 145 項目も一致した。[単体試験](../tests/cchforms/unit.h) では 5 記号で長さ 0～7 の全 97,656 文字列について 4 種類のオプションで入出力の番兵と終端を確認した。最大長の前後と入出力の重複も試した。全列挙は境界の検査に限る。別の [55 件](../tests/cchsteps/client.c) は Windows 採録用で、手元では x64 と ARM64 の出力が互いに一致した。
+
+### 構成マネージャーと SetupAPI（2026-12-31）
+
+- `3d2a3ff9` の仮想装置は GitHub Actions の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52879056209/job/163703026136) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52879056209/job/163703026509) でそれぞれ同じ 4 組が通った。両方とも仮想環境。[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52879056209/job/163703026639) と [同じ PE の再測定](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52879718747/job/163705182813) を比較した。容量ゼロでは CR_INVALID_POINTER を返した。フィルター指定時の ANSI 空一覧は終端の次の 2 バイトが一定でなく、OS 比較では成功した空一覧の使用範囲だけを照合する。Linux は未使用領域を保持し、両ゲストが [再測定の 16 件](../tests/cfglists/server.txt) に一致した。
+- [新しい試験用 PE](../tests/setupdev/client.c) は詳細のサイズ照会で得た装置情報、ID の文字数、親子、兄弟の終端、短い領域への部分転送、SetupAPI と CM の列挙結果、W と A の両方で開いたときのオープン回数を検査する。破棄済みと別の集合の情報、構造体サイズ違い、16 件を超える同時割り当ても確認した。比較 OS で実行するのは [空の集合と未登録クラスだけを扱う PE](../tests/setupnone/client.c) に限る。
+- `tools/host && tools/unit && tests/pnp-devices --measure`。同時実行の後、同じ 8 組を個別に実行し、標準出力が空で終了 0 であることを確認する。`pnp-record` にホスト CPU、試験、アプリと SYS の順で CPU と SHA-256、終了値、全所要時間 ns、wait4 の最大 RSS KiB、ユーザーとシステムの CPU 合計 µs を記録する。RSS が未取得なら空欄にする。個々のプロセスのピーク値の合計やデスクトップ応答時間とは異なる。
+- 手元の Linux x86-64（gVisor）での開発時の計測。組み合わせごとに 1 回。Windows 11 指定ビルドとベアメタルは未検証。
+
+| 試験 | アプリ | SYS | 経過 ms | 最大 RSS KiB | CPU µs |
+|---|---|---|---:|---:|---:|
+| pnp | x86_64 | aarch64 | 37.761 | 12424 | 60000 |
+| pnp | x86_64 | x86_64 | 31.979 | 11816 | 40000 |
+| pnp | aarch64 | aarch64 | 33.542 | 11100 | 50000 |
+| pnp | aarch64 | x86_64 | 37.343 | 11632 | 70000 |
+| setupdev | x86_64 | aarch64 | 39.712 | 11284 | 50000 |
+| setupdev | x86_64 | x86_64 | 30.211 | 10416 | 50000 |
+| setupdev | aarch64 | aarch64 | 35.862 | 10864 | 60000 |
+| setupdev | aarch64 | x86_64 | 38.400 | 11264 | 60000 |
+
+[同一 PE の Windows 11 ARM64 での比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52875540091/job/163691289233) では、パス長 45 組、cchfile、cchroot、cchjoin、cchalloc の計 145 項目と MSI 保守 8 組が保存した記録に一致した。Windows 11 25H2 英語版 26200.10251。`e00e0693` のコンソールは `tools/ci-log 52875540091 | tools/compare 出力先` で Linux 352 行と Windows 104 行のうち比較可能な 208 組の一致を確認した。

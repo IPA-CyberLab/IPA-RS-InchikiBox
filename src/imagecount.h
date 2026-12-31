@@ -43,5 +43,6 @@ enum {
     Comdlg32,
     Normaliz,
     CfgMgr32,
+    SetupApi,
     SystemLimit
 };

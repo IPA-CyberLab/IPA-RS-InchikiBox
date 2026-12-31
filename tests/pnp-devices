@@ -1,8 +1,16 @@
 #!/bin/bash
 set -euo pipefail
 source tools/workspace-env
+measure=0
+if [[ $# == 1 && $1 == --measure ]]; then
+    measure=1
+    tools/preflight build/measure
+elif (( $# )); then
+    echo 'usage: tests/pnp-devices [--measure]' >&2
+    exit 2
+fi
 tools/preflight build/inchiki
-for suite in pnp device cfglists; do
+for suite in pnp device cfglists setupdev setupnone; do
     (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 tmp=$(mktemp -d)
@@ -30,14 +38,42 @@ for client in x86_64 aarch64; do
     check "empty-$client" 1 '' "$app"
     check "legacy-$client" 1 '' --device "$app" "$legacy"
     timeout 6 build/inchiki "tests/cfglists/$client.exe" </dev/null >"$tmp/$client.list"
+    timeout 6 build/inchiki "tests/setupnone/$client.exe" </dev/null >"$tmp/$client.empty"
     for sys in aarch64 x86_64; do
         (
             check "$client-$sys" 0 '' --pnp-device "$app" "tests/pnp/$sys/pad.sys"
             echo "PnP app=$client SYS=$sys start, list, exclusive I/O, cleanup, remove passed"
+            check "setup-$client-$sys" 0 '' --pnp-device "tests/setupdev/$client.exe" "tests/pnp/$sys/pad.sys"
+            echo "SetupAPI app=$client SYS=$sys detail, node tree, A/W opens, lifetime passed"
         ) &
         pids+=("$!")
     done
 done
 for pid in "${pids[@]}"; do wait "$pid"; done
+cmp "$tmp/x86_64.empty" "$tmp/aarch64.empty"
+[[ -s $tmp/x86_64.empty ]]
 cmp "$tmp/x86_64.list" "$tmp/aarch64.list"
-[[ -s $tmp/x86_64.list ]]
+printf %s "$(cat tests/cfglists/server.txt)" | cmp - "$tmp/x86_64.list"
+if (( ! measure )); then exit 0; fi
+# Time fresh, serial instances separately from the concurrency tests. Use
+# the same immutable inputs. The measured interval includes broker teardown.
+host=$(uname -m)
+for kind in pnp setupdev; do
+    for client in x86_64 aarch64; do
+        app="tests/pnp/$client/client.exe"
+        if [[ $kind == setupdev ]]; then app="tests/setupdev/$client.exe"; fi
+        app_hash=$(sha256sum "$app" | cut -d' ' -f1)
+        for sys in aarch64 x86_64; do
+            driver="tests/pnp/$sys/pad.sys"
+            driver_hash=$(sha256sum "$driver" | cut -d' ' -f1)
+            timeout 8 build/measure build/inchiki --pnp-device "$app" "$driver" \
+                </dev/null >"$tmp/stdout" 2>"$tmp/usage" || { cat "$tmp/usage" >&2; exit 1; }
+            [[ ! -s $tmp/stdout && $(wc -l <"$tmp/usage") == 1 ]]
+            grep -Exq '[1-9][0-9]* [0-9]+ [0-9]+' "$tmp/usage"
+            read -r ns rss usec <"$tmp/usage"
+            if [[ $rss == 0 ]]; then rss=; fi
+            printf 'pnp-record\t%s\t%s\t%s\t%s\t%s\t%s\t0\t%s\t%s\t%s\n' \
+                "$host" "$kind" "$client" "$sys" "$app_hash" "$driver_hash" "$ns" "$rss" "$usec"
+        done
+    done
+done
