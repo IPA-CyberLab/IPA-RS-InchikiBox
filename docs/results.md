@@ -5105,3 +5105,17 @@ Windows Server 2025 x64 の参照試験で [丸め](https://github.com/IPA-Cyber
 手元の x64 Linux で `tools/host x86_64 && timeout 40 tests/terminal-services`。[wtslist](../tests/wtslist/SHA256SUMS) は x64 と ARM64 の各 PE でローカル、リモート待機、リモート接続中を検査した。PID、トークンの照会、WTS の番号が一致し、構造体中の A/W の名前、状態、件数、解放単位、引数エラーを確認した。ウィンドウを作らない 2 プロセスでも接続状態の変化が見えた。Windows 側では他者のセッションを列挙しない。[wtsremote](../tests/wtsremote/SHA256SUMS) は自身について結果の整合性、エラー番号、数値フィールドのバイト数だけを出力する。再生成は `tools/abi-probe wtsremote wtslist`。
 
 [Windows 11 ARM64 25H2 26200.10251 en-US の 92b5f42f](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52927808734/job/163863016648) で wtsself が 4 通りとも 4 バイトを返し、番号が PEB と一致した。以後は参照試験でもこの出力を照合する。同じジョブで lanecrc と lanestring はそれぞれ 2,944 バイト一致、終了値 0。
+
+### RDP の 32 ビット色
+
+2026-12-31、手元の Linux x86-64、Node.js 24.21.0。`tests/rdp/planar.cjs` で差分の全 65,536 組、横幅 1～1,024、長い繰り返しの境界、受信側の不正な長さを試験。画面 1,024 × 432 と 1,024 × 768 で通常と Fast-Path、圧縮ヘッダーの有無、アルファ面の有無を組み合わせた各 8 通りを別実装で復号した。操作欄、右下の差分更新、非圧縮も一致。`tests/rdp-session` と `tests/service-sessions --rdp` では非公開の Unix ソケットで 24、32、アルファ省略の 32 ビットの順に同じセッションに接続し、自作 x64 / ARM64 の画面を保存済み SHA-256 と照合した。Microsoft の RDP クライアントは未検証。
+
+`tools/host && tools/unit && tests/device-meter && tools/rdp-node verify` の後、`build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/regions.cjs --meter` で機器画面の同じ 6 回の差分を測定。Fast-Path、短縮ヘッダー、TLS より前の画像更新だけを計数。帯の高さが違うため転送画素数も変わる。回線の遅延や圧縮処理の CPU 使用量はこの表からは分からない。
+
+| 色と圧縮 | 矩形 | 転送画素 | バイト |
+| --- | ---: | ---: | ---: |
+| 24 ビット、非圧縮 | 29 | 38,624 | 116,494 |
+| 24 ビット、RLE | 29 | 38,624 | 22,666 |
+| 32 ビット、非圧縮 | 38 | 30,864 | 124,240 |
+| 32 ビット、RLE、アルファあり | 38 | 30,864 | 23,707 |
+| 32 ビット、RLE、アルファ省略 | 38 | 30,864 | 22,802 |

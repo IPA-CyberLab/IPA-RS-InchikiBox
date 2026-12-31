@@ -180,8 +180,13 @@ function connectInitial(cursor) {
             layout = body.readUInt32LE(12);
             const modes = body.readUInt16LE(138);
             const high = body.readUInt16LE(136);
-            depth = high === 24 && (modes & 1) ? 24 : (modes & 2) || high === 16 ? 16 : 0;
-            check(depth, '16 or 24 bit client required');
+            const early = body.readUInt16LE(140);
+            // TS_UD_CS_CORE uses a 24-bit fallback plus a separate request.
+            // Merely advertising the 32-bit mask does not request that mode.
+            if (high === 24 && (early & 2) && (modes & 8)) depth = 32;
+            else if (high === 24 && (modes & 1)) depth = 24;
+            else if ((modes & 2) || high === 16) depth = 16;
+            check(depth, '16, 24 or 32 bit client required');
         } else if (kind === 0xc002) {
             check(n === 12, 'security settings');
         } else if (kind === 0xc003) {

@@ -4,7 +4,7 @@
 const {check, bytes, cat, words} = require('./wire.cjs');
 const {buttons} = require('./input.cjs');
 const {shareData, width, height, stripHeight, loginOffset} = require('./protocol.cjs');
-const {encode} = require('./rle.cjs');
+const {encode, planar} = require('./rle.cjs');
 const rowBytes = width * 3, rgbBytes = rowBytes * height;
 
 // This page belongs to the gateway. It must never contain guest data, a
@@ -142,9 +142,9 @@ function strip(font, active) {
     }
     return rgb;
 }
-function bitmap(rgb, depth, x, y, w, h, scratch, pixels, origin, compact) {
+function bitmap(rgb, depth, x, y, w, h, scratch, pixels, origin, output, line) {
     const stride = w * (depth / 8);
-    check((depth === 16 || depth === 24) && x >= 0 && y >= 0 && w > 0 && h > 0 &&
+    check((depth === 16 || depth === 24 || depth === 32) && x >= 0 && y >= 0 && w > 0 && h > 0 &&
         x + w <= width && (y + h) * rowBytes <= rgb.length && !(stride & 3) && stride * h <= 12288,
         'bitmap extent');
     const data = pixels.subarray(0, stride * h);
@@ -160,20 +160,25 @@ function bitmap(rgb, depth, x, y, w, h, scratch, pixels, origin, compact) {
                 data[at++] = b;
                 data[at++] = g;
                 data[at++] = r;
+                if (depth === 32) data[at++] = 255;
             }
         }
     }
-    const n = scratch ? encode(data, w, depth / 8, scratch) : 0;
+    let n = 0;
+    if (scratch) {
+        n = depth === 32 ? planar(data, w, scratch, line, output.skipAlpha)
+                         : encode(data, w, depth / 8, scratch);
+    }
     const rect = words(x, y + origin, x + w - 1, y + origin + h - 1, w, h, depth);
     if (n) {
-        if (compact) return cat(rect, words(0x401, n), scratch.subarray(0, n));
+        if (output.compact) return cat(rect, words(0x401, n), scratch.subarray(0, n));
         // TS_BITMAP_DATA includes the eight bytes of TS_CD_HEADER in
         // bitmapLength. cbScanWidth is expressed in pixels.
         return cat(rect, words(1, 8 + n, 0, n, w, data.length), scratch.subarray(0, n));
     }
     return cat(rect, words(0, data.length), data);
 }
-// Compare four scan lines at once. For a changed band trim groups of 128,
+// Compare a band of scan lines at once. For a changed band trim groups of 128,
 // 32, then 8 pixels. A nonempty interval of changed pixels remains after
 // each pass. Both ends are aligned to the next (smaller) group size.
 function differs(rgb, previous, from, end, column, count) {
@@ -182,12 +187,13 @@ function differs(rgb, previous, from, end, column, count) {
         if (rgb.compare(previous, p, p + bytes, p, p + bytes)) return true;
     return false;
 }
-function* regions(rgb, previous, rows) {
+function* regions(rgb, previous, rows, band) {
+    const maxPixels = width * band;
     let left = 0, right = 0, top = 0;
-    for (let y = 0; y < rows; y += 4) {
+    for (let y = 0; y < rows; y += band) {
         let x = 0, endX = width;
         if (previous) {
-            const from = y * rowBytes, end = from + 4 * rowBytes;
+            const from = y * rowBytes, end = from + band * rowBytes;
             if (!rgb.compare(previous, from, end, from, end)) {
                 endX = 0;
             } else {
@@ -198,8 +204,8 @@ function* regions(rgb, previous, rows) {
             }
         }
         // Only contiguous, equally wide spans with identical horizontal
-        // bounds may share a rectangle. 4096 BGR24 pixels fit in 12 KiB.
-        if (left === x && right === endX && (right - left) * (y + 4 - top) <= 4096) continue;
+        // bounds may share a rectangle. Stay within both 12 KiB staging buffers.
+        if (left === x && right === endX && (right - left) * (y + band - top) <= maxPixels) continue;
         if (right > left) yield {x: left, y: top, w: right - left, h: y - top};
         left = x;
         right = endX;
@@ -226,8 +232,12 @@ function* updates(rgb, previous, depth, scratch, pixels, origin = 0, output = {}
     const rows = origin === height ? stripHeight : height;
     check((origin === 0 || origin === height) && rgb.length === rows * rowBytes &&
         (!previous || previous.length === rgb.length), 'RGB buffer extent');
-    for (const {x, y, w, h} of regions(rgb, previous, rows)) {
-        const rect = bitmap(rgb, depth, x, y, w, h, scratch, pixels, origin, output.compact);
+    // Three BGRA rows or four BGR24 rows, including the optional strip.
+    const band = depth === 32 ? 3 : 4;
+    let line;
+    for (const {x, y, w, h} of regions(rgb, previous, rows, band)) {
+        if (scratch && depth === 32 && !line) line = Buffer.alloc(width);
+        const rect = bitmap(rgb, depth, x, y, w, h, scratch, pixels, origin, output, line);
         if (rects.length === maxRectangles || length + rect.length > maxPayload) {
             yield pack();
             rects = [];

@@ -4359,3 +4359,9 @@ Windows 11 26H2 を想定し 2026-12-31 に確認した資料は [WTSEnumerateSe
 ローカルのサーバー、予約値 0、版 1 に限定し、呼び出し側から見える対話セッション 1 件を返す。番号、名前のゲストポインター、状態を 24 バイトの領域に書き、終端込みの名前を同じ割り当てに続ける。利用者名やコンピューター名と端末の名前は区別する。接続スナップショットの A と W は個別に解放できる。トークンの照会権限とサービスからの制限は維持する。
 
 仮想コンソールは Console、画面中継を有効にして起動したセッションは IB-Remote#1 とした。後者には物理コンソールが付いていないためアクティブコンソール番号を 0xffffffff とする。リモートセッションへの所属は切断中も維持する。WTSConnectState はブローカーが受け取った接続・切断に応じて変わる。WTSClientProtocolType はコンソールでは 2 バイトの 0。画面中継だけでは通信方式が確定しないので、リモートでは未対応エラー 50。WTSIsRemoteSession の返却幅は比較試験で確認する。
+
+### RDP の 32 ビット色
+
+2026-12-31。MS-RDPBCGR 63.0 の [TS_UD_CS_CORE](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/00f1da4a-ee9c-421a-852f-c19f92343d73)、[TS_BITMAP_CAPABILITYSET](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/76670547-e35c-4b95-a242-5729a21b83f6)、[TS_BITMAP_DATA](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/84a3d4d2-5523-4e49-9a48-33952c559485) を参照。高色深度が 24、32 bpp の対応と要求の 2 ビットが揃った場合に 32 を選択する。能力交換で色深度が合わなければ描画に進まない。画面自体は RGB のまま。追加するのは 32 ビットの圧縮時に使う 1 行 1,024 バイトの作業領域。全幅 3 行または 3,072 画素以下の矩形に分け、非圧縮でも従来の各 12 KiB の領域内に収める。直前の画面は変更領域の判定にのみ使う。
+
+[MS-RDPEGDI 34.0 (2024-04-23)](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpegdi) の [RDP6_BITMAP_STREAM](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpegdi/9b422f69-8e05-4c6d-b6fb-fa02ef75a8f2)、[走査行の差分](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpegdi/c5f101a0-7e67-4f3c-a678-d9760ce8921c)、[符号化](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpegdi/7c190070-aabe-4b70-a8dc-0e88f503ae68)、[長い繰り返し](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpegdi/f7e4c717-669e-4f31-8b34-e8f5ab2e107e) に従い、BGRA から A、R、G、B の各面を下から順に生成する。各面の先頭行は絶対値、次の行から 8 ビット符号付き差分。行の先頭の暗黙値はゼロで、行をまたぐ繰り返しは使わない。色差変換と間引きは行わない。アルファは 255 で固定し、相手が DRAW_ALLOW_SKIP_ALPHA を指定した場合だけ省略する。圧縮ヘッダーを含めて小さくならない矩形は非圧縮の BGRA を送る。

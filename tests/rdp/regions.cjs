@@ -8,12 +8,12 @@ const {height} = require('../../rdp/protocol.cjs');
 const {updates} = require('../../rdp/screen.cjs');
 const {Display} = require('./client.cjs');
 
-async function patch(current, previous, depth, rle, flags, expected) {
+async function patch(current, previous, depth, rle, flags, expected, skipAlpha = false) {
     const scratch = rle ? Buffer.alloc(12288) : null, pixels = Buffer.alloc(12288);
-    const mode = {fast: !!(flags & 1), compact: !!(flags & 0x400)};
+    const mode = {fast: !!(flags & 1), compact: !!(flags & 0x400), skipAlpha};
     const packets = [...updates(current, previous, depth, scratch, pixels, 0, mode)];
     const stream = {read: () => packets.shift(), readableEnded: true};
-    const receiver = new Display(stream, depth, height, false, flags);
+    const receiver = new Display(stream, depth, height, false, flags, skipAlpha);
     previous.copy(receiver.frame, 16);
     pixels.fill(0xee);
     scratch?.fill(0xee);
@@ -24,7 +24,7 @@ async function patch(current, previous, depth, rle, flags, expected) {
         regions.push(...await receiver.update());
     }
     if (expected) assert.deepEqual(regions, expected);
-    for (const r of regions) assert.ok(r.w * r.h <= 4096);
+    for (const r of regions) assert.ok(r.w * r.h <= 4096 && r.w * r.h * depth <= 12288 * 8);
     assert.deepEqual(receiver.frame.subarray(16), current);
     return [wire, regions.length, regions.reduce((sum, r) => sum + r.w * r.h, 0)];
 }
@@ -71,14 +71,17 @@ async function measure() {
         assert.ok(sums.includes(createHash('sha256').update(data).digest('hex') + '  ' + name));
         return data.subarray(16);
     });
-    for (const rle of [true, false]) {
+    for (const [depth, rle, skipAlpha] of [
+        [24, true, false], [24, false, false], [32, true, false], [32, true, true], [32, false, false]
+    ]) {
         const total = [0, 0, 0];
         for (let i = 1; i < pictures.length; ++i) {
-            const fields = await patch(pictures[i], pictures[i - 1], 24, rle, 0x401);
+            const fields = await patch(pictures[i], pictures[i - 1], depth, rle, 0x401, undefined, skipAlpha);
             fields.forEach((v, k) => { total[k] += v; });
         }
-        assert.deepEqual(total, [rle ? 22666 : 116494, 29, 38624]);
-        console.log('RDP meter', rle ? 'RLE' : 'raw', 'wire_bytes rectangles pixels', ...total);
+        if (depth === 24) assert.deepEqual(total, [rle ? 22666 : 116494, 29, 38624]);
+        else assert.deepEqual(total, [skipAlpha ? 22802 : rle ? 23707 : 124240, 38, 30864]);
+        console.log('RDP meter', depth, skipAlpha ? 'RGB' : rle ? 'RLE' : 'raw', 'wire_bytes rectangles pixels', ...total);
     }
 }
 process.exitCode = 1;

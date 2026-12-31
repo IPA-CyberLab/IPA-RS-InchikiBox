@@ -1,5 +1,5 @@
 // Only the trusted test controller sees this disposable station code.
-// Reconstruct complete 24-bit frames after each actual viewer attachment.
+// Reconstruct complete RGB frames at both 24 and 32 bpp after each actual viewer attachment.
 'use strict';
 const fs = require('node:fs');
 const {once} = require('node:events');
@@ -34,9 +34,12 @@ async function run() {
     assert.ok(/^[0-9a-f]{32}$/.test(code));
     for (const phase of [1, 3, 5]) {
         const stream = await open(dir + '/rdp', cert);
-        await handshake(stream, 24);
-        const display = new Display(stream, 24);
+        const depth = phase === 1 ? 24 : 32;
+        const extra = phase === 5 ? 0x401 : 0, skipAlpha = phase === 5;
+        await handshake(stream, depth, false, 1, 384, 1024, extra, 384, skipAlpha);
+        const display = new Display(stream, depth, 384, false, extra, skipAlpha);
         await display.full();
+        assert.ok(display.compressed > 0);
         display.input(...keyboard(code), scan(28));
         if (service) {
             const index = (phase - 1) / 2, stages = ['start', 'first', 'second', 'third'];

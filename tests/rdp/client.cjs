@@ -31,7 +31,7 @@ function initial(depth, proto = 1, rows = 384, width = 1024) {
     dwords(0x411, 26300).copy(settings, 16);
     dwords(7, 2, 12).copy(settings, 56);
     le(0xca01, 1).copy(settings, 132);
-    le(depth, 0xf, 1).copy(settings, 140);
+    le(depth === 32 ? 24 : depth, 0xf, depth === 32 ? 3 : 1).copy(settings, 140);
     dwords(proto).copy(settings, 212);
     const data = sequence(settings, le(0xc002, 12), zeros(8),
         le(0xc003, 20), dwords(1), Buffer.from('cliprdr\0'), dwords(0x80000000));
@@ -54,9 +54,9 @@ function clientInfo(credential = false) {
     return request(sequence(le(0x40, 0), dwords(0, 0x133 | (credential ? 8 : 0)),
         le(0, 0, credential ? 2 : 0, 0, 0), zeros(4), credential ? le(90) : zeros(0), zeros(6)));
 }
-function active(depth, compression, rows, extra) {
+function active(depth, compression, rows, extra, skipAlpha) {
     const general = sequence(le(1, 24, 1, 3, 512, 0, 0, extra), zeros(8));
-    const bitmap = sequence(le(2, 28, depth, 1, 1, 1, 1024, rows, 0, 1, compression, 0, 1, 0));
+    const bitmap = sequence(le(2, 28, depth, 1, 1, 1, 1024, rows, 0, 1, compression, skipAlpha ? 0x800 : 0, 1, 0));
     const caps = sequence(le(2, 0), general, bitmap);
     return request(share(3, sequence(dwords(0x103ea), le(1002, 4, caps.length),
         Buffer.from('MST\0'), caps)));
@@ -200,7 +200,7 @@ async function open(socket, cert, version = 'TLSv1.3') {
     assert.ok(client.authorized);
     return client;
 }
-async function handshake(s, depth, untilInfo = false, compression = 1, rows = 384, width = 1024, extra = 0, base = 384) {
+async function handshake(s, depth, untilInfo = false, compression = 1, rows = 384, width = 1024, extra = 0, base = 384, skipAlpha = false) {
     s.write(initial(depth, 1, rows, width));
     const reply = await response(s);
     assert.equal(reply.readUInt16BE(), 0x7f66);
@@ -231,6 +231,7 @@ async function handshake(s, depth, untilInfo = false, compression = 1, rows = 38
     assert.equal(demand.readUInt16LE(caps + 14), 0x401);
     const bitmap = caps + demand.readUInt16LE(caps + 2);
     assert.equal(demand.readUInt16LE(bitmap), 2);
+    assert.equal(demand.readUInt16LE(bitmap + 4), depth);
     assert.equal(demand.readUInt16LE(bitmap + 12), 1024);
     assert.equal(demand.readUInt16LE(bitmap + 14), height);
     let found = 0;
@@ -245,7 +246,7 @@ async function handshake(s, depth, untilInfo = false, compression = 1, rows = 38
         i += length;
     }
     assert.equal(found, 1);
-    s.write(active(depth, compression, height, extra));
+    s.write(active(depth, compression, height, extra, skipAlpha));
     await part(s, 31);
     assert.equal((await part(s, 20)).readUInt16LE(), 4);
     s.write(request(sequence(data(31, le(1, 1002)), data(20, le(4, 0, 0, 0)),
@@ -282,8 +283,39 @@ function unpack(stream, pixels, unit) {
     assert.equal(dst, result.length);
     return result;
 }
+// Decode complete planes into a new BGRA image. No shared tables,
+// row scratch space or control-byte parsing with the server.
+function unplanar(stream, width, height, skipAlpha) {
+    assert.equal(stream.readUInt8(0), skipAlpha ? 48 : 16);
+    const result = Buffer.alloc(4 * width * height, 255);
+    let at = 1;
+    for (const offset of skipAlpha ? [2, 1, 0] : [3, 2, 1, 0]) {
+        for (let y = 0; y < height; ++y) {
+            let x = 0, value = 0;
+            while (x < width) {
+                const command = stream.readUInt8(at++);
+                assert.notEqual(command, 0);
+                let raw = command >>> 4, copies = command % 16;
+                if (copies === 1 || copies === 2) {
+                    copies = copies * 16 + raw;
+                    raw = 0;
+                }
+                assert.ok(x + raw + copies <= width);
+                for (let k = 0; k < raw + copies; ++k) {
+                    if (k < raw) value = stream.readUInt8(at++);
+                    const dst = offset + 4 * (width * y + x++);
+                    const diff = value % 2 ? -(value + 1) / 2 : value / 2;
+                    result[dst] = y ? result[dst - width * 4] + diff : value;
+                }
+            }
+        }
+    }
+    assert.equal(at, stream.length);
+    return result;
+}
 class Display {
-    constructor(stream, depth, height = 384, fastInput = false, extra = 0) {
+    constructor(stream, depth, height = 384, fastInput = false, extra = 0, skipAlpha = false) {
+        this.skipAlpha = skipAlpha;
         this.fastInput = fastInput;
         this.extra = extra;
         this.stream = stream;
@@ -343,11 +375,13 @@ class Display {
         assert.equal(depth, this.depth);
         const original = w * h * depth / 8;
         assert.equal(length + 18, p.length);
+        const decode = data => depth === 32 ? unplanar(data, w, h, this.skipAlpha)
+                                            : unpack(data, w * h, depth / 8);
         let raw;
         if (flags === 0x401) {
             assert.ok(this.extra & 0x400);
             assert.ok(length && length < original);
-            raw = unpack(p.subarray(18), w * h, depth / 8);
+            raw = decode(p.subarray(18));
             this.compressed++;
         } else if (flags === 1) {
             assert.equal(this.extra & 0x400, 0);
@@ -356,7 +390,7 @@ class Display {
             assert.equal(p.readUInt16LE(20), length - 8);
             assert.equal(p.readUInt16LE(22), w);
             assert.equal(p.readUInt16LE(24), original);
-            raw = unpack(p.subarray(26), w * h, depth / 8);
+            raw = decode(p.subarray(26));
             this.compressed++;
         } else {
             assert.equal(flags, 0);
@@ -368,11 +402,12 @@ class Display {
         for (let j = bottom; j >= y; j--) {
             let i = 16 + 3 * (1024 * j + x);
             for (let k = 0; k < w; k++) {
-                if (depth === 24) {
+                if (depth === 24 || depth === 32) {
+                    if (depth === 32) assert.equal(raw[at + 3], 255);
                     this.image[i++] = raw[at + 2];
                     this.image[i++] = raw[at + 1];
                     this.image[i++] = raw[at];
-                    at += 3;
+                    at += depth / 8;
                 } else {
                     const color = raw.readUInt16LE(at);
                     this.image[i++] = (color >> 8) & 248;
@@ -388,8 +423,9 @@ class Display {
         let y = 0;
         while (y < this.rows) {
             for (const area of await this.update()) {
-                assert.deepEqual(area, {x: 0, y, w: 1024, h: 4});
-                y += 4;
+                const h = this.depth === 32 ? 3 : 4;
+                assert.deepEqual(area, {x: 0, y, w: 1024, h});
+                y += h;
             }
         }
         assert.equal(y, this.rows);
@@ -414,4 +450,4 @@ class Display {
     }
 }
 module.exports = {open, tlsProbe, refusalProbe, hello, handshake, initial, packet, request, clientInfo, data, scan, pointer,
-    keyboard, unicode, unpack, event, fast, Display};
+    keyboard, unicode, unpack, unplanar, event, fast, Display};

@@ -71,7 +71,7 @@ function confirm(c, depth) {
     const count = c.u16();
     check(count <= 64, 'capability count');
     c.take(2);
-    let hasBitmap = false, extra, compression = 0;
+    let hasBitmap = false, extra, compression = 0, skipAlpha = false;
     for (let i = 0; i < count; i++) {
         const type = c.u16();
         const body = c.take(c.u16() - 4);
@@ -84,11 +84,14 @@ function confirm(c, depth) {
                 'requested bitmap depth unavailable');
             compression = body.readUInt16LE(16);
             check(compression <= 1, 'invalid bitmap compression capability');
+            // TS_BITMAP_CAPABILITYSET.drawingFlags. This terminal only
+            // emits opaque pixels and never selects a lossy colour mode.
+            skipAlpha = depth === 32 && !!(body[19] & 8);
             hasBitmap = true;
         }
     }
     check(hasBitmap && extra !== undefined, 'missing bitmap or general capabilities');
-    return {compress: compression === 1, fast: !!(extra & fastOutput),
+    return {compress: compression === 1, skipAlpha, fast: !!(extra & fastOutput),
         compact: compression === 1 && !!(extra & compactBitmap)};
 }
 class Protocol {

@@ -57,4 +57,64 @@ function encode(pixels, width, unit, target) {
     }
     return used;
 }
-module.exports = {encode};
+
+// MS-RDPEGDI 2.2.2.5.1 and 3.1.9.2. Source is bottom-up, opaque BGRA.
+// Only the first line of each plane is absolute. Keep just one line of
+// delta codes and never reference pixels from a previous rectangle.
+function planar(pixels, width, target, line, skipAlpha) {
+    const stride = width * 4;
+    check(Number.isInteger(width) && width > 0 && width <= 1024 &&
+        pixels.length > 0 && pixels.length <= 12288 && !(pixels.length % stride) &&
+        target.length >= pixels.length && line.length >= width, 'planar bitmap extent');
+    const limit = pixels.length - 8;
+    if (limit <= 1) return 0;
+    let used = 0;
+    target[used++] = skipAlpha ? 0x30 : 0x10; // lossless, RLE, optional NA
+    for (let channel = skipAlpha ? 2 : 3; channel >= 0; channel--) {
+        for (let y = 0; y < pixels.length; y += stride) {
+            for (let x = 0, i = y + channel; x < width; x++, i += 4) {
+                if (!y) line[x] = pixels[i];
+                else {
+                    const delta = (pixels[i] - pixels[i - stride]) << 24 >> 24;
+                    line[x] = (delta << 1) ^ (delta >> 7);
+                }
+            }
+            let first = 0, pos = 0;
+            while (pos < width) {
+                const value = line[pos++];
+                // At the start of each line the implicit value is zero.
+                // Consecutive identical source rows often need only runs.
+                const start = pos === 1 && !value ? 0 : pos;
+                while (pos < width && line[pos] === value) pos++;
+                const repeat = pos - start;
+                if (repeat < 3 && pos < width) continue;
+                // Attach runs of 3..15 to the preceding literal block.
+                // The last literal is also the seed for longer runs.
+                const end = repeat < 3 ? pos : start;
+                let run = pos - end;
+                while (first < end) {
+                    const count = Math.min(15, end - first);
+                    if (used + count + 1 >= limit) return 0;
+                    let code = count << 4;
+                    if (first + count === end && run <= 15) {
+                        code |= run;
+                        run = 0;
+                    }
+                    target[used++] = code;
+                    for (let k = 0; k < count; k++) target[used++] = line[first++];
+                }
+                // Low nibbles 1 and 2 repurpose the high nibble to
+                // extend the run. Never leave a tail of just 1 or 2.
+                while (run) {
+                    if (used + 1 >= limit) return 0;
+                    const count = run <= 47 ? run : Math.min(47, run - 3);
+                    target[used++] = count <= 15 ? count : ((count & 15) << 4) | (count >> 4);
+                    run -= count;
+                }
+                first = pos;
+            }
+        }
+    }
+    return used;
+}
+module.exports = {encode, planar};
