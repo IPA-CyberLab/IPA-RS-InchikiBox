@@ -8,6 +8,7 @@ enum {
     HsPointer = 0x80004003u,
     HsMemory = 0x8007000eu,
     HsTooLarge = 0x80080011u,
+    HsOverflow = 0x80070216u,
     HsBounds = 0x8000000bu
 };
 #define HsReferenceTag 0x5245465354520001ull
@@ -122,16 +123,18 @@ static u32 hstr_buffer(unsigned id, const u64 *a) {
             return HsPointer;
         Block *b = 0;
         u32 n = a[0];
-        u32 status = n ? hstr_allocate(n, 1, &b) : 0;
+        // Even an empty preallocation has an independent lifetime.
+        u32 status = hstr_allocate(n, 1, &b);
         save(a[1], 8, b ? address_of(b) + HsPrefix : 0);
         return hstr_out(a[2], b ? address_of(b) : 0, status);
     }
     Block *b = a[0] ? by_handle(a[0]) : 0;
     if (id == ApiWindowsDeleteStringBuffer) {
-        if (a[0] && (!b || b->kind != WinStringBuffer))
+        if (!a[0])
+            return HsPointer;
+        if (!b || b->kind != WinStringBuffer)
             return HsInvalid;
-        if (b)
-            discard(b);
+        discard(b);
         return 0;
     }
     if (!a[1])
@@ -140,14 +143,23 @@ static u32 hstr_buffer(unsigned id, const u64 *a) {
         return hstr_out(a[1], 0, 0);
     if (!b || b->kind != WinStringBuffer || decode(pool + b->offset + b->size - 2, 2))
         return hstr_out(a[1], 0, HsInvalid);
+    if (b->size == HsPrefix + 2) {
+        discard(b);
+        return hstr_out(a[1], 0, 0);
+    }
     b->kind = WinString;
     b->owned = 1;
     b->string_refs = 1;
     return hstr_out(a[1], a[0], 0);
 }
 static u32 hstr_slice(HStringView s, u32 start, u32 n, u64 result) {
-    if (!result || n > ~0u - start)
-        return hstr_out(result, 0, HsInvalid);
+    if (!result)
+        return HsInvalid;
+    // A bad starting position takes precedence over a length overflow.
+    if (start > s.count)
+        return hstr_out(result, 0, HsBounds);
+    if (n > ~0u - start)
+        return hstr_out(result, 0, HsOverflow);
     if (start + n > s.count)
         return hstr_out(result, 0, HsBounds);
     if (n == s.count)

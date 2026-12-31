@@ -1210,7 +1210,7 @@ static void thread_boundary(void) {
     if (!in_callback && (yield_thread || ((thread_count > 1 || pool_pending()) && !--quantum)))
         schedule();
 }
-_Static_assert(COM_GATE + ComKinds * ComSlotCount * GateStride <= GUARD_CHECK,
+_Static_assert(COM_GATE + ComGateCount * GateStride <= GUARD_CHECK,
                "guard and COM entry points cannot overlap");
 static void advance_instruction_slice(void) {
     if (program_slices) {
@@ -1250,7 +1250,7 @@ static int dispatch_special(void) {
         next_control_handler();
     else if (pc == ONCE_RETURN)
         finish_once_callback();
-    else if (pc - COM_GATE < ComKinds * ComSlotCount * GateStride)
+    else if (pc - COM_GATE < ComGateCount * GateStride)
         com_gateway();
     else if (pc == GUARD_CHECK || pc == GUARD_DISPATCH)
         guard_call();

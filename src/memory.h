@@ -25,8 +25,12 @@ static unsigned incoming_length;
 static u8 *class_menu_page;
 #define COM_TABLE (STACK + 0x60000ul)
 #define COM_CODE (COM_TABLE + Page)
-static int com_pages;
-static u8 com_data[Page], com_code[Page];
+// One pair for classic COM and one for WinRT. A worker exposes only
+// the pairs that have been initialized, with distinct guest permissions.
+enum { ComPairs = 2, ComStride = 2 * Page };
+static unsigned com_pages;
+static u8 com_data[ComPairs * Page], com_code[ComPairs * Page];
+_Static_assert(COM_TABLE + ComPairs * ComStride <= STACK + 0x70000ul, "COM page reservation");
 static u8 var_page[Page];
 static unsigned var_size;
 #include "imagecount.h"
@@ -235,13 +239,17 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     off = addr - CLASS_MENUS;
     if (class_menu_page && mode == R && off < Page && n <= Page - off)
         return class_menu_page + off;
-    if (com_pages) {
-        off = addr - COM_TABLE;
-        if (mode == R && off < Page && n <= Page - off)
-            return com_data + off;
-        off = addr - COM_CODE;
-        if ((mode == R || mode == X || mode == (R | X)) && off < Page && n <= Page - off)
-            return com_code + off;
+    off = addr - COM_TABLE;
+    if (off < com_pages * ComStride) {
+        unsigned pair = off / ComStride, index = off % Page;
+        if (n > Page - index)
+            return address_fault("COM page boundary", addr, mode, cpu);
+        if (off % ComStride < Page) {
+            if (mode == R)
+                return com_data + pair * Page + index;
+        } else if (mode == R || mode == X || mode == (R | X))
+            return com_code + pair * Page + index;
+        return address_fault("COM page permission", addr, mode, cpu);
     }
     if (addr - WIDE_STACKS < StackSlots * StackInterval) {
         u8 *p = wide_stack_address(addr, n, mode, cpu);

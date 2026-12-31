@@ -4557,3 +4557,15 @@ Windows 参照側の `msiattrset` は、試験用の親が空の専用ディレ�
 初期化済みのゲストから受けたクラス名を長さ込みで比較する。自作ファクトリが対応する容量指定の生成だけを実行し、未知のクラスは REGDB_E_CLASSNOTREG。外部登録、ホストの COM サーバー、レジストリによる DLL ロードは行わない。インターフェイスごとに読み取り専用のメソッド表を使い、オブジェクトの参照数と IUnknown のアドレスは共有する。Buffer とそのファクトリだけをこの経路でスレッド間利用可能にした。既存のシェル系オブジェクトの呼び出し元判定は維持する。
 
 [GetIids](https://learn.microsoft.com/en-us/windows/win32/api/inspectable/nf-inspectable-iinspectable-getiids) は呼び出し元が解放できるタスクメモリ、[GetRuntimeClassName](https://learn.microsoft.com/en-us/windows/win32/api/inspectable/nf-inspectable-iinspectable-getruntimeclassname) は独立した HSTRING、[GetTrustLevel](https://learn.microsoft.com/en-us/windows/win32/api/inspectable/nf-inspectable-iinspectable-gettrustlevel) は BaseTrust を返す。生データはワーカー内の専用種別のヒープ。バイト列のアドレス、論理長、容量を区別する。返すのはゲストアドレスだけで、最後の Release で両インターフェイスとバイト領域を破棄する。IInspectable の列挙範囲とコンストラクターのエラーは比較結果に応じて確認を続ける。
+
+## COM のメソッド表と仮想ページ
+
+2026-12-31。Windows.Foundation.IPropertyValue など 32 メソッドを超える公開 ABI を扱うため、メソッドの論理番号と公開済みの入り口を別に管理する。従来の COM と WinRT で、読み取り専用の表と読み取り・実行用の命令列の 2 ページずつを必要時に有効化する。ホスト上での命令の直接実行は行わない。呼び出し可能な位置は内部の表に登録されたものだけ。空きスロット、アラインメント、オブジェクトの種類を検査し、既存の Guard 用領域の手前に収める。VirtualQuery とメモリ参照で同じ境界を使用する。
+
+## 情報取得の順序と初期選択
+
+2026-12-31。前節の機能照会を追加測定で修正した。`CostInitialize` より前に `MsiGetFeatureInfo` に成功した場合をパッケージ単位・機能単位で保持する。初期化時にこの状態を当該原価計算に引き継ぎ、設定された属性は初期値に戻す。先に調べた機能の照会では作成時の情報を返し、通常の順序では変更後の既定値を返す。初期選択から除く場合は親の依存関係を確認し、他の選択された機能も参照する構成要素は保持する。機能の有効状態は初期化前に [1609](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--1300-1699-)、初期化後は FileCost 前から参照可能。単一機能での測定を根拠にしたモデルで、複数機能への一般化や情報を再取得する順序は追加比較が必要。
+
+## HSTRING の境界
+
+2026-12-31。開始位置の範囲を先に調べ、その後で指定長の加算超過を [534](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--500-999-) を含む HRESULT で返す。[指定長の切り出し](https://learn.microsoft.com/en-us/windows/win32/api/winstring/nf-winstring-windowssubstringwithspecifiedlength)の文書上の E_INVALIDARG とは差がある。[事前確保](https://learn.microsoft.com/en-us/windows/win32/api/winstring/nf-winstring-windowspreallocatestringbuffer)は長さ 0 でも有効な書き込み領域と破棄可能なハンドルが観測された。通常の空文字列と区別する。確定後の値、空ハンドルの[破棄](https://learn.microsoft.com/en-us/windows/win32/api/winstring/nf-winstring-windowsdeletestringbuffer)、終端が不正な場合は `winempty` で追加比較する。

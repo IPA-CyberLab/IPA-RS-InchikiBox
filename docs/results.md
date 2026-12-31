@@ -5345,7 +5345,7 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 2026-12-31。手元 Linux x64 上の両ゲストで `tests/msifault` の 14 呼び出し、56 項目が `a50e3cfe` の両 Windows 参照機と一致。`tests/msifaultstate` は A 版から W 版への引数の保持、2 レコードの同時保持、別スレッドでの取得、データベースのクローズ後の取得、64 ハンドル・256 フィールドでの割当失敗後の再使用を検査。両 PE で `2,73,62,256,2235`、終了 0。`tests/compound.c` で自作 DLL 用の記録分離と取得後の解放を検査。`tests/systems.c`、`tests/installer-components`、`tests/installer-linkage`、`tests/installer-inspect` も合格。Linux ARM64 はクロスビルド済み。
 
-2026-12-31。`31a96a18` の [Windows Server 2025 x64、英語版 26100.34034](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52964723307/job/163985916727) で `msiattrset` が終了 0、返却された自作 MSI の SHA-256 は `9a663ab815e04e9e073ab4dde05b049eac3ab10605f271b9e5a4f94173a9da6a`。照合と後片付けに成功。数値は [観測値](../tests/msiattrset/observed.txt) に保存。以前の後片付け失敗時と同じ 11 対。手元の [出力](../tests/msiattrset/runtime.txt) と初期化前の設定、初期化後の属性、最終選択が異なる。`msidiskreq`、`msispaceapi`、`msifault` は前回と同じ。追加した `msiattrphase` の 10 条件は、手元 Linux x64 上の x64 と ARM64、各 2 通りの後片付けで出力一致。`MsiGetFeatureValidStatesW/A` は名前の検索で 127。Windows での個別条件は比較待ち。
+2026-12-31。`31a96a18` の [Windows Server 2025 x64、英語版 26100.34034](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52964723307/job/163985916727) で `msiattrset` が終了 0、返却された自作 MSI の SHA-256 は `9a663ab815e04e9e073ab4dde05b049eac3ab10605f271b9e5a4f94173a9da6a`。照合と後片付けに成功。数値は [観測値](../tests/msiattrset/observed.txt) に保存。以前の後片付け失敗時と同じ 11 対。手元の [出力](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/blob/c222aa4be844c80fecce1b15eed484326abd47eb/tests/msiattrset/runtime.txt) と初期化前の設定、初期化後の属性、最終選択が異なる。`msidiskreq`、`msispaceapi`、`msifault` は前回と同じ。追加した `msiattrphase` の 10 条件は、手元 Linux x64 上の x64 と ARM64、各 2 通りの後片付けで出力一致。`MsiGetFeatureValidStatesW/A` は名前の検索で 127。Windows での個別条件は比較待ち。
 
 `ae87013a` の手元 Linux x64 で `tests/install-target --components` を再実行。選択 2 種 × ゲスト ISA 2 種の 4 組でキャンセル後の復元、配置したファイルとキャッシュ、反対の ISA からの再起動に合格。
 
@@ -5374,7 +5374,7 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 2026-12-31。補助比較の Windows Server 2025 x64、英語版 26100.34034 で [02b93278](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52967299772/job/163994429797) と [55c1425a](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52968453685/job/163998257125) の `msiattrphase` 10 ケース × 28 項目が一致。各 [実測](../tests/msiattrphase/observed.txt) で W/A の序数は 62/61、マスクはともに 14、不明な機能で 1606、出力 702 のまま、レコード 2711。実測のない版に一般化しない。
 
-手元の Linux x64 で `tools/host x86_64 && tests/installer-components && tests/com-apartments`。両 ISA の PE が通過。`msiattrphase` の [互換側](../tests/msiattrphase/runtime.txt) は 260/280 項目一致。全ケースで最終選択が Windows では機能 2、構成要素 -1、互換側では両方 3（記録上はそれぞれ 8 を加算）。`msiattrset` でも最初の情報取得に続く初期化前の設定が 1627 となる差が残る。`msivalid` の 10 条件は Linux x64 上で両 PE の 310 項目が一致。マウント専用の追加試験は 2 種の MSI × 作成側 2 ISA × 読む側 2 ISA、状態マスク 8 と 12、無効な引数と閉じたハンドルを検査。再生成時は `tools/msicost-probe --valid`。ARM64 ホスト用のビルドも成功。ターゲットの日本語 Windows 11 実機では未検証。
+手元の Linux x64 で `tools/host x86_64 && tests/installer-components && tests/com-apartments`。両 ISA の PE が通過。`msiattrphase` の [互換側](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/blob/c222aa4be844c80fecce1b15eed484326abd47eb/tests/msiattrphase/runtime.txt) は 260/280 項目一致。全ケースで最終選択が Windows では機能 2、構成要素 -1、互換側では両方 3（記録上はそれぞれ 8 を加算）。`msiattrset` でも最初の情報取得に続く初期化前の設定が 1627 となる差が残る。`msivalid` の 10 条件は Linux x64 上で両 PE の 310 項目が一致。マウント専用の追加試験は 2 種の MSI × 作成側 2 ISA × 読む側 2 ISA、状態マスク 8 と 12、無効な引数と閉じたハンドルを検査。再生成時は `tools/msicost-probe --valid`。ARM64 ホスト用のビルドも成功。ターゲットの日本語 Windows 11 実機では未検証。
 
 ## RDP の変更範囲を追跡する費用
 
@@ -5387,7 +5387,7 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 復号単体は両方で増加、合計は x64 で 23 組、ARM64 で 24 組短縮した。通信モニター専用の自作画面 32 更新、同一ランナー内の比較。実機や外部ネットワーク経由の値は未測定。
 
-`17fbee5c` の [Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52970599953/job/164005348449) では `aptcom` が終了 0、`winstring` が終了 12。部分文字列の末尾、範囲外、長さのオーバーフロー、解放を一緒に判定しており該当条件を特定できない。改訂版では範囲の 9 条件で各 HRESULT と出力変更を別に記録し、0 文字の事前確保を含む計 21 項目を [互換側](../tests/winstring/runtime.txt) で固定した。アドレスの値は出力しない。手元の両 PE は一致。比較機の再測定で各値を確認する。
+`17fbee5c` の [Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52970599953/job/164005348449) では `aptcom` が終了 0、`winstring` が終了 12。部分文字列の末尾、範囲外、長さのオーバーフロー、解放を一緒に判定しており該当条件を特定できない。改訂版では範囲の 9 条件で各 HRESULT と出力変更を別に記録し、0 文字の事前確保を含む計 21 項目を [互換側](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/blob/c222aa4be844c80fecce1b15eed484326abd47eb/tests/winstring/runtime.txt) で固定した。アドレスの値は出力しない。手元の両 PE は一致。比較機の再測定で各値を確認する。
 
 ## 置換と端からの削除
 
@@ -5398,3 +5398,16 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 2026-12-31。手元 Linux x64、`tools/host x86_64 && tests/com-apartments`。`winbuffer` 両 PE で容量 19、論理長 6 のバッファを生成し、複数のインターフェイスで IUnknown が同一であることと、ゲストの別スレッドで更新したバイトを読み戻せることを確認。通常と `--args private` の 4 回とも終了 0、[記録](../tests/winbuffer/runtime.txt)は 27 項目一致。後者はランタイム専用で、初期化前、未知のクラス、2 MiB の容量要求、同時 127 個とファクトリで合計 256 インターフェイス、解放後の 8 KiB × 300 回の再利用を検査。再生成時は `tools/abi-probe winbuffer`。Windows 比較と ARM64 ホスト実行は結果待ち。
 
 同じ実装で `tests/ole-values`、`tests/shell-state`、`tests/stream-io`、`tests/install-shortcuts`、`tests/installer-components` が成功。日本語ファイルの再読込、同時読み取り、再起動後のショートカットの名前と CP932 を検査した。ARM64 用ランタイムはクロスビルド済み。
+
+## 文字列境界と Installer の初期選択を再照合
+
+2026-12-31。`17fbee5c` で [Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52970599953/job/164005348107) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52970599953/job/164005348410) の CI は両 PE で成功。旧版の `winstring` は比較用 Windows で終了 12。`c222aa4b` の [Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52971861251/job/164009561652) の出力と手元の修正後の Linux x64 で次の通り。参照ログの PE ハッシュ、終了 0、個数、ケース順を検査した。ARM64 PE の欄は x64 参照の数値との照合。
+
+| 自作 PE | 手元の x64 PE | 手元の ARM64 PE | 確認内容 |
+|---|---|---|---|
+| [winstring](../tests/winstring/observed.txt) | 21/21 | 21/21 | 範囲外と桁あふれの優先順位、長さ 0 の事前確保 |
+| [msiattrset](../tests/msiattrset/observed.txt) | 22/22 | 22/22 | 初期化前後の設定、情報、最終選択 |
+| [msiattrphase](../tests/msiattrphase/observed.txt) | 280/280 | 280/280 | 10 条件、両序数、機能と構成要素、直前のエラー |
+| [msivalid](../tests/msivalid/observed.txt) | 310/310 | 310/310 | 照会順序を変えた 10 条件と省略位置 |
+
+前回の差を許容する比較を廃止し、`tests/installer-components` は実測の全項目と照合する。`msiattrset` は [Windows 11 ARM64 の前回の参照](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52964723307/job/163985916825) も同じ出力。手元で `tests/com-apartments`、`tests/guard-reload`、`tests/installer-choice`、`tests/install-cost-phase`、`tests/install-choice-dll`、`tests/install-target`、`tests/install-shortcuts` が成功。再生成時は `tools/abi-probe winempty`。追加の `winempty` は両 PE で同じ 21 項目、Windows 参照待ち。以上はいずれも対象の日本語版 26H2 実機と分けた結果。

@@ -4,7 +4,7 @@ static u32 msi_set_feature_attributes(unsigned id, const u64 *a) {
     MsiSession *s = msi_session(a[0]);
     if (!s)
         return 6;
-    if (s->cost_step != CostStart && s->cost_step != CostFiles)
+    if (s->cost_step == CostDone || (!s->cost_step && !s->before_cost_info))
         return 1627;
     MsiData *db = msi_books + s->index;
     MsiTable *features = msi_table(db, MSI_LITERAL("Feature"));
@@ -15,6 +15,8 @@ static u32 msi_set_feature_attributes(unsigned id, const u64 *a) {
         msi_selection_index(db, features, a[1], id == ApiMsiSetFeatureAttributesW, 1606, 0, &i);
     if (status)
         return status;
+    if (!s->cost_step && !(s->before_cost_info & (1u << i)))
+        return 1627;
     u32 attrs = a[2], preference = attrs & 7;
     if ((attrs & ~63u) || (preference & (preference - 1)) ||
         ((attrs & 4) && !msi_raw(features, i, 1)) || (attrs & 24) == 24)
@@ -26,6 +28,13 @@ static u32 msi_set_feature_attributes(unsigned id, const u64 *a) {
     s->feature_attributes[i] = attrs;
     return 0;
 }
+// When metadata precedes CostInitialize, later changes affect the new
+// cost plan but do not replace that feature's original information.
+static unsigned msi_reported_flags(MsiSession *s, MsiTable *t, unsigned row) {
+    if (row < ChoiceFeatures && s->cost_step && (s->cost_info & (1u << row)))
+        return msi_int(t, row, 7);
+    return msi_feature_flags(s, t, row);
+}
 // Query the *possible* installation states, independent of the current
 // selection or whether a component condition evaluated to false.
 static u32 msi_feature_valid_states(const u64 *a, int wide) {
@@ -34,8 +43,8 @@ static u32 msi_feature_valid_states(const u64 *a, int wide) {
         return 6;
     if (!a[1] || !a[2])
         return 87;
-    if (s->cost_step != CostDone)
-        return 1627;
+    if (!s->cost_step)
+        return 1609; // ERROR_INVALID_HANDLE_STATE
     MsiData *db = msi_books + s->index;
     MsiTable *features = msi_table(db, MSI_LITERAL("Feature"));
     MsiTable *components = msi_table(db, MSI_LITERAL("Component"));
@@ -47,7 +56,7 @@ static u32 msi_feature_valid_states(const u64 *a, int wide) {
     u32 status = msi_selection_index(db, features, a[1], wide, 1606, 2711, &row);
     if (status)
         return status;
-    unsigned flags = msi_int(features, row, 7);
+    unsigned flags = msi_reported_flags(s, features, row);
     if (flags & ~56u)
         return 50; // Source and parent-following policies have separate constraints.
     unsigned states = 0;
@@ -75,9 +84,10 @@ static u32 msi_feature_valid_states(const u64 *a, int wide) {
     return 0;
 }
 // The read-only product cache and package session have separate handle
-// types. Neither title lookup nor querying attributes changes selection.
+// types. Only package handles participate in a later cost cycle.
 static u32 msi_feature_info(const u64 *a, int wide) {
     MsiSession *session = msi_product_session(a[0]);
+    int package = !session;
     if (!session)
         session = msi_session(a[0]);
     if (!session)
@@ -113,9 +123,7 @@ static u32 msi_feature_info(const u64 *a, int wide) {
     for (unsigned i = 0; i < features->rows; i++) {
         if (!msi_same(key, db->strings[msi_raw(features, i, 0)]))
             continue;
-        // A setter edits the session's selection defaults. The package
-        // metadata remains the authored row throughout the cost cycle.
-        unsigned flags = msi_int(features, i, 7);
+        unsigned flags = msi_reported_flags(session, features, i);
         if (flags & ~63u)
             return 50;
         MsiText title = db->strings[msi_raw(features, i, 2)];
@@ -134,6 +142,8 @@ static u32 msi_feature_info(const u64 *a, int wide) {
                  : 0;
         u32 second =
             a[6] ? msi_copy_field(help.s, help.n, msi_field_length(db, help), wide, a[5], a[6]) : 0;
+        if (!first && !second && package && !session->cost_step && i < ChoiceFeatures)
+            session->before_cost_info |= 1u << i;
         return first ? first : second;
     }
     return 1606;

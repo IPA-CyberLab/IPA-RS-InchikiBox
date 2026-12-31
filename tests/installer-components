@@ -7,20 +7,13 @@ tools/preflight build/inchiki
 for probe in msicomponent msiattrset msidiskreq msispacelimit msispaceapi msifault msifaultstate msiattrphase msivalid; do
     (cd tests/"$probe" && sha256sum -c --strict --quiet SHA256SUMS)
 done
-# Compare all 28 fields of all ten observations. Allow only the two
-# documented state differences and require another review if they change.
-awk -F, '
-    NF != 28 || $1 != (FNR-1) {exit 1}
-    NR == FNR {for (i=1;i<=NF;i++) native[FNR,i]=$i; next}
-    {
-        for(i=1;i<=NF;i++) {
-            if (i==16 || i==19) {
-                if ($i!=11 || native[FNR,i]!=(i==16 ? 10 : 7)) exit 1
-            } else if ($i!=native[FNR,i]) exit 1
-        }
-    }
-    END {if(FNR!=10 || NR!=20) exit 1}
-' tests/msiattrphase/{observed,runtime}.txt
+# Accept only a complete native reference series, in case order.
+for probe in msiattrphase msivalid; do
+    fields=28
+    if [[ $probe == msivalid ]]; then fields=31; fi
+    awk -F, -v n="$fields" 'NF!=n || $1!=NR-1 {exit 1} END{if(NR!=10)exit 1}' \
+        "tests/$probe/observed.txt"
+done
 work=$(mktemp -d)
 trap 'find "$work" -depth -delete' EXIT
 check() {
@@ -30,19 +23,16 @@ check() {
     printf %s "$result" | cmp - "$work/result"
 }
 for cpu in x86_64 aarch64; do
-    for probe in msicomponent msiattrset; do
-        check "$(cat tests/$probe/runtime.txt)" "tests/$probe/$cpu.exe"
-    done
-    # Keep the measured Windows values separate. In the first series
-    # the current discrepancies are the feature/component action states.
+    check "$(cat tests/msicomponent/runtime.txt)" "tests/msicomponent/$cpu.exe"
+    check "$(cat tests/msiattrset/observed.txt)" "tests/msiattrset/$cpu.exe"
     for probe in msiattrphase msivalid; do
         for step in {0..9}; do
-            check "$(sed -n "$((step+1))p" "tests/$probe/runtime.txt")" --args "test$step" \
+            check "$(sed -n "$((step+1))p" "tests/$probe/observed.txt")" --args "test$step" \
                 "tests/$probe/$cpu.exe"
         done
     done
     check '2,73,62,256,2235' "tests/msifaultstate/$cpu.exe"
-    check "$(cat tests/msiattrset/runtime.txt)" --args parent "tests/msiattrset/$cpu.exe"
+    check "$(cat tests/msiattrset/observed.txt)" --args parent "tests/msiattrset/$cpu.exe"
     for probe in msidiskreq msispaceapi msifault; do
         check "$(cat tests/$probe/observed.txt)" "tests/$probe/$cpu.exe"
     done
@@ -64,7 +54,7 @@ for suite in msichoice msirank; do
             check "$unset_cost/$unset_cost/$unset_cost/$unset_cost/0,0/0,0/0,0/$unset_cost/0,0/$unset_cost" \
                 --query-msi-media "$media" --args private "tests/msicomponent/$reader.exe"
             check "" --query-msi-media "$media" --args private "tests/msivalid/$reader.exe"
-            check "0,17/0,17/0,17/0,17/0,17/0,17" --query-msi-media "$media" --args private "tests/msiattrset/$reader.exe"
+            check "0,1/0,1/0,1/0,17/0,33/0,17" --query-msi-media "$media" --args private "tests/msiattrset/$reader.exe"
             for kib in 64 128 1024; do
                 check "1603/0,8,16,$child,16/1603/0,16/0/0,8" --volume-kib "$kib" \
                     --query-msi-media "$media" "tests/msispacelimit/$reader.exe"

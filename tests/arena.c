@@ -102,6 +102,10 @@ static void string_storage(void) {
     CHECK(!STR(DuplicateString, text, out) && load(out, 8) == text);
     CHECK(!STR(DeleteString, text) && block_count == 1);
     CHECK(!STR(DeleteString, text) && !block_count);
+    CHECK(!STR(PreallocateStringBuffer, 0, result, out));
+    CHECK(load(result, 8) && !load(load(result, 8), 2) && load(out, 8));
+    CHECK(!STR(PromoteStringBuffer, load(out, 8), out) && !load(out, 8));
+    CHECK(!block_count && !heaps[0].used);
     CHECK(STR(PreallocateStringBuffer, ~0u, result, out) == HsTooLarge);
     CHECK(STR(PreallocateStringBuffer, HeapBytes, result, out) == HsMemory);
     CHECK(!load(result, 8) && !load(out, 8) && !block_count);

@@ -184,9 +184,12 @@ static void windows_return(u64 sp) {
         start_apc();
 }
 static void com_gateway(void) {
-    unsigned method = (pc - COM_GATE) / GateStride;
+    u64 gate = (pc - COM_GATE) / GateStride;
+    if ((pc - COM_GATE) % GateStride || gate >= ComGateCount || !com_methods[gate])
+        fail("unpublished COM gate", pc);
+    unsigned method = com_methods[gate] - 1;
     unsigned count = com_arity(method);
-    if (!com_pages || (pc - COM_GATE) % GateStride || !count || count > 13)
+    if (!com_pages || !count || count > 13)
         fail("unpublished COM method", pc);
     u64 a[13] = {0}, sp = windows_arguments(count, a);
     if (!driver_worker)

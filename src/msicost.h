@@ -12,6 +12,35 @@ static u32 cost_load(MsiPlan *p) {
     p->compressed = !!(flags & 2);
     return 0;
 }
+// The fresh-install default for a feature whose information was
+// acquired before costing is ABSENT. Retain the original levels for
+// explicit changes, and keep components still required by a sibling.
+static u32 cost_initial_info(MsiPlan *p, unsigned *features, u64 *enabled) {
+    unsigned early = p->session->cost_info;
+    if (!early)
+        return 0;
+    unsigned removed = 0;
+    for (unsigned i = 0; i < p->features->rows; i++)
+        if (p->choices.path[i] & early)
+            removed |= 1u << i;
+    unsigned selected = *features & ~removed;
+    u64 local = 0, absent = 0;
+    for (unsigned i = 0; i < p->links->rows; i++) {
+        unsigned f = msi_row_key(p->features, msi_raw(p->links, i, 0));
+        unsigned c = msi_row_key(p->components, msi_raw(p->links, i, 1));
+        if (f == p->features->rows || c == p->components->rows)
+            return MsiInvalid;
+        if (selected & (1u << f))
+            local |= 1ull << c;
+        if (removed & (1u << f))
+            absent |= 1ull << c;
+    }
+    p->choices.removed = removed;
+    p->choices.absent = absent & p->choices.eligible & ~local;
+    *features = selected;
+    *enabled &= local;
+    return 0;
+}
 static u32 cost_action(MsiPlan *p, unsigned action) {
     MsiSession *s = p->session;
     if (action != CostStart && s->cost_step + 1 != action)
@@ -31,6 +60,8 @@ static u32 cost_action(MsiPlan *p, unsigned action) {
         u32 value;
         if (level.n && !msi_decimal(level, &value))
             return 13;
+        s->cost_info = s->before_cost_info;
+        s->before_cost_info = 0;
     } else if (action == CostFiles) {
         if (!media && !msi_file_cost(p))
             return 1603;
@@ -55,6 +86,9 @@ static u32 cost_action(MsiPlan *p, unsigned action) {
             features = p->chosen_features;
             enabled = p->enabled;
         }
+        status = cost_initial_info(p, &features, &enabled);
+        if (status)
+            return status;
         // Only expose a complete set. The tables and component names
         // are pinned in the immutable database for the session lifetime.
         for (unsigned i = 0; i < p->dirs->rows; i++) {

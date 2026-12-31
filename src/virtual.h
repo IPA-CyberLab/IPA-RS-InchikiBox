@@ -280,9 +280,9 @@ static u64 query_pages(u64 addr, u64 out, u64 length) {
         consider_range(&q, VARIABLES, Page, 4, PrivateState);
     if (class_menu_page)
         consider_range(&q, CLASS_MENUS, Page, 2, PrivateState);
-    if (com_pages) {
-        consider_range(&q, COM_TABLE, Page, 2, PrivateState);
-        consider_range(&q, COM_CODE, Page, 0x20, PrivateState);
+    for (unsigned i = 0; i < com_pages; ++i) {
+        consider_range(&q, COM_TABLE + i * ComStride, Page, 2, PrivateState);
+        consider_range(&q, COM_CODE + i * ComStride, Page, 0x20, PrivateState);
     }
     consider_range(&q, HEAP_BASE, heap_capacity, 4, PrivateState);
     if (incoming_bytes)

@@ -1,5 +1,5 @@
-// Two lazily visible guest pages. The first has interface pointers and
-// method tables (R); the second contains interpreted ABI stubs (RX).
+// Each pair of guest pages has a read-only table followed by interpreted
+// ABI stubs (RX). All object pointers remain on the first read-only page.
 // Host pointers and reference counts stay private to this worker.
 enum {
     DesktopKind,
@@ -17,17 +17,20 @@ enum {
     BufferKind,
     BufferBytesKind,
     ComKinds,
-    ComSlotCount = 32,
+    ComSlotCount = 64,
     ComObjectStart = Page / 2,
     ComObjectCount = (Page - ComObjectStart) / 8
 };
 #define COM_GATE (CTRL_GATE + GateStride)
 #define COM_OBJECTS (COM_TABLE + ComObjectStart)
-// The ABI gates keep their stable logical numbers. Publish only the slots
-// that exist in each interface, so all vtables still fit on two pages.
-enum { ComPublished = Page / GateStride };
+// Number physical gates by the occupied stub, so a long WinRT interface
+// does not reserve 64 gates for every short interface. The final entry
+// is outside the COM range and belongs to the guard dispatcher.
+enum { ComPublished = Page / GateStride, ComGateCount = ComPairs * ComPublished - 1 };
 _Static_assert(ComPublished * 8 <= ComObjectStart, "COM method tables");
-static unsigned com_starts[ComKinds];
+_Static_assert(ComKinds *ComSlotCount <= 65535, "COM method index");
+static u16 com_methods[ComGateCount];
+static u64 com_tables[ComKinds];
 typedef struct {
     unsigned refs, kind, owner, principal;
 } ComObject;
@@ -76,29 +79,40 @@ static unsigned com_arity(unsigned method) {
         return desktop[slot];
     return 0;
 }
-static void com_publish(void) {
-    if (com_pages)
-        return;
-    unsigned next = 0;
-    for (unsigned kind = 0; kind < ComKinds; kind++) {
-        // Keep the original desktop, ADS and class factory guest addresses.
-        if (kind <= MemoryStreamKind)
-            next = kind * ComSlotCount;
-        com_starts[kind] = next;
-        for (unsigned slot = 0; slot < ComSlotCount; slot++) {
-            unsigned method = kind * ComSlotCount + slot;
-            if (!com_arity(method))
-                continue;
-            if (next >= ComPublished || next != com_starts[kind] + slot)
-                fail("invalid COM method span", method);
-            encode(com_data + next * 8, 8, COM_CODE + next * GateStride);
-            u8 *insn = com_code + next * GateStride;
-            encode(insn, 8, arm ? 0xd61f020058000050ul : 0xcccc0000000225fful);
-            encode(insn + 8, 8, COM_GATE + method * GateStride);
-            next++;
+static void com_publish(unsigned request) {
+    unsigned target = request >= ActivationFactoryKind;
+    while (com_pages <= target) {
+        unsigned pair = com_pages, next = 0;
+        unsigned start = pair ? ActivationFactoryKind : 0;
+        unsigned stop = pair ? ComKinds : ActivationFactoryKind;
+        for (unsigned kind = start; kind < stop; ++kind) {
+            // Preserve the original desktop, ADS, class factory and stream
+            // table locations, including their intentionally unused gaps.
+            if (kind <= MemoryStreamKind)
+                next = kind * 32;
+            unsigned first = next;
+            com_tables[kind] = COM_TABLE + pair * ComStride + first * 8;
+            for (unsigned slot = 0; slot < ComSlotCount; ++slot) {
+                unsigned method = kind * ComSlotCount + slot;
+                if (!com_arity(method))
+                    continue;
+                unsigned gate = pair * ComPublished + next;
+                if (next >= ComPublished || next != first + slot || gate >= ComGateCount ||
+                    com_methods[gate])
+                    fail("invalid COM method span", method);
+                com_methods[gate] = method + 1;
+                encode(com_data + pair * Page + next * 8, 8,
+                       COM_CODE + pair * ComStride + next * GateStride);
+                u8 *insn = com_code + gate * GateStride;
+                encode(insn, 8, arm ? 0xd61f020058000050ul : 0xcccc0000000225fful);
+                encode(insn + 8, 8, COM_GATE + gate * GateStride);
+                ++next;
+            }
+            if (first == next)
+                fail("missing COM vtable", kind);
         }
+        ++com_pages;
     }
-    com_pages = 1;
 }
 static int com_supports(unsigned kind, u64 riid) {
     u64 first = load(riid, 8), last = load(riid + 8, 8);
@@ -131,9 +145,9 @@ static ComObject *com_allocate(unsigned kind) {
         ComObject *o = com_objects + k;
         if (o->refs)
             continue;
-        com_publish();
+        com_publish(kind);
         *o = (ComObject){1, kind, running, 0};
-        encode(com_data + ComObjectStart + 8 * k, 8, COM_TABLE + 8 * com_starts[kind]);
+        encode(com_data + ComObjectStart + 8 * k, 8, com_tables[kind]);
         return o;
     }
     return 0;

@@ -25,6 +25,9 @@ typedef struct {
     MsiChoices choices;
     // Zero preserves the authored flags. Edits belong to this session.
     u8 feature_attributes[ChoiceFeatures];
+    // Pre-cost feature information and the current cost cycle have
+    // separate lifetimes. Neither is shared with another package handle.
+    u32 before_cost_info, cost_info;
     u32 space_checked, space_short, component_sectors[ChoiceComponents];
     MsiDirectoryCost cost_paths[FileCount];
     MsiProperty entries[MsiPropertyCount];

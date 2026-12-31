@@ -897,6 +897,27 @@ static void com_access(void) {
     CHECK(!cpu_access(COM_CODE, 4, W) && pending_trap == GuestAccess);
     pending_trap = 0;
     CHECK(!cpu_access(COM_CODE + Page - 2, 4, X) && pending_trap == GuestAccess);
+    pending_trap = 0;
+    u64 table = COM_TABLE + ComStride, code = COM_CODE + ComStride;
+    CHECK(!cpu_access(table, 8, R) && pending_trap == GuestAccess);
+    pending_trap = 0;
+    CHECK(query_pages(table, STACK, 48) == 48 && load(STACK + 32, 4) == FreeState);
+    com_pages = 2;
+    CHECK(cpu_access(table, 8, R) == com_data + Page);
+    CHECK(cpu_access(code, 4, X) == com_code + Page);
+    CHECK(query_pages(table, STACK, 48) == 48 && load(STACK + 24, 8) == Page &&
+          load(STACK + 36, 4) == 2);
+    CHECK(query_pages(code, STACK, 48) == 48 && load(STACK + 24, 8) == Page &&
+          load(STACK + 36, 4) == 0x20);
+    CHECK(!cpu_access(table, 1, W) && pending_trap == GuestAccess);
+    pending_trap = 0;
+    CHECK(!cpu_access(table, 1, X) && pending_trap == GuestAccess);
+    pending_trap = 0;
+    CHECK(!cpu_access(code, 1, W) && pending_trap == GuestAccess);
+    pending_trap = 0;
+    CHECK(!cpu_access(code - 1, 2, R) && pending_trap == GuestAccess);
+    pending_trap = 0;
+    CHECK(!cpu_access(code + Page, 1, X) && pending_trap == GuestAccess);
     pending_trap = handler_count = com_pages = 0;
 }
 static void check_io_turn(void) {
