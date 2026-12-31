@@ -3,7 +3,7 @@
 typedef struct {
     u64 hwnd;
     int x, y, width, height;
-    unsigned hidden, gray;
+    unsigned hidden, gray, control;
 } QueueCaret;
 static QueueCaret queue_caret;
 // Clip in each ancestor's coordinates before translating the next
@@ -40,7 +40,9 @@ static int publish_caret(QueueCaret next) {
             if (!child)
                 return error(1400);
             ClientRect local = {next.x, next.y, right, bottom};
-            ClientRect area = project_caret(child, local);
+            // EDIT paints its own colored stroke. Publish the logical
+            // rectangle to readers without applying a second XOR mask.
+            ClientRect area = next.control ? (ClientRect){0} : project_caret(child, local);
             m.n += CaretBytes;
             m.b = next.hwnd;
             encode(m.data + 16, 4, area.left);
@@ -58,7 +60,13 @@ static int publish_caret(QueueCaret next) {
     }
     return 1;
 }
-static void refresh_child_caret(const GuestWindow *w) {
+static void sync_edit_caret(GuestWindow *c, int claim);
+static void refresh_child_caret(GuestWindow *w) {
+    if (queue_caret.control) {
+        if (queue_caret.hwnd == w->hwnd)
+            sync_edit_caret(w, 0);
+        return;
+    }
     u64 target = queue_caret.hwnd;
     if ((target == w->hwnd || child_of(w->hwnd, target)) && !publish_caret(queue_caret))
         fail("cannot relocate child caret", target);
@@ -66,6 +74,17 @@ static void refresh_child_caret(const GuestWindow *w) {
 static void retire_child_caret(const GuestWindow *w) {
     if (queue_caret.hwnd == w->hwnd && !publish_caret((QueueCaret){0}))
         fail("cannot detach child caret", w->hwnd);
+}
+static int apply_user_caret(QueueCaret next) {
+    QueueCaret old = queue_caret;
+    if (!publish_caret(next))
+        return 0;
+    if (old.control) {
+        GuestWindow *w = child_by_id(old.hwnd);
+        if (w && !w->destroying)
+            expose_window(w);
+    }
+    return 1;
 }
 static u32 caret_api(unsigned id, const u64 *a) {
     // The virtual desktop uses the non-blinking accessibility setting.
@@ -96,8 +115,8 @@ static u32 caret_api(unsigned id, const u64 *a) {
             width = system_metric(5, 96);
         if (!height)
             height = system_metric(6, 96);
-        return publish_caret(
-            (QueueCaret){w->hwnd, q->caret_x, q->caret_y, width, height, 1, !!a[1]});
+        return apply_user_caret(
+            (QueueCaret){w->hwnd, q->caret_x, q->caret_y, width, height, 1, !!a[1], 0});
     }
     QueueCaret next = queue_caret;
     if (!next.hwnd || window.owner != running || !local_window(next.hwnd))
@@ -108,9 +127,9 @@ static u32 caret_api(unsigned id, const u64 *a) {
             return 1;
         next.x = a[0];
         next.y = a[1];
-        return publish_caret(next);
+        return apply_user_caret(next);
     case ApiDestroyCaret:
-        return publish_caret((QueueCaret){0});
+        return apply_user_caret((QueueCaret){0});
     case ApiShowCaret:
     case ApiHideCaret: {
         if (a[0] && a[0] != next.hwnd)
@@ -122,7 +141,7 @@ static u32 caret_api(unsigned id, const u64 *a) {
         } else if (next.hidden)
             next.hidden--;
         if (!next.hidden != !queue_caret.hidden)
-            return publish_caret(next);
+            return apply_user_caret(next);
         queue_caret = next;
         // A balanced ShowCaret consumes one outstanding hide even
         // when additional hides still prevent the caret from appearing.

@@ -4699,3 +4699,9 @@ GUI キューごとの位置、形と非表示の深さを保持する。ウィ�
 参照したのは W3C [UI Events KeyboardEvent code Values 2.1.7](https://www.w3.org/TR/2025/REC-uievents-code-20250422/)（2025-04-22）、Microsoft [DirectInput and Japanese Keyboards](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee416757(v=vs.85))（2011-09-10）、[日本語 IME](https://support.microsoft.com/ja-jp/windows/hardware/input-devices/microsoft-japanese-ime)（Windows 11、2026-12-31 閲覧）、[GetKeyboardType](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getkeyboardtype)（2024-02-22）。スキャン位置と出力文字は自作の RDP 側と突き合わせる。独立した Windows 実測を別に保存する。
 
 ReadConsoleOutputCharacterA/W は、指定したセル範囲で切れた全角文字の片側を空白 1 文字、両側を含む場合は元の 1 文字とする。コードページ変換はその後に行う。属性、元の画面のセルは変更しない。これは Server 2025 の短い範囲での観測に基づく。
+
+### 標準 EDIT の入力位置
+
+[キャレット](https://learn.microsoft.com/en-us/windows/win32/menurc/about-carets)（2020-08-19）、[GUITHREADINFO](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-guithreadinfo)（2021-04-02）、[GetCaretPos](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getcaretpos)（2024-02-22）、[EM_POSFROMCHAR](https://learn.microsoft.com/en-us/windows/win32/controls/em-posfromchar)（2022-11-19）、[EM_SETSEL](https://learn.microsoft.com/en-us/windows/win32/controls/em-setsel) と [EM_SCROLLCARET](https://learn.microsoft.com/en-us/windows/win32/controls/em-scrollcaret)（2020-12-11）を参照。
+
+単一行・複数行の編集欄はフォーカス獲得時にキューのキャレットを取得し、親への通知前に位置を更新する。位置の計算は文字位置照会と共通で、行送り、字幅、タブ、余白、スクロール、変換中の文字幅を使う。編集欄の色付きの線は子の DC で描き、仲介側には論理領域と空の描画領域を送って二重描画を避ける。HideCaret の重複、明示的な破棄、再フォーカスを区別。自動取得は IB16 指定のヘッドレスと可動ウィンドウが対象。固定タイルは従来の欄内描画のみ。逆向きの EM_SETSEL は引数の終端と昇順範囲の終端が異なる。既存の editkeys で右移動の結果が変わるため、昇順範囲の終端を使う挙動を維持し、新しい直接照会の結果と別に比較する。

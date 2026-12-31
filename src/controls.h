@@ -36,8 +36,11 @@ static void change_control(GuestWindow *c) {
     if (owner_handoff && suspended_child(c->hwnd)) {
         // The saved backing store is read-only until the dialog closes.
         refresh_controls |= 1u << (unsigned)(c - children);
-    } else if (!c->destroying)
+    } else if (!c->destroying) {
+        if (queue_caret.control && queue_caret.hwnd == c->hwnd)
+            sync_edit_caret(c, 0);
         expose_window(c);
+    }
 }
 static void control_event(GuestWindow *c, unsigned event) {
     GuestWindow *p = notification_parent(c);

@@ -59,8 +59,12 @@ static void paint_edit_rows(GuestWindow *c, u32 color, int focus) {
                              show ? 0xffffff : color, show);
         }
         edit_row_run(c, v->value + last, row.end - last, a, origin, x, y, color, 0);
-        if (focus && e->first == e->last && k == cursor && caret >= a.x && caret < a.right)
-            control_fill(c, caret, y, 1, 16, 0x802400);
+        if (focus && e->first == e->last && draw_edit_caret(c)) {
+            int cx = queue_caret.control ? queue_caret.x : caret;
+            if ((queue_caret.control ? queue_caret.y == y : k == cursor) && cx >= a.x &&
+                cx < a.right)
+                control_fill(c, cx, y, 1, 16, 0x802400);
+        }
     }
 }
 static unsigned edit_pointer_at(GuestWindow *c, u64 l) {

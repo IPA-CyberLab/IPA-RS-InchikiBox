@@ -312,9 +312,13 @@ static u64 edit_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
             if (!edit_format_lines(e, w ? edit_wrapped_rows(c, edit_area(c).width) : 0,
                                    control_storage->work))
                 return edit_failure(c);
+            sync_edit_caret(c, 0);
             return w;
         case EmSetTabStops:
-            return edit_tab_stops(e, w, l);
+            if (!edit_tab_stops(e, w, l))
+                return 0;
+            sync_edit_caret(c, 0);
+            return 1;
         case WmCode:
             return 0x8d;
         }
@@ -438,6 +442,10 @@ static u64 edit_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
         return 1;
     case WmSetFocus:
     case WmKillFocus:
+        if (m == WmSetFocus)
+            sync_edit_caret(c, 1);
+        else if (queue_caret.control && queue_caret.hwnd == c->hwnd && window.focused != c->hwnd)
+            retire_child_caret(c);
         change_control(c);
         call_target(notification_parent(c), WmCommand,
                     pair16(c->control, m == WmSetFocus ? EnSetFocus : EnKillFocus), c->hwnd);

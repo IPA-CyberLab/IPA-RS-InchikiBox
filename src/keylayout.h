@@ -152,12 +152,16 @@ static u64 convert_key(unsigned id, const u64 *a) {
         return 0;
     const u8 *state = a[2] ? access_at(a[2], 256, R) : queues[running].keys;
     int v = key_character(a[0], state);
-    if (v == NoKeyChar)
-        return 0;
     if (v == UnsupportedKeyChar)
         return error(50);
-    // This layout has no dead keys in the implemented range. These
-    // characters have the same byte value in CP932 and in Unicode.
-    save(a[3], 2, v);
-    return 1;
+    // For this single-character subset, the comparison system clears
+    // the next UTF-16 unit when available. A no-character result
+    // also clears the first unit. ToAscii leaves the high byte alone.
+    if (wide) {
+        unsigned extent = (u32)a[4] == 1 ? 2 : 4;
+        u8 *out = access_at(a[3], extent, W);
+        encode(out, extent, v == NoKeyChar ? 0 : (u32)v);
+    } else if (v != NoKeyChar)
+        save(a[3], 1, v);
+    return v != NoKeyChar;
 }

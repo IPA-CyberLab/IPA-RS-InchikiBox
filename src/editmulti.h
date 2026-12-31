@@ -187,6 +187,17 @@ static int edit_tab_stops(EditLine *e, u32 count, u64 ptr) {
     e->revision++;
     return 1;
 }
+typedef struct {
+    int x, y;
+} EditPosition;
+static EditPosition edit_position_in_rows(GuestWindow *c, EditArea a, const EditRows *map,
+                                          unsigned at) {
+    EditLine *e = edit_line(c);
+    unsigned k = edit_row_number(map, at);
+    EditRow row = map->rows[k];
+    int x = a.x + edit_alignment(c, a, row) + (int)edit_distance(e, row, at) - (int)e->hscroll;
+    return (EditPosition){x, a.y + ((int)k - (int)e->top) * 16};
+}
 static u64 edit_multi(GuestWindow *c, u32 m, u32 w, u64 l) {
     EditLine *e = edit_line(c);
     const EditVersion *v = edit_version(e);
@@ -234,6 +245,8 @@ static u64 edit_multi(GuestWindow *c, u32 m, u32 w, u64 l) {
         e->margin_wrap = 0;
         if (m == EmSetRect)
             change_control(c);
+        else
+            sync_edit_caret(c, 0);
         return 0;
     case EmFirstVisible:
         return e->top;
@@ -264,10 +277,8 @@ static u64 edit_multi(GuestWindow *c, u32 m, u32 w, u64 l) {
     case EmPosFromChar: {
         if (w >= v->length)
             return ~0ul;
-        unsigned k = edit_row_number(map, w);
-        EditRow row = map->rows[k];
-        int x = a.x + edit_alignment(c, a, row) + (int)edit_distance(e, row, w) - (int)e->hscroll;
-        return pair16(x, a.y + ((int)k - (int)e->top) * 16);
+        EditPosition p = edit_position_in_rows(c, a, map, w);
+        return pair16(p.x, p.y);
     }
     default:
         return error(50);

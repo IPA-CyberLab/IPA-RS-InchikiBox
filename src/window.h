@@ -144,7 +144,7 @@ static unsigned wide_name(u16 *s, u64 ptr) {
 #include "ansiqueue.h"
 #include "message.h"
 #include "windowipc.h"
-static void refresh_child_caret(const GuestWindow *w);
+static void refresh_child_caret(GuestWindow *w);
 #include "paint.h"
 #include "ime.h"
 #include "focus.h"

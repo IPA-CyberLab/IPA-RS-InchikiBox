@@ -95,6 +95,53 @@ static unsigned edit_at_x(GuestWindow *c, int x) {
     }
     return v->length;
 }
+static EditPosition edit_position_in_line(GuestWindow *c, unsigned at) {
+    EditLine *e = edit_line(c);
+    const EditVersion *v = edit_version(e);
+    int x = edit_start_x(c, e);
+    if (at < e->origin)
+        x -= (int)edit_width(v->value + at, e->origin - at, e->password, ~0u);
+    else
+        x += (int)edit_width(v->value + e->origin, at - e->origin, e->password, ~0u);
+    return (EditPosition){x, c->box.h > 16 ? (c->box.h - 16) / 2 : 0};
+}
+// Derive the queue position with the same font, margins and scroll as
+// EM_POSFROMCHAR. The insertion point can also follow the final glyph.
+static void sync_edit_caret(GuestWindow *c, int claim) {
+    if (!claim && (!queue_caret.control || queue_caret.hwnd != c->hwnd))
+        return;
+    if (!font_data || (desktop && !workspace) || window.focused != c->hwnd || c->owner != running ||
+        c->destroying || owner_handoff)
+        return;
+    EditLine *e = edit_line(c);
+    int composing = ime.raw && ime_window() == c->hwnd;
+    unsigned at = composing ? e->first : e->caret;
+    EditPosition p;
+    if (c->style & EMulti) {
+        EditArea a = edit_area(c);
+        p = edit_position_in_rows(c, a, edit_map(c, a), at);
+    } else {
+        edit_reveal(c);
+        p = edit_position_in_line(c, at);
+    }
+    if (composing) {
+        unsigned n = ime.composition.to[ime.composition.count];
+        p.x += c->style & EMulti ? edit_advance(&e->tabs, ime.composition.text, n, 0)
+                                 : edit_width(ime.composition.text, n, e->password, ~0u);
+    }
+    QueueCaret next =
+        claim ? (QueueCaret){.hwnd = c->hwnd, .width = 1, .height = 16, .control = 1} : queue_caret;
+    if (!claim && next.x == p.x && next.y == p.y)
+        return;
+    next.x = p.x;
+    next.y = p.y;
+    if (!publish_caret(next))
+        fail("cannot publish EDIT caret", c->hwnd);
+}
+static int draw_edit_caret(GuestWindow *c) {
+    return (desktop && !workspace) ||
+           (queue_caret.control && queue_caret.hwnd == c->hwnd && !queue_caret.hidden);
+}
 static u64 edit_layout(GuestWindow *c, u32 m, u32 w, u32 l) {
     EditLine *e = edit_line(c);
     const EditVersion *v = edit_version(e);
@@ -129,12 +176,8 @@ static u64 edit_layout(GuestWindow *c, u32 m, u32 w, u32 l) {
     }
     if (w >= v->length)
         return ~0ul;
-    int x = edit_start_x(c, e);
-    if (w < e->origin)
-        x -= (int)edit_width(v->value + w, e->origin - w, e->password, ~0u);
-    else
-        x += (int)edit_width(v->value + e->origin, w - e->origin, e->password, ~0u);
-    return pair16(x, c->box.h > 16 ? (c->box.h - 16) / 2 : 0);
+    EditPosition p = edit_position_in_line(c, w);
+    return pair16(p.x, p.y);
 }
 static int control_text_run(GuestWindow *c, const u16 *s, unsigned n, int x, int y, unsigned color,
                             int selected, unsigned mask, unsigned op) {
@@ -209,8 +252,12 @@ static void paint_edit(GuestWindow *c) {
             caret = x;
     }
     edit_run(c, v->value + last, v->length - last, x, y, color, 0);
-    if (focus && e->first == e->last)
-        control_fill(c, caret, y - 1, 1, 18, 0x802400);
+    if (focus && e->first == e->last && draw_edit_caret(c)) {
+        int cx = queue_caret.control ? queue_caret.x : caret;
+        int cy = queue_caret.control ? queue_caret.y : y;
+        if (cx >= 0 && cx < (int)w && cy >= 0 && cy < (int)h)
+            control_fill(c, cx, cy - 1, 1, 18, 0x802400);
+    }
     control_box(c, 0, 0, w, h, focus ? 0x865415 : (c->style & StyleBorder) ? 0x646464 : 0xd2c7bd);
 }
 static u64 edit_pointer(GuestWindow *c, u32 m, u64 w, u64 l) {

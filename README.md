@@ -185,6 +185,10 @@ rmdir "$dir"
 
 `tools/host && tests/clipboard-formats` で形式登録、所有権、列挙、文字変換、バイナリの置換を検査します。`build/inchiki --session tests/clipwrite/x86_64.exe tests/clipview/aarch64.exe` で、日本語と独自の文書形式を同一セッション内で往復できます。Linux や接続元端末のクリップボードには出ません。
 
+### 日本語のキーボード
+
+`tools/host && tests/key-input && tests/caret-screen` で、x64 と ARM64 の両 PE からキー変換と編集欄の入力位置を確認できます。`build/inchiki --keyboard 106 tests/keypairs/aarch64.exe` は日本語 106 キーの数字と記号を調べます。省略時の配置は 101 キーです。どちらも入力言語は日本語です。設定は起動したセッション内だけで有効です。
+
 ### 日本語の描画
 
 ```bash
