@@ -1,0 +1,14 @@
+LIBRARY SHLWAPI.dll
+EXPORTS
+PathFindExtensionW
+PathFindFileNameW
+PathFindNextComponentW
+PathGetDriveNumberW
+PathIsFileSpecW
+PathIsRelativeW
+PathIsRootW
+PathIsUNCW
+PathRemoveBackslashW
+PathRemoveFileSpecW
+PathSkipRootW
+PathStripToRootW

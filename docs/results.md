@@ -4433,3 +4433,7 @@ tools/console-summary 3bbef01b1b8e0201cb3a3871c0fa21e754c876b6 docs/console-3bbe
 2026-12-30。手元の Linux x64（gVisor）で `tools/host && tests/install-application-path && tests/install-environment`。両 CPU 向け [13,312 バイトの自作 MSI](../tests/msimathpath/PACKAGES.sha256) をそれぞれ別のボリュームに導入し、媒体を外して新しいプロセスで検索した。検索した名前は `client`、補った拡張子は `.exe`、ファイル名へのポインターと 30 文字のパスを照合。4 組とも通常実行と `--dynamic` の両方で `length=30 type=6 missing=2 exit=98` を得て終了 98。プロセス内で Path を削除した場合と、独立した空のセッションではエラー 2。検索が成功しても子の起動を許可しない場合はエラー 5。全試行で導入済みと空のボリュームの SHA-256 は開始時と同じ。6 種類 12 個の MSI を生成し直し既定の SHA-256 と照合。ARM64 実機と日本語版 Windows は未検証。
 
 [dbcd2144 の Linux x64 と ARM64 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52862537803) では両方とも、ショートカットを起点にする `tests/install-application-dll` で親子の ISA 4 組の終了 98 を確認した。同じコミットの [Server 2025 x64 の補助ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52862537803/job/163647445362) は `editpaste` で失敗。9 回目の貼り付けの文字数、内容の集計値、選択範囲が 3、62779、196611 の代わりに全て 0 だった。原因は未確定。[96 語の記録](../tests/editpaste/ninth-deleted.txt) と完全一致した場合だけ既存の補助機用再試行条件に追加し、上限は計 3 回、合格は従来の全項目一致のみ。手元の両 PE と [直前の Server ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52860974200/job/163642110986) は従来値と一致。
+
+### SHLWAPI のパス試験の開始点
+
+2026-12-31。Linux x64 上で 07a3eb8f のランタイムに [pathslots](../tests/pathslots/SHA256SUMS) と [shlparts](../tests/shlparts/SHA256SUMS) を投入。x64 と ARM64 で前者は 32 組とも未確認の 0、後者は `unsupported import PathFindExtensionW` で終了 255。参照試験は最初に出力形式だけを検査する。この時点で機能の合格はない。
