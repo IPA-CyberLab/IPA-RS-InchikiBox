@@ -4487,3 +4487,7 @@ tools/console-summary fd6fb11e540711dc1df0744e32941b229a4bf572 docs/console-fd6f
 | [shlcp](../tests/shlcp/SHA256SUMS) | 29/29 | CP932 の「表」、返却位置、容量不足時のガード |
 
 表は自作期待値との比較。上 3 本は参照環境にも追加した。全体で 64 個の入口を直接インポートする。[単体試験](../tests/shlunit.c) は 7 文字の集合で長さ 0〜6 の全 137,257 通りと上限付近の長さを検査。返す位置の範囲と、根まで短縮した文字列を再度短縮しても長さが変わらないことを確認した。`tools/host aarch64` はクロスビルド。実機、日本語版 Windows 11 26H2 上の同一性は未検証。
+
+### PathCch の拡張子、区切り、ルート
+
+2026-12-31。Linux x64（gVisor）で `tools/host && tests/native-entrypoints --pathcch`。x64、ARM64 の各 PE で [cchfile](../tests/cchfile/SHA256SUMS) の 34 項目、[cchroot](../tests/cchroot/SHA256SUMS) の 37 項目を照合した。拡張子前の 321 単位、日本語文字、終端アドレスと残量、容量 0 と 2³²+40、容量不足時の不変領域、拡張ドライブ・共有パスの接頭辞、ボリューム GUID 形式を含む。いずれも自作期待値。`tools/host aarch64` はクロスビルド。対象 OS と物理機は未検証。

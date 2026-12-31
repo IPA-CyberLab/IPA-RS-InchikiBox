@@ -4038,3 +4038,15 @@ Windows 11 日本語向けに [MS-SHLLINK 10.0（2025-11-21）の LinkInfo](http
 - [文字列の位置](../src/shlparts.h) と [連結](../src/shlcombine.h) はゲストの作業ディレクトリを補わず、パスとして整形する。UNC 表記を認識してもネットワークを開かない。比較は ASCII の大文字と小文字を区別しない。Windows のすべての地域設定に合わせた比較は未実装。
 - [呼び出し](../src/shellpath.h) では、書き換え前に文字列を退避し、A 版は CP932 のバイト位置、W 版は UTF-16 の位置から元のゲストアドレスを求める。`PathFileExists`、`PathIsDirectory`、`PathIsDirectoryEmpty` のみ既存のボリュームに照会する。空の判定では権限確認付きの列挙結果で `.` と `..` を除外する。
 - [公開名ごとの番号](../src/shlpath.def) は Server 2025 26100.34034 x64 の補助試験を根拠とする。アドレス表の欠番を予約したまま、既存のモジュールの名前と番号の両方から同じ関数に到達させる。番号の値は Windows の全版に共通と仮定しない。`PathIsRootW(L"C:")` は偽、`PathStripToRootW` は `C:` を残して真という結果を区別する。
+
+### 長さ指定のある PathCch
+
+2026-12-31 確認。Windows 11 向け [API セットの一覧](https://learn.microsoft.com/en-us/uwp/win32-and-com/win32-apis) に記載された `api-ms-win-core-path-l1-1-0.dll`（10.0.16299）に対し、この実装では KernelBase を解決先とする。自作の試験 PE もこの契約名を直接インポートする。実機上の実装 DLL の特定は行っていない。
+
+| 対象 | 参照した Microsoft 仕様 |
+|---|---|
+| 区切り、終端、残量 | [PathCchAddBackslash](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchaddbackslash)、[PathCchAddBackslashEx](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchaddbackslashex)、[PathCchRemoveBackslash](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchremovebackslash)、[PathCchRemoveBackslashEx](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchremovebackslashex) |
+| 拡張子 | [PathCchFindExtension](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchfindextension)、[PathCchAddExtension](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchaddextension)、[PathCchRemoveExtension](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchremoveextension)、[PathCchRenameExtension](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchrenameextension) |
+| ルートと接頭辞 | [PathCchIsRoot](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchisroot)、[PathCchSkipRoot](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchskiproot)、[PathCchStripPrefix](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchstripprefix)、[PathCchStripToRoot](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchstriptoroot)、[PathCchRemoveFileSpec](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchremovefilespec)、[PathIsUNCEx](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathisuncex) |
+
+[PathCch](../src/pathcch.h) は UTF-16 のみで、容量を両 ABI の 64 ビット `size_t` として検査する。上限は終端込み 32,768 単位。終端までの読出しと必要な領域だけの書込みを分け、入力の長さに比例するワーカーのスタックを使わない。末尾区切りの追加・削除では既存状態と変更時で HRESULT を分け、Ex では終端位置と終端を含む残量を返す。文字列としての拡張パスや共有名を扱える。ゲストの仮想ボリュームの名前長、到達可能な範囲は変わらない。

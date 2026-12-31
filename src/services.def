@@ -1657,4 +1657,18 @@ SERVICE(NeedCurrentDirectoryForExePathA, Kernel32, 1, LocationCall)
     SERVICE(name##W, Shlwapi, count, ShellPathCall)
 #include "shlpath.def"
 #undef SHELL_PATH
+SERVICE(PathCchAddBackslash, KernelBase, 2, PathCchCall)
+SERVICE(PathCchAddBackslashEx, KernelBase, 4, PathCchCall)
+SERVICE(PathCchRemoveBackslash, KernelBase, 2, PathCchCall)
+SERVICE(PathCchRemoveBackslashEx, KernelBase, 4, PathCchCall)
+SERVICE(PathCchFindExtension, KernelBase, 3, PathCchCall)
+SERVICE(PathCchAddExtension, KernelBase, 3, PathCchCall)
+SERVICE(PathCchRemoveExtension, KernelBase, 2, PathCchCall)
+SERVICE(PathCchRenameExtension, KernelBase, 3, PathCchCall)
+SERVICE(PathCchIsRoot, KernelBase, 1, PathCchCall)
+SERVICE(PathCchSkipRoot, KernelBase, 2, PathCchCall)
+SERVICE(PathCchStripPrefix, KernelBase, 2, PathCchCall)
+SERVICE(PathCchStripToRoot, KernelBase, 2, PathCchCall)
+SERVICE(PathCchRemoveFileSpec, KernelBase, 2, PathCchCall)
+SERVICE(PathIsUNCEx, KernelBase, 2, PathCchCall)
 #undef SERVICE

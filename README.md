@@ -538,6 +538,8 @@ tools/class-probe windirs winprofile winphysical winlabels tempdir tempnames tem
 
 `tools/host && tests/native-entrypoints --shell-paths` で [SHLWAPI のパス操作](docs/design.md#shlwapi-の名前拡張子ディレクトリ) を試せます。名前と番号、返るポインターの位置、引用符、拡張子、空フォルダー、CP932 の区切りを両 ISA で照合します。
 
+`tools/host && tests/native-entrypoints --pathcch` で [長さを指定するパス処理](docs/design.md#長さ指定のある-pathcch) を試せます。長い名前の処理は文字列上の試験です。
+
 ### ファイルの属性と ID
 
 `tools/host && tests/native-entrypoints && tests/file-identity` で [ファイル情報](docs/design.md#ファイルの属性と識別子) を検査します。同じ仮想ボリュームを使って x64 と ARM64 の PE を順に起動し、保存したファイル ID、属性、ボリューム番号を再読込してから削除します。

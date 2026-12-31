@@ -1,0 +1,9 @@
+LIBRARY api-ms-win-core-path-l1-1-0.dll
+EXPORTS
+PathCchIsRoot
+PathCchRemoveBackslash
+PathCchRemoveFileSpec
+PathCchSkipRoot
+PathCchStripPrefix
+PathCchStripToRoot
+PathIsUNCEx

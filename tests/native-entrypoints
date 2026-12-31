@@ -63,7 +63,7 @@ observe() {
         case $suite in
             txleft|txmiddle|txright|txclear|txclip|txclipr|txclipfree|txwide)
                 tests/check-draw "$suite" "$raw" ;;
-            txsqueeze|txblankwrap|txtailwrap|txleadwrap|txpadwrap|txmaxwrap|ioeofstate|memstream|memseek|linkedit|longfile|findpaths|findjp|shltext|shljoin|shldirs|shlcp|timerdispatch|poolwork|pooltimer|poolwait|poolcancel|regwait|timerqueue|timercadence|msilevel|msifeaturetext|msiattrbase|msiattrinfo|msipooltext|iconmono|iconcolor|iconplanes|iconcoverage|icontransfer)
+            txsqueeze|txblankwrap|txtailwrap|txleadwrap|txpadwrap|txmaxwrap|ioeofstate|memstream|memseek|linkedit|longfile|findpaths|findjp|shltext|shljoin|shldirs|shlcp|cchfile|cchroot|timerdispatch|poolwork|pooltimer|poolwait|poolcancel|regwait|timerqueue|timercadence|msilevel|msifeaturetext|msiattrbase|msiattrinfo|msipooltext|iconmono|iconcolor|iconplanes|iconcoverage|icontransfer)
                 expected=expected ;;
             txwrap|txwords)
                 # The measured width differs for the two word breaks.
@@ -129,11 +129,12 @@ shell_paths() {
 # The Windows records retain unsuccessful conversions and output guards.
 # Allow quick reproduction of just these imports on either physical host.
 usage() {
-    echo 'usage: tests/native-entrypoints [--shell-paths|--paths|--streams|--icons|--installer|--pool|--timers|--contracts|--temporary|--profile|--topology|--shell|--arguments|--images|--binary]' >&2
+    echo 'usage: tests/native-entrypoints [--pathcch|--shell-paths|--paths|--streams|--icons|--installer|--pool|--timers|--contracts|--temporary|--profile|--topology|--shell|--arguments|--images|--binary]' >&2
     exit 2
 }
 (( $# <= 1 )) || usage
 case ${1:-} in
+    --pathcch) observe cchfile 96; observe cchroot 96; exit 0 ;;
     --shell-paths) shell_paths; exit 0 ;;
     --paths) observe longfile 96; observe findpaths 96; observe findjp 96; exit 0 ;;
     --streams) observe memstream 96; observe memseek 96; observe linkedit 96; exit 0 ;;
@@ -302,6 +303,8 @@ observe longfile 96
 observe findpaths 96
 observe findjp 96
 shell_paths
+observe cchfile 96
+observe cchroot 96
 observe iconmono 96
 observe iconcolor 96
 observe iconplanes 96

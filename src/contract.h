@@ -19,6 +19,7 @@ static const struct {
     {"api-ms-win-crt-multibyte-l1-1-0", Ucrt},
     {"api-ms-win-core-processenvironment-l1-1-0", KernelBase},
     {"api-ms-win-core-file-l1-1-0", KernelBase},
+    {"api-ms-win-core-path-l1-1-0", KernelBase},
     {"api-ms-win-core-processthreads-l1-1-0", Kernel32},
     {"api-ms-win-core-errorhandling-l1-1-0", KernelBase},
     {"api-ms-win-core-string-l1-1-0", KernelBase},
