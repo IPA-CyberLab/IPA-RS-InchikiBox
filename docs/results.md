@@ -5135,3 +5135,11 @@ Windows Server 2025 x64 の参照試験で [丸め](https://github.com/IPA-Cyber
 `2037e68f` で `tools/rdp-node verify && tests/rdp-package`。Linux x86-64 で 20 設定、6 個の自作 MSI、両 ISA の自作 DLL、ホスト別 ELF、接続ファイルと再起動を検査し、3 個の配布アーカイブを SHA-256 で照合した。端末状態の返却幅の修正は後続の `0cfed80b`。
 
 仮想画面試験の初版 [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52937178884) では Linux 2 ジョブが `tests/scaled.c` のコンパイルで停止。単独の GDI 試験にはウィンドウ列挙のヘッダーが含まれず、表示形式の定数が見えなかった。手元でも再現し、宣言を共通の `src/surface.h` に移動した。既定の 1×1 と選択後の 3×2 のビットマップで表示機器の能力を検査。x64 の scaled、surfaces、classunit は成功し、scaled は ARM64 へのクロスビルドも確認した。
+
+### ビットマップの行転送
+
+2026-12-31、手元の Linux x86-64 で `tools/host x86_64 && tests/bitmap-rows && tests/display-modes && tests/blitting`。自作の [dibcopy](../tests/dibcopy/SHA256SUMS) の x64、ARM64 で各 320 通り。横幅 1～5、行数 4、入力・DIB セクション・出力それぞれの 24 / 32 ビットと上下の向きの組み合わせを検査。画素の外側、単色画像、重複と範囲外、選択中と削除済みの扱いも検査した。既存の 2 プロセスでの描画はどちらの起動順でも 30,720 画素一致。ARM64 ホスト向けは `tools/host aarch64` のクロスビルド。
+
+[dibrows](../tests/dibrows/SHA256SUMS) は 3×4 のデバイス依存画像と向きの異なる DIB セクション 2 個を作り、属性と読み書きの結果を各 27 項目出力する。両 ISA で手元の [出力](../tests/dibrows/runtime.txt) と一致。再生成は `tools/abi-probe dibrows dibcopy`。Windows との比較はこの段階では未検証。
+
+[2037e68f の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52935572121/job/163888818716) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52935572121/job/163888818984) は RDP 32 ビット色の試験を通過。2 種類の解像度で各 8 画面が一致し、両 ISA の自作サービスは各 3 回の接続を受け取った。[0cfed80b の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52936316742/job/163891257494) で wtsremote の全出力を照合した。これらは仮想環境での確認。

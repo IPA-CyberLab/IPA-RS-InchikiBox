@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+source tools/workspace-env
+tools/preflight build/inchiki
+out=$(mktemp)
+trap 'unlink "$out"' EXIT
+for suite in dibrows dibcopy; do
+    (cd "tests/$suite"; sha256sum --strict --quiet -c SHA256SUMS)
+    for arch in x86_64 aarch64; do
+        timeout 12 build/inchiki "tests/$suite/$arch.exe" >"$out"
+        printf '%s' "$(cat "tests/$suite/runtime.txt")" | cmp - "$out"
+        printf '%s %s %s\n' "$arch" "$suite" "$(cat "$out")"
+    done
+done

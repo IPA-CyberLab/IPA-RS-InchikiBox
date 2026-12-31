@@ -4373,3 +4373,9 @@ Windows 11 26H2 を想定し 2026-12-31 に確認した資料は [WTSEnumerateSe
 主画面は既存の GetMonitorInfo と共通の `\\.\DISPLAY1`。その下に Monitor0 が 1 台ある。名前の比較は合成した ASCII 範囲で大文字小文字を区別しない。ホストの画面情報は照会しない。DISPLAY_DEVICE の A / W は 424 / 840 バイト、DEVMODE は 156 / 220 バイト。完全な公開構造体に限りゲストの各フィールドを明示的に読み書きする。モニターの PnP インターフェイス名、ドライバー固有データ、未定義のフラグは未対応とする。
 
 起動時の表示設定が 1 種類のため、番号 0、現在値と既定値は同じ。位置は (0, 0)、回転・拡縮なし。作業領域や接続端末の色深度には依存しない。GetDeviceCaps は有効な DC について表示機器の種類、表示寸法とデスクトップ寸法、32 ビット、1 面、色数区分、96 DPI、機器の既定更新頻度を返す。メモリー DC に選択中の画像形式は GetObject で別に調べる。動的なモード変更、実測の物理寸法、ほかの能力番号には未対応。
+
+### ビットマップの行の読み書き
+
+2026-12-31。Windows 11 26H2 向けに Microsoft Learn の [GetDIBits](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getdibits)、[SetDIBits](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-setdibits)、[BITMAPINFOHEADER](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-bitmapinfoheader) を参照した。ビット数 0、出力配列なしで属性を照会する。画素を転送するときはサイズ 40 のヘッダー、元画像と等しい寸法、BI_RGB、24 または 32 ビットに限定。単色のビットマップは白黒の RGB で読み出せる。デバイス依存ビットマップの内部の行境界は 2 バイト、呼び出し側の配列は 4 バイト。32 ビット同士は第 4 バイトを保ち、24 ビットからの変換ではゼロにする。余白は読み出した画素の末尾にゼロで補い、隣の行や過去のバッファーの内容を含めない。
+
+転送前に選択状態、対象行、全バイト数、アクセス権、処理量を確認。DC に選択されたビットマップ、画素・ヘッダーと対象 DIB の重複、パレット指定、圧縮データは拒否する。入力の符号反転には符号なし整数を用い、最小の負数を高さとして受け取ってもオーバーフローしない。部分転送の先頭行、戻り値と属性の更新は Windows 比較用の `dibrows` で独立に観測する。

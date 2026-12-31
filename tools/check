@@ -103,6 +103,7 @@ timeout 20 tests/session-change
 timeout 90 tests/large-files
 timeout 30 tests/stream-io
 tests/blitting
+timeout 40 tests/bitmap-rows
 tests/initialize
 tests/regions
 tests/japanese

@@ -1,0 +1,10 @@
+LIBRARY GDI32.dll
+EXPORTS
+CreateCompatibleDC
+DeleteDC
+CreateBitmap
+CreateDIBSection
+DeleteObject
+GetDIBits
+SetDIBits
+SelectObject

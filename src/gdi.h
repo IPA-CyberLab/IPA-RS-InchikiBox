@@ -3,6 +3,7 @@
 #include "dibdraw.h"
 #include "drawtext.h"
 #include "scale.h"
+#include "dibrows.h"
 #include "gradient.h"
 #include "icon.h"
 // Device capabilities describe the display backing the DC. Selecting a
@@ -71,6 +72,9 @@ static u64 graphics_api(unsigned id, const u64 *a) {
         return icon_handle(id, a);
     case ApiCreateCompatibleBitmap:
         return compatible_bitmap(dc, (int)a[1], (int)a[2]);
+    case ApiGetDIBits:
+    case ApiSetDIBits:
+        return transfer_rows(dc, a, id == ApiGetDIBits);
     case ApiCreateDIBSection:
         return create_dib(a);
     case ApiDeleteDC:
