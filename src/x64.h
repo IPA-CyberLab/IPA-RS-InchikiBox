@@ -335,21 +335,39 @@ static void x64_cmpxchg_pair(Operand dst, unsigned ext, unsigned width) {
         setreg(2, width, high);
     }
 }
-static void x64_scan(const X64Fetch *view, unsigned opcode, unsigned rex, unsigned width, int count) {
-    unsigned byte = FETCH(1), target = ((byte >> 3) & 7) + 2 * (rex & 4);
+// All three instruction families consume a single r/m source, with no
+// immediate after the displacement. Do not modify the destination on #PF.
+static int x64_read_source(const X64Fetch *view, unsigned byte, unsigned rex, unsigned width,
+                           unsigned *target, u64 *value) {
+    *target = ((byte >> 3) & 7) + 2 * (rex & 4);
     Operand source = {0};
     modrm(view, byte, rex, &source);
     if (pending_trap)
-        return;
-    u64 x;
+        return 0;
     if (source.memory) {
         const u8 *p = cpu_access(source.addr + (source.rip ? pc : 0), width, R);
         if (!p)
-            return;
-        x = decode(p, width);
+            return 0;
+        *value = decode(p, width);
     } else
-        x = getreg(source.id, width);
-    unsigned result;
+        *value = getreg(width == 1 ? byte_reg(source.id, rex) : source.id, width);
+    return 1;
+}
+static void x64_crc(const X64Fetch *view, unsigned rex, int word) {
+    unsigned op = FETCH(1), target;
+    if (op != 0xf0 && op != 0xf1)
+        fail("unsupported x64 F2 0F 38 opcode", op);
+    unsigned bytes = op == 0xf0 ? 1 : (rex & 8) ? 8 : word ? 2 : 4;
+    u64 value;
+    if (x64_read_source(view, FETCH(1), rex, bytes, &target, &value))
+        reg[target] = cpu_crc((u32)reg[target], value, bytes, 1);
+}
+static void x64_scan(const X64Fetch *view, unsigned opcode, unsigned rex, unsigned width,
+                     int count) {
+    unsigned target, result;
+    u64 x;
+    if (!x64_read_source(view, FETCH(1), rex, width, &target, &x))
+        return;
     if (opcode == 0xb8) { // POPCNT
         result = __builtin_popcountll(x);
         zero = !x;
@@ -498,10 +516,16 @@ static void step_x64(void) {
     }
     if (rep && op == 0xc3 && !word && !gs && !rex)
         rep = 0; // REP RET is a single near return.
-    if ((rep || repne) && (op != 0x0f || (word && repne) || gs))
+    if ((rep || repne) && (op != 0x0f || gs))
         fail("unsupported x64 REP opcode", op);
     if (!gs && (word || rep || repne) && op == 0x0f) {
         unsigned second = FETCH(1);
+        if (repne && second == 0x38) {
+            x64_crc(view, rex, word);
+            return;
+        }
+        if (word && repne)
+            fail("unsupported x64 word REPNE extension", second);
         int exchange = second == 0xb1 || second == 0xc1;
         if (locked && !bit_string(0x100 + second) && !exchange)
             fail("unsupported x64 LOCK extension", second);

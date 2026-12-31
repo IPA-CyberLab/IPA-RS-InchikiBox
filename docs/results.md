@@ -5029,3 +5029,21 @@ Windows は Server 2025 x64 と Windows 11 Enterprise ARM64 の補助比較。�
 手元の Linux x64 で [lanemath](../tests/lanemath/SHA256SUMS) の x64 版が修正前に `0x14000113c` の LDDQU で停止した。修正後は ARM64 版とともに、固定 1 組とランダム 16 組について [整数で求めた期待値](../tests/lanemath/expected.awk) と各 2,944 バイトが一致した。`tests/pixels --measure` で再現できる。
 
 [命令単体の試験](../tests/lanemath/unit.h) は DPPS と DPPD の即値 512 組を検査し、演算順、積和の分離、無効にした入力の SNaN、出力がない場合の例外状態、符号付きゼロ、同一レジスター内の複製、メモリ末尾の 8 バイトの複製と領域外エラーを確認した。LDDQU のレジスター入力も拒否した。非マスク例外と VEX は引き続き未対応。
+
+### CRC32 と CRC32C
+
+手元の Linux x64 で両 CPU の [自作 PE](../tests/lanecrc/SHA256SUMS) を実行した。修正前は AMD64 の `0x140001148` と ARM64 の `0x140001140` で停止した。修正後は `tests/pixels --measure` の対象と同じ固定入力と乱数 16 入力を検査し、各組 736 個の途中結果が [別実装](../tests/lanecrc/expected.awk) と一致した。ホスト用 ELF は両 ISA をビルドした。
+
+`tests/cpu-features`、`tests/shared-features`、単体試験 packed・bits・cpu・floatops・ieee が通過した。ARM64 の 64 機能フラグは `00000004ab8c1000`、AMD64 は `0000000100805744`。`123456789` を反転前の値で両多項式について照合。AH と SPL、2 種類の接頭辞順、REX、RIP 相対、入力幅ごとの境界、失敗後のフラグ、ゼロレジスター、予約済み符号化の拒否を確認した。
+
+### 固定入力の記録と Windows 参照試験
+
+[f0281640 の 30 行](vectors-f0281640.tsv) には手元と [両 Linux CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52922295739) の試験環境、PE・入力・出力の SHA-256、終了コード、経過時間、最大 RSS と CPU 時間を記録した。各環境で同じ 5 組の両 PE を実行した。保存値は `tests/vector-records` で PE と各試験の `vectors.txt` に対して再検査できる。実行方式は全件インタープリター。固定入力 1 回ずつの値であり性能の分布は示さない。
+
+| Linux 環境 | 丸め x64 PE の時間 / RSS | 丸め ARM64 PE の時間 / RSS |
+| --- | ---: | ---: |
+| 手元 x64 | 19.366 ms / 9148 KiB | 21.396 ms / 9768 KiB |
+| CI x64 | 0.726 ms / 1472 KiB | 0.733 ms / 1432 KiB |
+| CI ARM64 | 1.341 ms / 1452 KiB | 1.261 ms / 1404 KiB |
+
+Windows Server 2025 x64 の参照試験で [丸め](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52922295739/job/163845056608) と [選択・差の和](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52923323263/job/163848400080) はそれぞれ固定出力 2,944 バイトと終了コード 0 が一致した。ベアメタル 4 セルと日本語版 Windows 11 との一致は未検証。

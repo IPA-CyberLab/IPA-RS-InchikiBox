@@ -55,6 +55,14 @@ static void step_arm(void) {
     int sp = 0;
     if ((op & 0x7e000000) == 0x1e000000 && arm_float(op, d, n, m))
         return;
+    if ((op & 0x7fe0e000u) == 0x1ac04000u) {
+        unsigned bytes = 1u << (t & 3);
+        if ((bytes == 8) != (w == 8))
+            fail("reserved A64 CRC32 size", op);
+        if (d != 31)
+            reg[d] = cpu_crc((u32)a, b, bytes, op & 0x1000);
+        return;
+    }
     if ((op & 0xffffffe0u) == 0xd5384240) {
         // MRS Xt, CurrentEL. Windows 11 on Arm exposes the application
         // level (EL0) to user code without delivering an exception.

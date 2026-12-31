@@ -43,6 +43,7 @@ static void amd(u64 value, unsigned len) {
 #include "laneround/unit.h"
 #include "laneselect/unit.h"
 #include "lanemath/unit.h"
+#include "lanecrc/unit.h"
 static void bit_selection(void) {
     // 14000114c in nchitmain/aarch64.exe: BSL v1.8b,v2.8b,v3.8b.
     encode(vectors[1], 8, 0x00000000fffffffful);
@@ -418,6 +419,22 @@ static void single_structures(void) {
 }
 static void denied(char test) {
     switch (test) {
+    case '0':
+        rejected = 0x1ac45c42; // CRC32CX with sf=0
+        a64(rejected);
+        break;
+    case '1':
+        rejected = 0x9ac44842; // CRC32W with sf=1
+        a64(rejected);
+        break;
+    case '2':
+        rejected = 0x12; // unrecognized REPNE plus word extension
+        amd(0x00120ff266ul, 5);
+        break;
+    case '3':
+        rejected = 0xf2; // next to CRC32, not implemented
+        amd(0x00f2380ff2ul, 5);
+        break;
     case 'z':
         rejected = 0xc1;
         amd(0xc1f00ff2ul, 4); // LDDQU requires memory
@@ -578,5 +595,6 @@ void boot(long *args) {
     sad_windows();
     dot_masks();
     horizontal_bounds();
+    crc_instructions();
     quit(0);
 }

@@ -4313,3 +4313,9 @@ Windows 11 26H2 の AMD64 PE 向けに 2026-12-31 に参照した [Intel SDM 2A 
 2026-12-31。Windows 11 26H2 の AMD64 PE を対象に Intel SDM 253666-093 の [ADDSUB](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf#page=147)、[HADD・HSUB](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf#page=554)、[DPPD・DPPS](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf#page=395)、[LDDQU](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf#page=655)、253667-093 の [MOVDDUP](https://cdrdv2-public.intel.com/929354/253667-093-sdm-vol-2b.pdf#page=55) と [MOVSHDUP・MOVSLDUP](https://cdrdv2-public.intel.com/929354/253667-093-sdm-vol-2b.pdf#page=119) を確認した。ARM64 は [Arm Neon Intrinsics Reference ad4d77f](https://arm-software.github.io/acle/neon_intrinsics/advsimd.html) の FMUL と FADDP などで比較する。
 
 内積では選択された入力だけを乗算し、選択されなかった積を正のゼロとする。積ごとにゲストの規則で丸め、左右の組ごとに加算した後で合算する。出力のマスクは最後に適用する。水平方向の加減算も両方のレジスターを読み終えてから結果を書き戻す。複数の NaN が競合する場合の伝播順は仕様上実装依存のため、演算順に既存の二項演算の規則を使う。比較用の PE は厳密に表現できる符号付きバイトを使用し、例外や丸め順による差は命令単体で検査する。MOVDDUP のメモリ入力では 8 バイト、LDDQU では指定された 16 バイトのみを検査する。
+
+### CRC32 系命令と機能照会
+
+2026-12-31 に [Intel SDM 2A 253666-093 の CRC32](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf#page=323)、[Arm ACLE ad4d77f の CRC32](https://arm-software.github.io/acle/main/acle.html#crc32-intrinsics) と [Arm Compiler armasm 6.9 の CRC32C](https://support.arm.com/documentation/100069/0609/A64-General-Instructions/CRC32CB--CRC32CH--CRC32CW--CRC32CX?lang=en)、[IsProcessorFeaturePresent の機能番号](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-isprocessorfeaturepresent) を確認した。対象は Windows 11 26H2。PC の機能照会は実行ホストに依存させない。
+
+AMD64 の CRC32 命令は CRC32C を計算する。ARM64 は CRC32 と CRC32C を区別し、各 4 幅を実装したため機能番号 31 を有効にした。AMD64 の SSE4.2 全体のビットは維持した。初期値と最後の反転はゲストの処理に従い、1 命令ごとに 32 ビットの結果だけを返す。AMD64 のデータ取得は既存のビット走査と共有し、REX の有無による上位バイトと下位バイトの区別を 1 バイト入力に適用する。ARM64 の幅指定と sf が矛盾する組は拒否する。

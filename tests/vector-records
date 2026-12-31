@@ -1,0 +1,45 @@
+#!/bin/bash
+# Match each timed trial to the exact input, output and executable.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+work=$(mktemp -d)
+trap 'find "$work" -depth -delete' EXIT
+records() {
+    local commit=$1 x64=$2 arm64=$3 suite guest sha input output
+    shift 3
+    local file=docs/vectors-${commit:0:8}.tsv
+    for suite; do
+        (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+        mapfile -t lines <"tests/$suite/vectors.txt"
+        [[ ${#lines[@]} == 2 && ${lines[0]} =~ ^([0-9a-f]{2})+$ && ${lines[1]} =~ ^([0-9a-f]{2})+$ ]]
+        input=$(printf '%b' "$(sed -n '1s/../\\x&/gp' "tests/$suite/vectors.txt")" | sha256sum)
+        output=$(printf '%b' "$(sed -n '2s/../\\x&/gp' "tests/$suite/vectors.txt")" | sha256sum)
+        for guest in x86_64 aarch64; do
+            sha=$(sha256sum "tests/$suite/$guest.exe")
+            printf '%s\t%s\t%s\t%s\t%s\n' "$suite" "$guest" "${sha%% *}" "${input%% *}" "${output%% *}"
+        done
+    done >"$work/expected"
+    awk -F '\t' -v commit="$commit" -v x="$x64" -v a="$arm64" '
+    function fail(msg) {print FILENAME ":" FNR ": " msg >"/dev/stderr";bad=1;exit 1}
+    BEGIN{env["local"]="gvisor:x86_64";env[x]="actions:x86_64";env[a]="actions:aarch64"}
+    NR==FNR {expected[$1,$2]=$3 ":" $4 ":" $5; count++;next}
+    FNR==1 {
+        if($0!="commit\tenvironment\tjob\thost\tsuite\tguest\tpe_sha256\tinput_sha256\tstdout_sha256\trc\telapsed_ns\tmaxrss_kib\tcpu_us")fail("header")
+        next
+    }
+    {
+        if(NF!=13 || $1!=commit || env[$3]!=$2 ":" $4)fail("environment")
+        if(expected[$5,$6]!=$7 ":" $8 ":" $9)fail("PE or I/O hash")
+        if($10!~/^0$/ || $11!~/^[1-9][0-9]*$/ || ($12!="" && $12!~/^[1-9][0-9]*$/) || $13!~/^[0-9]+$/)fail("result")
+        if(seen[$3,$5,$6]++)fail("duplicate")
+        n++
+    }
+    END{
+        if(bad)exit 1
+        if(n!=3*count)fail("incomplete")
+        print substr(commit,1,8), n, "fixed vector trials checked"
+    }' "$work/expected" "$file"
+}
+suites=(pixelmix lanes lanewidth lanemove laneround)
+records f02816403da83494d4ac2f43e5fd2f09fbaebc62 163845056544 163845056321 "${suites[@]}"

@@ -1527,3 +1527,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。レーン選択、差の和、通常メモリの読み取りと `tests/laneselect` は自作 MIT。既存の自作 C エントリー、両 ISA 用の自作アセンブリ、審査済み LLVM 18.1.3 でビルドした。両 PE のインポートは KERNEL32 の ExitProcess、GetStdHandle、ReadFile、WriteFile の 4 件のみ。サーバー本体と接続キットへの試験 PE の追加なし。RDP の TSV は自作試験の実測値。第三者の配布物や追加の依存はない。
 
 2026-12-31。内積・横方向の演算・読み取り命令の実装と `tests/lanemath` は自作 MIT。共通の自作 C 部分と本試験のアセンブリを、審査済み LLVM 18.1.3 で PE に変換した。両版のインポートを照合し、KERNEL32 の GetStdHandle、ReadFile、WriteFile、ExitProcess のみ。固定ベクトル・検査用の awk も自作。試験データはソース配布と CI のみ。新しい依存はない。
+
+2026-12-31。CRC32 命令の処理・機能照会、`tests/lanecrc`、`tests/vector-records` は自作 MIT。検査用の多項式計算は自作 awk。定数テーブルや外部の CRC ライブラリは追加していない。審査済み LLVM 18.1.3 による試験 PE は自作部分のみで、KERNEL32 の ExitProcess・GetStdHandle・ReadFile・WriteFile をインポートする。記録は自作試験の値のみ。試験用リポジトリと CI 以外の配布対象に追加なし。

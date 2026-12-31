@@ -8,6 +8,7 @@ tools/verify-records
 tests/console-records
 tests/application-records
 tests/device-records
+tests/vector-records
 tests/node-records
 tests/badge-records
 tests/badge-records --service-client

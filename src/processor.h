@@ -17,6 +17,20 @@ static u64 cpu_ticks(void) {
         fail("guest counter unavailable", pc);
     return read_guest_ticks();
 }
+// Both instruction sets consume the low byte first. There is no automatic
+// initial or final complement. ARM selects IEEE CRC-32 or Castagnoli,
+// while x64 CRC32 always uses the latter.
+static u32 cpu_crc(u32 state, u64 data, unsigned bytes, int castagnoli) {
+    u32 polynomial = castagnoli ? 0x82f63b78u : 0xedb88320u;
+    for (unsigned i = 0; i < bytes; i++) {
+        state ^= (u8)data;
+        data >>= 8;
+        for (unsigned bit = 0; bit < 8; bit++)
+            state = (state >> 1) ^ ((0u - (state & 1)) & polynomial);
+    }
+    return state;
+}
+
 // Windows feature indices, shared by the API and the x64 CPUID view.
 enum {
     PfCx8 = 2,
@@ -33,6 +47,7 @@ enum {
     PfArmAtomic64 = 25,
     PfArmFmac = 27,
     PfArmV8 = 29,
+    PfArmCrc32 = 31,
     PfRdtscp = 32,
     PfArmLse = 34
 };
@@ -56,6 +71,7 @@ static unsigned processor_feature(u32 index) {
     case PfArmAtomic64:
     case PfArmFmac:
     case PfArmV8:
+    case PfArmCrc32:
     case PfArmLse:
         return arm;
     default:
