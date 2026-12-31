@@ -1553,3 +1553,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。仮想インターフェイス統計と `tests/{ifmeter,ifshape,dibcut,modesize}` は自作 MIT。Microsoft Learn の公開レイアウトを基に整数幅とオフセットを独自に指定。SDK ソース、ヘッダー、ライブラリ、データを同梱しない。既存の確認済み LLVM 18.1.3 と自作インポート名で CRT なしの試験 PE を生成。仲介・変換部分はサーバー用。外部依存と顧客配布物の変更なし。
 
 2026-12-31。IP ファミリー別設定、機器名の変換、`tests/{ipfamily,ipdefaults,ifname,ifbounds}` は自作 MIT。Win64 の公開 ABI・関数名と独自宣言を使う。ホスト側の自作実装と試験用 PE を分離し、既存の許可済み LLVM 18.1.3 で生成。SDK、CRT、ネットワークライブラリを組み込まない。新たな依存物、素材、顧客配布物の追加なし。
+
+2026-12-31。`tests/traffic` は自作の Win32 試験アプリ。日本語の表示と図形はソースで作成し、既存の IB16 を使用。`tests/ipinit` は初期化処理を確認する自作 PE。どちらも MIT。既存の審査済み LLVM 18.1.3、ABI の自作宣言と DLL 名を用い、追加ライブラリはない。両 ISA の traffic は Linux 側の試験用 RDP 配布物にも搭載する。Windows 用の接続設定、フォントの原許諾、第三者表示はそのまま。

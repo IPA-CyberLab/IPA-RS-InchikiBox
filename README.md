@@ -10,6 +10,8 @@ Linux上でWindows PE32+の一部を実行するMITライセンスの実験で�
 
 [InchikiBox 内への Tailscale 導入状況](docs/tailscale.md) · `--system-services` で自作の Windows サービス 5 件を起動し、小さな自作 MSI を仮想ディスクと読み取り専用媒体の両方から導入できます。`--msi-media` で公式 Tailscale MSI の製品・ファイル・サービス情報を照会できます。`--check-msi-media` では埋め込み CAB を最後まで検査します。私有の保存領域へ公式 x64 版 8 ファイルと ARM64 版 9 ファイルを展開し、再起動後に両 ISA から読み取りました。`--query-msi-media` では公式 MSI の既存製品検索、プロパティ設定、OS 版の検索を順番に処理し、337 番の DLL 呼び出しで停止します。自作 MSI では、[事前に許可した複数の DLL](docs/design.md#複数の即時実行-dll-と大きなモジュール) が CPU を照会し、結果を導入条件に渡します。公式版の導入、サービス起動、端末登録は未達です。
 
+[通信モニター](docs/remote.md#通信モニター) は x64 版と ARM64 版のウィンドウを同時に開き、仮想ループバック上で IPv4・IPv6 の試験データをやり取りします。試験用 RDP 配布物では `tools/rdp-start new traffic` で起動できます。
+
 ## 最短の再現手順
 
 リポジトリのルートで `source tools/workspace-env` を実行すると、このシェルの一時ファイルとビルド用キャッシュを `build/tmp` と `build/cache` に置けます。テスト用の作業場所を指定する設定です。ゲストの隔離は別に検査します。

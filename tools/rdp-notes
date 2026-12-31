@@ -47,6 +47,7 @@ case "$profile" in
     sticky)   suites=(sticky) ;;
     stamp)    suites=(stamp) ;;
     courier)  suites=(courier) ;;
+    traffic)  suites=(traffic) ;;
     journal)  suites=(journal) ;;
     worklog)  suites=(worklog) ;;
     iconarea) suites=(iconarea) ;;
@@ -189,7 +190,7 @@ case "$profile" in
         images=("$dir/Home.exe" "$dir/Month.exe")
         options+=(--defer-children --extra-window "$dir/Abacus.exe" --extra-window "$dir/Paper.exe")
         ;;
-    stamp|courier)
+    stamp|courier|traffic)
         images=("tests/$profile"/{x86_64,aarch64}.exe)
         ;;
     calendar|journal|worklog|iconarea)

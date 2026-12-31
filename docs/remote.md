@@ -389,6 +389,23 @@ build/seat --workspace web "$dir" 8841
 
 各店は一時ファイルに書き、フラッシュ後に `MoveFileExW` で置き換える。2 店間の更新は一括で確定しない。片方の異常終了時の再送や履歴、故障時の永続性は未対応。`tools/desktop-plan fixtures courier` で 2 本をまとめた ConfigMap を生成できる。
 
+## 通信モニター
+
+左の x64 と右の ARM64 で同じ Windows アプリを動かす。IPv4 は 127.0.0.1、IPv6 は ::1 のセッション内通信を使う。外部への疎通や VPN は試験しない。配布物からの操作は [RDP](rdp.md) を参照。ソースからブラウザー用に起動する例を示す。
+
+```bash
+tools/host
+dir=$(mktemp -d)
+build/inchiki --create-state "$dir/net.ibs"
+build/seat --workspace --interactive serve "$dir" build/inchiki \
+  tests/traffic/{x86_64,aarch64}.exe fonts/IB16.ibf --state "$dir/net.ibs" &
+relay=$!
+build/seat --workspace web "$dir" 8841
+wait "$relay"
+```
+
+左の「24 B」を押すと右の受信欄に 24 B が出る。右で IPv6 を選び「1 KiB」、左で「256 B」を押す。双方の「全体の送信量」が 1,304 B になり、直近 3 件の送受信の向きが左右で逆になる。ウィンドウにフォーカスがあるときは 4 / 6 キーで経路、1 / 2 / 3 キーで送信サイズを選べる。切断と再接続では履歴が残り、セッションを終了して起動し直すと履歴と通信量はゼロに戻る。保存領域への書き込みは行わない。
+
 ## 共有書庫で同じ文書を開く
 
 [共有書庫](../tests/shelf) は東京店と大阪店が専用ボリューム上の同じ文書を開く。接続と認証の手順は冒頭と同じ。両店は一人の利用者のセッション内にある。

@@ -5183,3 +5183,30 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 2026-12-31。手元の Linux x86-64 で `tools/host x86_64 && tests/network-services && tests/system-services`。両 PE を単独起動し、ネットワークサービス用 PE を起動した 4 組でも [ipfamily](../tests/ipfamily/SHA256SUMS)、[ipdefaults](../tests/ipdefaults/SHA256SUMS)、[ifname](../tests/ifname/SHA256SUMS)、[ifbounds](../tests/ifbounds/SHA256SUMS) が終了 0。IPv4 / IPv6 の 2 行を個別取得とバイト単位で照合し、無効なファミリー、機器番号、LUID と LUID 優先の扱いを検査。機器名は A / W とも終端 1 文字分が不足する入力でバッファーを変更せずエラー 8、ちょうど収まる長さで往復できた。自作 MSI のサービス試験で別 ISA からの再読込も成功した。
 
 再生成は新規作業ツリーで `tools/abi-probe ipfamily ipdefaults ifname ifbounds` を 1 回。`tools/host aarch64` はクロスビルド。Windows 比較には初期化内容とループバックの関係式だけを記録する `ipdefaults` と `ifname` を用意した。Windows 日本語版での結果は未検証。
+
+### 通信モニターと 2 セッション
+
+2026-12-31。手元の Linux x86-64 で `tools/host && tests/folio-ui traffic && tests/traffic-sessions` と [RDP 用起動試験](../tests/rdp/launch.cjs) の `--src traffic` が成功。自作 [traffic](../tests/traffic/SHA256SUMS) の両 PE は同一デスクトップ上で x64・ARM64 の順、逆の順ともに同じ [画面](../tests/traffic/frames.sha256) を描いた。RDP はプロジェクトの比較クライアントで確認。Windows 標準 mstsc からの操作は別途検証を要する。
+
+| 項目 | 観測 |
+|---|---|
+| 起動 | 2 個のウィンドウ、各 2 ソケット、送受信量ゼロ |
+| 操作 | x64 から IPv4 で 24 B、ARM64 から IPv6 で 1,024 B、x64 から IPv4 で 256 B。両端で全体 1,304 B |
+| 切断・再接続 | 3 件の履歴を保ち、右から IPv4 で 24 B 追加。両方で全体 1,328 B、破棄 0 件 |
+| 保存・再読込 | 履歴に永続化機能なし。2 セッションのボリュームは終了後もそれぞれ初期状態とバイト単位で一致 |
+| 再起動 | 履歴と通信量が消え、再度 24 B を送受信できた |
+| 同時利用 | 2 セッションの計 4 プロセスが同じ名前のイベントと同じ番号の仮想ポートを利用 |
+| 隔離 | 一方の送信と終了が他方の通信量、履歴、稼働を変えなかった。試験した範囲に限る |
+
+### Windows との追加照合
+
+[2c66ccb2 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52938439189) で [Linux 352 件](console-2c66ccb2-linux.tsv) と [Windows 104 件](console-2c66ccb2-windows.tsv) を取得。同じ PE と入力の 208 組で標準出力と終了値が一致。再検査は `tests/console-records`、集計は `tools/console-summary "$(git rev-parse 2c66ccb2)" docs/console-2c66ccb2-{linux,windows}.tsv`。いずれも仮想ランナーで、物理ホスト、日本語 Windows 11 26H2 は未検証。
+
+| Linux ホスト | PE | 実行方式 | 試行 | 時間中央値 ns | CPU 中央値 µs | 最大 RSS KiB |
+|---|---|---|---:|---:|---:|---:|
+| x86-64 | x64 | 自作インタープリター | 88 | 748246.5 | 819.5 | 1544 |
+| x86-64 | ARM64 | 自作インタープリター | 88 | 729175.5 | 797 | 1480 |
+| ARM64 | x64 | 自作インタープリター | 88 | 1191553.5 | 1276.5 | 1532 |
+| ARM64 | ARM64 | 自作インタープリター | 88 | 1191181.5 | 1277.5 | 1532 |
+
+[Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52938439189/job/163898329612) の `dibrows` は修正後の 81 項目、`wtsremote` は 1 バイト幅の真偽値と一致。`modeshape` のサイズ条件は Server x64 と同じく不一致。[2e74aa29](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52942690675/job/163912580496) と [f4e9c741](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52944455363/job/163918458179) の Server 2025 x64 で `ifshape` の値が一致し、`dibcut` と `modesize` の差は同じ形で再現。後者のジョブでは `ifname` の 12 項目も一致した。`ipdefaults` は IF 取得の関係式が一致した一方、初期化時にゼロ 30 バイトと 0xff 138 バイト。手元では全 168 バイトがゼロなので [ipinit](../tests/ipinit/SHA256SUMS) で各位置の比較を追加した。

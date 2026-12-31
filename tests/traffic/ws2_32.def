@@ -1,0 +1,16 @@
+LIBRARY WS2_32.dll
+EXPORTS
+WSAStartup
+WSACleanup
+WSACreateEvent
+WSACloseEvent
+WSAEventSelect
+WSAEnumNetworkEvents
+WSAGetLastError
+socket
+bind
+connect
+send
+recv
+closesocket
+htons

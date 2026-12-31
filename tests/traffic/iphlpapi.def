@@ -1,0 +1,7 @@
+LIBRARY IPHLPAPI.dll
+EXPORTS
+GetBestInterface
+GetIfEntry2
+ConvertInterfaceLuidToNameW
+InitializeIpInterfaceEntry
+GetIpInterfaceEntry

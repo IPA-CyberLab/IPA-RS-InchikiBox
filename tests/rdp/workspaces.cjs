@@ -25,6 +25,7 @@ const profiles = {
     calendar: {suite: 'almanac', first: 'start'},
     diary: {suite: 'daybook', owner: 'rdp-diary', check: 'Daybook', first: 'start', again: 'start'},
     sticky: {suite: 'sticky', owner: 'rdp-sticky', check: 'Sticky', first: 'empty', again: 'restored'},
+    traffic: {suite: 'traffic', first: 'empty', again: 'restart'},
     stamp: {suite: 'stamp', owner: 'rdp-stamp', check: 'Stamps', first: 'empty', again: 'restart'},
     courier: {suite: 'courier', owner: 'rdp-courier', check: 'Courier', after: 'CourierNext',
         first: 'empty', again: 'restart'},
@@ -192,6 +193,14 @@ async function exercise(profile, expect, connect, ctrl) {
         await expect('fourth', ...next, ...text('雨の日は早めに'), ...ctrl(31));
         await expect('stacked', ...next);
         await expect('spread', ...click(230, 408), ...ctrl(49));
+    } else if (profile === 'traffic') {
+        await expect('small', ...click(258, 152));
+        await expect('ipv6', ...click(619, 152));
+        await expect('large', ...click(930, 152));
+        await expect('middle', ...click(352, 152));
+        await connect('reattach');
+        await expect('ipv4', ...click(566, 152));
+        await expect('return', ...click(752, 152));
     } else if (profile === 'stamp') {
         await expect('yellow', ...click(195, 299));
         await expect('sun', press(92, 92));
@@ -275,6 +284,8 @@ async function resume(profile, expect, ctrl, phase) {
         await expect('reone', ...click(69, 121));
         await expect('rejan', ...next);
         await expect('repaste', ...stroke(64));
+    } else if (profile === 'traffic') {
+        await expect('small', ...click(258, 152));
     } else if (profile === 'stamp') {
         await expect('resend', ...click(269, 334));
         await expect('returned', ...click(772, 334));

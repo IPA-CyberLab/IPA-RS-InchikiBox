@@ -1,0 +1,65 @@
+#!/bin/bash
+# Identical names, service ports, input sequences and executables on
+# two concurrently live stations. Neither process writes to its disk.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C.UTF-8
+tools/preflight build/inchiki build/seat build/web-test
+mode=traffic program=tests/traffic layout=--workspace
+(cd "$program" && sha256sum -c --strict --quiet SHA256SUMS)
+declare -A expected
+while read -r digest path; do expected[$path]=$digest; done <"$program/frames.sha256"
+source tests/remote-helper.sh
+source tests/panels/exercise.sh
+source tests/traffic/exercise.sh
+source tests/peer-control.sh
+root=$(mktemp -d)
+stop_jobs() {
+    local pid
+    for pid in $(jobs -pr); do kill "$pid" 2>/dev/null || :; done
+}
+trap 'stop_jobs; wait || :; find "$root" -depth -delete' EXIT
+mkdir -m700 "$root/one" "$root/two"
+mkfifo "$root/one.pipe" "$root/two.pipe"
+station() {
+    trap stop_jobs EXIT
+    trap 'exit 143' HUP TERM INT
+    local dir=$root/$1 host=$root/$1 frame_dir=$root/$1 volume=$root/$1.vol
+    local scope="traffic-$1/desktop" left=$3 right=$4
+    local -a options=(--state-scope "$scope")
+    exec 4<>"$root/$1.pipe" 5<>"$root/$2.pipe"
+    build/inchiki --state-scope "$scope" --create-state "$volume"
+    cp "$volume" "$dir/before"
+    start
+    expect_frame empty
+    barrier A
+    if [[ $1 == one ]]; then
+        exchange_traffic
+        barrier B
+        barrier C
+        postcard_disconnect
+        expect_frame return
+        stop
+        barrier D
+    else
+        barrier B
+        postcard_disconnect
+        expect_frame empty
+        press_traffic 258 small
+        barrier C
+        barrier D
+        # The first pair signalled its own named event and shut down.
+        # Both peers of the second pair must still accept input.
+        press_traffic 619 ipv6
+        press_traffic 930 large
+        stop
+    fi
+    cmp "$volume" "$dir/before"
+}
+station one two x86_64 aarch64 & one=$!
+station two one aarch64 x86_64 & two=$!
+status=0
+wait "$one" || status=$?
+wait "$two" || status=$?
+if ((status)); then exit "$status"; fi
+echo 'Two simultaneous traffic panels passed with independent counters, named events and unchanged volumes'

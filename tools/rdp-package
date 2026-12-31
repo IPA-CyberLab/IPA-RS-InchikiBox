@@ -22,7 +22,7 @@ tools/rdp-audit >/dev/null
 tools/preflight "$(command -v clang)" "$(command -v ld.lld)"
 commit=$(git rev-parse --verify HEAD)
 cmp review.sha256 <(git show "$commit:review.sha256")
-suites=(inksetup letterbox inkpad almanac daybook appdesk notedesk pocketcalc monthgrid sticky traysetup tray stamp courier journal worklog iconarea winlabels msipaper msiiconapp msisetup scpanel scbeacon devmeter inventory)
+suites=(inksetup letterbox inkpad almanac daybook appdesk notedesk pocketcalc monthgrid sticky traysetup tray stamp courier traffic journal worklog iconarea winlabels msipaper msiiconapp msisetup scpanel scbeacon devmeter inventory)
 drivers=(livedriver nodedriver)
 for suite in "${suites[@]}"; do (cd "tests/$suite" && sha256sum -c --strict --quiet SHA256SUMS); done
 for suite in "${drivers[@]}"; do (cd "tests/$suite" && sha256sum -c --strict --quiet SHA256SUMS); done
