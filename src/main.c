@@ -44,6 +44,7 @@
 #include "installer.h"
 #include "winhttp.h"
 #include "iphelper.h"
+#include "deviceprops.h"
 #include "driver.h"
 #include "cfgmgr.h"
 #include "setupdi.h"

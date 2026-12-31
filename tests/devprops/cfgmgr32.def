@@ -1,0 +1,4 @@
+LIBRARY CFGMGR32.dll
+EXPORTS
+CM_Get_DevNode_Registry_PropertyW
+CM_Get_DevNode_Registry_PropertyA

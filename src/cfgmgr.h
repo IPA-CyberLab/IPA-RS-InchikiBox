@@ -98,7 +98,29 @@ static u32 config_node(unsigned id, const u64 *a) {
                 n);
     return n == count ? 0 : CmSmall;
 }
+static u32 config_property(const u64 *a, int wide) {
+    if (!a[4])
+        return CmPointer;
+    if ((u32)a[5])
+        return CmFlags;
+    // CM_DRP_* starts at 1. SPDRP_* starts at zero.
+    unsigned prop = (u32)a[1] - 1;
+    if (prop >= BusPropertyLimit || prop == 3 || prop == 5 || prop == 6)
+        return 53; // CR_INVALID_PROPERTY
+    if ((u32)a[0] == CmRoot)
+        return 37; // CR_NO_SUCH_VALUE
+    ComGuid guid;
+    if ((u32)a[0] != CmDevice || !interface_snapshot(&guid))
+        return CmNoNode;
+    DeviceValue v;
+    if (!device_value(prop, wide, &v))
+        return 37;
+    unsigned room = load(a[4], 4);
+    return copy_device_value(&v, a[2], a[3], room, a[4]) ? 0 : CmSmall;
+}
 static u32 config_manager(unsigned id, const u64 *a) {
+    if (id == ApiCM_Get_DevNode_Registry_PropertyW || id == ApiCM_Get_DevNode_Registry_PropertyA)
+        return config_property(a, id == ApiCM_Get_DevNode_Registry_PropertyW);
     if (id >= ApiCM_Locate_DevNodeW && id <= ApiCM_Get_Sibling)
         return config_node(id, a);
     int size =

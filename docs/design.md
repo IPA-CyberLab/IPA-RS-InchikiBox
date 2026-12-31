@@ -4123,3 +4123,13 @@ Windows 11 日本語向けに [MS-SHLLINK 10.0（2025-11-21）の LinkInfo](http
 ### ドライブ相対パスの先頭要素
 
 [Windows のパス表記](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file)（2024-08-28）と [PathCchCanonicalizeEx](https://learn.microsoft.com/en-us/windows/win32/api/pathcch/nf-pathcch-pathcchcanonicalizeex)（2022-11-22）を参照。`C:x` と `C:\x` は区別する。`PathCchSkipRoot` の返す位置をそのまま `..` が前の要素を消す際の下限に使うと、ドライブ相対表記を誤る。自作 PE で観測した `C:x\..\b` → `\b` と `C:..\b` → `C:..\b` に合わせ、相対表記では `C:` も先頭要素に含めた。拡張表記の選択には正規化した結果の先頭を使う。この操作は字句処理だけで、ファイルの解決、ドライブの実在、アクセス許可は検査しない。
+
+### 仮想装置のプロパティ
+
+対象は Windows 11 日本語 26H2、両 Win64 ABI。2026-12-31 に以下の公開仕様を参照した。
+
+- [SetupDiGetDeviceRegistryPropertyW](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdigetdeviceregistrypropertyw) と [A](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdigetdeviceregistrypropertya)（2023-02-09）。装置情報セットの所有者と項目の有効性を検査する。未登録のサービス名などは `ERROR_INVALID_DATA` を返す。
+- [CM_Get_DevNode_Registry_PropertyW](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_get_devnode_registry_propertyw) と [A](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_get_devnode_registry_propertya)（2024-02-22）。番号と戻り値は SDK 10.0.28000.3231 の公開宣言 [SetupAPI.h](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/um/SetupAPI.h#L6056) と [cfgmgr32.h](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/um/cfgmgr32.h#L904) で確認した。`CONFIGRET` と呼び出し元の `GetLastError` は別に扱う。
+- [IoGetDeviceProperty](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-iogetdeviceproperty)（2024-09-12）と [DEVICE_REGISTRY_PROPERTY](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ne-wdm-device_registry_property)（2025-05-23）。ドライバーの追加開始から取り外しまで、自分の PDO だけを対象とする。WDK の番号を個別に変換して 9 項目を返す。長さ不足は `STATUS_BUFFER_TOO_SMALL`、未対応の番号は `STATUS_INVALID_PARAMETER_2` とする。
+
+[仮想バスの定義](../src/deviceprops.h) から説明、ハードウェア ID、互換 ID、クラス名と GUID、製造元、表示名、場所、列挙子を取得する。Win32 にはさらに PDO の種類、排他設定、特性を出す。全 API のサイズはバイト単位。文字列は終端と `REG_MULTI_SZ` の追加の終端を含む。ANSI の長さは CP932 に変換してから決める。短い出力先は変更しない。日本語名、設定値、識別子はこの仮想装置専用で、ホストのハードウェア識別子、INF、レジストリにはアクセスしない。実際の Windows でこの自作 SYS は起動しない。個々のエラーの優先順位や未使用領域の動作は対象版で未検証。

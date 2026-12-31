@@ -16,9 +16,9 @@ static void pnp_entry(void) {
     save(KDRVEXT, 8, KDRIVER);
     save(KPDO, 2, 3);
     save(KPDO + 2, 2, 0x150);
-    save(KPDO + 48, 4, 8); // This session's PDO enforces exclusive opens.
-    save(KPDO + 52, 4, 0x100);
-    save(KPDO + 72, 4, 0x22); // FILE_DEVICE_UNKNOWN
+    save(KPDO + 48, 4, BusPdoExclusive ? 8 : 0); // This session's PDO enforces exclusive opens.
+    save(KPDO + 52, 4, BusPdoFlags);
+    save(KPDO + 72, 4, BusPdoType); // FILE_DEVICE_UNKNOWN
     save(KPDO + 76, 1, 1);
 }
 static int pnp_owns_name(u64 desc) {
@@ -100,6 +100,22 @@ static u64 pnp_forward(unsigned id, const u64 *a) {
     driver.completed = 1;
     return 0;
 }
+static u32 pnp_property(const u64 *a) {
+    // DEVICE_REGISTRY_PROPERTY is a distinct WDM enumeration.
+    static const u8 properties[] = {
+        [0] = BusDescription + 1, [1] = BusHardware + 1,  [2] = BusCompatible + 1,
+        [5] = BusClass + 1,       [6] = BusClassGuid + 1, [8] = BusManufacturer + 1,
+        [9] = BusFriendly + 1,    [10] = BusLocation + 1, [15] = BusEnumerator + 1};
+    if (a[0] != KPDO || driver.phase == PnpEntry || driver.phase == PnpRemoved || !a[4] ||
+        (!a[3] && (u32)a[2]))
+        return 0xc000000d;
+    unsigned index = a[1];
+    DeviceValue v;
+    if (index >= sizeof properties || !properties[index] ||
+        !device_value(properties[index] - 1, 1, &v))
+        return 0xc00000f0; // STATUS_INVALID_PARAMETER_2
+    return copy_device_value(&v, 0, a[3], a[2], a[4]) ? 0 : 0xc0000023;
+}
 static u64 pnp_kernel(unsigned id, const u64 *a) {
     if (!pnp_mode)
         fail("PnP DDI outside PnP mode", id);
@@ -120,6 +136,8 @@ static u64 pnp_kernel(unsigned id, const u64 *a) {
         save(KPDO + 24, 8, 0);
         driver.attached = 0;
         return 0;
+    case ApiIoGetDeviceProperty:
+        return pnp_property(a);
     case ApiIoRegisterDeviceInterface:
         return pnp_register(a);
     case ApiIoSetDeviceInterfaceState:

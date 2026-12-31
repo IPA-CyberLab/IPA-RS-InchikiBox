@@ -13,10 +13,6 @@ enum {
     SetupBadBuffer = 1784,
     SetupStruct = 32
 };
-// One private setup class for the virtual bus. It is independent of the
-// interface class chosen at run time by the attached function driver.
-static const ComGuid setup_class = {{0x75, 0x6f, 0x7a, 0x40, 0xe0, 0x92, 0x75, 0x4c, 0xb1, 0xcd,
-                                     0xbe, 0x56, 0x29, 0x41, 0x26, 0xd7}};
 typedef struct {
     unsigned token;
     int associated, device, interface;
@@ -146,6 +142,15 @@ static int setup_instance(const DeviceSet *set, const u64 *a, unsigned stride) {
     device_text(a[2], stride, pnp_instance, count);
     return 1;
 }
+static int setup_property(const DeviceSet *set, const u64 *a, int wide) {
+    u32 status = setup_input(set, a[1], 0);
+    if (status || (!a[4] && (u32)a[5]))
+        return error(status ? status : 87);
+    DeviceValue v;
+    if (!device_value(a[2], wide, &v))
+        return error(13); // ERROR_INVALID_DATA
+    return copy_device_value(&v, a[3], a[4], a[5], a[6]) || error(122);
+}
 static u64 setup_api(unsigned id, const u64 *a) {
     if (id == ApiSetupDiCreateDeviceInfoList || id == ApiSetupDiGetClassDevsW ||
         id == ApiSetupDiGetClassDevsA)
@@ -170,6 +175,9 @@ static u64 setup_api(unsigned id, const u64 *a) {
     case ApiSetupDiGetDeviceInterfaceDetailW:
     case ApiSetupDiGetDeviceInterfaceDetailA:
         return setup_detail(set, a, id == ApiSetupDiGetDeviceInterfaceDetailW ? 2 : 1);
+    case ApiSetupDiGetDeviceRegistryPropertyW:
+    case ApiSetupDiGetDeviceRegistryPropertyA:
+        return setup_property(set, a, id == ApiSetupDiGetDeviceRegistryPropertyW);
     case ApiSetupDiGetDeviceInstanceIdW:
     case ApiSetupDiGetDeviceInstanceIdA:
         return setup_instance(set, a, id == ApiSetupDiGetDeviceInstanceIdW ? 2 : 1);

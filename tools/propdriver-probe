@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/toolchain
+dir=build/propdriver
+mkdir -p "$dir"
+for arch in x86_64 aarch64; do
+    out=$dir/$arch
+    [[ ! -e $out.sys ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror \
+        -ffreestanding -nostdinc -fno-stack-protector -c tests/propdriver/props.c -o "$out.obj"
+    llvm-dlltool -m "$m" -d tests/propdriver/ntoskrnl.def -l "$out.lib"
+    lld-link /nodefaultlib /driver /entry:DriverEntry /subsystem:native /timestamp:0 \
+        /out:"$out.sys" "$out.obj" "$out.lib"
+    awk '$1 == "LIBRARY" {d=$2; next} NF && $1 != "EXPORTS" {print d, $1}' \
+        tests/propdriver/ntoskrnl.def | sort >"$out.expected"
+    llvm-readobj --coff-imports "$out.sys" |
+        awk '/^  Name:/ {d=$2} /^  Symbol:/ {print d, $2}' | sort >"$out.imports"
+    cmp "$out.expected" "$out.imports"
+done
+(cd "$dir" && sha256sum aarch64.sys x86_64.sys >SHA256SUMS)
+cmp tests/propdriver/SHA256SUMS "$dir/SHA256SUMS"

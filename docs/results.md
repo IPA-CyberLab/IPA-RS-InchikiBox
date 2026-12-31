@@ -4614,3 +4614,9 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 | ARM64 0x41 / 0xd84 | ARM64 | 88 | 747030 | 811.5 | 1400 |
 
 全件インタープリター。物理ホスト 4 セルとデスクトップの応答遅延はこの表では未検証。集計の再現には `tools/console-summary e00e0693b61cb9d3a28a969690318e878e8602a3 docs/console-e00e0693-{linux,windows}.tsv` を使う。
+
+### 仮想装置の説明と識別子の照会
+
+[91f9a158 の Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52883691021/job/163718349837) の空集合 6 組と、手元の Linux x64 上の x64／ARM64 アプリの出力が[一致](../tests/setupnone/server.txt)。Windows 側ではクラスの対応、空一覧の終端、集合の破棄のみを観測し、実機を開いていない。
+
+`tools/host` と `tests/pnp-devices` で追試できる。新しい自作アプリと SYS は手元の x64（gVisor）で 4 通りとも無出力、終了 0。SYS は接続直前に 9 項目を照会し、開始後のアプリは 12 項目を 2 系統の API の A/W 双方で検証した。CP932 の日本語名、複数の ID、必要長、1 バイト不足、無効な装置情報、未登録値と破棄後のハンドルを検査した。x64 ネイティブビルドと ARM64 クロスビルドの両 ELF で `tools/audit` が通過。実機、顧客間隔離、Windows 上でのドライバー動作は判定しない。`tools/abi-probe devprops` と `tools/propdriver-probe` は空のビルド先に各 ISA を 1 回だけ生成し、配布元のハッシュと比較する。

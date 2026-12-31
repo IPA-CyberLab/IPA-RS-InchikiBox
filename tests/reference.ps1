@@ -493,7 +493,7 @@ foreach ($opt in $testOrder) {
                         throw "MSI reference comparison $opt"
                     }
                 }
-                if ($opt -in 'pathslots','shlparts','msimaint','cchrange','cchforms','cchsteps' -and $reported -cne (Get-Content "$folder/server.txt")) {
+                if ($opt -in 'pathslots','shlparts','msimaint','cchrange','cchforms','cchsteps','setupnone' -and $reported -cne (Get-Content "$folder/server.txt")) {
                     throw "$opt record differs from the Server 2025 x64 comparison"
                 }
                 if ($opt -eq 'cfglists') {

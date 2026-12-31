@@ -1451,3 +1451,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。SetupAPI と構成マネージャー、[仮想装置用 PE](../tests/setupdev)、[空一覧の比較用 PE](../tests/setupnone) は公開仕様を参照した自作 MIT。既審査の LLVM 18.1.3 と自作宣言だけを使用し、両 ISA の実インポートを照合済み。Windows 比較ジョブは自作の識別子で検索し、数値だけを保存する。実機の SYS、装置名、アプリのコードの採取は行わない。
 
 2026-12-31。ドライブ相対表記の処理と境界試験は自作 MIT。`tests/cchsteps/server.txt` と `docs/console-e00e0693-*.tsv` は既存の自作 PE による観測値。Windows のコード、SDK、配布物の追加はない。
+
+2026-12-31。仮想バスの属性、[アプリ](../tests/devprops)、[試験用ドライバー](../tests/propdriver)、[生成手順](../tools/propdriver-probe) は自作 MIT。既存の自作 WDM 試験ソースを再利用し、公開宣言は定数と ABI の照合に使用した。LLVM 18.1.3 の既審査構成でアプリ 10、SYS 11 のインポート名を検査。CRT、SDK、WDK、実機用ドライバーは組み込まない。CP932 は既存の変換表を利用する。試験 PE と SYS はソースリポジトリ内の自作試験用で、配布用の実行環境には追加しない。
