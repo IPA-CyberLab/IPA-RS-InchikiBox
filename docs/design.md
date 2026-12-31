@@ -4379,3 +4379,9 @@ Windows 11 26H2 を想定し 2026-12-31 に確認した資料は [WTSEnumerateSe
 2026-12-31。Windows 11 26H2 向けに Microsoft Learn の [GetDIBits](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getdibits)、[SetDIBits](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-setdibits)、[BITMAPINFOHEADER](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-bitmapinfoheader) を参照した。ビット数 0、出力配列なしで属性を照会する。画素を転送するときはサイズ 40 のヘッダー、元画像と等しい寸法、BI_RGB、24 または 32 ビットに限定。単色のビットマップは白黒の RGB で読み出せる。デバイス依存ビットマップの内部の行境界は 2 バイト、呼び出し側の配列は 4 バイト。32 ビット同士は第 4 バイトを保ち、24 ビットからの変換ではゼロにする。余白は読み出した画素の末尾にゼロで補い、隣の行や過去のバッファーの内容を含めない。
 
 転送前に選択状態、対象行、全バイト数、アクセス権、処理量を確認。DC に選択されたビットマップ、画素・ヘッダーと対象 DIB の重複、パレット指定、圧縮データは拒否する。入力の符号反転には符号なし整数を用い、最小の負数を高さとして受け取ってもオーバーフローしない。部分転送の先頭行、戻り値と属性の更新は Windows 比較用の `dibrows` で独立に観測する。
+
+### 画像配列のウィンドウへの直接描画
+
+2026-12-31。Windows 11 26H2 向けに [StretchDIBits](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-stretchdibits)、[SetDIBitsToDevice](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-setdibitstodevice)、[BITMAPINFO](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-bitmapinfo) を確認。入力画像の複製を作らず、同期呼び出し中に検証したゲストのバイト列を既存の拡縮処理から読み取る。入力にハンドルを発行しない。描画先がウィンドウなら従来どおりブローカーが許可する領域だけを更新する。直接描画でも既存の描画量の上限を適用する。
+
+24 / 32 ビット無圧縮、色指定 DIB_RGB_COLORS、40 バイトのヘッダー、縦横最大 2,048。StretchDIBits は正の矩形と SRCCOPY、SetDIBitsToDevice は画像の一部の走査行を渡す場合に対応する。画像の高さの符号と矩形の大きさの符号は別に扱う。反転する矩形、範囲外の切り出し、カラーインデックス、描画先と入力画素の重複は拒否する。Windows での切り出し時の戻り値などは比較対象。

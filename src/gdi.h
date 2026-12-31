@@ -4,6 +4,7 @@
 #include "drawtext.h"
 #include "scale.h"
 #include "dibrows.h"
+#include "dibpaint.h"
 #include "gradient.h"
 #include "icon.h"
 // Device capabilities describe the display backing the DC. Selecting a
@@ -210,12 +211,15 @@ static u64 graphics_api(unsigned id, const u64 *a) {
     case ApiGdiGradientFill:
     case ApiGradientFill:
         return draw_gradient(dc, a);
+    case ApiSetDIBitsToDevice:
+    case ApiStretchDIBits:
+        return paint_dib(id, dc, a);
     case ApiStretchBlt:
     case ApiAlphaBlend:
     case ApiGdiAlphaBlend:
     case ApiTransparentBlt:
     case ApiGdiTransparentBlt:
-        return scaled_transfer(id, dc, a);
+        return scaled_transfer(id, dc, a, 0);
     case ApiPatBlt:
     case ApiBitBlt:
         return transfer_dc(dc, a, id == ApiPatBlt);

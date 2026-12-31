@@ -5143,3 +5143,11 @@ Windows Server 2025 x64 の参照試験で [丸め](https://github.com/IPA-Cyber
 [dibrows](../tests/dibrows/SHA256SUMS) は 3×4 のデバイス依存画像と向きの異なる DIB セクション 2 個を作り、属性と読み書きの結果を各 27 項目出力する。両 ISA で手元の [出力](../tests/dibrows/runtime.txt) と一致。再生成は `tools/abi-probe dibrows dibcopy`。Windows との比較はこの段階では未検証。
 
 [2037e68f の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52935572121/job/163888818716) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52935572121/job/163888818984) は RDP 32 ビット色の試験を通過。2 種類の解像度で各 8 画面が一致し、両 ISA の自作サービスは各 3 回の接続を受け取った。[0cfed80b の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52936316742/job/163891257494) で wtsremote の全出力を照合した。これらは仮想環境での確認。
+
+### 画像配列からの直接描画
+
+2026-12-31、手元の Linux x86-64。`tools/host x86_64 && tests/bitmap-paint && tests/bitmap-rows && tests/blitting && tests/display-modes && tests/monitor`。自作の [dibpanel](../tests/dibpanel/SHA256SUMS) は 7×5 の画像をウィンドウの左上より外から 168×100 に拡大。32×32 の更新対象外と、右端の 3 行分の部分更新を含めて [独立した検査](../tests/bitmap-paint) が x64、ARM64 の起動順を入れ替えた 2 回とも 30,720 画素に一致した。[dibscale](../tests/dibscale/SHA256SUMS) は 24 / 32 ビット、正負の高さで 25 項目ずつ戻り値と画素を観測。手元の両 PE の出力は一致。描画の単体試験はワーカーの画素予算を 2 ページに制限し、両ページが使用中のまま転送した。`tools/host aarch64` はクロスビルド。生成は `tools/abi-probe dibscale dibpanel modebytes`。
+
+### 表示設定のサイズ比較
+
+Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52937178884/job/163894119622) と [5a6b5875](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52937845901/job/163896354244) で modeshape の 7 番目のみ 0。ANSI と Unicode の両方で dmSize が入力と同じという仮定は成立しなかった。ほかの 13 項目は 1。どちらのサイズがどう異なるかを計測する [modebytes](../tests/modebytes/client.c) を追加した。前者のジョブは別の qceof が 2 回とも即時 EOF で非同期完了を確認できず失敗。後者のジョブは同じ PE の非同期完了と 96 語の一致を確認して成功。試験の合格条件は据え置いた。

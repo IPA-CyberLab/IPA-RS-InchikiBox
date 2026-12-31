@@ -104,6 +104,7 @@ timeout 90 tests/large-files
 timeout 30 tests/stream-io
 tests/blitting
 timeout 40 tests/bitmap-rows
+timeout 60 tests/bitmap-paint
 tests/initialize
 tests/regions
 tests/japanese

@@ -1,0 +1,8 @@
+LIBRARY GDI32.dll
+EXPORTS
+CreateSolidBrush
+DeleteObject
+GetPixel
+SetStretchBltMode
+StretchDIBits
+SetDIBitsToDevice

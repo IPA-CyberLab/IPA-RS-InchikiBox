@@ -44,13 +44,13 @@ static void extend_bitmap(ContextDC *dc, long dx, long dy, int w, int h, long sx
                 memory_blt(dc, dc, &r, op, pattern);
         }
 }
-static u64 scaled_transfer(unsigned id, ContextDC *dst, const u64 *a) {
+static u64 scaled_transfer(unsigned id, ContextDC *dst, const u64 *a, const RasterArea *input) {
     int alpha = id == ApiAlphaBlend || id == ApiGdiAlphaBlend;
     int key = id == ApiTransparentBlt || id == ApiGdiTransparentBlt;
     u32 argument = a[10], op = alpha || key ? 0xcc : argument >> 16;
     if (op > 255 || (alpha && ((argument & 255) || argument >> 24 > 1)))
         return error(87);
-    ContextDC *src = needs_source(op) ? dc_by_id(a[5]) : 0;
+    ContextDC *src = input ? input->dc : needs_source(op) ? dc_by_id(a[5]) : 0;
     if (!src && needs_source(op))
         return alpha ? 0 : error(InvalidHandle);
     if ((!dst->bitmap && !dst->screen) || (src && !src->screen && !src->bitmap))
@@ -110,7 +110,7 @@ static u64 scaled_transfer(unsigned id, ContextDC *dst, const u64 *a) {
     if (src && src->screen &&
         (in.x != sx || in.y != sy || in.right != sx + sw || in.bottom != sy + sh))
         return error(87);
-    unsigned mode = alpha || key || !src ? 3 : dst->stretch;
+    unsigned mode = alpha || key || !src || id == ApiSetDIBitsToDevice ? 3 : dst->stretch;
     if (mode < 1 || mode > 4 || (mode == 4 && op != 0xcc))
         return error(50);
     int adjacent = mode != 4 && (!alpha || argument >> 16 == 255) && !key && src && !flipx &&
@@ -150,7 +150,9 @@ static u64 scaled_transfer(unsigned id, ContextDC *dst, const u64 *a) {
     }
     unsigned cursor = 0;
     RasterArea source, target;
-    if (src && !raster_area(&source, src, in, &cursor, overlap ? SnapshotPixels : UsePixels))
+    if (input)
+        source = *input;
+    else if (src && !raster_area(&source, src, in, &cursor, overlap ? SnapshotPixels : UsePixels))
         return 0;
     int copy = op == 0xcc && !alpha && !key;
     int complete =

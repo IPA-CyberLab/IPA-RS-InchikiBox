@@ -1774,4 +1774,6 @@ SERVICE(EnumDisplaySettingsExW, User32, 4, WindowCall)
 SERVICE(GetDeviceCaps, Gdi32, 2, GraphicsCall)
 SERVICE(GetDIBits, Gdi32, 7, GraphicsCall)
 SERVICE(SetDIBits, Gdi32, 7, GraphicsCall)
+SERVICE(StretchDIBits, Gdi32, 13, GraphicsCall)
+SERVICE(SetDIBitsToDevice, Gdi32, 12, GraphicsCall)
 #undef SERVICE

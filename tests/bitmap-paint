@@ -1,0 +1,38 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+source tools/workspace-env
+tools/preflight build/inchiki
+out=$(mktemp)
+trap 'unlink "$out"' EXIT
+for suite in dibpanel dibscale; do
+    (cd "tests/$suite"; sha256sum --strict --quiet -c SHA256SUMS)
+done
+for arch in x86_64 aarch64; do
+    timeout 12 build/inchiki "tests/dibscale/$arch.exe" >"$out"
+    printf '%s' "$(cat tests/dibscale/runtime.txt)" | cmp - "$out"
+    timeout 12 build/inchiki "tests/dibpanel/$arch.exe" >"$out"
+    [[ ! -s "$out" ]]
+    peer=x86_64
+    if [[ $arch == x86_64 ]]; then peer=aarch64; fi
+    timeout 12 build/inchiki --desktop "tests/dibpanel/$arch.exe" "tests/dibpanel/$peer.exe" \
+        </dev/null >"$out"
+    [[ $(stat -c%s "$out") == $((6*92174)) ]]
+    tail -c92160 "$out" | od -An -v -tu1 | awk -v left="$arch" '
+    function sample(x,y,arm,c) {
+        if (x>=48 && x<80 && y>=32 && y<64)
+            return c==0?24:c==1?48:66
+        if (x>=157 && y>=90 && y<93)
+            return c==0?90:c==1?240:(93-y)*7+x-157
+        if (c==0) return arm?21:124
+        return c==1?20+30*int((y+4)/20):3+22*int((x+8)/24)
+    }
+    { for(i=1;i<=NF;i++){
+        x=int(pos/3)%320; y=int(pos/960)
+        want=sample(x%160,y,(x>=160)!=(left=="aarch64"),pos%3)
+        if($i!=want){print "direct DIB mismatch",x,y,pos%3,$i,want; exit 1}
+        pos++
+    } }
+    END{ if(pos!=92160)exit 1 }'
+    echo "$arch and $peer direct DIB scaling, paint exclusion and banding matched 30720 pixels"
+done

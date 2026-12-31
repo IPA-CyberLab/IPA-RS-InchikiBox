@@ -96,6 +96,37 @@ static void icon_budget(void) {
     CHECK(icon_pixel(copy, 0, 3, 0xfedcba) == 0 && icon_pixel(copy, 1, 3, 0xfedcba) == 0x012345);
     CHECK(graphics_api(ApiDestroyIcon, &duplicate));
 }
+// Borrow an input array with the entire private pixel budget already
+// occupied. Guard bytes at the ends of the two 24-bit rows are not pixels.
+static void packed_transfer(void) {
+    unsigned saved = pixel_capacity;
+    pixel_capacity = 2 * Page;
+    u64 base = dib_address(from->bitmap);
+    u8 *p = access_at(base + 80, 40, W);
+    memset(p, 0, 40);
+    encode(p, 4, 40);
+    encode(p + 4, 4, 2);
+    encode(p + 8, 4, 2);
+    encode(p + 12, 2, 1);
+    encode(p + 14, 2, 24);
+    u8 sample[] = {11, 22, 33, 44, 55, 66, 255, 255, 77, 88, 99, 100, 101, 102, 255, 255};
+    memcpy(access_at(base, sizeof sample, W), sample, sizeof sample);
+    u64 args[13] = {to->id, 0, 0, 4, 4, 0, 0, 2, 2, base, base + 80, 0, 0xcc0020};
+    CHECK(graphics_api(ApiStretchDIBits, args) == 2);
+    for (unsigned y = 0; y < 4; ++y)
+        for (unsigned x = 0; x < 4; ++x)
+            CHECK(raw_pixel(to->bitmap, x, y) == decode(sample + (y < 2 ? 8 : 0) + x / 2 * 3, 3));
+    args[9] = dib_address(to->bitmap);
+    CHECK(!graphics_api(ApiStretchDIBits, args) && last_error == 87);
+    args[9] = base;
+    args[12] = 0x00660046;
+    CHECK(!graphics_api(ApiStretchDIBits, args) && last_error == 50);
+    args[12] = 0xcc0020;
+    args[2] = 0x7fffffff;
+    CHECK(!graphics_api(ApiStretchDIBits, args));
+    CHECK(raw_pixel(to->bitmap, 3, 3) == 0x42372c);
+    pixel_capacity = saved;
+}
 static void screen_transfer(void) {
     init_dc(&view, 15, 9);
     view.width = 15;
@@ -366,6 +397,7 @@ void boot(void) {
     CHECK(display_caps(from, 12) == 32 && display_caps(from, 88) == 96);
     to->stretch = 3;
     icon_budget();
+    packed_transfer();
     screen_transfer();
     guards();
     meshes();

@@ -34,9 +34,16 @@ typedef struct {
     ContextDC *dc;
     Surface local;
     const Surface *bits;
+    const u8 *packed; // Read-only scan lines for the duration of one DIB call.
     int x, y;
 } RasterArea;
 static u32 read_color(const RasterArea *p, int x, int y) {
+    if (p->packed) {
+        const Surface *b = p->bits;
+        unsigned row = b->top_down ? (unsigned)y : b->height - 1 - y;
+        unsigned unit = b->bits / 8;
+        return decode(p->packed + b->row * row + x * unit, unit);
+    }
     return raw_pixel(p->bits, x - p->x, y - p->y);
 }
 static void write_color(const RasterArea *p, int x, int y, u32 value) {
