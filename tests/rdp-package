@@ -11,7 +11,7 @@ for suite in installstate scquery; do (cd "tests/$suite" && sha256sum -c --stric
 tools/unit --dirunit
 tools/preflight build/dirunit
 release=build/rdp-release
-profiles=(notes paper notebook panel panelarm meter meterarm desk desk720 calendar diary sticky tray stamp courier journal worklog iconarea)
+profiles=(notes paper notebook panel panelarm meter meterarm inventory inventoryarm desk desk720 calendar diary sticky tray stamp courier journal worklog iconarea)
 media=(msipaper msiiconapp msipanel)
 tmp=$(mktemp -d build/k.XXXXXXXX)
 trap 'find "$tmp" -depth -delete' EXIT
@@ -36,7 +36,7 @@ for suffix in Windows Linux-x86_64 Linux-aarch64; do
     cmp THIRD_PARTY_NOTICES "$kit/THIRD_PARTY_NOTICES"
     cmp fonts/OFL.txt "$kit/fonts/OFL.txt"
     [[ $(find "$kit/build" -mindepth 1 | wc -l) == 2 ]]
-    for app in inkpad inksetup letterbox almanac daybook appdesk notedesk pocketcalc monthgrid sticky tray traysetup stamp courier journal worklog iconarea winlabels msipaper msiiconapp msisetup scpanel scbeacon devmeter livedriver; do
+    for app in inkpad inksetup letterbox almanac daybook appdesk notedesk pocketcalc monthgrid sticky tray traysetup stamp courier journal worklog iconarea winlabels msipaper msiiconapp msisetup scpanel scbeacon devmeter livedriver inventory nodedriver; do
         (cd "$kit/tests/$app" && sha256sum --strict --quiet -c SHA256SUMS)
         cmp "tests/$app/SHA256SUMS" "$kit/tests/$app/SHA256SUMS"
     done
@@ -111,6 +111,11 @@ for suffix in Windows Linux-x86_64 Linux-aarch64; do
         if tools/rdp-start new meter >discarded 2>&1; then exit 1; fi
         grep -q 'livedriver/x86_64.sys: FAILED' discarded
         mv -T copy tests/livedriver/x86_64.sys
+        cp tests/nodedriver/aarch64.sys copy
+        printf x >>tests/nodedriver/aarch64.sys
+        if tools/rdp-start new inventoryarm >discarded 2>&1; then exit 1; fi
+        grep -q 'nodedriver/aarch64.sys: FAILED' discarded
+        mv -T copy tests/nodedriver/aarch64.sys
         cp tests/tray/aarch64/IBCatalog.dll copy
         printf x >>tests/tray/aarch64/IBCatalog.dll
         if tools/rdp-start new tray >discarded 2>&1; then exit 1; fi

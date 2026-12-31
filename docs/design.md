@@ -4283,3 +4283,9 @@ Windows 11 向け。2026-12-31 に次の資料からローカルの情報セッ�
 - [CM_Enumerate_Classes](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_enumerate_classes) と [CM_Enumerate_EnumeratorsW](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_enumerate_enumeratorsw)（ともに 2024-02-22）。先頭は 0、末尾は CR_NO_SUCH_VALUE。仮想ツリーの HTREE と、装置があるときの ROOT を返す。長さには終端を含める想定で、列挙子名の返却長は対象機との比較が必要。
 - [CM_Get_Device_ID_List_SizeW](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_get_device_id_list_sizew)（2024-11-20）、[CM_Get_Device_ID_ListW](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_get_device_id_listw)（2023-02-09）。A/W でサイズと取得に同じ選択条件を使う。各 ID の終端に加えて一覧の終端 1 文字を数える。サイズは文字数、W の書込先はその 2 倍のバイト数。足りなければ部分的な ID を書かない。現在の仮想ツリーはルートと子 1 台で、常に現在の構成だけを表示する。
 - [Microsoft win32metadata 0a23c13 の cfgmgr32.h](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/um/cfgmgr32.h) のフラグ値と CONFIGRET を確認。列挙子、列挙子と機種 ID、バス上の親子、セットアップクラス、現在接続中の条件に対応する。GUID は COM と共通のパーサーで検査する。サービス名による生成や電源、取り外し、トランスポートの関係は CR_CALL_NOT_IMPLEMENTED を返す。ホストでのデバイス探索やサービス登録は行わない。
+
+### デバイスの管理画面と再起動
+
+アプリは仮想ルートの ID を取得し、CM_GETIDLIST_FILTER_BUSRELATIONS と PRESENT で子を選び、インターフェイスから開いたハンドルを保持する。一覧で選択したデバイスを SetupDiGetSelectedDevice で確認してから入力を受ける。ルートは読取専用。管理番号の下書きはアプリのメモリーに置き、保存時だけ自作 SYS に 4 バイトを書き込む。WriteFile の後、ReadFile、SetupAPI、構成マネージャーの照会結果を突き合わせる。再読込でハンドルと一覧を作り直す。削除の確認中は F5 で取り消せる。番号とタイトルの更新は個別の DDI であり、途中の障害に対する 2 項目の原子性は未検証。
+
+RDP で既存の再起動試験に削除を加えた際、保存ファイル不変という検査条件に反した。再起動を「取り消し」「確定」「削除後の照会」の 3 回に分け、不変であるべき段階の SHA-256 を照合する。確定時はハッシュ変化に加え、独立した読取処理がレコードの消失を検査する。接続先の許可リスト、証明書、旧コード拒否、所有者とセッションの照合は両プロファイルでも維持する。

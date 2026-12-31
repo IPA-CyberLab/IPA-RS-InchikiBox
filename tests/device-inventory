@@ -1,0 +1,104 @@
+#!/bin/bash
+# One visible app, one interpreted driver. No host device is opened.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C.UTF-8
+tools/preflight build/inchiki build/seat build/web-test
+for suite in inventory nodedriver nodefields;do
+    (cd tests/"$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+dir=$(mktemp -d)
+cleanup() {
+    local child
+    for child in $(jobs -pr); do kill "$child" 2>/dev/null || true; done
+    wait || :
+    find "$dir" -depth -delete
+}
+trap cleanup EXIT
+layout=--workspace
+host=$dir
+frame_dir=build/device-inventory
+mkdir -p "$frame_dir"
+source tests/remote-helper.sh
+declare -A expected
+while read -r digest path; do expected[$path]=$digest; done <tests/inventory/frames.sha256
+open_inventory() {
+    mkfifo "$dir/stop" "$dir/credentials" "$dir/ready"
+    build/seat "$layout" --interactive --notify --state-scope "$scope" --pnp-device \
+        serve "$dir" build/inchiki "tests/inventory/$left.exe" "tests/nodedriver/$right.sys" \
+        fonts/IB16.ibf --state "$volume" >"$dir/ready" &
+    seat=$!
+    local ready
+    read -r ready <"$dir/ready"
+    unlink "$dir/ready"
+    [[ $ready == R && -S $dir/display ]]
+    start_viewer
+}
+# A second, non-GUI PE checks the persisted PDO, with no opportunity to
+# redraw a frame or mutate the backing file in a read-only visit.
+verify_number() {
+    local old=$1
+    sha256sum "$volume" >"$dir/prior"
+    printf '%b' "$old\377" | timeout 8 build/inchiki --state-scope "$scope" --state "$volume" \
+         --pnp-device "tests/nodefields/$right.exe" "tests/nodedriver/$left.sys" >"$dir/read"
+    [[ ! -s $dir/read ]]
+    sha256sum --quiet -c "$dir/prior"
+}
+for first in x86_64 aarch64; do
+    left=$first
+    right=x86_64
+    if [[ $first == x86_64 ]]; then right=aarch64; fi
+    scope=fixture/inventory
+    volume=$dir/$first.vol
+    mode=inventory-$left
+    build/inchiki --state-scope "$scope" --create-state "$volume"
+    open_inventory
+    expect_frame blank
+    send 0 113
+    expect_frame noinput
+    send 0 46
+    expect_frame absent
+    send 0 38
+    expect_frame root
+    send 0 54
+    expect_frame readonly
+    click 0 212 179
+    expect_frame child
+    send 0 52
+    expect_frame digit
+    send 0 50
+    expect_frame draft
+    click 0 460 274
+    expect_frame save
+    postcard_disconnect
+    expect_frame save
+    click 1 124 207
+    expect_frame plus
+    send 0 116
+    expect_frame loaded
+    stop
+    verify_number '\052'
+
+    left=$right
+    mode=inventory-$left
+    open_inventory
+    expect_frame loaded
+    click 1 264 274
+    expect_frame confirm
+    click 1 104 274
+    expect_frame loaded
+    send 0 46
+    expect_frame confirm
+    postcard_disconnect
+    expect_frame confirm
+    send 0 46
+    expect_frame deleted
+    stop
+    right=$first
+    verify_number '\000'
+    open_inventory
+    expect_frame blank
+    stop
+    echo "PnP inventory $first -> $left, selected, saved, reloaded, reconnected, cancelled and deleted"
+done
+(cd "$frame_dir" && sha256sum --strict -c ../../tests/inventory/frames.sha256)

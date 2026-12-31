@@ -4967,3 +4967,11 @@ done
 | Linux ARM64 | ARM64 | 88 | 1.191 | 1596 |
 
 全行がインタープリター。物理機での 4 セルは未検証。集計は `tools/console-summary "$(git rev-parse d36505db)" docs/console-d36505db-{linux,windows}.tsv` で再実行する。
+
+### デバイスの管理番号の登録と取り消し
+
+手元の Linux x64 で `tests/device-inventory` が [自作アプリの 26 画面](../tests/inventory/frames.sha256) を照合した。アプリを x64 → ARM64 と ARM64 → x64 の順に交代し、仮想ルートへの入力拒否、装置選択、数字キー、マウス、切断・再接続、管理番号 42 の保存と再読込、未確定の削除の取り消し、削除と再起動を確認。画面と別に [照会用 PE](../tests/nodefields) で番号と日本語タイトルを検査し、読取前後のファイルも一致した。
+
+RDP の inventory と inventoryarm は各 4 起動。初回の保存、削除の取り消し、削除の確定、次回起動時の未登録表示を `tests/rdp/launch.cjs` で照合した。保存領域の Node42 / NodeEmpty はホスト側で読み取った。同じ伝送経路で meter と meterarm の復元も再検査した。実際の Windows クライアントからの操作や物理デバイスは未検証。
+
+[ddf355c2 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52916365131) は Linux x64・ARM64 の setupedit と、[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52916365131/job/163825726617) の setupopen で正常終了。空の一覧を扱う後者は [22 項目](../tests/setupopen/runtime.txt) がすべて一致した。

@@ -24,10 +24,11 @@ case "$profile" in
         parent=aarch64 child=x86_64
         package_id='{BC5A1FB3-5E81-4C7E-93BE-44619B62A658}'
         suites=("$media_suite" notedesk msisetup) ;;
-    meter|meterarm)
+    meter|meterarm|inventory|inventoryarm)
         suites=(devmeter livedriver)
+        if [[ $profile == inventory* ]]; then suites=(inventory nodedriver); fi
         parent=aarch64 child=x86_64
-        if [[ $profile == meterarm ]]; then parent=x86_64 child=aarch64; fi ;;
+        if [[ $profile == *arm ]]; then parent=x86_64 child=aarch64; fi ;;
     panel|panelarm)
         media_suite=msipanel
         install_mode=--install-service
@@ -143,8 +144,8 @@ case "$profile" in
         images=("$dir/Inbox.exe" "$dir/Note Pad.exe")
         options+=(--defer-child --installed)
         ;;
-    meter|meterarm)
-        images=("tests/devmeter/$parent.exe" "tests/livedriver/$child.sys")
+    meter|meterarm|inventory|inventoryarm)
+        images=("tests/${suites[0]}/$parent.exe" "tests/${suites[1]}/$child.sys")
         options+=(--pnp-device)
         ;;
     paper|notebook|panel|panelarm)

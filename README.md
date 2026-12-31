@@ -667,3 +667,5 @@ RDP の [導入済みのメモ帳](docs/rdp.md#導入済みのメモ帳) は Lin
 RDP では `tools/rdp-start new meter` または `tools/rdp-start new meterarm` を使います。[仮想デバイスの操作方法](docs/rdp.md#仮想デバイスを操作する) を参照してください。自作の SYS は Linux 側の互換ランタイム内で実行します。
 
 仮想デバイスの設定を保存する試験は `tools/host && tools/unit && tests/pnp-volume --measure` です。[保存、値の変更、削除、別セッションの拒否](docs/results.md#仮想デバイスの設定を-isa-をまたいで保存) と、再起動を挟んだアプリ・自作 SYS の CPU 形式の入れ替えを確認します。`tests/pnp-devices --measure` では [一覧内の選択や削除](docs/results.md#デバイス情報一覧の寿命) も確認できます。
+
+[デバイスの管理](docs/rdp.md#デバイスの管理) では、仮想装置を選んで管理番号を登録できます。`tools/host && tools/unit && tests/device-inventory` で入力、切断、別 ISA での再起動、削除の取り消しと確定を試せます。RDP キットからは `tools/rdp-start new inventory` か `tools/rdp-start new inventoryarm` で開きます。

@@ -128,6 +128,7 @@ timeout 45 tests/devices
 timeout 75 tests/pnp-devices --measure
 timeout 120 tests/pnp-volume --measure
 timeout 120 tests/device-meter
+timeout 150 tests/device-inventory
 timeout 45 tests/driver-service
 timeout 45 tests/install
 timeout 60 tests/install-folio

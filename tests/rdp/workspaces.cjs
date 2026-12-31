@@ -9,6 +9,10 @@ const profiles = {
     notebook: {suite: 'msiiconapp', owner: 'rdp-notebook', child: 'x86_64', first: 'start', again: 'start'},
     meter: {suite: 'devmeter', ui: 'aarch64', first: 'start', again: 'resumed'},
     meterarm: {suite: 'devmeter', ui: 'x86_64', first: 'start', again: 'resumed'},
+    inventory: {suite: 'inventory', ui: 'aarch64', first: 'blank', again: 'loaded',
+        owner: 'rdp-inventory', check: 'Node42', after: 'NodeEmpty'},
+    inventoryarm: {suite: 'inventory', ui: 'x86_64', first: 'blank', again: 'loaded',
+        owner: 'rdp-inventoryarm', check: 'Node42', after: 'NodeEmpty'},
     panel: {suite: 'msipanel', owner: 'rdp-panel', child: 'x86_64', first: 'start', again: 'start'},
     panelarm: {suite: 'msipanel', owner: 'rdp-panelarm', child: 'aarch64', first: 'start', again: 'start'},
     desk: {suite: 'appdesk', owner: 'rdp-desk', check: 'AppDate', after: 'AppResume',
@@ -35,7 +39,18 @@ const alt = (...keys) => [scan(56), ...keys, scan(56, 0x8000)];
 const shift = (...keys) => [scan(42), ...keys, scan(42, 0x8000)];
 const text = s => [...s].map(c => unicode(c.charCodeAt(0)));
 async function exercise(profile, expect, connect, ctrl) {
-    if (profiles[profile].suite === 'devmeter') {
+    if (profiles[profile].suite === 'inventory') {
+        await expect('noinput', ...stroke(60));
+        await expect('root', ...click(225, 136));
+        await expect('readonly', ...stroke(7));
+        await expect('child', ...click(212, 179));
+        await expect('digit', ...stroke(5));
+        await expect('draft', ...stroke(3));
+        await expect('save', ...click(460, 274));
+        await connect('save');
+        await expect('plus', ...click(636, 207));
+        await expect('loaded', ...stroke(63));
+    } else if (profiles[profile].suite === 'devmeter') {
         await expect('absent', ...stroke(61));
         await expect('changed', ...click(348, 292));
         await expect('saved', ...stroke(60));
@@ -222,8 +237,16 @@ async function exercise(profile, expect, connect, ctrl) {
         await expect('reloaded', ...stroke(63));
     } else throw new Error('unexpected application');
 }
-async function resume(profile, expect, ctrl) {
-    if (profiles[profile].suite === 'devmeter') {
+async function resume(profile, expect, ctrl, phase) {
+    if (profiles[profile].suite === 'inventory') {
+        if (phase === 'empty') {
+            await expect('absent', ...click(776, 274));
+        } else {
+            await expect('confirm', ...click(776, 274));
+            if (phase === 'remove') await expect('deleted', ...click(776, 274));
+            else await expect('loaded', ...click(616, 274));
+        }
+    } else if (profiles[profile].suite === 'devmeter') {
         await expect('restored', ...click(577, 292));
         await expect('checked', ...click(730, 292));
     } else if (profiles[profile].suite === 'msipanel') {

@@ -56,3 +56,9 @@ Linux の端末は開いたままにします。Windows では同梱の `Inchiki
 `tools/rdp-start new meter` で ARM64 アプリと x64 SYS、`tools/rdp-start new meterarm` で x64 アプリと ARM64 SYS を起動します。自作の SYS は Linux 側の専用プロセスで解釈し、ホストのデバイスは使いません。
 
 左右キーまたは「減らす」「増やす」で 1 から 99 の値を設定します。F2 は専用の保存領域に現在値を保存、F5 は装置への再照会、F3 は保存値の復元です。切断した画面に戻ると現在値を維持しています。終了後の再起動では表示された `tools/rdp-start resume build/meter.XXXXXXXX` または `tools/rdp-start resume build/meterarm.XXXXXXXX` を使います。装置は初期値 17 から始まり、F3 で前回の保存値に戻せます。
+
+### 仮想装置の管理番号を保存する
+
+`tools/rdp-start new inventory` で ARM64 アプリと x64 SYS を、`tools/rdp-start new inventoryarm` で x64 アプリと ARM64 SYS を組み合わせます。Windows 側にはアプリもドライバーも導入しません。
+
+上下キーでルートと装置を切り替えます。装置を選び、01～99 の管理番号を数字キーで入力して F2 で保存します。左右キーでも番号を変更できます。F5 は未保存の操作を破棄して再読込します。削除は「削除」に続けて「削除を実行」を押します。終了後は表示された `resume` コマンドで再開できます。

@@ -1513,3 +1513,9 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 ### 構成マネージャーの ID 一覧と記録（2026-12-31）
 
 [仮想ツリーの選択](../src/cmlists.h)、[ツリーの照合](../tests/cfgids)、[空の一覧](../tests/cfgempty)、[実測の検査](../tests/node-records) は独自 C、DEF、シェル、awk、MIT。[GUID の読取](../src/guidparse.h) は既存の独自 COM 実装から分離した。Microsoft Learn と win32metadata 0a23c13 は仕様と定数だけを参照した。`tools/abi-probe cfgids cfgempty` で既確認の LLVM 18.1.3 を使用。各 2 ISA の試験 PE のインポート 20 / 7 件を独自 DEF と照合した。CRT、SDK のコード、外部 CPU ライブラリ、配布用の別依存はない。試験 PE と試験記録はリポジトリだけに置く。
+
+### デバイス管理画面と RDP 配布の追加（2026-12-31）
+
+[管理画面](../tests/inventory)、[試験](../tests/device-inventory)、既存の [nodedriver](../tests/nodedriver)、変更した Linux / Windows 起動処理、RDP 検査は本体と同じ独自実装、MIT。`tools/abi-probe inventory` で既確認の LLVM 18.1.3 を使い、CRT なしの PE を ISA ごとに 1 本生成。47 インポートを独自 DEF と照合した。画面は自前の矩形描画と、既存の IB16 フォントを使う。フォントの OFL 表示は維持した。新規の外部依存・画像・ツールはない。
+
+この版の Linux 試験用 RDP キットに限り、両 CPU の管理用 PE と既存の nodedriver SYS およびハッシュ一覧を同梱する。従来のリポジトリ内試験用から配布範囲を拡張した。通常 OCI と Windows 接続用キットには 4 本とも入れない。Windows 起動用 PowerShell の許可名を更新し、検査用の固定 SHA-256 も両方更新した。既存の Node.js は管理側で別途準備する。

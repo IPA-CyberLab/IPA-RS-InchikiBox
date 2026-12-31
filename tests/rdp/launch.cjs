@@ -76,7 +76,10 @@ async function japanese(screen) {
     console.log('RDP JIS scan codes composed hiragana, converted and committed the matching Unicode text');
 }
 
-async function station(start) {
+async function station(phase) {
+    const start = phase === 'new';
+    const removing = phase === 'remove';
+    const empty = phase === 'empty';
     const args = start ? (profile === 'notes' ? ['new'] : ['new', profile]) : ['resume', volume];
     if (managed) args.unshift('managed');
     const prefix = 'RESUME ' + launcher + (managed ? ' managed resume ' : ' resume ');
@@ -197,7 +200,7 @@ async function station(start) {
         assert.ok(socket?.startsWith(process.cwd() + '/build/rdp.'));
         assert.ok(/^\/build\/rdp\.[a-zA-Z0-9]{8}\/rdp$/.test(socket.slice(process.cwd().length)));
         assert.ok(!fs.existsSync(socket.slice(0, -3) + 'transport'));
-        await connect(start ? first : again);
+        await connect(start || empty ? first : again);
         if (profile === 'notes') {
             await expect(start ? 'open' : 'again', ...ctrl(24));
             if (start) {
@@ -211,7 +214,7 @@ async function station(start) {
         } else if (start) {
             await exercise(profile, expect, connect, ctrl);
         } else {
-            await resume(profile, expect, ctrl);
+            await resume(profile, expect, ctrl, phase);
         }
         previous = secret;
         fingerprint = pin;
@@ -233,7 +236,11 @@ async function station(start) {
             const id = execFileSync('tools/rdp-hostname', [volume], {encoding: 'ascii', timeout: 10000});
             assert.match(id, /^IB-[A-F0-9]{12}\n$/);
             if (installed || ui) {
-                if (start) savedMemo = before;
+                if (removing) {
+                    assert.equal(suite, 'inventory');
+                    assert.notEqual(before, savedMemo, 'confirmed deletion must change the volume');
+                }
+                if (start || removing) savedMemo = before;
                 assert.equal(before, savedMemo, 'reopen changed the saved volume');
             }
             if (start) computer = id;
@@ -255,7 +262,8 @@ async function station(start) {
         if (check) {
             const scope = owner + '/' + Buffer.from(volume.slice(-8), 'ascii').toString('hex');
             const record = execFileSync(root + '/build/dirunit',
-                ['--state-scope', scope, start ? check : after, volume + '/session']);
+                ['--state-scope', scope, start || (suite === 'inventory' && phase === 'resume') ?
+                    check : after, volume + '/session']);
             if (profile === 'desk' || tall) assert.equal(record.toString('ascii'), selectedDay);
         }
         if (managed) console.log('RDP ' + profile + (start ? ' managed operation passed' :
@@ -271,8 +279,13 @@ async function station(start) {
 process.exitCode = 1;
 (async () => {
     try {
-        await station(true);
-        if (again) await station(false);
+        await station('new');
+        if (again) await station('resume');
+        if (suite === 'inventory') {
+            await station('remove');
+            await station('empty');
+            console.log('RDP ' + profile + ' cancelled without a write, removed and reopened empty');
+        }
     } finally {
         if (volume) fs.rmSync(volume, {recursive: true});
     }
