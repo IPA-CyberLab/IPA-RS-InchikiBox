@@ -1,0 +1,7 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetLastError
+CreateFileW
+CloseHandle
+DeviceIoControl
+ExitProcess

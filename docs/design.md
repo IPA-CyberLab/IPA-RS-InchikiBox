@@ -4265,3 +4265,13 @@ Windows 11 向けに [IoSetDevicePropertyData（2022-04-18）](https://learn.mic
 永続化には `--state-scope TENANT/SESSION --state FILE --pnp-device EXE SYS` を使う。スコープなしの保存は認めず、ファイルなしの実行はメモリー内に限る。製品レコードと識別子レコードの間に IBPNP 版 1、長さ、値を格納する。値がないときは追加領域を書かず、従来形式を読み込める。値が残るボリュームの旧ランタイムでの読取は対象外。異常終了時の耐久性は未検証。
 
 保存領域を増やさずに従来のレジストリ上限を維持するため、値の格納枠 37,120 バイトを直列化後のサイズで共有した。通常の書き込み、MSI 登録案、PDO 更新、ロードと保存の各経路で合計を検査する。装置値は通常のキー列挙に公開しない。空の照会を繰り返すと応答バッファ全長の課金で通信枠を使い切ったため、固定ヘッダーと実際の符号化長だけを数える。通信上限は維持した。
+
+### SetupAPI の一覧への追加、選択、削除
+
+Windows 11 向け。2026-12-31 に次の資料からローカルの情報セットで扱う範囲を決めた。
+
+- [SetupDiCreateDeviceInfoListExW](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdicreatedeviceinfolistexw)（2023-02-09）、[SetupDiGetDeviceInfoListDetailW](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdigetdeviceinfolistdetailw)（2024-11-20）、[SP_DEVINFO_LIST_DETAIL_DATA_W](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/ns-setupapi-sp_devinfo_list_detail_data_w)（2024-02-22）。クラス未指定時は GUID_NULL。ローカルではリモート用ハンドルと機械名の先頭をゼロにする。A / W ともにポインターは位置 24、機械名は位置 32、全長は各 296 / 560 バイト。
+- [SetupDiOpenDeviceInfoW](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdiopendeviceinfow) と [SetupDiOpenDeviceInterfaceW](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdiopendeviceinterfacew)（2023-02-09）。明示的な NULL または空のインスタンス ID は仮想ルートを開く。独自デバイスとルートを追加順に列挙し、同じ要素を再び開いても重複させない。所有デバイスのない DIODI_NO_ADD を拒否。開いた後に任意出力のサイズが不正と分かっても要素は残す。
+- [SetupDiSetSelectedDevice](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdisetselecteddevice) と [SetupDiGetSelectedDevice](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdigetselecteddevice)（2024-02-22）、[SetupDiDeleteDeviceInfo](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdideletedeviceinfo) と [SetupDiDeleteDeviceInterfaceData](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdideletedeviceinterfacedata)（2021-10-13）。選択は一覧ごとに持つ。所有デバイスを一覧から削除すると同じ一覧内の対応するインターフェイスと選択を破棄する。削除後の再追加時は新しい通し番号を付ける。別の一覧と開いている入出力ハンドルには触れない。
+
+定数と配置の参照は [Microsoft win32metadata 0a23c13 の SetupAPI.h](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/um/SetupAPI.h)。仮想ルートのプロパティはインスタンス ID だけ。別マシン、対話式セットアップ、ドライバー一覧の継承、取り外しの取消は扱わない。Windows 参照用 PE は空の一覧と試験専用名を使い、実機のデバイスを列挙しない。
