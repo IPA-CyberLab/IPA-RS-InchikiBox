@@ -25,6 +25,28 @@ static U observe(H ignored) {
     CHECK(!DestroyCaret() && GetLastError() == 5, 34);
     return 29;
 }
+API int GetKeyNameTextW(U, W *, int);
+API int GetKeyNameTextA(U, char *, int);
+static void check_legends(void) {
+    W w[6] = {0, 0, 0, 0, 0, 0x9876};
+    char a[6] = {0, 0, 0, 0, 0, '!'};
+    for (U f = 1; f <= 24; f++) {
+        U vk = 0x6f + f, scan = MapVirtualKeyExW(vk, 4, layout);
+        CHECK(scan && MapVirtualKeyExW(scan, 3, layout) == vk, 40);
+        int n = f < 10 ? 2 : 3;
+        CHECK(GetKeyNameTextW((scan << 16) | 2, w, 5) == n && !w[n], 41);
+        CHECK(GetKeyNameTextA(scan << 16, a, 5) == n && !a[n], 42);
+        CHECK(w[0] == 'F' && w[n - 1] == '0' + f % 10 && (n == 2 || w[1] == '0' + f / 10), 43);
+        for (int i = 0; i < n; i++)
+            CHECK(w[i] == (B)a[i], 44);
+    }
+    CHECK(w[5] == 0x9876 && a[5] == '!', 45);
+    // Unmapped names and invalid destinations leave the buffer intact.
+    w[0] = 0x1234;
+    CHECK(!GetKeyNameTextW(0xff0000, w, 5) && w[0] == 0x1234 && GetLastError() == 50, 46);
+    CHECK(!GetKeyNameTextW(0x1e0000, w, -1) && w[0] == 0x1234 && GetLastError() == 87, 47);
+    CHECK(!GetKeyNameTextA(0x1e0000, 0, 5) && GetLastError() == 87, 48);
+}
 static void compare(U ch, U key, U mods) {
     state[16] = state[0xa0] = (mods & 1) ? 128 : 0;
     state[17] = state[0xa2] = (mods & 2) ? 128 : 0;
@@ -34,6 +56,11 @@ static void compare(U ch, U key, U mods) {
     CHECK(ToUnicodeEx(key, scan, state, w, 1, 4, layout) == 1 && w[0] == ch && w[1] == 0x1234, 5);
     CHECK(SetKeyboardState(state), 6);
     Message msg = {hwnd, 0x100, key, 1 | (scan << 16), 0, 0, 0, 0};
+    if (key != 32) {
+        W name[3] = {0, 1, 0x7564};
+        CHECK(GetKeyNameTextW(msg.lp, name, 2) == 1 && !name[1] && name[2] == 0x7564, 49);
+        CHECK(name[0] == MapVirtualKeyExW(key, 2, layout), 50);
+    }
     CHECK(TranslateMessage(&msg), 7);
     CHECK(PeekMessageW(&msg, hwnd, 0x102, 0x102, 1) && msg.msg == 0x102 && msg.wp == ch, 8);
     CHECK(!PeekMessageW(&msg, hwnd, 0x102, 0x102, 1), 9);
@@ -46,6 +73,7 @@ void start(void) {
     owner = GetCurrentThreadId();
     layout = GetKeyboardLayout(owner);
     CHECK((W)(Word)layout == 0x411, 3);
+    check_legends();
     U printed = 0, controlled = 0;
     for (U ch = 32; ch <= 126; ch++) {
         W packed = VkKeyScanW(ch);

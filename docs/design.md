@@ -4736,3 +4736,9 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 
 - `WS_BORDER` の有無で書式矩形を各辺 2 または 0 画素内側に置く。左右余白の初期値は各 0。明示した余白は枠の内側から測り、左右が逆転したときは描画可能幅を 0 にする。書式矩形とキャレットの上端は枠に従う。文字位置照会の単一行の y は 0 を返す。
 - 幅の照会、中央・右寄せ、横スクロール、クリック、IME 候補と文字描画に同じ文字送りを使う。文字送りは既存の複数行用観測値、字形は IB16 である。自作 [editascii](../tests/editascii/client.c) は空白から `~` までの各文字の直後に X を置き、座標差の 10 倍に中点（小数点以下切り捨て）で得たインデックスを足して報告する。狭い枠、DPI 切替、任意フォント、言語別の組版、画面の Windows との画素一致は未確認。
+
+### メッセージからキー名を得る
+
+[GetKeyNameTextW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getkeynametextw) と [GetKeyNameTextA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getkeynametexta)（Microsoft Learn 2024-06-26 版）のビット定義に従う。16～23 ビットで位置、24 ビットで拡張キー、25 ビットで左右修飾キーを区別するかを判断する。文字キーには配列の通常側の文字を、英字には大文字を使う。返す長さは末尾の NUL を含まない。名前が未対応の場合はエラー 50、出力先が空または容量が正でない場合は 87 を返す。現在の名前は ASCII の範囲に限り、特殊キー名の日本語表記やデッドキーは未対応。
+
+[キーボード入力のスキャンコード表](https://learn.microsoft.com/en-us/windows/win32/inputdev/about-keyboard-input)（2025-07-14 版）、[仮想キー](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes)（2025-10-17 版）、[MapVirtualKeyExW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-mapvirtualkeyexw)（2024-02-21 版）を参照。テンキーの数字・演算子、F13～F24、Windows キー、アプリケーションキー等の位置を追加した。テンキーと移動キーに同じ下位バイトがあるため、順引きと逆引きは独立に試験する。RDP からのハードウェア入力、Num Lock の状態による切り替え、すべての言語での表示名は別に検証する。

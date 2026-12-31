@@ -5583,3 +5583,11 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - 変更した期待値で、採取用の変更を含まない 33 通りの UI 試験を再実行し成功。`tools/profile` の `--inkpad`、`--worklog`、`--kanban`、`tools/rdp-profile` の引数なし、`--desk720`、`--notebook` も各 1・2 セッションで実行。旧画面と照合した `--notebook` は時間切れ、更新後に完走した。
 
 共通ダイアログでさらに [共有日記](../tests/journal/frames.sha256) の `save` が旧表示と一致せず、ファイル名欄を使う 4 ファイル 61 件を再検査。55 件の新旧画像について画素ごとに比較し、変化した 36 件の差分は文書欄・ファイル名欄・所有者の入力欄のいずれかに限定された。ほかの 6 件（共有日記の初期表示 4 件と再読込後 2 件）は従来の SHA-256 と一致した。再現は `tests/common-dialog`、`tests/owned-document`、`tests/owned-document --journal`、`tests/fileselect-ui`、`tests/rdp-check`。
+
+### キー名、テンキー、配列の省略時
+
+手元の Linux x86-64 で `tools/host x86_64 && tests/key-input && tests/ime-query && tests/caret-screen`。101 と 106 の各配列で x64 と ARM64 の自作 PE を実行。キー名 72 件（UTF-16 の各単位を 16 進 4 桁で記録）、Backspace の容量 0～11 の 96 項目、テンキー等 24 位置の 144 項目が、各配列内で同じ出力。F1～F24 の逆変換、出力境界、未対応のキーでの失敗も確認した。特殊キー名、切り詰めとエラー値は暫定のランタイム値。ARM64 Linux 用 ELF はクロスビルドのみ。
+
+[df132f9e の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53006862677/job/164126619633) と [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53006862677/job/164126619910) の英語版では、[keypairs](../tests/keypairs/client.c) の位置 `0x73` は仮想キー 193、文字なし。修正前の 101 は仮想キー 0。修正中に明示指定と既定値で出力がずれたため、引数解析後に指定なしを 101 に確定し両方で試験した。修正後、101 の 98 項目のうち 97 項目が両参照と一致し、言語 ID は参照 1033、仮想環境 1041。106 は別の位置対応を保つ。[0b9dc919 の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53008481440/job/164132088118) で editcaret 146 項目、keyextent 60 項目の PE ハッシュ・出力・終了値も照合した。
+
+`91aa6f81` の手元での `tests/rdp-check` は 24 回の再起動確認を含めて完走。文書とファイル選択の追加 4 試験も通過。配布物と OCI の SHA-256 を照合後に `tests/traffic-sessions`、`tests/pod-traffic`、`tests/pod-traffic --rdp` を実行。2 セッションのカウンター、再接続、別セッション用のコードと保存領域の拒否、再起動後の ISA 入れ替えを確認した。物理ノード間、Kubernetes クラスター、対外ネットワークは未検証。

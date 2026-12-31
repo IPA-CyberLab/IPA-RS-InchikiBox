@@ -832,6 +832,10 @@ void boot(long *args) {
         count -= 2;
         files += 2;
     }
+    // Zero only marks an option not yet seen by the parser. Give all
+    // workers the same model as an explicit --keyboard 101 by default.
+    if (!keyboard_model)
+        keyboard_model = 101;
     if (count && same_option((char *)files[0], "--remove-application")) {
         if (count != 3 || !state_path || !state_scope[0] || !archive_capacity || inspect_state ||
             inspect_action || assigned_package[0] || media_path || interactive || large_exe ||

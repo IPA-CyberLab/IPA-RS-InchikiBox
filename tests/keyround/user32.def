@@ -8,6 +8,8 @@ GetKeyboardLayout
 GetKeyboardLayoutList
 GetKeyboardLayoutNameW
 GetKeyboardState
+GetKeyNameTextA
+GetKeyNameTextW
 SetKeyboardState
 VkKeyScanW
 VkKeyScanA

@@ -31,10 +31,18 @@ static const SymbolKey *key_symbol(u32 key) {
             return &symbol_keys[i];
     return 0;
 }
+static int keypad_char(u32 key) {
+    if (key >= 0x60 && key <= 0x6f)
+        return "0123456789*+\0-./"[key - 0x60];
+    return 0;
+}
 static int key_character(u32 key, const u8 *state) {
     unsigned shift = state[16] >> 7, ctrl = state[17] >> 7;
     if ((key >= 16 && key <= 18) || (key >= 0xa0 && key <= 0xa5) || key == 0x14 ||
         (key >= 0x21 && key <= 0x28) || key == 0x2d || key == 0x2e || (key >= 0x70 && key <= 0x87))
+        return NoKeyChar;
+    if (key == 0x0c || key == 0x2c || (key >= 0x5b && key <= 0x5d) || key == 0x90 || key == 0x91 ||
+        (keyboard_model == 101 && key == 0xc1))
         return NoKeyChar;
     if (ctrl && (state[18] & 128))
         return UnsupportedKeyChar;
@@ -68,6 +76,9 @@ static int key_character(u32 key, const u8 *state) {
         int ch = shifted_digit(key - '0');
         return ch ? ch : NoKeyChar;
     }
+    int pad = keypad_char(key);
+    if (pad)
+        return pad;
     const SymbolKey *k = key_symbol(key);
     if (k)
         return shift ? k->shifted : k->plain;

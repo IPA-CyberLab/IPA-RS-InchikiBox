@@ -2,7 +2,7 @@
 set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
-for p in keyevents keyconvert keyround keywhere keypairs keyextent; do
+for p in keyevents keyconvert keyround keywhere keypairs keyextent keylabels keycaps keyextra; do
     (cd "tests/$p" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 tools/preflight build/inchiki
@@ -10,8 +10,9 @@ for left in x86_64 aarch64; do
     timeout 10 build/inchiki "tests/keyextent/$left.exe" </dev/null |
         cmp - <(printf '%s' "$(cat tests/keyextent/observed.txt)")
     for model in 101 106; do
-        for p in keywhere keyconvert keypairs; do
+        for p in keywhere keyconvert keypairs keylabels keycaps keyextra; do
             record=runtime-$model
+            if [[ $p == keycaps || $p == keyextra ]]; then record=runtime; fi
             if [[ $model == 101 && $p == keywhere ]]; then record=runtime; fi
             if [[ $model == 101 && $p == keyconvert ]]; then record=observed; fi
             timeout 10 build/inchiki --keyboard "$model" "tests/$p/$left.exe" </dev/null |
@@ -19,10 +20,14 @@ for left in x86_64 aarch64; do
         done
         timeout 12 build/inchiki --keyboard "$model" "tests/keyround/$left.exe" </dev/null |
             cmp - <(printf '95,26,29')
-        echo "$left: $model keys, 95 printable and 26 control characters passed, keyboard and caret thread state checked"
+        echo "$left: $model keys, 72 key names, 95 printable and 26 control characters passed, keyboard and caret thread state checked"
     done
-    timeout 10 build/inchiki "tests/keypairs/$left.exe" </dev/null |
-        cmp - <(printf '%s' "$(cat tests/keypairs/runtime-101.txt)")
+    # Exercise the default on the 0x73 position too, where the
+    # virtual Japanese and 101-key arrangements have different VKs.
+    for p in keypairs keylabels; do
+        timeout 10 build/inchiki "tests/$p/$left.exe" </dev/null |
+            cmp - <(printf '%s' "$(cat "tests/$p/runtime-101.txt")")
+    done
     right=aarch64
     if [[ $left == aarch64 ]]; then right=x86_64; fi
     # Ctrl+Shift+C, Shift+A, Left, wheel up and down, once for each tile.

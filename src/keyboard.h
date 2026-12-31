@@ -12,6 +12,12 @@ static u16 scan_code(u32 key) {
         return key - '1' + 2;
     if (key >= 33 && key <= 40)
         return 0xe000 | nav[key - 33];
+    if (key >= 0x60 && key <= 0x69) {
+        static const u8 pad[] = {0x52, 0x4f, 0x50, 0x51, 0x4b, 0x4c, 0x4d, 0x47, 0x48, 0x49};
+        return pad[key - 0x60];
+    }
+    if (key >= 0x7c && key <= 0x86)
+        return 0x64 + key - 0x7c;
     if (key >= 0x70 && key <= 0x79)
         return 0x3b + key - 0x70;
     switch (key) {
@@ -48,6 +54,34 @@ static u16 scan_code(u32 key) {
         return 0xe052;
     case 46:
         return 0xe053;
+    case 0x0c:
+        return 0x4c;
+    case 0x2c:
+        return 0xe037;
+    case 0x5b:
+        return 0xe05b;
+    case 0x5c:
+        return 0xe05c;
+    case 0x5d:
+        return 0xe05d;
+    case 0x6a:
+        return 0x37;
+    case 0x6b:
+        return 0x4e;
+    case 0x6d:
+        return 0x4a;
+    case 0x6e:
+        return 0x53;
+    case 0x6f:
+        return 0xe035;
+    case 0x87:
+        return 0x76;
+    case 0x90:
+        return 0x45;
+    case 0x91:
+        return 0x46;
+    case 0xc1:
+        return keyboard_model == 101 ? 0x73 : 0;
     case 0x7a:
         return 87;
     case 0x7b:
@@ -58,6 +92,28 @@ static u16 scan_code(u32 key) {
     }
     }
 }
+// Translate the scan code independently of Num Lock. The non-extended
+// navigation positions have the same VK before modifier processing.
+static unsigned key_from_scan(u32 code, int sides) {
+    if (!code || code > 0xffff)
+        return 0;
+    if (code == 0xe01c)
+        return 13;
+    if ((code >= 0x47 && code <= 0x49) || code == 0x4b || code == 0x4d ||
+        (code >= 0x4f && code <= 0x53))
+        code |= 0xe000;
+    for (unsigned k = 1; k < 256; ++k) {
+        if (sides && k >= 16 && k <= 18)
+            continue;
+        if (scan_code(k) != code)
+            continue;
+        if (!sides && k >= 0xa0 && k <= 0xa5)
+            return 16 + (k - 0xa0) / 2;
+        return k;
+    }
+    return 0;
+}
+#include "keyname.h"
 static unsigned map_key(unsigned code, unsigned kind) {
     if (kind == 0 || kind == 4) {
         unsigned scan = scan_code(code);
@@ -65,26 +121,19 @@ static unsigned map_key(unsigned code, unsigned kind) {
         // low scan byte in this direction, even with VK_TO_VSC_EX.
         // The keyboard message still carries its extended-key bit.
         if (scan)
-            return kind && (code == 0xa3 || code == 0xa5) ? scan : scan & 255;
+            return kind && !((code >= 33 && code <= 40) || code == 45 || code == 46) ? scan
+                                                                                     : scan & 255;
     } else if (kind == 1 || kind == 3) {
-        if (code)
-            for (unsigned k = 1; k < 256; k++) {
-                if (kind == 3 && (k == 16 || k == 17 || k == 18))
-                    continue;
-                if (scan_code(k) != code)
-                    continue;
-                if (kind == 1 && (k == 0xa0 || k == 0xa1))
-                    return 16;
-                if (kind == 1 && (k == 0xa2 || k == 0xa3))
-                    return 17;
-                if (kind == 1 && (k == 0xa4 || k == 0xa5))
-                    return 18;
-                return k;
-            }
+        unsigned vk = key_from_scan(code, kind == 3);
+        if (vk)
+            return vk;
     } else if (kind == 2) {
         if (code == 8 || code == 9 || code == 13 || code == 27 || code == 32 ||
             (code >= '0' && code <= '9') || (code >= 'A' && code <= 'Z'))
             return code;
+        int ch = keypad_char(code);
+        if (ch)
+            return ch;
         const SymbolKey *symbol = key_symbol(code);
         if (symbol)
             return symbol->plain;
@@ -115,6 +164,9 @@ static void key_transition(MessageQueue *q, unsigned key, int up) {
 static u64 key_api(unsigned id, const u64 *a) {
     u8 *state = queues[running].keys;
     switch (id) {
+    case ApiGetKeyNameTextA:
+    case ApiGetKeyNameTextW:
+        return keyboard_name(id, a);
     case ApiGetKeyboardLayout:
     case ApiGetKeyboardLayoutList:
     case ApiGetKeyboardLayoutNameA:

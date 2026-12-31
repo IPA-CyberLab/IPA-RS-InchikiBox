@@ -781,6 +781,8 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiGetKeyboardLayoutNameA:
     case ApiGetKeyboardLayoutNameW:
     case ApiGetKeyboardType:
+    case ApiGetKeyNameTextA:
+    case ApiGetKeyNameTextW:
     case ApiMapVirtualKeyExA:
     case ApiMapVirtualKeyExW:
     case ApiVkKeyScanA:

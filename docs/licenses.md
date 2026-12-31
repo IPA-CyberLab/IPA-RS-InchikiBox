@@ -1645,3 +1645,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。自作 IME の情報、位置、候補表示、投稿枠、試験の変更は自作 MIT。公開 API と Windows SDK の定数を照合し、SDK ヘッダーや実装は取り込まない。既存のビルド専用 LLVM 18.1.3 により imfull、imform、impaint、改訂した imansi、editpadbox の CRT なし PE をソースと ISA ごとに 1 回生成。各 15、20、23、21、9 インポートを両 ISA で照合。描画は既存の IB16 を使用。追加依存なし。
 
 2026-12-31。単一行 EDIT、試験用の描画位置判定、editascii は自作 MIT。既存のビルド専用 LLVM 18.1.3 で CRT なし PE を各 ISA 1 回生成し、インポート各 9 件を照合。記録した値は自作 PE による API 観測と自作ランタイム・IB16 での描画の SHA-256。Windows 由来のフォント、画面素材、コードの取り込みはなく、依存と配布範囲は変わらない。
+
+2026-12-31。キー名・コード変換、試験 PE、観測値の検査を自作 MIT で追加。Microsoft Learn のビット定義・スキャン位置と自作 PE の結果を参照。キーボード DLL・SDK ヘッダー・表示用リソースは取り込まない。ビルド専用 LLVM 18.1.3 で keylabels、keycaps、keyextra、改訂した keyround の CRT なし PE をソースと ISA ごとに 1 回生成し、インポート各 5、7、9、34 件を両 ISA で照合。新しい第三者依存・配布対象はない。
