@@ -1133,6 +1133,11 @@ void boot(long *args) {
     unsigned slot = isolate(processes + !!permit, allocate_worker, prepare_broker_images);
     read_guest_ticks = performance_ticks;
     read_guest_time = wall_ticks;
+    // Never send an implicit process query from a restricted worker.
+    if (!driver_worker && !job_worker(slot) && !program_worker(slot) &&
+        !(split_network && slot == peer_slot()) && !inspect_action && !inspect_state &&
+        !removal_package[0])
+        read_worker_times = worker_times;
     view_access = section_access;
     view_end = end_access;
     process_id = guest_pid(slot);

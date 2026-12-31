@@ -61,6 +61,7 @@ static int matches(u64 at, const char *s, int fold) {
 // same service is unloaded. Module zero is the application, never a gate.
 _Static_assert(SystemLimit <= 64, "service module mask");
 static u64 imports[ApiCount];
+static int thread_time_requested;
 static unsigned symbol(char *out, u64 offset, int fold) {
     for (unsigned i = 0; i < 128; i++) {
         int c = rva(offset + i, 1);

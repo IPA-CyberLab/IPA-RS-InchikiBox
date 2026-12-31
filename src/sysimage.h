@@ -148,6 +148,8 @@ static u64 bind_service(unsigned module, unsigned id) {
     if (id >= ApiCount || module >= SystemLimit || !module_exports(module, id))
         fail("invalid service export", id);
     imports[id] |= 1ul << module;
+    if (id == ApiGetThreadTimes)
+        thread_time_requested = 1;
     if (module == NtKernel)
         return GATE + id * GateStride;
     return systems[module].va + SystemText + export_slot(module, id) * GateStride;

@@ -299,6 +299,7 @@ static void begin_thread_entry(GuestThread *t) {
     t->next_job = 0;
 }
 #include "threadcopy.h"
+#include "threadtime.h"
 #include "apc.h"
 static void start_apc(void);
 static void next_startup_call(void) {
@@ -342,6 +343,7 @@ static void next_startup_call(void) {
         }
         // Pair this transition with yield_thread so thread_boundary
         // verifies service status before it can choose another thread.
+        mark_thread_time(running, 1);
         t->state = Terminated;
         release_thread_name(t);
         thread_memory &= ~(1u << running);

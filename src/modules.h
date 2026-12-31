@@ -118,7 +118,7 @@ static const char *public_export(const char *name) {
         "SetProcessPriorityBoost", "GetSystemTimeAdjustment", "GetSystemTimeAdjustmentPrecise",
         "GetSystemCpuSetInformation", "GetProcessDefaultCpuSets", "GetThreadSelectedCpuSets",
         "GetCurrentProcessorNumberEx", "GetConsoleProcessList", "GetSystemWindowsDirectoryW",
-        "GetThreadTimes", "GetProcessTimes", "QueryThreadCycleTime",
+        "GetProcessTimes", "QueryThreadCycleTime",
         "SetThreadInformation", "SetProcessInformation", "GetProcessInformation",
         "NtCreateWaitCompletionPacket", "NtAssociateWaitCompletionPacket",
         "NtCancelWaitCompletionPacket", "NtSetTimerResolution", "NtQueryTimerResolution",

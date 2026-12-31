@@ -4645,3 +4645,11 @@ Microsoft の文書では親を閉じてから参照を閉じるまでに通知�
 ## WinRT の数値の上限とゲスト ISA
 
 WinRT 26100 の [GetDouble](https://learn.microsoft.com/en-us/uwp/api/windows.foundation.ipropertyvalue.getdouble?view=winrt-26100) と [GetUInt64](https://learn.microsoft.com/en-us/uwp/api/windows.foundation.ipropertyvalue.getuint64?view=winrt-26100) の境界動作は自作の同一 PE ごとに比較する。英語版 Windows 11 ARM64 と Server 2025 x64 では 64 ビット整数の上限近くで結果が分かれた。ARM64 ゲストでは整数と浮動小数点数の変換時に丸めや範囲外を検知したら、飽和を含む逆変換で元の値に戻るかを調べる。ゲストの浮動小数点状態を復元し、Linux ホストの型変換には依存しない。参照環境は OS 版も異なるので、違いの原因が ISA だけかは未確定。
+
+## 解釈実行中のスレッド別 CPU 時間
+
+2026-12-31。Win32 [GetThreadTimes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getthreadtimes) と [GetProcessTimes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes) は 2022-11-01 版、[FILETIME](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ns-minwinbase-filetime) は 2024-02-22 版。引数はゲストのポインター 4 本で、作成・終了は UTC、カーネル時間とユーザー時間は経過量をそれぞれ 100 ns 単位で返す。実行中の終了欄は比較しない。
+
+PE ごとに Linux の実行プロセスは 1 個。スレッド切り替えと取得時に仲介側の既存の自己プロセス計測値を読み、前回からの増分だけを実行中の仮想スレッドに足す。時刻の差を CPU 使用量にしない。解釈器とスケジューラーの処理時間を含み、Linux の計測の粒度にも依存する。取得中に値が一時的に下がったら前の最大値から増えるまで加算しない。別の PE や Linux のスレッド ID は照会できない。
+
+通常の PE が API を解決した時点から記録する。未使用なら切り替えごとの追加 IPC は発生しない。遅く動的解決したため過去の切り替えや作成時刻を取得できない場合は ERROR_NOT_SUPPORTED。制限付きのワーカーには新たな計測経路を許可しない。ハンドルの照会権限、複製、終了後の寿命は GetThreadId と共有する。

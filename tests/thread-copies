@@ -2,8 +2,7 @@
 set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki
-(cd tests/threadcopy && sha256sum --strict --quiet -c SHA256SUMS)
-for suite in threadopen threadnames; do
+for suite in threadcopy threadopen threadnames threadtime threadburn; do
     (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 work=$(mktemp -d)
@@ -14,6 +13,13 @@ for arch in x86_64 aarch64; do
         [[ ! -s $work/err ]]
         printf '%s' "$(cat "tests/$suite/observed.txt")" | cmp - "$work/out"
     done
+    timeout 15 build/inchiki "tests/threadtime/$arch.exe" </dev/null >"$work/out" 2>"$work/err"
+    [[ ! -s $work/err ]]
+    printf '%s' "$(cat tests/threadtime/runtime.txt)" | cmp - "$work/out"
+    timeout 20 build/inchiki --startup-slices 8 "tests/threadburn/$arch.exe" \
+        </dev/null >"$work/out" 2>"$work/err"
+    [[ ! -s $work/out && ! -s $work/err ]]
+    echo "Thread guest=$arch active CPU times advanced, suspended and terminated times stayed fixed"
     echo "Thread guest=$arch open by ID, descriptions, limited rights, wait and exit checked"
     timeout 15 build/inchiki "tests/threadcopy/$arch.exe" </dev/null >"$work/out" 2>"$work/err"
     [[ ! -s $work/err ]]

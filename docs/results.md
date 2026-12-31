@@ -5491,3 +5491,10 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - [stackrequest](../tests/stackrequest/client.c) は保証量の設定、減量、範囲外、子スレッドとの独立性を確認した。実装前はインポート解決時に終了 255、実装後の両 PE は終了 0、[83 項目](../tests/stackrequest/runtime.txt) が一致。[stacktrap](../tests/stacktrap/client.c) は復帰処理の実装後、メインと別途 128 KiB を予約した子で各 2 回、両 PE 合計 8 回の例外を処理した。Windows での例外復帰は未検証。
 - [9f91b669 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52990917613/job/164073045594) は要求権限ゼロの OpenThread が失敗し、最終エラーは 5。修正後の両 PE で [26 項目](../tests/threadopen/observed.txt) が一致。同コミットの両 Linux CI は `96806a00` の TSV の一覧登録漏れで停止。登録後に `tests/console-records` が手元で完了した。
 - `b02da5e8` の [Windows 11 ARM64 25H2](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52979973979/job/164036462885) と [Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52979973979/job/164036462699) の英語版で winnum の SHA-256 と終了 0 を確認。[ARM64](../tests/winnum/observed-aarch64.txt) は成功 42、範囲外 62、型不一致 6。[x64](../tests/winnum/observed-x86_64.txt) はそれぞれ 39、65、6。両者で異なったのは Int64 と UInt64 の最大値から Double への取得、Double の 2 の 64 乗から UInt64 への取得。手元で各 336 項目が対応する Windows と一致した。追加の [winround](../tests/winround/client.c) は上限の前後など 41 例を記録。Windows 参照は未検証。
+
+## 仮想スレッド別の時刻と CPU 使用量
+
+2026-12-31。手元の Linux x86-64 で `tools/host x86_64 && tests/thread-copies && tests/process-access && tests/many-waiters && tests/native-clock`。ARM64 向けは `tools/host aarch64` まで実行。
+
+- [threadtime](../tests/threadtime/client.c) の両 PE は `2f9ab653` で GetThreadTimes 未解決のため終了 255。実装後は終了 0 で疑似・実・照会専用ハンドル、作成時刻、終了後の安定性、権限とエラーの [47 項目](../tests/threadtime/runtime.txt) が一致。
+- [threadburn](../tests/threadburn/client.c) を `build/inchiki --startup-slices 8 tests/threadburn/x86_64.exe` と `aarch64.exe` で各 12 回実行。24 回とも計算したスレッドの CPU 時間が増え、停止・終了中の対象は変わらなかった。切り替えのない場合と、サンプルが一時的に下がった場合の差分も単体試験で検査。Windows での新規比較、物理ホストと日本語対象版は未検証。

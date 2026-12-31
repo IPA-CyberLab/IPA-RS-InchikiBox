@@ -368,6 +368,78 @@ static void thread_name_lifetime(void) {
     heap_capacity = HeapBytes;
     pool = 0;
 }
+static ThreadTimes fake_worker;
+static unsigned samples;
+static int sample_clock(ThreadTimes *value) {
+    ++samples;
+    *value = fake_worker;
+    return 1;
+}
+static u64 wall_sample;
+static u64 time_probe(int local) {
+    CHECK(!local);
+    return wall_sample;
+}
+static void thread_accounting(void) {
+    u64 p = STACK + 2048;
+    u8 old[32];
+    memcpy(old, access_at(p, sizeof old, R), sizeof old);
+    u64 args[] = {~1ul, p, p + 8, p + 16, p + 24};
+    read_worker_times = sample_clock;
+    read_guest_time = time_probe;
+    fake_worker = (ThreadTimes){500, 0, 17, 120};
+    CHECK(!thread_time_requested && !incomplete_times);
+    last_error = 47;
+    CHECK(schedule_api(ApiGetThreadTimes, args) && last_error == 47);
+    CHECK(load(p, 8) == 500 && !load(p + 8, 8));
+    CHECK(load(p + 16, 8) == 17 && load(p + 24, 8) == 120 && samples == 1);
+    wall_sample = 572;
+    mark_thread_time(1, 0);
+    fake_worker.kernel = 23;
+    fake_worker.user = 125;
+    charge_thread_time();
+    CHECK(thread_times[0].kernel == 23 && thread_times[0].user == 125);
+    running = 1;
+    fake_worker.kernel = 26;
+    fake_worker.user = 185;
+    CHECK(schedule_api(ApiGetThreadTimes, args));
+    CHECK(load(p, 8) == 572 && load(p + 16, 8) == 3 && load(p + 24, 8) == 60);
+    // A coarse sample below the previous high water must not wrap.
+    fake_worker.kernel = 25;
+    CHECK(schedule_api(ApiGetThreadTimes, args) && load(p + 16, 8) == 3);
+    fake_worker.kernel = 28;
+    fake_worker.user = 187;
+    wall_sample = 651;
+    mark_thread_time(1, 1);
+    charge_thread_time();
+    threads[1].state = Terminated;
+    threads[1].open = 1;
+    running = 0;
+    args[0] = ThreadHandle + 4;
+    fake_worker.user = 251;
+    CHECK(schedule_api(ApiGetThreadTimes, args));
+    CHECK(load(p, 8) == 572 && load(p + 8, 8) == 651);
+    CHECK(load(p + 16, 8) == 5 && load(p + 24, 8) == 62);
+    CHECK(thread_times[0].user == 189 && thread_times[0].kernel == 23);
+    args[4] = 0;
+    CHECK(!schedule_api(ApiGetThreadTimes, args) && last_error == 87);
+    args[4] = p + 24;
+    save(p, 8, 73);
+    unsigned before = samples;
+    thread_time_requested = 0;
+    charge_thread_time();
+    CHECK(incomplete_times && samples == before);
+    CHECK(!schedule_api(ApiGetThreadTimes, args) && last_error == 50 && load(p, 8) == 73);
+    CHECK(samples == before);
+    memcpy(access_at(p, sizeof old, W), old, sizeof old);
+    memset(thread_times, 0, sizeof thread_times);
+    previous_kernel = previous_user = 0;
+    incomplete_times = thread_time_requested = 0;
+    threads[1] = (GuestThread){0};
+    last_error = 0;
+    read_worker_times = 0;
+    read_guest_time = 0;
+}
 // A speculative string probe, an instruction fetch or a different
 // thread must never consume the owner's one-shot emergency area.
 static void stack_protection(void) {
@@ -405,6 +477,7 @@ void boot(void) {
     thread_count = 4;
     thread_memory = 15;
     extra_stack = stacks;
+    thread_accounting();
     stack_protection();
     apc_stack();
     fiber_lifetime();

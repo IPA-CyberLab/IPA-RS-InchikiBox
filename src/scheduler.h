@@ -33,6 +33,7 @@ static u64 prepare_guest_thread(const u64 *a) {
     t->start = a[2];
     t->parameter = a[3];
     identity(index);
+    mark_thread_time(index, 0);
     if (a[5])
         save(a[5], 4, thread_id(index));
     if (t->state == Runnable)
@@ -210,7 +211,8 @@ static u64 schedule_api(unsigned id, const u64 *a) {
         }
         return 1;
     }
-    GuestThread *t = (a[0] == ~1ul && (id == ApiGetThreadId || id == ApiGetExitCodeThread))
+    GuestThread *t = (a[0] == ~1ul && (id == ApiGetThreadId || id == ApiGetExitCodeThread ||
+                                       id == ApiGetThreadTimes))
                          ? threads + running
                          : thread_object(a[0]);
     if (!t) {
@@ -219,6 +221,8 @@ static u64 schedule_api(unsigned id, const u64 *a) {
     }
     if (!thread_permits(a[0], ThreadQueryLimited))
         return error(5);
+    if (id == ApiGetThreadTimes)
+        return get_thread_times(t - threads, a);
     if (id == ApiGetExitCodeThread) {
         if (!a[1])
             return error(87);
@@ -457,8 +461,10 @@ choose:
                 previous->regs[0] = previous->report_yield == ReportSwitch;
             previous->report_yield = 0;
         }
-        if (next != running)
+        if (next != running) {
+            charge_thread_time();
             exclusive_bytes = 0;
+        }
         running = next;
         switch_in(&threads[next]);
         if (apcs[next].deliver)
