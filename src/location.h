@@ -1,4 +1,5 @@
 #include "localunc.h"
+#include "pnpname.h"
 #include "textarg.h"
 #include "mountname.h"
 // Only this synthetic drive subtree is addressable. Names sent to the broker
@@ -149,7 +150,7 @@ static int file_argument(Message *m, u64 address, int wide) {
             m->n = n;
             return 1;
         }
-        if (n >= 8 && decode(m->data, 8) == 0x005c002e005c005cul) {
+        if ((n >= 8 && decode(m->data, 8) == 0x005c002e005c005cul) || pnp_path(m->data, n)) {
             if (n >= 2 * NameUnits)
                 return error(206);
             m->n = n;

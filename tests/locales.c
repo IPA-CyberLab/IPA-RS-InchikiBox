@@ -59,7 +59,8 @@ static u8 mapping[Capacity];
 static void longest(void) {
     exe.bytes = mapping;
     exe.va = 0x1000000;
-    memset(exe.modes, R | W, sizeof exe.modes);
+    for (unsigned i = 0; i < sizeof mapping / Page; ++i)
+        set_image_mode(&exe, i, R | W);
     unsigned n = ConversionLimit;
     u64 src = exe.va, dest = src + 2 * n;
     for (unsigned i = 0; i < n; i++)

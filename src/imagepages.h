@@ -4,16 +4,39 @@
 #include "zeroregion.h"
 enum { ImageSpanLimit = 64 * 1024 * 1024 };
 #include "codewindow.h"
-// Each worker owns exactly one main image. Do not expand every DLL,
-// service stub, or the arrays used to restore a detached DLL.
-static u8 extra_exe_modes[(LargeExeLimit - ImageLimit) / Page];
+// Inline only the permissions of one 64 KiB system DLL. Each worker
+// has exactly one executable and at most LibraryLimit custom DLLs.
+// Their dense page indices remain stable across unload and reloading.
+// Never derive a storage index from an untrusted guest address here.
+enum { InlineModes = SystemSpan / Page };
+static u8 extra_exe_modes[LargeExeLimit / Page - InlineModes];
+static u8 extra_dll_modes[LibraryLimit][ImageLimit / Page - InlineModes];
+static u8 *extra_mode(const Module *m, u64 page) {
+    if (page < InlineModes)
+        return 0;
+    if (m == &exe)
+        return page < LargeExeLimit / Page ? &extra_exe_modes[page - InlineModes] : 0;
+    if (page < ImageLimit / Page)
+        for (unsigned i = 0; i < LibraryLimit; ++i)
+            if (m == libraries + i)
+                return &extra_dll_modes[i][page - InlineModes];
+    return 0;
+}
 static void set_image_mode(Module *m, unsigned page, unsigned mode) {
-    if (page < sizeof m->modes)
+    if (page < InlineModes) {
         m->modes[page] = mode;
-    else if (m == &exe && page < LargeExeLimit / Page)
-        extra_exe_modes[page - sizeof m->modes] = mode;
-    else
+        return;
+    }
+    u8 *p = extra_mode(m, page);
+    if (!p)
         fail("image protection index", page);
+    *p = mode;
+}
+static unsigned dense_mode(const Module *m, u64 page) {
+    if (page < InlineModes)
+        return m->modes[page];
+    const u8 *p = extra_mode(m, page);
+    return p ? *p : 0;
 }
 _Static_assert((unsigned)Page == ZeroPage, "zero region guest page size");
 typedef struct ZeroSection {
@@ -51,9 +74,7 @@ static unsigned image_mode(const Module *m, u64 page) {
             return R | X;
         page -= WindowSize / Page;
     }
-    if (page < sizeof m->modes)
-        return m->modes[page];
-    return m == &exe && page < LargeExeLimit / Page ? extra_exe_modes[page - sizeof m->modes] : 0;
+    return dense_mode(m, page);
 }
 // After validating the PE, normally transfer at most half the unused
 // image backing. The extended startup profile may use more if it leaves

@@ -38,7 +38,7 @@ static u64 create_file(int wide, u64 path, u32 access, u32 share, u64 security, 
     if (local && msg.n >= 4 && decode(msg.data, 4) == 0x005c005cu)
         return error(50), ~0ul;
     // Pipes use their own two-direction access mask. The device IRP also needs the full mask.
-    if (msg.n >= 8 && decode(msg.data, 8) == 0x005c002e005c005cul) {
+    if ((msg.n >= 8 && decode(msg.data, 8) == 0x005c002e005c005cul) || pnp_path(msg.data, msg.n)) {
         if (access & ~0xc0000003u)
             return error(50), ~0ul;
         if (pipe_path(&msg)) {

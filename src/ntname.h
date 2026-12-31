@@ -1,5 +1,6 @@
 #pragma once
 #include "nterrors.h"
+#include "pnpname.h"
 // Capture one user-mode OBJECT_ATTRIBUTES and its counted UNICODE_STRING.
 // The namespace translator determines which flags and prefixes it supports.
 typedef struct {
@@ -62,7 +63,8 @@ static u32 device_object_name(Message *m, const u8 *bytes, unsigned n) {
             continue;
         unsigned skip = i * 2;
         Name name = {0};
-        if (!parse_units(&name, bytes + skip, n - skip, 1))
+        if (!(k != 2 && pnp_component(bytes + skip, n - skip)) &&
+            !parse_units(&name, bytes + skip, n - skip, 1))
             return NtBadPath;
         m->op = NativeDeviceOpen;
         m->value = k == 2; // Choose named device or DOS link, never a handle.

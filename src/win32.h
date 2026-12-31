@@ -234,6 +234,9 @@ static void gateway(void) {
     case NativeTextCall:
         reg[0] = rtl_api(id, a);
         break;
+    case ConfigManagerCall:
+        reg[0] = config_manager(id, a);
+        break;
     case DriverCall:
         reg[0] = driver_api(id, a);
         break;

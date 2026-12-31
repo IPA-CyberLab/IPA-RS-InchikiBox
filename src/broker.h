@@ -212,7 +212,7 @@ static int packet(int op, int fd, Message *m, int reply) {
                  m->op == ReadTimes || m->op == InspectPopup || m->op == ReadCaption ||
                  m->op == ReceiveWindow || m->op == PipePeek || m->op == QueuePipeRead ||
                  m->op == QueueNetRead || m->op == QueueDirectory || m->op == CollectRequest || m->op == ReadPort ||
-                 m->op == NextIrp || m->op == DeviceControl || m->op == NativeDevice ||
+                 m->op == QueryInterfaceClass || m->op == NextIrp || m->op == DeviceControl || m->op == NativeDevice ||
                  m->op == CommandLine || m->op == AcquireView ||
                  m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == ClipFormats || m->op == ReadAtDisk ||
                  m->op == QueryValue || m->op == ReadValueInfo || m->op == IndexValue ||

@@ -1,0 +1,34 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+tools/toolchain
+for arch in x86_64 aarch64; do
+    out="build/pnp/$arch"
+    mkdir -p "$out"
+    [[ ! -e $out/client.exe && ! -e $out/pad.sys ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for unit in client pad; do
+        clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror \
+            -ffreestanding -nostdinc -fno-stack-protector -c "tests/pnp/$unit.c" -o "$out/$unit.obj"
+    done
+    for lib in kernel32 cfgmgr32 ntoskrnl; do
+        llvm-dlltool -m "$m" -d "tests/pnp/$lib.def" -l "$out/$lib.lib"
+    done
+    lld-link /nodefaultlib /driver /entry:DriverEntry /subsystem:native /timestamp:0 \
+        /out:"$out/pad.sys" "$out/pad.obj" "$out/ntoskrnl.lib"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 \
+        /out:"$out/client.exe" "$out/client.obj" "$out/kernel32.lib" "$out/cfgmgr32.lib"
+    for file in pad.sys client.exe; do
+        declarations=(ntoskrnl)
+        if [[ $file == client.exe ]]; then declarations=(kernel32 cfgmgr32); fi
+        for lib in "${declarations[@]}"; do
+            awk '$1 == "LIBRARY" {d=$2; next} NF && $1 != "EXPORTS" {print d, $1}' "tests/pnp/$lib.def"
+        done | sort >"$out/$file.expected"
+        llvm-readobj --coff-imports "$out/$file" |
+            awk '/^  Name:/ {d=$2} /^  Symbol:/ {print d, $2}' | sort >"$out/$file.imports"
+        cmp "$out/$file.expected" "$out/$file.imports"
+    done
+done
+(cd build/pnp && sha256sum */client.exe */pad.sys >SHA256SUMS)
+cmp tests/pnp/SHA256SUMS build/pnp/SHA256SUMS

@@ -4557,3 +4557,19 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 ### パス長と接頭辞の比較（2026-12-31）
 
 [自作 cchrange](../tests/cchrange/client.c) は相対、ドライブ、拡張ドライブ、UNC、拡張 UNC の 5 種類を、終端を除き 32、257、258、259、260、261、262、266、321 UTF-16 単位に調整する。拡張子の追加と結果の末尾、検索位置、改名、削除、末尾区切りの追加と削除、通常と拡張の正規化を比較した。[76b03fea の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52872120763/job/163679907987) で採録した [45 組の各 9 項目](../tests/cchrange/server.txt) に修正後の手元の Linux x86-64 で両 ISA の PE が一致した。`tests/native-entrypoints --pathcch` で再現する。文字列だけの試験で共有先や実ファイルへのアクセスはない。Windows 11 日本語版の判定は保留。
+
+### 仮想バス上のメモリー装置（2026-12-31）
+
+`tools/host && tests/pnp-devices && tests/devices && tests/driver-service`。手元の Linux x86-64 で [同じ PE と SYS](../tests/pnp/SHA256SUMS) を別プロセスの命令解釈器で動かした。両 ISA の [生成手順](../tools/pnp-probe) は空の build/pnp に対して各 1 回実行する。ホストのカーネル、実デバイス、ネットワークを介した装置アクセスは行わない。
+
+| アプリ | 自作 SYS | 追加と起動 | 列挙、排他 I/O、開き直し | 終了処理と取り外し | stdout | 終了値 |
+|---|---|---|---|---|---|---:|
+| x64 | ARM64 | 成功 | 成功 | 成功 | 空 | 0 |
+| ARM64 | x64 | 成功 | 成功 | 成功 | 空 | 0 |
+| x64 | x64 | 成功 | 成功 | 成功 | 空 | 0 |
+| ARM64 | ARM64 | 成功 | 成功 | 成功 | 空 | 0 |
+
+- [アプリ](../tests/pnp/client.c) が A/W の一覧を比較し、別インスタンス、別クラス、短いバッファー、2 回目の排他オープン、読み取り専用ハンドルへの書き込みを検査した。`仮想機器、接続中` の終端を含む 18 バイトとオープン回数 2 を照合した。再読込は同じ装置の存続中に限る。最終ハンドルをアプリが閉じずに終えた後、[ドライバー](../tests/pnp/pad.c) が Cleanup、Close、Remove の順序を検査した。
+- [仲介側](../tests/irp.c) では任意の 32 種類の GUID から各 16 バイト位置の 1 ビットだけを変えた 512 件を拒否。開始前と終了後、旧方式と新方式の取り違え、[NT 名](../tests/ntname.c) の長さも検査した。別顧客間の隔離保証、実機での着脱、実機ドライバーの署名と実行、Windows 側での SYS 実行は判定外。Linux ARM64 はここではクロスビルドのみ。
+- 大型 MSI の回帰試験 `tests/install-coupled --cache-start` で最初は `worker mapping 0xc` と子プロセス終了 255 を観測。[権限表](../src/imagepages.h) を縮小し、同じ制限のまま両ゲストで 164 MiB のキャッシュ全体、CRC、製品、サービス、異種 ISA の相手を照合できた。`llvm-size -A` で測った ib_guest は Linux x86-64 用で 974,160 → 909,136 バイト、ARM64 用で 973,669 → 908,645 バイト。どちらも ELF 内の領域サイズで RSS とは異なる。
+- 別試験の [b213d28f の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52866972782/job/163662563789) は pathslots の 32 組、shlparts の 18 組が Windows Server x64 の記録に一致した。[1069bdab の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52876761814/job/163695378189) では模擬相手の起動と応答が PowerShell 7.6.11 で 434 ms と 128 ms、5.1.26100.34029 で 345 ms と 186 ms。実際の接続遅延を測る試験とは別に各 1 回記録した。

@@ -1,4 +1,5 @@
 #include "status.h"
+#include "pnpname.h"
 // One exclusive, buffered virtual device. Channels are selected by the
 // broker: user requests come from 0, completions only from 1. There are no
 // host device descriptors or guest pointers in this protocol.
@@ -10,6 +11,7 @@ enum {
     IrpFlush = 9,
     IrpControl = 14,
     IrpCleanup = 18,
+    IrpPnp = 27,
     UnloadDriver = 255,
     IrpHeader = 16,
     DeviceBase = 0x90000
@@ -17,6 +19,7 @@ enum {
 static int driver_worker;
 static struct {
     Name name, device;
+    ComGuid interface_class;
     unsigned ready, done, busy, sent;
     u32 type, major, access, share, options, refs, opened;
     u8 flags[OpenCount];
@@ -81,7 +84,7 @@ static void driver_stopped(unsigned error) {
 }
 static int device_path(Message *m) {
     return m->op == OpenDisk && !m->value && m->c <= 5 && !pipe_path(m) && m->n >= 8 &&
-           decode(m->data, 8) == 0x005c002e005c005cul;
+           (decode(m->data, 8) == 0x005c002e005c005cul || pnp_path(m->data, m->n));
 }
 static u32 check_open(Message *m) {
     Name name = {0};
@@ -91,10 +94,18 @@ static u32 check_open(Message *m) {
     unsigned skip = native ? 0 : 8;
     if (native && (m->value > 1 || (m->c != 32 && m->c != 96)))
         return 87;
-    const Name *expected = native && m->value ? &bus.device : &bus.name;
-    if (m->n < skip || !parse_units(&name, m->data + skip, m->n - skip, 1) ||
-        !same_name(&name, expected))
-        return 2;
+    if (pnp_mode) {
+        u16 path[PnpUnits + 1];
+        pnp_name(&bus.interface_class, 0, path);
+        if (m->n != PnpBytes - 8 + skip || (native && m->value) ||
+            !pnp_equal(m->data, path + 4 - skip / 2, m->n / 2))
+            return 2;
+    } else {
+        const Name *expected = native && m->value ? &bus.device : &bus.name;
+        if (m->n < skip || !parse_units(&name, m->data + skip, m->n - skip, 1) ||
+            !same_name(&name, expected))
+            return 2;
+    }
     if ((!native && m->c != 3) || (m->a & ~0x12019fu) || m->b > 7 || m->inherit > 1)
         return 87;
     if (bus.refs)
@@ -179,6 +190,14 @@ static unsigned device_admit(Message *m) {
 }
 static int device_user(Channel *c) {
     Message *m = &c->pending;
+    if (m->op == QueryInterfaceClass) {
+        if (!pnp_mode || !bus.ready || bus.done || m->n != sizeof bus.interface_class)
+            fail("invalid device interface query", m->n);
+        memcpy(m->data, bus.interface_class.data, sizeof bus.interface_class);
+        m->value = 1;
+        respond(c);
+        return 1;
+    }
     if (device_path(m) || m->op == NativeDeviceOpen) {
         unsigned error = check_open(m);
         if (!error) {
@@ -344,11 +363,15 @@ static void device_driver(Channel *driver) {
                 return;
             }
         }
-        if (m->op != DeviceReady || m->value || m->b > m->n ||
-            !parse_units(&bus.name, m->data, m->b, 1) ||
-            !parse_units(&bus.device, m->data + m->b, m->n - m->b, 1) || m->a < 0x8000 ||
-            m->a > 0xffff || !channels[0].pid)
+        if (m->op != DeviceReady || m->value || m->a < 0x8000 || m->a > 0xffff || !channels[0].pid)
             fail("invalid virtual device", m->a);
+        if (pnp_mode) {
+            if (m->b || m->n != sizeof bus.interface_class)
+                fail("invalid device interface class", m->n);
+            memcpy(bus.interface_class.data, m->data, sizeof bus.interface_class);
+        } else if (m->b > m->n || !parse_units(&bus.name, m->data, m->b, 1) ||
+                   !parse_units(&bus.device, m->data + m->b, m->n - m->b, 1))
+            fail("invalid virtual device names", m->n);
         bus.type = m->a;
         bus.ready = 1;
         bus.deadline = 0;

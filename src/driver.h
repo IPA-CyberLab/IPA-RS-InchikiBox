@@ -5,6 +5,9 @@
 #define KDEVICE (DRIVER_POOL + 0x400)
 #define KFILE (DRIVER_POOL + 0x600)
 #define KSECURITY (DRIVER_POOL + 0x800)
+#define KPDO (DRIVER_POOL + 0xa00)
+#define KDRVEXT (DRIVER_POOL + 0xc00)
+#define KINTERFACE (DRIVER_POOL + 0xd00)
 #define KEXTENSION (DRIVER_POOL + 0x1000)
 #define KIRP (DRIVER_POOL + 0x2000)
 #define KLOCATION (KIRP + 0xd0)
@@ -12,6 +15,8 @@
 static struct {
     u8 arena[0x4000];
     Name device, link;
+    ComGuid interface_class;
+    unsigned phase, attached, registered, allocated, enabled, forwarded, pnp_irp;
     unsigned installed, linked, extension, active, buffer, completed;
     u32 status, requestor, creating;
     u64 information;
@@ -23,13 +28,17 @@ static u8 *driver_address(u64 address, u64 n, int mode) {
     if (!driver_worker || (mode & X))
         fail("invalid driver address", address);
     int valid = inside(KDRIVER, 0x150, address, n) || inside(KREGISTRY, 0x200, address, n);
+    if (pnp_mode)
+        valid |= inside(KPDO, 0x150, address, n) || inside(KDRVEXT, 16, address, n) ||
+                 (driver.allocated && inside(KINTERFACE, PnpBytes + 2, address, n));
     if (driver.installed)
         valid |=
             inside(KDEVICE, 0x150, address, n) || inside(KEXTENSION, driver.extension, address, n);
     if (driver.active && !driver.completed)
         valid |= (driver.creating && inside(KSECURITY, 24, address, n)) ||
-                 inside(KIRP, 0xd0 + 0x48, address, n) ||
-                 inside(KBUFFER, driver.buffer, address, n) || inside(KFILE, 0xd8, address, n);
+                 inside(KIRP, 0xd0 + 0x48 * (1 + pnp_mode), address, n) ||
+                 inside(KBUFFER, driver.buffer, address, n) ||
+                 (!driver.pnp_irp && inside(KFILE, 0xd8, address, n));
     if (!valid)
         fail("driver object bounds or lifetime", address);
     return driver.arena + (address - DRIVER_POOL);
@@ -58,14 +67,17 @@ static int kernel_name(Name *name, u64 string, const char *prefix) {
     }
     return bytes && bytes < 2 * NameUnits && parse_units(name, access_at(text, bytes, R), bytes, 0);
 }
+static u64 call_driver(u64 fn, u64 first, u64 second);
+#include "pnpdriver.h"
 static u64 create_device(const u64 *a) {
     Name name = {0};
-    if (a[0] != KDRIVER || !a[6] || !kernel_name(&name, a[2], "\\Device\\"))
+    if (a[0] != KDRIVER || !a[6] ||
+        (pnp_mode ? a[2] || driver.phase != PnpAdding : !kernel_name(&name, a[2], "\\Device\\")))
         return 0xc000000d;
     if (driver.installed)
         return 0xc0000035;
     if ((u32)a[1] > Page || (u32)a[3] < 0x8000 || (u32)a[3] > 0xffff || (u32)a[4] != 0x100 ||
-        (u8)a[5] != 1)
+        (u8)a[5] != !pnp_mode)
         return 0xc00000bb;
     access_at(a[6], 8, W);
     driver.device = name;
@@ -78,7 +90,7 @@ static u64 create_device(const u64 *a) {
     save(KDEVICE, 2, 3);
     save(KDEVICE + 2, 2, 0x150 + driver.extension);
     save(KDEVICE + 8, 8, KDRIVER);
-    save(KDEVICE + 48, 4, 0x88); // DO_DEVICE_INITIALIZING | DO_EXCLUSIVE
+    save(KDEVICE + 48, 4, pnp_mode ? 0x80 : 0x88); // FDO inherits exclusivity from PDO.
     save(KDEVICE + 52, 4, (u32)a[4]);
     save(KDEVICE + 64, 8, driver.extension ? KEXTENSION : 0);
     save(KDEVICE + 72, 4, (u32)a[3]);
@@ -97,6 +109,8 @@ static u64 driver_api(unsigned id, const u64 *a) {
     case ApiIoCreateDevice:
         return create_device(a);
     case ApiIoCreateSymbolicLink:
+        if (pnp_mode)
+            return 0xc00000bb;
         if (!kernel_name(&link, a[0], "\\DosDevices\\") ||
             !kernel_name(&target, a[1], "\\Device\\"))
             return 0xc000000d;
@@ -114,7 +128,8 @@ static u64 driver_api(unsigned id, const u64 *a) {
         driver.linked = 0;
         return 0;
     case ApiIoDeleteDevice:
-        if (!driver.installed || driver.active || driver.linked || a[0] != KDEVICE)
+        if (!driver.installed || driver.attached || driver.linked || a[0] != KDEVICE ||
+            (driver.active && !(driver.phase == PnpRemoving && driver.completed)))
             fail("invalid IoDeleteDevice", a[0]);
         driver.installed = 0;
         save(KDRIVER + 8, 8, 0);
@@ -131,7 +146,7 @@ static u64 driver_api(unsigned id, const u64 *a) {
         driver.completed = 1;
         return 0;
     default:
-        fail("unsupported driver API", id);
+        return pnp_kernel(id, a);
     }
 }
 static u64 call_driver(u64 fn, u64 first, u64 second) {
@@ -144,13 +159,18 @@ static void dispatch_irp(const Message *m, u64 position, u64 offset) {
     if (m->value > 27 || m->n > Chunk || m->b > Chunk)
         fail("driver request bounds", m->value);
     unsigned major = m->value;
+    if (major == IrpPnp || (pnp_mode && driver.phase != PnpOnline))
+        fail("unexpected device request", major);
+    unsigned depth = 1 + pnp_mode;
+    u64 location = KLOCATION + (depth - 1) * 0x48;
     u64 fn = load(KDRIVER + 112 + 8 * major, 8);
     driver.active = 1;
     driver.completed = 0;
     driver.requestor = m->requestor;
     driver.creating = major == IrpCreate;
     driver.buffer = m->n > m->b ? m->n : m->b;
-    memset(access_at(KIRP, 0xd0 + 0x48, W), 0, 0xd0 + 0x48);
+    unsigned packet_size = 0xd0 + 0x48 * depth;
+    memset(access_at(KIRP, packet_size, W), 0, packet_size);
     if (major == IrpCreate) {
         memset(access_at(KFILE, 0xd8, W), 0, 0xd8);
         save(KFILE, 2, 5);
@@ -166,13 +186,13 @@ static void dispatch_irp(const Message *m, u64 position, u64 offset) {
         memset(access_at(KSECURITY, 24, W), 0, 24);
         save(KSECURITY + 16, 4, m->a);
         save(KSECURITY + 20, 4, options);
-        save(KLOCATION + 8, 8, KSECURITY);
-        save(KLOCATION + 16, 4, (1u << 24) | options); // FILE_OPEN | FILE_SYNCHRONOUS_IO_NONALERT
-        save(KLOCATION + 26, 2, m->c);
+        save(location + 8, 8, KSECURITY);
+        save(location + 16, 4, (1u << 24) | options); // FILE_OPEN | FILE_SYNCHRONOUS_IO_NONALERT
+        save(location + 26, 2, m->c);
     }
     save(KFILE + 104, 8, position);
     save(KIRP, 2, 6);
-    save(KIRP + 2, 2, 0xd0 + 0x48);
+    save(KIRP + 2, 2, packet_size);
     if (driver.buffer) {
         u8 *data = access_at(KBUFFER, driver.buffer, W);
         memset(data, 0, driver.buffer);
@@ -182,20 +202,20 @@ static void dispatch_irp(const Message *m, u64 position, u64 offset) {
     }
     save(KIRP + 48, 4, 0xffffffffu);
     save(KIRP + 64, 1, 1); // UserMode
-    save(KIRP + 66, 1, 1);
-    save(KIRP + 67, 1, 1);
-    save(KIRP + 184, 8, KLOCATION);
+    save(KIRP + 66, 1, depth);
+    save(KIRP + 67, 1, depth);
+    save(KIRP + 184, 8, location);
     save(KIRP + 192, 8, KFILE);
-    save(KLOCATION, 1, major);
-    save(KLOCATION + 40, 8, KDEVICE);
-    save(KLOCATION + 48, 8, KFILE);
+    save(location, 1, major);
+    save(location + 40, 8, KDEVICE);
+    save(location + 48, 8, KFILE);
     if (major == IrpControl) {
-        save(KLOCATION + 8, 4, m->b);
-        save(KLOCATION + 16, 4, m->n);
-        save(KLOCATION + 24, 4, m->c);
+        save(location + 8, 4, m->b);
+        save(location + 16, 4, m->n);
+        save(location + 24, 4, m->c);
     } else if (major == IrpRead || major == IrpWrite) {
-        save(KLOCATION + 8, 4, driver.buffer);
-        save(KLOCATION + 24, 8, offset);
+        save(location + 8, 4, driver.buffer);
+        save(location + 24, 8, offset);
     }
     if (fn) {
         u32 status = call_driver(fn, KDEVICE, KIRP);
@@ -236,24 +256,35 @@ static unsigned driver_cycle(void) {
     save(KDRIVER + 2, 2, 0x150);
     save(KDRIVER + 24, 8, exe.va);
     save(KDRIVER + 88, 8, pc);
+    if (pnp_mode)
+        pnp_entry();
     u32 status = call_driver(pc, KDRIVER, KREGISTRY);
     if (service_mode && (status >> 31)) {
         Message rejected = {.op = DeviceReady, .value = status};
         return rpc(&rejected);
     }
-    if (status || !driver.installed || !driver.linked)
-        fail("DriverEntry or device registration", status);
-    if ((load(KDEVICE + 48, 4) & (0x80 | 0x10 | 8 | 4)) != (8 | 4))
+    if (status)
+        fail("DriverEntry", status);
+    if (pnp_mode)
+        pnp_start();
+    else if (!driver.installed || !driver.linked)
+        fail("device registration", status);
+    else if ((load(KDEVICE + 48, 4) & (0x80 | 0x10 | 8 | 4)) != (8 | 4))
         fail("need exclusive buffered device", load(KDEVICE + 48, 4));
     Message ready = {.op = DeviceReady, .a = load(KDEVICE + 72, 4)};
-    for (unsigned i = 0; i < NameUnits && driver.link.ch[i]; i++) {
-        encode(ready.data + ready.n, 2, driver.link.ch[i]);
-        ready.n += 2;
-    }
-    ready.b = ready.n;
-    for (unsigned i = 0; i < NameUnits && driver.device.ch[i]; i++) {
-        encode(ready.data + ready.n, 2, driver.device.ch[i]);
-        ready.n += 2;
+    if (pnp_mode) {
+        ready.n = sizeof driver.interface_class;
+        memcpy(ready.data, driver.interface_class.data, ready.n);
+    } else {
+        for (unsigned i = 0; i < NameUnits && driver.link.ch[i]; i++) {
+            encode(ready.data + ready.n, 2, driver.link.ch[i]);
+            ready.n += 2;
+        }
+        ready.b = ready.n;
+        for (unsigned i = 0; i < NameUnits && driver.device.ch[i]; i++) {
+            encode(ready.data + ready.n, 2, driver.device.ch[i]);
+            ready.n += 2;
+        }
     }
     if (!rpc(&ready))
         fail("device registration", ready.a);
@@ -268,6 +299,8 @@ static unsigned driver_cycle(void) {
         memmove(m.data, m.data + IrpHeader, m.n);
         dispatch_irp(&m, position, offset);
     }
+    if (pnp_mode)
+        pnp_dispatch(1);
     call_driver(load(KDRIVER + 104, 8), KDRIVER, 0);
     if (driver.installed || driver.linked)
         fail("driver left device or link active", KDEVICE);
@@ -276,7 +309,7 @@ static unsigned driver_cycle(void) {
 }
 static void driver_pages(u8 *to, const u8 *from) {
     for (unsigned i = 0; i < exe.extent; i += Page)
-        if (exe.modes[i / Page] & W)
+        if (dense_mode(&exe, i / Page) & W)
             memcpy(to + i, from + i, Page);
 }
 static _Noreturn void run_driver(u8 *spare) {

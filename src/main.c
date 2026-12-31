@@ -45,6 +45,7 @@
 #include "winhttp.h"
 #include "iphelper.h"
 #include "driver.h"
+#include "cfgmgr.h"
 #include "rtl.h"
 #include "guestentropy.h"
 #include "bcrypt.h"
@@ -855,7 +856,9 @@ void boot(long *args) {
     child_mode = volume_child || (count == 3 && same_option((char *)files[0], "--child"));
     int driver_service =
         (count == 3 || count == 4) && same_option((char *)files[0], "--driver-service");
-    device_mode = driver_service || (count == 3 && same_option((char *)files[0], "--device"));
+    pnp_mode = count == 3 && same_option((char *)files[0], "--pnp-device");
+    device_mode =
+        driver_service || pnp_mode || (count == 3 && same_option((char *)files[0], "--device"));
     int group = count >= 3 && count <= 1 + ClientLimit;
     int session = group && same_option((char *)files[0], "--session");
     int tall_rows = group && same_option((char *)files[0], "--workspace-720-rows");
@@ -987,7 +990,8 @@ void boot(long *args) {
              "[--interactive] [--installed] --desktop[-wide|-rows] a.exe b.exe | "
              "--child|--volume-child a.exe b.exe | "
              "--application-child [--workspace[-720][-rows]] a.exe b.exe | "
-             "--device a.exe d.sys | --driver-service [NAME] a.exe d.sys | "
+             "--device a.exe d.sys | --pnp-device a.exe d.sys | --driver-service [NAME] a.exe "
+             "d.sys | "
              "--service [NAME] a.exe b.exe | --persistent-service a.exe b.exe | --boot-service "
              "a.exe b.exe | "
              "--boot-installed-service a.exe b.exe | "

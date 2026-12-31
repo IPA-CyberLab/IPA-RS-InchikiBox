@@ -94,5 +94,16 @@ void boot(void) {
     CHECK(file_object_name(&m, STACK, 1) == NtBadPath);
     SET("\\??\\C:\\Inchiki\\A");
     CHECK(!file_object_name(&m, STACK, 1) && m.op == OpenDisk && !m.value && m.n == 2);
+    u16 device[PnpUnits + 1];
+    pnp_name(&(ComGuid){.data = {1, 2, 3, 4}}, 1, device);
+    setup(device, PnpBytes);
+    CHECK(file_object_name(&m, STACK, 1) == NtBadPath);
+    pnp_mode = 1;
+    CHECK(native_name(&m, STACK) == NtBadPath);
+    CHECK(!file_object_name(&m, STACK, 1) && m.op == NativeDeviceOpen && !m.value &&
+          m.n == PnpBytes - 8 && pnp_equal(m.data, device + 4, m.n / 2));
+    m.op = OpenDisk;
+    setup(device, PnpBytes - 2);
+    CHECK(file_object_name(&m, STACK, 1) == NtBadPath);
     quit(0);
 }

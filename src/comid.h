@@ -6,16 +6,9 @@ enum {
     ComWriteRegistry = 0x80040151u,
     ComNoMemory = 0x8007000eu,
     ComPointer = 0x80004003u,
-    ComArgument = 0x80070057u,
-    ComGuidChars = 38
+    ComArgument = 0x80070057u
 };
-typedef struct {
-    u8 data[16];
-} ComGuid;
-static const u8 com_fields[] = {3, 2, 1, 0, 5, 4, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15};
-static int com_separator(unsigned byte) {
-    return byte == 4 || byte == 6 || byte == 8 || byte == 10;
-}
+#include "guidfmt.h"
 static int com_parse_id(const u8 *text, unsigned bytes, ComGuid *id) {
     if (bytes != ComGuidChars * 2 || decode(text, 2) != '{' || decode(text + bytes - 2, 2) != '}')
         return 0;
@@ -43,19 +36,6 @@ static int com_parse_id(const u8 *text, unsigned bytes, ComGuid *id) {
         id->data[com_fields[i]] = byte;
     }
     return 1;
-}
-static void com_print_id(const ComGuid *id, u16 *text) {
-    const char *digits = "0123456789ABCDEF";
-    *text++ = '{';
-    for (unsigned i = 0; i < 16; i++) {
-        if (com_separator(i))
-            *text++ = '-';
-        unsigned octet = id->data[com_fields[i]];
-        *text++ = digits[octet >> 4];
-        *text++ = digits[octet & 15];
-    }
-    *text++ = '}';
-    *text = 0;
 }
 static u32 com_progid(const u16 *name, unsigned bytes, ComGuid *id) {
     // A user registration can map a name to an ID, never to a Linux

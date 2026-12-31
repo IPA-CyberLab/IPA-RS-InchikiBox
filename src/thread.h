@@ -217,7 +217,7 @@ static void copy_writable(unsigned index, int restore) {
     unsigned pages = z ? z->used / Page : dense;
     unsigned tail = z ? image_storage(m) / Page : pages;
     for (unsigned page = 0; page < pages; page++) {
-        if (page < dense && !(m->modes[page] & W))
+        if (page < dense && !(dense_mode(m, page) & W))
             continue;
         u8 *p = m->bytes + page * Page;
         if (restore) {

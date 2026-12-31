@@ -313,7 +313,8 @@ enum {
     PoolCheckEvent,
     TrayRequest,
     RemoveApplication,
-    LastRequest = RemoveApplication,
+    QueryInterfaceClass,
+    LastRequest = QueryInterfaceClass,
     Chunk = 256
 };
 enum {

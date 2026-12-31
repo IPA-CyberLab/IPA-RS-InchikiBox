@@ -61,10 +61,11 @@ static int permitted_view(u64 addr, u64 n, int mode) {
 static u8 environment[0x8000];
 static unsigned running, thread_count = 1, thread_memory = 1;
 static u8 *extra_stack;
+enum { SystemSpan = 65536, SystemText = Page, SystemData = 7 * Page };
 typedef struct {
     struct ZeroSection *zero;
     u8 *read_only; // optional one-bit restrictions for writable PE data
-    u8 *bytes, modes[ImageLimit / Page];
+    u8 *bytes, modes[SystemSpan / Page];
     unsigned room, retained;
     u64 va, entry, dir[16], size[16];
     u32 functions_rva, function_count, extent, handler_slot, required_version;
@@ -77,7 +78,6 @@ typedef struct {
 static Module exe, libraries[LibraryLimit], *current = &exe;
 static unsigned library_count;
 #define SYSTEM_START (STACK + 0x100000000ul)
-enum { SystemSpan = 65536, SystemText = Page, SystemData = 7 * Page };
 static Module systems[SystemLimit];
 static void (*build_system_image)(unsigned);
 #include "imagepages.h"

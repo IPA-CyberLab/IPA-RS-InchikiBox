@@ -1443,3 +1443,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。製品の所有記録と削除、msiremove、removeunit、msimaintapp の MSI 生成部分は自作 MIT。[既存の自作 PE](../tests/msilinkapp) を再コンパイルせずに同梱した。既審査の LLVM 18.1.3 と独自の宣言・DEF で削除元をビルドし、CRT の生成断片や追加の SDK ライブラリを使用していない。公開番号は自作の msimaint の測定値。依存追加なし。試験用 MSI と削除元を運用向け OCI には追加していない。
 
 2026-12-31。cchforms の両 ISA の自作 PE、cchrange で観測した数値、オフライン RDP 試験の計測は MIT。既審査の LLVM 18.1.3 と自作宣言を使い PE のインポートを照合した。Windows の PowerShell と .NET の既設機能は試験先で利用し、配布物には追加しない。参照 OS のコードとファイルは採取しない。
+
+2026-12-31。仮想バスと PnP 処理、CFGMGR32、ページ属性表、[自作アプリと SYS](../tests/pnp)、[空の一覧を測るアプリ](../tests/cfglists) は MIT。宣言、構造体、インポート用の定義は公開仕様に基づく自作。既審査の LLVM 18.1.3 で CRT なしの PE を生成し、[生成手順](../tools/pnp-probe) は実インポートを宣言と照合する。WDK、SDK、Windows のバイナリは取り込まない。SYS と装置利用アプリはリポジトリの隔離試験専用。比較先では自作クラスだけを照会し、機器名や識別子を出力しない。

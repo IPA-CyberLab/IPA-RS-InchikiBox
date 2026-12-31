@@ -42,5 +42,6 @@ enum {
     Ucrt,
     Comdlg32,
     Normaliz,
+    CfgMgr32,
     SystemLimit
 };

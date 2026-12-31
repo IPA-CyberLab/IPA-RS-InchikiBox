@@ -92,6 +92,54 @@ static void completion_events(Channel *app) {
     CHECK(packet(Read, app->reply[0], &reply, 1) && reply.a == 0xc000000d && !local->signaled);
     CHECK(!drop_device_handle(h) && !bus.refs);
 }
+static void interface_paths(Channel *app) {
+    Message m = {.op = OpenDisk, .c = 3, .n = PnpBytes};
+    Message nt = {.op = NativeDeviceOpen, .a = 0x100003, .c = 32, .n = PnpBytes - 8};
+    u16 text[PnpUnits + 1];
+    memset(&bus, 0, sizeof bus);
+    pnp_name(&bus.interface_class, 0, text);
+    memcpy(m.data, text, PnpBytes);
+    CHECK(!device_path(&m) && check_open(&m) == 2);
+    pnp_mode = device_mode = 1;
+    CHECK(device_path(&m) && check_open(&m) == 2);
+    bus.ready = 1;
+    for (unsigned t = 0; t < 32; ++t) {
+        for (unsigned j = 0; j < sizeof bus.interface_class.data; ++j)
+            bus.interface_class.data[j] = t * 77 + j * 19;
+        app->pending = (Message){.op = QueryInterfaceClass, .n = 16};
+        CHECK(device_user(app));
+        Message reply;
+        CHECK(packet(Read, app->reply[0], &reply, 1) && reply.op == QueryInterfaceClass &&
+              reply.value == 1 && reply.n == 16);
+        ComGuid found;
+        memcpy(found.data, reply.data, 16);
+        CHECK(interface_equal(&found, &bus.interface_class));
+        pnp_name(&found, 0, text);
+        memcpy(m.data, text, PnpBytes);
+        memcpy(nt.data, m.data + 8, nt.n);
+        CHECK(device_path(&m) && !check_open(&m) && !check_open(&nt));
+        nt.value = 1;
+        CHECK(check_open(&nt) == 2);
+        nt.value = 0;
+        m.data[8] = 'r';
+        CHECK(device_path(&m) && !check_open(&m));
+        m.data[4] = '.';
+        CHECK(check_open(&m) == 2);
+        m.data[4] = '?';
+        m.n--;
+        CHECK(!device_path(&m) && check_open(&m) == 2);
+        m.n++;
+        for (unsigned j = 0; j < 16; ++j) {
+            found.data[j] ^= 1;
+            pnp_name(&found, 0, text);
+            memcpy(m.data, text, PnpBytes);
+            CHECK(device_path(&m) && check_open(&m) == 2);
+            found.data[j] ^= 1;
+        }
+    }
+    bus.done = 1;
+    CHECK(check_open(&nt) == 2);
+}
 void boot(void) {
     dispatch_budget();
     // The device has one open file object. Aliases have independent
@@ -272,5 +320,6 @@ void boot(void) {
     CHECK(packet(Read, app->reply[0], &m, 1) && m.value == ~0ul && m.a == 0xe05700abu);
     CHECK(!bus.refs && !bus.opened && !bus.busy);
     completion_events(app);
+    interface_paths(app);
     quit(0);
 }

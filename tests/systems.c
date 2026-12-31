@@ -700,8 +700,8 @@ static void sparse_reload(void) {
     Module *m = libraries;
     Module old = *m;
     *m = (Module){.bytes = store, .zero = &z, .room = sizeof store, .extent = z.end + ZeroBlock};
-    m->modes[ZeroBlock / Page] = R | W;
-    m->modes[ZeroBlock / Page + 1] = R;
+    set_image_mode(m, ZeroBlock / Page, R | W);
+    set_image_mode(m, ZeroBlock / Page + 1, R);
     CHECK(dense_length(m) == z.used && module_room(m) >= m->extent);
     CHECK(image_mode(m, z.first / Page) == (R | W) && image_mode(m, z.end / Page + 1) == R);
     CHECK(!image_mode(m, m->extent / Page) && !image_mode(m, ~0ul));
@@ -748,6 +748,8 @@ static void sparse_reload(void) {
     zero_span(m, z.end - 1, 1, 0);
     zero_span(m, z.end - ZeroBlock - 1, 1, 0);
     CHECK(!zero_span(m, z.end - ZeroBlock - 1, 2, 1) && z.used == 6 * ZeroBlock);
+    set_image_mode(m, ZeroBlock / Page, 0);
+    set_image_mode(m, ZeroBlock / Page + 1, 0);
     *m = old;
     tables = previous;
 }
@@ -1128,7 +1130,28 @@ static void export_index_storage(void) {
                        SystemLimit * (sizeof(unsigned) + sizeof(u16) * SystemSlots),
                    "compact system index");
 }
+static void image_protections(void) {
+    _Static_assert(sizeof systems[0].modes == SystemSpan / Page, "system page count");
+    for (unsigned i = 0; i < SystemLimit; ++i)
+        CHECK(!extra_mode(systems + i, InlineModes));
+    for (unsigned slot = 0; slot <= LibraryLimit; ++slot) {
+        Module *m = slot ? libraries + slot - 1 : &exe;
+        unsigned pages = (slot ? ImageLimit : LargeExeLimit) / Page;
+        for (unsigned page = 0; page < pages; ++page)
+            set_image_mode(m, page, 1 + (page + slot) % 7);
+        CHECK(!dense_mode(m, pages) && !dense_mode(m, ~0ul));
+    }
+    for (unsigned slot = 0; slot <= LibraryLimit; ++slot) {
+        Module *m = slot ? libraries + slot - 1 : &exe;
+        unsigned pages = (slot ? ImageLimit : LargeExeLimit) / Page;
+        for (unsigned page = 0; page < pages; ++page) {
+            CHECK(image_mode(m, page) == 1 + (page + slot) % 7);
+            set_image_mode(m, page, 0);
+        }
+    }
+}
 void boot(void) {
+    image_protections();
     entropy_batches();
     random_bytes();
     check_io_turn();
