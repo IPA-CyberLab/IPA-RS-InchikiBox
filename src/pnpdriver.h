@@ -116,6 +116,22 @@ static u32 pnp_property(const u64 *a) {
         return 0xc00000f0; // STATUS_INVALID_PARAMETER_2
     return copy_device_value(&v, 0, a[3], a[2], a[4]) ? 0 : 0xc0000023;
 }
+static u32 pnp_typed_property(const u64 *a) {
+    if (a[0] != KPDO || driver.phase == PnpEntry || driver.phase == PnpRemoved || !a[1] ||
+        (u32)a[3] || (!a[5] && (u32)a[4]) || !a[6] || !a[7])
+        return 0xc000000d;
+    if ((u32)a[2] && (u32)a[2] != 0x411)
+        return 0xc00000bb; // The bus has only neutral and Japanese data.
+    int prop = device_key(a[1], 0);
+    if (prop < 0)
+        return prop == KeyInvalid ? 0xc000000d : 0xc0000034;
+    DeviceValue v;
+    typed_device_value(prop, 0, &v);
+    if (!copy_device_value(&v, 0, a[5], a[4], a[6]))
+        return 0xc0000023;
+    save(a[7], 4, v.type);
+    return 0;
+}
 static u64 pnp_kernel(unsigned id, const u64 *a) {
     if (!pnp_mode)
         fail("PnP DDI outside PnP mode", id);
@@ -136,6 +152,8 @@ static u64 pnp_kernel(unsigned id, const u64 *a) {
         save(KPDO + 24, 8, 0);
         driver.attached = 0;
         return 0;
+    case ApiIoGetDevicePropertyData:
+        return pnp_typed_property(a);
     case ApiIoGetDeviceProperty:
         return pnp_property(a);
     case ApiIoRegisterDeviceInterface:

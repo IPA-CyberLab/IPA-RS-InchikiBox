@@ -1463,3 +1463,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。RDP の `notebook` 用に、Linux 向け試験配布物に [起動元の PE](../tests/msiiconapp/SHA256SUMS) と [MSI 2 件](../tests/msiiconapp/PACKAGES.sha256) を追加した。両方の Linux 配布物に同じ x64、ARM64 用ファイルを収録する。中身は既存の自作メモ帳、データ専用の自作画像、独自の MSI 作成処理による表で、全て本体の MIT 条件で配布する。Windows 接続用の配布物で変更するのは自作スクリプトと手順のみ。計測は既確認のホスト用 Node.js の組み込み機能を使い、配布物に Node.js は含めない。新しい依存はない。
 
 `tests/iconbatch` と共通ヘッダーは自作 MIT。[比較用 PE](../tests/iconbatch/SHA256SUMS) は既審査の LLVM 18.1.3 による CRT なしの構成で両 ISA とも 17 インポート。単体試験と Windows での比較専用で配布物に含めない。`tests/iconslots/windows.txt` は自作の比較用 PE の観測値。
+
+2026-12-31。`src/devpropkey.h`、`tests/devkeys`、`tests/keydriver`、`tests/keynone` は自作 MIT。公開宣言は型、定数、呼出規約の確認に限り、Windows ヘッダーを組み込まない。既審査の LLVM 18.1.3 で CRT なしの試験アプリ、SYS、空の情報集合の照会用 PE を各 ISA ごとに作成し、インポート 11、11、9 個をそれぞれ確認した。リポジトリの試験専用で、運用用の配布物には追加しない。`docs/notebook-fb73f293-local.tsv` は既存の自作 PE と RDP 試験による手元の観測値。

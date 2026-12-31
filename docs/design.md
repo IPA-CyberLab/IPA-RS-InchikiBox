@@ -4155,3 +4155,13 @@ Windows 11 26H2 日本語の Win64 ABI を対象に、2026-12-31 に以下を確
 - [起動元 PE](../tests/msiiconapp/client.c) が `IPersistFile::Load` でメモ帳のリンクを開き、登録済みの画像パスと番号を照会する。画像の取得に失敗した場合は「再読込」を表示する。画像ハンドルは F5 で更新する前と終了時に破棄する。取得はファイル仲介のあるシェル側から呼び、描画は既存の GDI と USER32 に任せる。画像に含まれるパスをホストのファイル名として使わない。
 - 新しい MSI は既存のメモ帳と同じ ProductCode、別の PackageCode を持つ自作の試験用媒体。対象を新規導入、指定した媒体の完全削除、同じ媒体の再導入に限定する。既存のメモ帳の上書き更新は未実装。アプリの PE は [既存のもの](../tests/notedesk/SHA256SUMS) をそのまま使う。
 - 画像を保持した削除要求は仲介側で拒否し、ボリューム全体のハッシュを比較する。削除後の検査には [読取専用の照会 PE](../tests/installstate) を使う。保守用 PE のディレクトリ属性照会は読取専用モードの許可範囲外のため、登録状態と個々のファイルを別々に照会する。
+
+### 仮想装置の統合プロパティモデル
+
+2026-12-31、Windows 11 の両 Win64 ABI。型付き属性の処理は [共通のキーと値](../src/devpropkey.h) に集めた。従来のレジストリ形式との相違を呼び出し側で個別に補正しなくて済む。参照した Microsoft の仕様は以下のとおり。
+
+- [SetupDiGetDevicePropertyW](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdigetdevicepropertyw) と [SetupDiGetDevicePropertyKeys](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdigetdevicepropertykeys)（2021-10-13）。情報集合に結び付いた装置データを検査する。キー一覧の単位は要素数、値はバイト数で、足りない場合は出力を途中までコピーしない。
+- [CM_Get_DevNode_PropertyW](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_get_devnode_propertyw)（2021-10-13）と [CM_Get_DevNode_Property_Keys](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_get_devnode_property_keys)（2024-02-22）。同じ値を CONFIGRET で扱い、Win32 最終エラーを保存する。仮想ルートの属性はインスタンス ID だけに限定した。
+- [IoGetDevicePropertyData](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-iogetdevicepropertydata)（2024-02-22）。自作ドライバーが AddDevice で受け取る PDO を確認し、NTSTATUS を返す。言語中立と日本語に限定し、他のロケールは未対応として停止理由を返す。
+- [キーの宣言](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/shared/devpkey.h)、[型とサイズ](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/shared/devpropdef.h)、[CONFIGRET](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/um/cfgmgr32.h) は Microsoft win32metadata の同一コミットを参照。20 バイトの DEVPROPKEY を読み、同じ番号でも GUID の異なるキーを区別する。クラス GUID は 16 バイト、排他設定は 1 バイト、装置の種類と特性は各 4 バイト。文字列リストの末尾の二重 NUL も必要量に含む。
+- 仮想装置 1 件の読み取り専用モデル。装置の作成、属性の書き換え、ホストのハードウェアへの照会、INF の適用、実機の割り込みと DMA の検証は含まない。

@@ -4688,3 +4688,21 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 - ソースからの操作試験は `tools/host && tools/unit && tools/rdp-node fetch && tests/rdp-check`。配布物は `tests/rdp-package` で作成・照合する。メモ帳の専用媒体は新規作成時のみ導入する。
 - `tools/rdp-profile --notebook | tee build/notebook-profile.tsv` と `tests/rdp-records --notebook` で測定・検査する。起動は新規 MSI 導入、ローカル接続、メモ帳の表示まで。異なる文書を 1、2 セッションでそれぞれ 32 回保存する。測定前に各セッションの保存済み文字列と表示を確認し、操作中は受信した画面全体が一致するまで計時する。停止後は個別の文書の内容も照会する。CPU はプロセス群のクロック刻み、メモリは各測定点における RSS の合算。共有ページの重複があり得る。PSS が読めない場合は空欄にする。複数文書の一致だけでは顧客間隔離の証明にはならない。
 - [c2149959 の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52892338086) では英語版 Windows Server x64 と Windows 11 ARM64 の [両方](../tests/iconslots/windows.txt) で、同じサイズを最大 2 件求めると返り値は 2。当初予想した 1 と異なるため試験が失敗した。2 番目の要素は初期値とも先頭のハンドルとも異なった。[個別の再試験](../tests/iconbatch/client.c) ではハンドルごとに寸法と描画結果を比較する。
+
+### 仮想装置の 15 属性
+
+2026-12-31。`tools/host && tools/unit && tests/pnp-devices --measure`。入力は [自作のアプリ](../tests/devkeys/SHA256SUMS) と [自作のドライバー](../tests/keydriver/SHA256SUMS)。再生成は空の build ディレクトリで `tools/abi-probe devkeys keynone && tools/propdriver-probe --typed` を一度だけ実行する。
+
+- 手元の Linux x86_64 隔離環境で、アプリと SYS の x64、ARM64 の全 4 組が成功した。開始時の PDO で 15 属性を検査し、同じ属性を SetupAPI と Configuration Manager で照合した。キーの重複・欠落、型と長さ、終端、未登録のキー、短い出力先、解放後のハンドルも検査した。各組の標準出力は空、終了コードは 0。
+- 最適化したビルドで、各組 1 回の起動から終了まで 48.327–50.844 ms、最大 RSS は 10,824–13,432 KiB。ARM64 ランタイムはクロスビルド。比較用 Windows では自作クラスの空の集合だけを照会し、SYS をロードしない。
+
+### RDP 版の保存時間
+
+[fb73f293 の手元の記録](notebook-fb73f293-local.tsv)。2026-12-31、Linux x86_64、gVisor 内のローカル接続で `tools/rdp-profile --notebook` を実行。別のビルドが同時進行していた。パッケージは x64、起動元は ARM64 で固定。1 セッションにつき接続中 7 プロセス、切断中 6 プロセス。操作時の CPU はプロセス群の合計秒数を示す。
+
+| 同時数 | 起動 ms | 保存回数 | 保存 p50 / p95 ms | 操作中の CPU 秒 | 待機 / 操作 / 切断時 RSS 合計 KiB | 再接続 ms |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 3474.2 | 32 | 149.3 / 192.5 | 3.51 | 204628 / 202020 / 196684 | 185.8 |
+| 2 | 4206.0 | 64 | 164.5 / 229.9 | 6.02 | 412980 / 408024 / 399296 | 266.4 |
+
+待機時・切断中の各約 0.5 秒間は、両条件で CPU 刻みの増分が 0。計測粒度は 10 ms。配布物は `tests/rdp-package` で Linux 両 ISA の収録物と Windows 用の設定を照合し、手元の x64 で 14 種類の画面と再開を検査した。

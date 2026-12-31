@@ -1,0 +1,98 @@
+// Unified device properties for the private bus. A guest DEVPROPKEY is a
+// 16-byte GUID followed by a 32-bit PID, independent of host alignment.
+enum {
+    KeyStride = 20,
+    KeyUInt32 = 7,
+    KeyGuid = 13,
+    KeyBoolean = 17,
+    KeyString = 18,
+    KeyStringList = 0x2012,
+    KeyInstance = BusPropertyLimit,
+    KeyParent,
+    KeyMissing = -1,
+    KeyInvalid = -2
+};
+static const u16 cm_root[] = u"HTREE\\ROOT\\0";
+static const ComGuid device_namespace = {{0x4e, 0x25, 0x5c, 0xa4, 0x1c, 0xdf, 0xfd, 0x4e, 0x80,
+                                          0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}};
+static const ComGuid instance_namespace = {{0xc8, 0x4f, 0xc3, 0x78, 0x4a, 0x10, 0xca, 0x4a, 0x9e,
+                                            0xa4, 0x52, 0x4d, 0x52, 0x99, 0x6e, 0x57}};
+static const ComGuid display_namespace = {{0x30, 0xf1, 0x25, 0xb7, 0xef, 0x47, 0x1a, 0x10, 0xa5,
+                                           0xf1, 0x02, 0x60, 0x8c, 0x9e, 0xeb, 0xac}};
+static const ComGuid tree_namespace = {{0xc5, 0xa6, 0x40, 0x43, 0xfa, 0x93, 0x06, 0x47, 0x97, 0x2c,
+                                        0x7b, 0x64, 0x80, 0x08, 0xa5, 0xa7}};
+typedef struct {
+    const ComGuid *format;
+    unsigned pid, property;
+} BusKey;
+// The synthetic root exposes just its own instance ID. No host bus
+// properties can be returned by the root or by its one child.
+static const BusKey bus_keys[] = {
+    {&instance_namespace, 256, KeyInstance},
+    {&display_namespace, 10, BusFriendly},
+    {&tree_namespace, 8, KeyParent},
+    {&device_namespace, 2, BusDescription},
+    {&device_namespace, 3, BusHardware},
+    {&device_namespace, 4, BusCompatible},
+    {&device_namespace, 9, BusClass},
+    {&device_namespace, 10, BusClassGuid},
+    {&device_namespace, 13, BusManufacturer},
+    {&device_namespace, 14, BusFriendly},
+    {&device_namespace, 15, BusLocation},
+    {&device_namespace, 24, BusEnumerator},
+    {&device_namespace, 27, BusDeviceType},
+    {&device_namespace, 28, BusExclusive},
+    {&device_namespace, 29, BusCharacteristics},
+};
+static unsigned bus_key_count(int root) {
+    return root ? 1 : sizeof bus_keys / sizeof *bus_keys;
+}
+static int device_key_list(int root, u64 dest, unsigned capacity, u64 count) {
+    unsigned n = bus_key_count(root);
+    if (count)
+        save(count, 4, n);
+    if (!dest || capacity < n)
+        return 0;
+    u8 *out = access_at(dest, n * KeyStride, W);
+    for (unsigned i = 0; i < n; ++i, out += KeyStride) {
+        memcpy(out, bus_keys[i].format->data, 16);
+        encode(out + 16, 4, bus_keys[i].pid);
+    }
+    return 1;
+}
+static int device_key(u64 key, int root) {
+    const u8 *in = access_at(key, KeyStride, R);
+    ComGuid format;
+    memcpy(format.data, in, 16);
+    unsigned pid = decode(in + 16, 4);
+    if (pid < 2)
+        return KeyInvalid;
+    for (unsigned i = 0; i < bus_key_count(root); ++i) {
+        const BusKey *k = bus_keys + i;
+        if (k->pid == pid && interface_equal(&format, k->format))
+            return k->property;
+    }
+    return KeyMissing;
+}
+static void typed_device_value(unsigned prop, int root, DeviceValue *v) {
+    if (prop == KeyInstance || prop == KeyParent) {
+        int parent = root || prop == KeyParent;
+        const u16 *text = parent ? cm_root : pnp_instance;
+        v->type = KeyString;
+        v->size = parent ? sizeof cm_root : sizeof pnp_instance;
+        for (unsigned i = 0; i < v->size; i += 2)
+            encode(v->data + i, 2, text[i / 2]);
+    } else if (prop == BusClassGuid) {
+        v->type = KeyGuid;
+        v->size = 16;
+        memcpy(v->data, setup_class.data, 16);
+    } else if (prop == BusExclusive) {
+        v->type = KeyBoolean;
+        v->size = 1;
+        v->data[0] = BusPdoExclusive ? 0xff : 0;
+    } else {
+        if (!device_value(prop, 1, v))
+            fail("unmapped device property", prop);
+        v->type = v->type == 7 ? KeyStringList : v->type == 4 ? KeyUInt32 : KeyString;
+    }
+}

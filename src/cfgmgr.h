@@ -13,7 +13,6 @@ static int interface_snapshot(ComGuid *id) {
 // Identifiers are session-local tokens for the virtual root and its one
 // child. No host hardware identifiers enter a PE or an RPC response.
 enum { CmNoNode = 13, CmRoot = 1, CmDevice = 2 };
-static const u16 cm_root[] = u"HTREE\\ROOT\\0";
 static int config_text_is(u64 p, unsigned stride, const u16 *wanted) {
     for (unsigned i = 0;; ++i) {
         unsigned a = load(p + i * stride, stride);
@@ -118,7 +117,32 @@ static u32 config_property(const u64 *a, int wide) {
     unsigned room = load(a[4], 4);
     return copy_device_value(&v, a[2], a[3], room, a[4]) ? 0 : CmSmall;
 }
+static u32 config_typed_property(const u64 *a, int list) {
+    u64 bytes = a[list ? 2 : 4];
+    u64 dest = a[list ? 1 : 3];
+    if (!bytes || (!list && (!a[1] || !a[2])))
+        return CmPointer;
+    if ((u32)a[list ? 3 : 5])
+        return CmFlags;
+    unsigned room = load(bytes, 4);
+    if (!dest && room)
+        return CmPointer;
+    ComGuid guid;
+    int root = (u32)a[0] == CmRoot;
+    if (!root && ((u32)a[0] != CmDevice || !interface_snapshot(&guid)))
+        return CmNoNode;
+    if (list)
+        return device_key_list(root, dest, room, bytes) ? 0 : CmSmall;
+    int prop = device_key(a[1], root);
+    if (prop < 0)
+        return prop == KeyInvalid ? 53 : 37;
+    DeviceValue v;
+    typed_device_value(prop, root, &v);
+    return copy_device_value(&v, a[2], dest, room, bytes) ? 0 : CmSmall;
+}
 static u32 config_manager(unsigned id, const u64 *a) {
+    if (id == ApiCM_Get_DevNode_PropertyW || id == ApiCM_Get_DevNode_Property_Keys)
+        return config_typed_property(a, id == ApiCM_Get_DevNode_Property_Keys);
     if (id == ApiCM_Get_DevNode_Registry_PropertyW || id == ApiCM_Get_DevNode_Registry_PropertyA)
         return config_property(a, id == ApiCM_Get_DevNode_Registry_PropertyW);
     if (id >= ApiCM_Locate_DevNodeW && id <= ApiCM_Get_Sibling)

@@ -649,3 +649,5 @@ RDP の [導入済みのメモ帳](docs/rdp.md#導入済みのメモ帳) は Lin
 自作の画像付きメモ帳は `tools/host && tools/unit && tests/install-application-ui --icon` で検査できます。ショートカットの画像を表示して日本語を入力し、削除・再導入後の文書を照合します。[実測と Windows との比較](docs/results.md#画像参照とメモ帳の削除後の再読込) を記録しています。
 
 [画像付きメモ帳をリモートで開く](docs/rdp.md#導入済みのメモ帳) には Linux 用の試験配布物で `tools/rdp-start new notebook`、Windows 接続用スクリプトで `-Desktop notebook` を使います。Linux ホストの CPU にかかわらず ARM64 の起動元で x64 のメモ帳を開きます。
+
+`tools/host && tools/unit && tests/pnp-devices --measure` で自作アプリとドライバーを 4 通りに組み合わせ、[仮想装置の 15 属性](docs/results.md#仮想装置の-15-属性) を検査します。ドライバーはランタイム内で解釈します。
