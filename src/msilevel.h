@@ -1,3 +1,4 @@
+#include "msicomponent.h"
 // Selection changes affect this package session only. Keep descriptor
 // ownership, source path resolution and permission to install separate.
 static u32 msi_set_choice(unsigned id, const u64 *a) {
@@ -18,7 +19,7 @@ static u32 msi_set_choice(unsigned id, const u64 *a) {
         !links->data || features->rows > ChoiceFeatures || components->rows > ChoiceComponents)
         return MsiInvalid;
     unsigned selected = s->cost_features, removed = choices->removed;
-    unsigned threshold = choices->threshold;
+    unsigned threshold = choices->threshold, affected = 0;
     if (level) {
         int value = (int)(u32)a[1];
         if (value > 32767)
@@ -28,18 +29,11 @@ static u32 msi_set_choice(unsigned id, const u64 *a) {
         selected = level_selection(choices, features->rows, threshold);
         removed = 0;
     } else {
-        if (!a[1])
-            return 87;
-        unsigned n = 0;
-        u32 status = msi_read_text(a[1], id == ApiMsiSetFeatureStateW, &n);
+        unsigned i;
+        u32 status =
+            msi_selection_index(db, features, a[1], id == ApiMsiSetFeatureStateW, 1606, &i);
         if (status)
             return status;
-        MsiText key = {msi.scratch, n};
-        unsigned i = 0;
-        while (i < features->rows && !msi_same(key, db->strings[msi_raw(features, i, 0)]))
-            i++;
-        if (i == features->rows)
-            return 1606;
         u32 state = a[2];
         if (state != 2 && state != 3)
             return state == 1 || state == 4 ? 50 : 87;
@@ -48,7 +42,7 @@ static u32 msi_set_choice(unsigned id, const u64 *a) {
         unsigned bit = 1u << i;
         if (state == 3 && (!choices->levels[i] || (choices->path[i] & ~(selected | bit))))
             return 1627;
-        unsigned affected = 0, available = 0;
+        unsigned available = 0;
         for (unsigned j = 0; j < features->rows; j++)
             if (choices->levels[j])
                 available |= 1u << j;
@@ -68,12 +62,14 @@ static u32 msi_set_choice(unsigned id, const u64 *a) {
     }
     // Shared components stay local as long as any selected feature still
     // uses them. A false component condition survives every selection edit.
-    u64 local = 0, absent = 0;
+    u64 local = 0, absent = 0, direct = level ? 0 : choices->direct;
     for (unsigned i = 0; i < links->rows; i++) {
         unsigned f = msi_row_key(features, msi_raw(links, i, 0));
         unsigned c = msi_row_key(components, msi_raw(links, i, 1));
         if (f == features->rows || c == components->rows)
             return MsiInvalid;
+        if (affected & (1u << f))
+            direct &= ~(1ull << c);
         if (selected & (1u << f))
             local |= 1ull << c;
         if (removed & (1u << f))
@@ -86,8 +82,11 @@ static u32 msi_set_choice(unsigned id, const u64 *a) {
     }
     choices->threshold = threshold;
     choices->removed = removed;
-    choices->absent = absent & choices->eligible & ~local;
+    // Feature edits only recompute direct requests for components in
+    // their subtrees. A new install level recomputes the whole selection.
+    choices->direct = direct;
+    choices->absent = (choices->absent & direct) | (absent & choices->eligible & ~local & ~direct);
     s->cost_features = selected;
-    s->cost_enabled = local & choices->eligible;
+    s->cost_enabled = (s->cost_enabled & direct) | (local & choices->eligible & ~direct);
     return 0;
 }

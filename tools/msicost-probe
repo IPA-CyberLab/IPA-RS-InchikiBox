@@ -3,7 +3,8 @@ set -euo pipefail
 source tools/workspace-env
 suite=msicost
 if [[ $# == 1 && $1 == --targets ]]; then suite=msitarget
-elif (($#)); then echo 'usage: tools/msicost-probe [--targets]' >&2; exit 2; fi
+elif [[ $# == 1 && $1 == --components ]]; then suite=msicomponent
+elif (($#)); then echo 'usage: tools/msicost-probe [--targets|--components]' >&2; exit 2; fi
 tools/toolchain
 mkdir -p build/$suite
 if [[ ! -e build/msipkg/PACKAGES.sha256 ]]; then tools/author-msi; fi

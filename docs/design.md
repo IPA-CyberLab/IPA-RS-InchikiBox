@@ -4463,3 +4463,11 @@ Kubernetes v1.38 向けに、通信モニターは 1 個の不変 [ConfigMap](ht
 ### UDP 統計の family 引数
 
 [追加の観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52954798387/job/163952965239) で `GetUdpStatisticsEx` と `GetUdpStatisticsEx2` は 0x10002、0x10017 を受け入れ、0xffffffff を 50 で拒否した。両関数では呼び出し側の DWORD を ADDRESS_FAMILY の幅に変換してから選択する。比較環境から取得するのは成功・失敗と自作バッファへの書込範囲まで。どちらの統計を返すかは、セッション内で異なる値の通信量を作って検査する。
+
+### 部品単位の導入要求と機能別容量
+
+2026-12-31。Windows Installer 5.0 の [MsiSetComponentState](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msisetcomponentstatew)、[MsiGetComponentState](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetcomponentstatew)、[MsiGetFeatureCost](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetfeaturecosta)、[FileCost](https://learn.microsoft.com/en-us/windows/win32/msi/filecost-action)、[File Costing](https://learn.microsoft.com/en-us/windows/win32/msi/file-costing) を参照した。公開番号 53・54・134・135 は [自作の照合結果](../tests/msiplanslots/observed.txt) に従った。
+
+`CostFinalize` 済みの新規導入で、ローカルへの配置と除外を部品単位で受け付ける。機能の選択、既存の導入状態、今回の部品の要求を分けた。機能を選び直した場合は関連する部品の要求を再計算し、導入レベルの再設定で全体を再計算する。費用計算時に条件が偽だった部品の有効化と、`InstallValidate` 以降の変更を拒否する。ソースからの実行は対象外。
+
+機能のみ、子孫を含む、親を含む各集合から部品の和集合を求め、[仮想ドライブ](../src/drive.h) の割当単位で各ファイルを切り上げて 512 バイト単位に換算する。導入先変更を反映するため、問い合わせ時点のパスで仮想ファイルの属性を確認する。既存ファイルの置換、別ボリューム、予約容量、移動・複製、ショートカット等の追加費用には対応しない。ファイル以外の資源やロールバック用の一時領域を含む総容量としては使えない。容量照会の結果によって仲介側の割当上限は変わらない。

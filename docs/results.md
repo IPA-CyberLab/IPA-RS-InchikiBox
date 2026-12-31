@@ -5291,3 +5291,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 [acda891a の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52954798387/job/163952965239) で `dibjoin` は 72 / 72 件、`dibgap` は 48 / 48 件、`dibedge` は 24 / 24 件、`udpfields` は 14 / 14 件が一致。`udpaf` では上位ビットを持つ family の 12 / 32 件に差が見つかったため、低位 16 ビットでの判定と、両アドレス種別で異なる入力・送信・待受数の照合を追加した。
 
 修正後の `tests/network-services` と `tests/install-target` は Linux x64 で通過した。`udpaf` の 32 件、`dibjoin` の 72 件を含む 6 組の出力を両 ISA 間で再照合し、Server 2025 の同じ x64 PE の出力とも全件一致した。[Windows 11 ARM64、英語版 25H2](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52949738948/job/163936159395) では `ipinit` の 2 件と `dibedge` の 24 件の一致を先行確認した。
+
+### 機能と部品を別に選択する試験
+
+2026-12-31。`tools/host x86_64 && tests/installer-components` が Linux x64 で成功。新規に生成する場合は `tools/msicost-probe --components` を 1 回。`tests/msicomponent/runtime.txt` の 17 組は手元の両 PE で一致したローカル期待値。Windows 上は未照合。状態の組は設定結果と、機能の要求・部品の導入状態・部品の要求を各 1 加算した桁、条件式の真偽を組み合わせた数値。容量の組は結果と出力バッファ値。
+
+さらに 2 種類の読み取り専用媒体 × 2 ISA × 2 ISA の読み手で検査。共有しない場合の子単独は 8 セクター、親の部品も使う場合は 16。親子を含む計算は両方 16 セクター。追加部品を除外したときの予定量は 8。選択を繰り返した後も各媒体は入力と同一。`tools/host aarch64` はクロスビルドのみ。`systems` 単体試験の欠番検査では新規に対応した 54 を有効な番号として照合し、未対応の 59 についてエラー 127 を確認した。

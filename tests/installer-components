@@ -1,0 +1,38 @@
+#!/bin/bash
+# Only database queries and requests in memory. For each CPU, read the
+# same PE in all three modes and both variants of the same two-file MSI.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/msicomponent && sha256sum -c --strict --quiet SHA256SUMS)
+work=$(mktemp -d)
+trap 'find "$work" -depth -delete' EXIT
+check() {
+    local result=$1
+    shift
+    timeout 15 build/inchiki "$@" </dev/null >"$work/result"
+    printf %s "$result" | cmp - "$work/result"
+}
+for cpu in x86_64 aarch64; do
+    check "$(cat tests/msicomponent/runtime.txt)" "tests/msicomponent/$cpu.exe"
+done
+for suite in msichoice msirank; do
+    option=--choice
+    # 512-byte sectors per local 4096-byte cluster. The child's
+    # own cost changes when it shares the parent's first file.
+    child=8
+    if [[ $suite == msirank ]]; then option=--shared-choices; child=16; fi
+    if [[ ! -f build/$suite/PACKAGES.sha256 ]]; then tools/author-msi "$option"; fi
+    cmp "tests/$suite/PACKAGES.sha256" "build/$suite/PACKAGES.sha256"
+    (cd "build/$suite" && sha256sum --strict --quiet -c PACKAGES.sha256)
+    for cpu in x86_64 aarch64; do
+        media="$work/$suite-$cpu.msi"
+        install -m400 "build/$suite/$cpu/Files.msi" "$media"
+        for reader in x86_64 aarch64; do
+            check "0,8/0,16/0,$child/0,16/0,8/0,16/0,8/0,16/0,16/0,8" \
+                --query-msi-media "$media" --args private "tests/msicomponent/$reader.exe"
+        done
+        cmp "$media" "build/$suite/$cpu/Files.msi"
+        echo "$suite media=$cpu both readers matched component selection and disk units"
+    done
+done

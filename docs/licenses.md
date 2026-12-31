@@ -1571,3 +1571,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。`src/msitarget.h`、`tests/msitarget`、`tests/msitargetdll`、`tests/install-target` は自作 MIT。既存の LLVM 18.1.3 で CRT なしの PE・DLL を生成。両 ISA で定義と実インポートの組を比較し、PE は 26 件、DLL は MSI のみ 5 件。エクスポートは自作の SelectFolder。既存の自作 MSI 作成器・サービス・CP932 変換を共用し、媒体内の DLL と実行時に明示した DLL を照合する。生成物は試験用で、各 SHA256SUMS と PACKAGES.sha256 で固定。公開番号は独自試験の整数値だけを使用。追加依存とランタイム配布条件の変更なし。
 
 同日。UDP の追加照合は既存の自作 `tests/udpstate/client.c` の変更に対して各 ISA の自作 PE を 1 回生成し、既存と同じ 17 インポートおよびハッシュを確認。試験用のみ。新規依存なし。
+
+2026-12-31。`src/msicomponent.h`、`src/msifeaturecost.h`、`tests/msicomponent` と `tests/installer-components` は本体の MIT。既存の自作 MSI を埋め込み、または検算して読み取り専用で渡す。LLVM 18.1.3 による両 ISA 各 1 個の PE は 25 件のインポートを定義と照合済み。参照 Windows では自己作成したデータベースを照会し、数値だけを出力する。新たな外部コード、依存、配布物の変更なし。

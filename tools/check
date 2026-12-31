@@ -206,6 +206,7 @@ timeout 60 tests/console-screen
 timeout 90 tests/installer-media
 timeout 90 tests/installer-cabinet
 timeout 130 tests/installer-choice
+timeout 80 tests/installer-components
 timeout 240 tests/installer-pick
 timeout 90 tests/install-cabinet
 timeout 90 tests/install-media

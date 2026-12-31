@@ -8,7 +8,7 @@ enum { ChoiceFeatures = 16, ChoiceComponents = 64 };
 typedef struct {
     unsigned threshold, removed, frozen;
     unsigned levels[ChoiceFeatures], path[ChoiceFeatures];
-    u64 eligible, absent;
+    u64 eligible, absent, direct;
 } MsiChoices;
 typedef struct {
     unsigned offset, key, length;
@@ -398,8 +398,8 @@ static int cost_state(MsiSession *s, MsiText key, int feature, int *installed, i
             }
             *installed = 2; // fresh package, INSTALLSTATE_ABSENT
             // Deselecting an uninstalled feature explicitly requests ABSENT.
-            // A component already absent has no work (INSTALLSTATE_UNKNOWN).
-            u64 removed = feature ? s->choices.removed : 0;
+            // Direct component requests are separate from feature selection.
+            u64 removed = feature ? s->choices.removed : s->choices.direct & s->choices.absent;
             *action = (choices & (1ull << i)) ? 3 : (removed & (1ull << i)) ? 2 : -1;
             return 1;
         }

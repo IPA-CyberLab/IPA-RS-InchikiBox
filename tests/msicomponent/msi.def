@@ -1,0 +1,16 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiOpenPackageW
+MsiOpenPackageExW
+MsiCloseHandle
+MsiSetPropertyW
+MsiDoActionW
+MsiGetFeatureStateW
+MsiGetComponentStateW
+MsiSetFeatureStateA
+MsiSetInstallLevel
+MsiSetComponentStateA
+MsiSetComponentStateW
+MsiEvaluateConditionW
+MsiGetFeatureCostA
+MsiGetFeatureCostW
