@@ -1573,3 +1573,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 同日。UDP の追加照合は既存の自作 `tests/udpstate/client.c` の変更に対して各 ISA の自作 PE を 1 回生成し、既存と同じ 17 インポートおよびハッシュを確認。試験用のみ。新規依存なし。
 
 2026-12-31。`src/msicomponent.h`、`src/msifeaturecost.h`、`tests/msicomponent` と `tests/installer-components` は本体の MIT。既存の自作 MSI を埋め込み、または検算して読み取り専用で渡す。LLVM 18.1.3 による両 ISA 各 1 個の PE は 25 件のインポートを定義と照合済み。参照 Windows では自己作成したデータベースを照会し、数値だけを出力する。新たな外部コード、依存、配布物の変更なし。
+
+2026-12-31。部品選択の試験 `tests/msipartdll` と再照会用 `tests/msisplit` は本体の MIT。自作 C と定義から LLVM 18.1.3 で各 ISA の DLL と PE を各 1 個生成。DLL は 7 インポートと公開関数 SelectNotes、照会用 PE は 8 インポートを確認。既存の自作サービスとこの DLL を自作ツールで 3 条件の媒体に格納し、計 6 個のハッシュを固定した。生成 MSI は試験用で配布に含めない。外部依存の変更なし。

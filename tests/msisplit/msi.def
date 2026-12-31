@@ -1,0 +1,6 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiEnumProductsW
+MsiQueryFeatureStateW
+MsiQueryComponentStateW
+MsiGetComponentPathW

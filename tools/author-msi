@@ -241,11 +241,12 @@ elif [[ $# == 1 && $1 == --shortcuts ]]; then
     flags=(-DWITH_CABINET -DSERVICE_CABINET -DCOST_PHASE -DQUIET_SCRIPT -DREGISTER_PRODUCT
            -DCLIENT_LINKS -DSHORTCUT_FILES)
     (cd tests/services && sha256sum --strict --quiet -c SHA256SUMS)
-elif [[ $# == 1 && ($1 == --selection-dll || $1 == --target-dll) ]]; then
+elif [[ $# == 1 && ($1 == --selection-dll || $1 == --target-dll || $1 == --component-dll) ]]; then
     suite=msiselectdll
     flags=(-DWITH_CABINET -DSERVICE_CABINET -DCOST_PHASE -DQUIET_SCRIPT -DREGISTER_PRODUCT
            -DCLIENT_LINKS -DFRESH_FOLDERS -DCOST_CHOICES -DSELECTED_CLIENT -DCHOICE_DLL)
     if [[ $1 == --target-dll ]]; then suite=msitargetdll; flags+=(-DTARGET_DLL); fi
+    if [[ $1 == --component-dll ]]; then suite=msipartdll; flags+=(-DCOMPONENT_DLL); fi
     for d in tests/services tests/"$suite"; do (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS); done
 elif [[ $# == 1 && $1 == --feature-bits ]]; then
     suite=msipooltext
@@ -320,14 +321,14 @@ for arch in x86_64 aarch64;do
     out=build/$suite/$arch
     mkdir -p "$out"
     [[ ! -e "$out/Files.msi" ]]
-    if [[ $suite == msiselectdll || $suite == msitargetdll ]]; then
+    if [[ $suite == msiselectdll || $suite == msitargetdll || $suite == msipartdll ]]; then
         build/$suite/author "$arch" <"tests/services/$arch/job.exe" \
             3<"tests/$suite/$arch/Actions.dll" >"$out/Files.msi"
         if [[ $suite == msitargetdll ]]; then continue; fi
         for action in RemoveFiles RemoveFolders; do
             [[ ! -e $out/$action.msi ]]
             build/$suite/author "$arch" "$action" <"tests/services/$arch/job.exe" \
-                3<"tests/msiselectdll/$arch/Actions.dll" >"$out/$action.msi"
+                3<"tests/$suite/$arch/Actions.dll" >"$out/$action.msi"
         done
     elif [[ $suite == msicoupled || $suite == msicachestart ]]; then
         cat "tests/fullsvc/$arch/job.exe" "tests/pagedimage/$arch/job.exe" "tests/msidll/$arch/Actions.dll" |
@@ -385,7 +386,7 @@ for arch in x86_64 aarch64;do
         build/$suite/author "$arch" >"$out/Files.msi"
     fi
 done
-if [[ $suite == msiselectdll ]]; then
+if [[ $suite == msiselectdll || $suite == msipartdll ]]; then
     (cd build/$suite && sha256sum */{Files,RemoveFiles,RemoveFolders}.msi >PACKAGES.sha256)
     cmp tests/$suite/PACKAGES.sha256 build/$suite/PACKAGES.sha256
     exit 0

@@ -5297,3 +5297,16 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 2026-12-31。`tools/host x86_64 && tests/installer-components` が Linux x64 で成功。新規に生成する場合は `tools/msicost-probe --components` を 1 回。`tests/msicomponent/runtime.txt` の 17 組は手元の両 PE で一致したローカル期待値。Windows 上は未照合。状態の組は設定結果と、機能の要求・部品の導入状態・部品の要求を各 1 加算した桁、条件式の真偽を組み合わせた数値。容量の組は結果と出力バッファ値。
 
 さらに 2 種類の読み取り専用媒体 × 2 ISA × 2 ISA の読み手で検査。共有しない場合の子単独は 8 セクター、親の部品も使う場合は 16。親子を含む計算は両方 16 セクター。追加部品を除外したときの予定量は 8。選択を繰り返した後も各媒体は入力と同一。`tools/host aarch64` はクロスビルドのみ。`systems` 単体試験の欠番検査では新規に対応した 54 を有効な番号として照合し、未対応の 59 についてエラー 127 を確認した。
+
+### 導入対象の機能と部品を別々に指定
+
+2026-12-31。`tools/host && tests/install-target --components`。手元の Linux x86-64、外部通信禁止、両 ISA の自作 PE。試験 DLL が `Extras` と、その配下の `Addendum` に異なる要求を出した。保存後のボリュームを x64 と ARM64 の両方の PE から読み取った結果は以下のとおり。
+
+|DLL の選択|Extras の登録状態|Addendum の照会|キーの場所|実ファイル|列挙部品数|
+|---|---:|---:|---|---|---:|
+|機能を選び部品を除外|3|1607|不明 (-1)|エラー 2|2|
+|機能を選ばず部品を導入|2|3|`C:\Inchiki\GuestApp\Note.txt`|11 バイト、原文と同じ SHA-256|3|
+
+4 回の新規導入でサービス PE とキャッシュ MSI の内容も照合し、別 ISA から起動状態 4 と停止状態 1 を確認した。DLL がキャンセルした 4 回は 1602。除外した部品に削除対象がある `RemoveFiles` と `RemoveFolders` の計 4 回は各処理で 50。8 回とも保存前後のボリュームの SHA-256 は同一だった。修正前の部品除外時は対象のない `RemoveShortcuts` で 50 となっていた。この組合せの Windows 実機試験は未実施。
+
+別途 [94664ecb の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52957152596/job/163960833415) で `msitarget` の 5 組が `0,31/0,31/0,31/267,31/0,31` となり、導入先・子・プロパティ・書式展開・読み込み元の照合結果が一致。UDP 46 組と部分描画 120 組も一致した。[Windows 11 ARM64 の別計測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52951662404/job/163942559434) は `udpfields` 14 組と `dibgap` 48 組が 94664ecb の期待値と一致した。

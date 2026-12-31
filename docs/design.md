@@ -4471,3 +4471,9 @@ Kubernetes v1.38 向けに、通信モニターは 1 個の不変 [ConfigMap](ht
 `CostFinalize` 済みの新規導入で、ローカルへの配置と除外を部品単位で受け付ける。機能の選択、既存の導入状態、今回の部品の要求を分けた。機能を選び直した場合は関連する部品の要求を再計算し、導入レベルの再設定で全体を再計算する。費用計算時に条件が偽だった部品の有効化と、`InstallValidate` 以降の変更を拒否する。ソースからの実行は対象外。
 
 機能のみ、子孫を含む、親を含む各集合から部品の和集合を求め、[仮想ドライブ](../src/drive.h) の割当単位で各ファイルを切り上げて 512 バイト単位に換算する。導入先変更を反映するため、問い合わせ時点のパスで仮想ファイルの属性を確認する。既存ファイルの置換、別ボリューム、予約容量、移動・複製、ショートカット等の追加費用には対応しない。ファイル以外の資源やロールバック用の一時領域を含む総容量としては使えない。容量照会の結果によって仲介側の割当上限は変わらない。
+
+### 部品の除外と関連する削除処理
+
+2026-12-31。Windows Installer 5.0 の [RemoveShortcuts](https://learn.microsoft.com/en-us/windows/win32/msi/removeshortcuts-action)、[RemoveFile 表](https://learn.microsoft.com/en-us/windows/win32/msi/removefile-table)、[RemoveFolders](https://learn.microsoft.com/en-us/windows/win32/msi/removefolders-action) に従い、関連する部品と資源を照らし合わせる。登録製品のない新規ボリュームに限り、個別に除外された未導入の部品がある場合にも、それと無関係な処理は進められる。除外した部品に紐付くファイルの削除指定やフォルダーの削除はエラー 50 で中止し、削除権限を与えない。
+
+自作の即時 DLL が機能と部品に別々の要求を出す。再読込時に [機能](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiqueryfeaturestatew)、[機械単位の部品登録](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiquerycomponentstatew)、[キーパス](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetcomponentpathw) を別々に照会する。選択の矛盾を Windows が導入時にどう調整するかは、比較用のクリーンな環境での確認が残る。

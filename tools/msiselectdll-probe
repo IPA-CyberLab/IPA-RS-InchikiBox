@@ -3,7 +3,8 @@ set -euo pipefail
 source tools/workspace-env
 suite=msiselectdll
 if [[ $# == 1 && $1 == --targets ]]; then suite=msitargetdll
-elif (($#)); then echo 'usage: tools/msiselectdll-probe [--targets]' >&2; exit 2; fi
+elif [[ $# == 1 && $1 == --components ]]; then suite=msipartdll
+elif (($#)); then echo 'usage: tools/msiselectdll-probe [--targets|--components]' >&2; exit 2; fi
 tools/toolchain
 for arch in x86_64 aarch64; do
     out=build/$suite/$arch
