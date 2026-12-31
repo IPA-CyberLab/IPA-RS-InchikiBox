@@ -5612,3 +5612,14 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - [91aa6f81 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53022655401/job/164179396612)（26100.34034）で `editascii` の 95 文字の送りが一致。奇数幅の 18 文字で中央の直前の座標が異なり、丸めを修正して観測値に一致した。
 - [40b80985 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53024577006/job/164185794675) と [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53024577006/job/164185794757)（25H2、26200.10251）で `keylabels` の 72 件が両者間で一致、終了 0。3 件の差を反映した。両ジョブとも続く旧 `keycaps` は出力先の検査で終了 3、詳細未確定。新版では正の容量での戻り値、エラー、先頭・末尾の値と F13～F24 の戻り値を記録する。容量ゼロを含む書き込み範囲の自己検査は `keyround` に残した。
 - 手元で `tests/key-input`、`tests/caret-screen`、`tests/ime-query`、`tests/multiline-edit`、`tests/common-dialog`、`tests/owned-document`、`tests/japanese` が通った。参照値は最新日本語版 Windows 11 では未検証。
+
+### 日本語入力を複数のウィンドウで使う
+
+手元の Linux x86-64 で `tools/host x86_64 && tests/ime-query` を実行。x64 と ARM64 は共にインタープリターを使用した。`tools/host aarch64` はクロスビルドのみ。
+
+- `imlinks` は親、子 2 個、孫、途中で追加した子の関係を 39 項目で記録。両 ISA で一致した。Windows 側は `tests/reference.ps1` で独立に採取する。英語版で IME コンテキストを作れない場合は有無の 2 項目だけを記録して区別する。日本語版の値は未検証。
+- `imcontexts` は「字」と「文」を別の欄で同時に変換し、一方を取り消した後の他方の内容、変換位置、変換モード、通知先と順序を照合。取得途中の再関連付け、破棄後の識別子、参照の上限、別スレッドの拒否、子孫の一括変更の取り消しも確認した。
+- `imroutes` の初版は固定デスクトップに 80×44 のウィンドウを指定して終了 3。自作アプリの寸法を既定の 160×96 に直した。1 台のデスクトップで同時にキー入力を送り、最初の欄の未確定の N をフォーカス移動で取り消し、次の欄に直接入力してからカタカナ変換を有効化。最終値「かあ」と「bカ」を両プロセスが検査する。左右を入れ替えて各 12 回、計 24 回通過。画面の画素は別途 `impaint` で検証した。
+- `tests/caret-screen`、`tests/key-input`、`tests/focus-queues`、`tests/notepad`、`tests/multiline-edit`、`tests/mouse-activation`、`tests/common-dialog`、`tests/owned-document`、`tests/clipboard-formats`、`tests/japanese`、`tests/large-image` も通過。
+
+旧 `91aa6f81` を手元で大型 PE 試験の次から再開すると `tests/runtime-libs` でも領域確保が失敗（終了 255）。`8aa148a1` の別作業ツリーと入力関連付けの変更後の双方で `tests/runtime-libs`、`tests/delay-imports`、`tests/process-libs`、`tests/large-image` が通った。`8aa148a1` の Linux 両 ISA と Windows 接続用アーカイブ、通常・試験用 OCI のハッシュを照合。`tests/traffic-sessions`、`tests/pod-traffic`、`tests/pod-traffic --rdp` で 2 セッションの独立したカウンター、再接続と他方のコード・領域の拒否を確認した。実機 Kubernetes は未検証。

@@ -424,8 +424,7 @@ static void clear_popup(void) {
     release_app_bar();
     clipboard_window_gone();
     cancel_messages(window.hwnd);
-    window.ime_refs = 0;
-    memset(&ime, 0, sizeof ime);
+    release_ime(&window);
     release_drawing(&window);
     window.shown = window.dc.id = window.destroying = 0;
     forget_window();

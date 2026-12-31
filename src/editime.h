@@ -1,13 +1,14 @@
 // Keep all IME drawing inside the EDIT's own clipped device context.
 // Placement is relative to the control, including after the parent moves.
 static void paint_edit_composition(GuestWindow *c, EditPosition origin) {
-    const KanaPhrase *p = &ime.composition;
+    const ImeState *ic = ime_for_window(c);
+    const KanaPhrase *p = &ic->composition;
     unsigned n = p->to[p->count];
     int x = origin.x, y = origin.y;
-    if (ime.form.style == ImeRect) {
-        if (y + 16 > ime.form.bottom)
+    if (ic->form.style == ImeRect) {
+        if (y + 16 > ic->form.bottom)
             return;
-        while (n && x + (int)edit_ime_width(c, n) > ime.form.right)
+        while (n && x + (int)edit_ime_width(c, n) > ic->form.right)
             n--;
     }
     int width = edit_ime_width(c, n);
@@ -15,16 +16,17 @@ static void paint_edit_composition(GuestWindow *c, EditPosition origin) {
         return;
     control_fill(c, x, y, width, 16, 0xffffff);
     edit_run(c, p->text, n, x, y, 0x865415, 0);
-    if (ime.form.style != ImeRect || y + 16 < ime.form.bottom)
+    if (ic->form.style != ImeRect || y + 16 < ic->form.bottom)
         control_fill(c, x, y + 16, width, 1, 0x865415);
-    int cx = x + (int)edit_ime_width(c, edit_ime_cursor());
-    if (draw_edit_caret(c) && (ime.form.style != ImeRect || cx < ime.form.right))
+    int cx = x + (int)edit_ime_width(c, edit_ime_cursor(c));
+    if (draw_edit_caret(c) && (ic->form.style != ImeRect || cx < ic->form.right))
         control_fill(c, cx, y, 1, 16, 0x802400);
 }
 static void paint_edit_choices(GuestWindow *c, EditPosition caret) {
-    const ImeForm *f = &ime.candidate;
+    const ImeState *ic = ime_for_window(c);
+    const ImeForm *f = &ic->candidate;
     KanaCandidates list;
-    kana_candidates(&ime.composition, &list);
+    kana_candidates(&ic->composition, &list);
     int w = c->box.w, h = c->box.h;
     int width = 0, height = 2 + 18 * list.count;
     if (!list.count || height > h)
@@ -63,11 +65,12 @@ static void paint_edit_choices(GuestWindow *c, EditPosition caret) {
     }
 }
 static void paint_edit_ime(GuestWindow *c) {
+    const ImeState *ic = ime_for_window(c);
     if (!edit_composing(c))
         return;
     EditLine *e = edit_line(c);
     EditPosition p;
-    if (ime.form.style) {
+    if (ic->form.style) {
         p = edit_ime_origin(c);
         paint_edit_composition(c, p);
     } else if (c->style & EMulti) {
@@ -76,8 +79,8 @@ static void paint_edit_ime(GuestWindow *c) {
     } else
         p = edit_position_in_line(c, e->first);
     // Never draw candidate text on top of a password field.
-    if (ime.visible && !e->password) {
-        p.x += edit_ime_width(c, ime.composition.to[ime.composition.target]);
+    if (ic->visible && !e->password) {
+        p.x += edit_ime_width(c, ic->composition.to[ic->composition.target]);
         paint_edit_choices(c, p);
     }
 }

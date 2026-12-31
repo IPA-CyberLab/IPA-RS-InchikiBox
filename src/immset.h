@@ -31,14 +31,17 @@ static int ime_field(u16 *out, unsigned *units, u64 address, unsigned bytes, int
     return count != 0 || error(87);
 }
 #include "immclauses.h"
-static u32 ime_set_string(const u64 *a, int ansi) {
-    if (!ime.open || !ime.mode)
+static u32 ime_set_string(ImeState *ic, const u64 *a, int ansi) {
+    u64 target = ime_window(ic);
+    if (!target)
+        return error(1400);
+    if (!ic->open || !ic->mode)
         return error(50);
     switch ((u32)a[1]) {
     case CompAttributes | ReadAttributesIme:
-        return ime_set_attributes(a, ansi);
+        return ime_set_attributes(ic, a, ansi);
     case CompClauses | ReadClauses:
-        return ime_set_boundaries(a, ansi);
+        return ime_set_boundaries(ic, a, ansi);
     case CompString | ReadString:
         break;
     default:
@@ -61,15 +64,16 @@ static u32 ime_set_string(const u64 *a, int ansi) {
     next.count = 1;
     next.from[1] = read;
     next.to[1] = text;
-    if (!ime_room(1 + !ime.raw + ime.visible))
+    if (!ime_room(1 + !ic->raw + ic->visible))
         return 0;
-    KanaPhrase old = ime.composition;
-    if (!ime.raw)
-        post(ime_window(), ImeStart, 0, 0);
-    ime.composition = next;
-    ime.prefix = ime.raw = read;
-    ime.variant = 0;
-    ime.result_window = 0;
-    memset(&ime.result, 0, sizeof ime.result);
-    return ime_update(&old);
+    ic->target = target;
+    KanaPhrase old = ic->composition;
+    if (!ic->raw)
+        post(ime_window(ic), ImeStart, 0, 0);
+    ic->composition = next;
+    ic->prefix = ic->raw = read;
+    ic->variant = 0;
+    ic->result_window = 0;
+    memset(&ic->result, 0, sizeof ic->result);
+    return ime_update(ic, &old);
 }

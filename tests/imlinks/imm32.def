@@ -1,0 +1,8 @@
+LIBRARY IMM32.dll
+EXPORTS
+ImmCreateContext
+ImmDestroyContext
+ImmAssociateContext
+ImmAssociateContextEx
+ImmGetContext
+ImmReleaseContext

@@ -17,8 +17,16 @@ static void move_focus(u64 hwnd) {
         return;
     if (hwnd && !local_window(hwnd))
         return;
-    if (hwnd && ime.raw && ime_window() != hwnd && !ime_end(0))
-        fail("IME focus change queue full", hwnd);
+    if (hwnd) {
+        // An application can supply a composition for a nonfocused HWND.
+        // Do not redirect it to the new target, even when both share an HIMC.
+        for (unsigned slot = 0; slot <= ImeLimit; ++slot) {
+            ImeState *ic = ime_slot(window.owner, slot);
+            if (ic->raw && ic->owner == window.owner && ic->target != hwnd &&
+                !held_message(ic->target) && !ime_end(ic, 0))
+                fail("IME focus change queue full", hwnd);
+        }
+    }
     window.focused = hwnd;
     publish_focus();
     GuestWindow *old = local_window(previous);

@@ -34,8 +34,8 @@ static int ime_attribute_target(const KanaPhrase *p, int reading, int ansi, u64 
     *selected = target;
     return 1;
 }
-static int ime_set_attributes(const u64 *a, int ansi) {
-    KanaPhrase *p = &ime.composition;
+static int ime_set_attributes(ImeState *ic, const u64 *a, int ansi) {
+    KanaPhrase *p = &ic->composition;
     if (!p->count || (!a[2] && !a[4]) || (!a[2] && (u32)a[3]) || (!a[4] && (u32)a[5]))
         return error(87);
     unsigned text = 0, read = 0;
@@ -48,15 +48,15 @@ static int ime_set_attributes(const u64 *a, int ansi) {
     unsigned selected = a[2] ? text : read;
     if (selected == (p->converted ? p->target + 1 : p->input_target))
         return 1;
-    if (!ime_room(1 + ime.visible))
+    if (!ime_room(1 + ic->visible))
         return 0;
     if (p->converted)
         p->target = selected - 1;
     else
         p->input_target = selected;
-    if (ime.visible)
-        ime_notice(ChangedChoices);
-    return post(ime_window(), ImeComposition, 0,
+    if (ic->visible)
+        ime_notice(ic, ChangedChoices);
+    return post(ime_window(ic), ImeComposition, 0,
                 CompAttributes | ReadAttributesIme | CursorPosition);
 }
 // Match an array of DWORD offsets against a complete snapshot. The
@@ -89,8 +89,8 @@ static int ime_boundary(const KanaPhrase *p, int reading, int ansi, u64 address,
     }
     return 1;
 }
-static int ime_set_boundaries(const u64 *a, int ansi) {
-    const KanaPhrase *p = &ime.composition;
+static int ime_set_boundaries(ImeState *ic, const u64 *a, int ansi) {
+    const KanaPhrase *p = &ic->composition;
     if (!p->converted)
         return error(50);
     if ((!a[2] && !a[4]) || (!a[2] && (u32)a[3]) || (!a[4] && (u32)a[5]))
@@ -130,6 +130,6 @@ static int ime_set_boundaries(const u64 *a, int ansi) {
     if (!ime_room(2))
         return 0;
     KanaPhrase old = *p;
-    ime.composition = next;
-    return ime_update(&old);
+    ic->composition = next;
+    return ime_update(ic, &old);
 }

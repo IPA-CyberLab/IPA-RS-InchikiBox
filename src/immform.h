@@ -52,14 +52,14 @@ static int ime_valid_form(const ImeForm *f, int candidate) {
     }
     return 1;
 }
-static u32 ime_form(unsigned id, const u64 *a) {
+static u32 ime_form(ImeState *ic, unsigned id, const u64 *a) {
     int candidate = id == ApiImmGetCandidateWindow || id == ApiImmSetCandidateWindow;
     int get = id == ApiImmGetCandidateWindow || id == ApiImmGetCompositionWindow;
     u64 address = a[1 + (candidate && get)];
     if (!address)
         return error(87);
     unsigned size = candidate ? 32 : 28;
-    ImeForm *form = candidate ? &ime.candidate : &ime.form;
+    ImeForm *form = candidate ? &ic->candidate : &ic->form;
     if (candidate) {
         u32 index = get ? a[1] : load(address, 4);
         if (index)
@@ -81,8 +81,9 @@ static u32 ime_form(unsigned id, const u64 *a) {
     ImeForm next = {decode(p, 4),           (int)decode(p + 4, 4),  (int)decode(p + 8, 4),
                     (int)decode(p + 12, 4), (int)decode(p + 16, 4), (int)decode(p + 20, 4),
                     (int)decode(p + 24, 4)};
-    if (!ime_valid_form(&next, candidate) || !ime_room(1))
+    if (!ime_valid_form(&next, candidate) || (ime_window(ic) && !ime_room(1)))
         return 0;
     *form = next;
-    return post(ime_window(), ImeNotify, candidate ? 9 : 11, candidate);
+    u64 hwnd = ime_window(ic);
+    return !hwnd || post(hwnd, ImeNotify, candidate ? 9 : 11, candidate);
 }

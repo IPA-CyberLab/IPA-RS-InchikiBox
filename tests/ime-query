@@ -2,12 +2,16 @@
 set -euo pipefail
 tools/preflight build/inchiki
 (cd fonts && sha256sum --strict --quiet -c SHA256SUMS)
-for p in reading imwrite imappend imlimit imcharacter imansi imclause imfull imform impaint; do
+for p in imlinks imcontexts imroutes reading imwrite imappend imlimit imcharacter imansi imclause imfull imform impaint; do
     (cd tests/"$p" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 # Type the same romaji phrase, change the first and last clauses, commit.
 # Switch to katakana, commit A, then cancel an incomplete reading.
 for first in x86_64 aarch64; do
+    timeout 10 build/inchiki "tests/imlinks/$first.exe" </dev/null |
+        cmp - <(printf '%s' "$(cat tests/imlinks/runtime.txt)")
+    timeout 12 build/inchiki "tests/imcontexts/$first.exe" </dev/null
+    echo "$first: input context sharing, detachment, live references and separate compositions passed"
     timeout 10 build/inchiki --keyboard 106 --font fonts/IB16.ibf "tests/imwrite/$first.exe" </dev/null
     timeout 10 build/inchiki "tests/imlimit/$first.exe" </dev/null
     timeout 10 build/inchiki "tests/imansi/$first.exe" </dev/null
@@ -23,6 +27,13 @@ for first in x86_64 aarch64; do
     timeout 15 build/inchiki --font fonts/IB16.ibf --workspace-rows "tests/impaint/$first.exe" \
         "tests/impaint/$other.exe" </dev/null >/dev/null
     echo "$first + $other EDIT composition position, candidate movement, selection, exclusion and commit passed"
+    # KA, commit, begin N, switch focus, plain B, attach the second
+    # context, KA, commit, switch back, A, commit. F2..F5 check the EDITs.
+    for k in K A $'\r' N q B r K A $'\r' s A $'\r' t; do
+        printf '\000%s\001%s' "$k" "$k"
+    done | timeout 15 build/inchiki --font fonts/IB16.ibf --desktop "tests/imroutes/$first.exe" \
+        "tests/imroutes/$other.exe" >/dev/null
+    echo "$first + $other: focus cancellation, detached ASCII, hiragana and katakana passed"
     for k in K Y O U H A T E N K I ' ' q "'" "'" r $'\r' s A $'\r' t N $'\033' x; do
         printf '\000%s\001%s' "$k" "$k"
     done | timeout 8 build/inchiki --desktop "tests/reading/$first.exe" "tests/reading/$other.exe" >build/ime-$first.out

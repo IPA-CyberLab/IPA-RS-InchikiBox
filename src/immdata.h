@@ -15,20 +15,20 @@ static unsigned ime_bytes(const u16 *s, unsigned n, int ansi, u8 *out) {
     }
     return size;
 }
-static u32 ime_data(const u64 *a, int ansi) {
+static u32 ime_data(ImeState *ic, const u64 *a, int ansi) {
     unsigned field = a[1], capacity = a[3];
     int result = field == ResultRead || field == ResultReadClauses || field == ResultString ||
                  field == ResultClauses;
     int raw = field == ReadString || field == ReadAttributesIme || field == ReadClauses ||
               field == ResultRead || field == ResultReadClauses;
-    const KanaPhrase *p = result ? &ime.result : &ime.composition;
+    const KanaPhrase *p = result ? &ic->result : &ic->composition;
     const u16 *text = raw ? p->reading : p->text;
     const u8 *offsets = raw ? p->from : p->to;
     unsigned total = offsets[p->count];
     u8 data[(KanaLimit + 1) * 4];
     if (field == CursorPosition || field == DeltaStart) {
         unsigned caret = p->converted ? offsets[p->target + 1] : total;
-        unsigned pos = field == DeltaStart ? ime.delta : caret;
+        unsigned pos = field == DeltaStart ? ic->delta : caret;
         return ansi ? ime_bytes(text, pos, 1, data) : pos;
     }
     if (!total)
@@ -82,18 +82,18 @@ static u32 ime_data(const u64 *a, int ansi) {
 }
 // One visible list for the targeted clause. All offsets are measured in
 // bytes from dwSize, including in the W form. Strings include a final NUL.
-static unsigned ime_list(const u64 *a, int ansi, int count_only) {
+static unsigned ime_list(ImeState *ic, const u64 *a, int ansi, int count_only) {
     if (count_only && !a[1])
         return error(87);
     if (!count_only && (u32)a[1])
         return error(87);
-    if (!ime.visible) {
+    if (!ic->visible) {
         if (count_only)
             save(a[1], 4, 0);
         return 0;
     }
     KanaCandidates list;
-    kana_candidates(&ime.composition, &list);
+    kana_candidates(&ic->composition, &list);
     if (!list.count)
         fail("empty visible candidate list", 0);
     u8 data[24 + KanaAlternatives * (4 + 2 * (KanaLimit + 1))] = {0};

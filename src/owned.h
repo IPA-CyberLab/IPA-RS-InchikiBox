@@ -10,7 +10,6 @@ static struct {
     WindowMenu menu;
     MenuLabels bar;
     __typeof__(dialog_state) dialog;
-    __typeof__(ime) language;
     unsigned count;
     u8 order[ChildLimit];
 } owner_context;
@@ -47,7 +46,8 @@ static int begin_owned(u64 owner, int init_dialog) {
     owner_context.focus = window.focused;
     owner_context.activate = window.active;
     owner_context.enable = !window.disabled;
-    int defer = init_dialog && window.active && !ime.raw && !window.klass->kind;
+    ImeState *ic = ime_for_window(local_window(window.focused));
+    int defer = init_dialog && window.active && !(ic && ic->raw) && !window.klass->kind;
     if (owner_context.enable)
         enable_root(owner, 0, defer);
     if (owner == window.hwnd && window.disabled && !defer)
@@ -95,7 +95,6 @@ static int begin_owned(u64 owner, int init_dialog) {
     initial_owner = defer ? &owner_context.root : 0;
     refresh_controls = 0;
     owner_context.dialog = dialog_state;
-    owner_context.language = ime;
     owner_context.menu = window_menu;
     owner_context.bar = current_bar;
     owner_context.clipboard = clip_window;
@@ -106,7 +105,6 @@ static int begin_owned(u64 owner, int init_dialog) {
     modal_owner = owner;
     memset(&window, 0, sizeof window);
     memset(&dialog_state, 0, sizeof dialog_state);
-    memset(&ime, 0, sizeof ime);
     memset(&window_menu, 0, sizeof window_menu);
     memset(&current_bar, 0, sizeof current_bar);
     clip_window = 0;
@@ -130,7 +128,6 @@ static void finish_owned(u64 owner) {
         queues[running].caret_y = queue_caret.y;
     }
     dialog_state = owner_context.dialog;
-    ime = owner_context.language;
     window_menu = owner_context.menu;
     current_bar = owner_context.bar;
     clip_window = owner_context.clipboard;

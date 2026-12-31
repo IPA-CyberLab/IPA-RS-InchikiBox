@@ -108,38 +108,43 @@ static EditPosition edit_position_in_line(GuestWindow *c, unsigned at) {
     return (EditPosition){x, edit_single_area(c).y};
 }
 static int edit_composing(GuestWindow *c) {
-    return window.focused == c->hwnd && ime.raw && ime_window() == c->hwnd;
+    const ImeState *ic = ime_for_window(c);
+    return window.focused == c->hwnd && ic && ic->raw && ime_window(ic) == c->hwnd;
 }
 static unsigned edit_ime_width(GuestWindow *c, unsigned n) {
+    const ImeState *ic = ime_for_window(c);
     EditLine *e = edit_line(c);
-    return c->style & EMulti ? edit_advance(&e->tabs, ime.composition.text, n, 0)
-                             : edit_width(ime.composition.text, n, e->password, ~0u);
+    return c->style & EMulti ? edit_advance(&e->tabs, ic->composition.text, n, 0)
+                             : edit_width(ic->composition.text, n, e->password, ~0u);
 }
 static EditPosition edit_ime_origin(GuestWindow *c) {
-    const ImeForm *f = &ime.form;
+    const ImeState *ic = ime_for_window(c);
+    const ImeForm *f = &ic->form;
     if (f->style == ImeRect)
         return (EditPosition){f->left, f->top};
     if (f->style == ImeForce)
         return (EditPosition){f->x, f->y};
-    int width = edit_ime_width(c, ime.composition.to[ime.composition.count]);
+    int width = edit_ime_width(c, ic->composition.to[ic->composition.count]);
     int w = c->box.w, h = c->box.h;
     return (EditPosition){edit_clamp(f->x, 0, w > width ? w - width : 0),
                           edit_clamp(f->y, 0, h > 16 ? h - 16 : 0)};
 }
-static unsigned edit_ime_cursor(void) {
-    const KanaPhrase *p = &ime.composition;
+static unsigned edit_ime_cursor(GuestWindow *c) {
+    const ImeState *ic = ime_for_window(c);
+    const KanaPhrase *p = &ic->composition;
     return p->to[p->converted ? p->target + 1 : p->count];
 }
 // Derive the queue position with the same font, margins and scroll as
 // EM_POSFROMCHAR. The insertion point can also follow the final glyph.
 static void sync_edit_caret(GuestWindow *c, int claim) {
+    const ImeState *ic = ime_for_window(c);
     if (!claim && (!queue_caret.control || queue_caret.hwnd != c->hwnd))
         return;
     if (!font_data || (desktop && !workspace) || window.focused != c->hwnd || c->owner != running ||
         c->destroying || owner_handoff)
         return;
     EditLine *e = edit_line(c);
-    int composing = ime.raw && ime_window() == c->hwnd;
+    int composing = edit_composing(c);
     unsigned at = composing ? e->first : e->caret;
     EditPosition p;
     if (c->style & EMulti) {
@@ -150,9 +155,9 @@ static void sync_edit_caret(GuestWindow *c, int claim) {
         p = edit_position_in_line(c, at);
     }
     if (composing) {
-        if (ime.form.style)
+        if (ic->form.style)
             p = edit_ime_origin(c);
-        p.x += edit_ime_width(c, edit_ime_cursor());
+        p.x += edit_ime_width(c, edit_ime_cursor(c));
     }
     QueueCaret next =
         claim ? (QueueCaret){.hwnd = c->hwnd, .width = 1, .height = 16, .control = 1} : queue_caret;
@@ -247,6 +252,7 @@ static int edit_run(GuestWindow *c, const u16 *s, unsigned n, int x, int y, unsi
 #include "editrowpaint.h"
 #include "editime.h"
 static void paint_edit(GuestWindow *c) {
+    const ImeState *ic = ime_for_window(c);
     EditLine *e = edit_line(c);
     const EditVersion *v = edit_version(e);
     unsigned w = c->box.w, h = c->box.h;
@@ -267,9 +273,9 @@ static void paint_edit(GuestWindow *c) {
     x = edit_run(c, v->value + e->origin, first - e->origin, x, y, color, 0);
     int caret = x;
     int selected = focus || (c->style & EKeepSelection);
-    if (edit_composing(c) && !ime.form.style) {
+    if (edit_composing(c) && !ic->form.style) {
         int left = x;
-        x = edit_run(c, ime.composition.text, ime.composition.to[ime.composition.count], x, y,
+        x = edit_run(c, ic->composition.text, ic->composition.to[ic->composition.count], x, y,
                      0x865415, 0);
         control_fill(c, left, y + 16, x - left, 1, 0x865415);
         caret = x;
@@ -281,7 +287,7 @@ static void paint_edit(GuestWindow *c) {
     }
     edit_run(c, v->value + last, v->length - last, x, y, color, 0);
     if (focus && e->first == e->last && draw_edit_caret(c) &&
-        !(edit_composing(c) && ime.form.style)) {
+        !(edit_composing(c) && ic->form.style)) {
         int cx = queue_caret.control ? queue_caret.x : caret;
         int cy = queue_caret.control ? queue_caret.y : y;
         if (cx >= 0 && cx < (int)w && cy >= 0 && cy < (int)h)

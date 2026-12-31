@@ -4750,3 +4750,10 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 ### EDIT とキー名の比較範囲
 
 単一行 EDIT で境界の座標を文字の前後に振り分けるときは、文字送りの半分を切り上げる。これは [EM_CHARFROMPOS](https://learn.microsoft.com/en-us/windows/win32/controls/em-charfrompos)（2022-11-19 版）が指定しない丸め方を英語版の実測で補ったもの。キー名と仮想キーの変換も区別する。F13～F24 のスキャンコードから仮想キーへの変換は残す。101 配列で F13、F23、F24 に名前が返らなかったため、当面はこの範囲の表示名を未対応とする。他の 9 キー、106 配列や日本語版での挙動は個別に確認する。
+
+### ウィンドウと日本語入力の関連付け
+
+- Microsoft Learn [Input Context](https://learn.microsoft.com/en-us/windows/win32/intl/input-context)（2021-01-07 版）、[ImmCreateContext](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immcreatecontext)、[ImmAssociateContext](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immassociatecontext)、[ImmDestroyContext](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immdestroycontext)、[ImmReleaseContext](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immreleasecontext)（2024-02-22 版）、[ImmGetContext](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immgetcontext) と [ImmAssociateContextEx](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immassociatecontextex)（2022-08-09 版）に基づく。フラグの数値は [Windows SDK 公開定義 b07213e2](https://github.com/microsoft/win32metadata/blob/b07213e28bcc48221c155024f9c5e0e1a92c6497/generation/WinSDK/RecompiledIdlHeaders/um/imm.h) と照合した。
+- 新しいウィンドウはスレッドごとの既定の HIMC を共有する。アプリが作成した HIMC を個別に割り当てると、開閉、変換モード、読み、文節、候補、確定文字列と表示位置を分離できる。ハンドルはゲスト内の識別子。別スレッドや Linux の入力環境には渡さない。
+- `IACE_CHILDREN` は呼び出し時点の同一スレッドの子孫に適用。`IACE_DEFAULT` は指定 HIMC を無視して既定に戻す。`IACE_IGNORENOCONTEXT` は解除済みの対象を飛ばす。関連付けを変更しても従来の HWND と HIMC の組で参照を返せる。キーと確定結果の送り先もウィンドウ単位で追跡する。
+- 試作上の制限として自作コンテキストはプロセス内で同時に 8 個、取得中の参照は各 256 件。識別子は再発行しない。関連付けや取得中の参照が残るコンテキストの破棄、変換先の変更はエラー 170 で拒否する。子孫を一括変更する際は全件を事前確認する。上限、失敗時のエラー、非アクティブなウィンドウのメッセージ順は日本語版 Windows 11 の実測が必要。TSF、他社 IME、学習辞書には未対応。

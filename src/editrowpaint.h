@@ -27,13 +27,14 @@ static int edit_row_run(GuestWindow *c, const u16 *s, unsigned n, EditArea a, in
     return x;
 }
 static void paint_edit_rows(GuestWindow *c, u32 color, int focus) {
+    const ImeState *ic = ime_for_window(c);
     EditLine *e = edit_line(c);
     EditVersion *v = edit_version(e);
     EditArea a = edit_area(c);
     const EditRows *map = edit_map(c, a);
     unsigned cursor = edit_row_number(map, e->caret);
     int show = focus || (c->style & EKeepSelection);
-    int composing = edit_composing(c) && !ime.form.style;
+    int composing = edit_composing(c) && !ic->form.style;
     for (unsigned k = e->top; k < map->count && k < e->top + a.lines; k++) {
         EditRow row = map->rows[k];
         unsigned first = edit_clamp(e->first, row.first, row.end);
@@ -46,7 +47,7 @@ static void paint_edit_rows(GuestWindow *c, u32 color, int focus) {
         if (composing) {
             if (k == edit_row_number(map, e->first)) {
                 int start = x;
-                x = edit_row_run(c, ime.composition.text, ime.composition.to[ime.composition.count],
+                x = edit_row_run(c, ic->composition.text, ic->composition.to[ic->composition.count],
                                  a, origin, x, y, 0x865415, 0);
                 int left = edit_clamp(start, a.x, a.right);
                 int right = edit_clamp(x, a.x, a.right);
@@ -60,7 +61,7 @@ static void paint_edit_rows(GuestWindow *c, u32 color, int focus) {
         }
         edit_row_run(c, v->value + last, row.end - last, a, origin, x, y, color, 0);
         if (focus && e->first == e->last && draw_edit_caret(c) &&
-            !(edit_composing(c) && ime.form.style)) {
+            !(edit_composing(c) && ic->form.style)) {
             int cx = queue_caret.control ? queue_caret.x : caret;
             if ((queue_caret.control ? queue_caret.y == y : k == cursor) && cx >= a.x &&
                 cx < a.right)

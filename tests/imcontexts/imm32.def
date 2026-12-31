@@ -1,0 +1,17 @@
+LIBRARY IMM32.dll
+EXPORTS
+ImmCreateContext
+ImmDestroyContext
+ImmAssociateContext
+ImmAssociateContextEx
+ImmGetContext
+ImmReleaseContext
+ImmGetOpenStatus
+ImmSetOpenStatus
+ImmGetCompositionStringW
+ImmSetCompositionStringW
+ImmGetCompositionWindow
+ImmSetCompositionWindow
+ImmSetConversionStatus
+ImmGetConversionStatus
+ImmNotifyIME

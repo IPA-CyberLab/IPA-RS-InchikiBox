@@ -2,6 +2,8 @@
 // process and UI thread, with no native handles or host window system calls.
 enum {
     ChildDepth = 6,
+    ImeLimit = 8,
+    ImeDetached = ImeLimit + 1,
     ChildStyle = 0x40000000,
     VisibleStyle = 0x10000000,
     MinimizedStyle = 0x20000000,
@@ -28,7 +30,8 @@ typedef struct {
     int active, front;
     u64 focused;
     u16 title[64];
-    unsigned owner, ime_refs, ansi;
+    unsigned owner, ime_slot, ansi;
+    u16 ime_refs[ImeLimit + 1];
     int shown, destroying, unlinked;
     ContextDC dc;
     int painting, erase, background_due, incoming;
