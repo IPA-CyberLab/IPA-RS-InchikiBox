@@ -5496,7 +5496,7 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 2026-12-31。手元の Linux x86-64 で `tools/host x86_64 && tests/thread-copies && tests/process-access && tests/many-waiters && tests/native-clock`。ARM64 向けは `tools/host aarch64` まで実行。
 
-- [threadtime](../tests/threadtime/client.c) の両 PE は `2f9ab653` で GetThreadTimes 未解決のため終了 255。実装後は終了 0 で疑似・実・照会専用ハンドル、作成時刻、終了後の安定性、権限とエラーの [47 項目](../tests/threadtime/runtime.txt) が一致。
+- [threadtime](../tests/threadtime/client.c) の両 PE は `2f9ab653` で GetThreadTimes 未解決のため終了 255。実装後は終了 0 で疑似・実・照会専用ハンドル、作成時刻、終了後の安定性、権限とエラーの [47 項目](../tests/threadtime/observed.txt) が一致。
 - [threadburn](../tests/threadburn/client.c) を `build/inchiki --startup-slices 8 tests/threadburn/x86_64.exe` と `aarch64.exe` で各 12 回実行。24 回とも計算したスレッドの CPU 時間が増え、停止・終了中の対象は変わらなかった。切り替えのない場合と、サンプルが一時的に下がった場合の差分も単体試験で検査。Windows での新規比較、物理ホストと日本語対象版は未検証。
 
 ## Windows での再照合とコンソールの領域操作
@@ -5505,4 +5505,12 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 [53598df9 の Windows 11 ARM64 25H2 26200.10251](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52984225357/job/164050610733) は成功。WinRT のバッファ、弱い参照、型付きの値など 8 本でハッシュ、終了 0、計 526 項目を照合した。いずれも英語版での補助比較。
 
-手元の Linux x86-64 で `tools/host x86_64 && tests/console-screen && tests/thread-stacks && tests/com-apartments`。実装前の [screenarea](../tests/screenarea/client.c) は FillConsoleOutputAttribute、[screenshift](../tests/screenshift/client.c) は ScrollConsoleScreenBufferW の未解決で終了 255。実装後は両 PE とも終了 0。非アクティブ画面で [74 項目](../tests/screenarea/runtime.txt) と [6 通りの移動後の文字と色](../tests/screenshift/runtime.txt) が一致。単体試験では切り取り 3,375 通りと行の折り返しをまたぐ移動 165 通りを別の計算で検査した。新規コンソール PE の Windows 参照、日本語対象版、ベアメタルは未検証。
+手元の Linux x86-64 で `tools/host x86_64 && tests/console-screen && tests/thread-stacks && tests/com-apartments`。実装前の [screenarea](../tests/screenarea/client.c) は FillConsoleOutputAttribute、[screenshift](../tests/screenshift/client.c) は ScrollConsoleScreenBufferW の未解決で終了 255。実装後は両 PE とも終了 0。非アクティブ画面で [74 項目](../tests/screenarea/runtime.txt) と [6 通りの移動後の文字と色](../tests/screenshift/observed.txt) が一致。単体試験では切り取り 3,375 通りと行の折り返しをまたぐ移動 165 通りを別の計算で検査した。新規コンソール PE の Windows 参照、日本語対象版、ベアメタルは未検証。
+
+## 文字コード、タイトルと画面外の領域
+
+2026-12-31。[Server 2025 x64 のスレッド時刻](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52996798716/job/164092812932) は [47 項目](../tests/threadtime/observed.txt) が一致。[同 OS の領域試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52998135534/job/164097269631) で移動 6 通り、スタックの保証量 83 項目、数値 129 項目も一致。screenarea は 74 項目中 73 項目が一致。右下の外から読むと戻り値は Windows が 0、手元が 1。エラー番号と矩形の各辺を切り分けるため [screenedge](../tests/screenedge/client.c) で読み書き 7 通りずつを追加した。
+
+手元の Linux x86-64 で `tools/host x86_64 && tests/console-screen && tests/thread-copies`。実装前は FillConsoleOutputCharacterA と GetConsoleOriginalTitleA の未解決で終了 255。実装後は両 PE が終了 0。[screenbytes](../tests/screenbytes/client.c) で「日本ｱZ」を [932](../tests/screenbytes/runtime-932.txt) と [65001](../tests/screenbytes/runtime-65001.txt) で読み書きし各 72 項目を検査した。`build/inchiki --process-args 1 inchiki-utf8 --session tests/screenbytes/{x86_64,aarch64}.exe` と指定を 2 に変えた場合の両方で、6 バイトと 10 バイトの結果を同時に取得。[consoletitle](../tests/consoletitle/client.c) は「受信箱」「発送先」、起動時の値、切り詰め、失敗後の値、参加者を入れ替えて検査した。Linux ARM64 向けはクロスビルドまで。追加試験の Windows での照合は未完了。
+
+`df76026a` の配布物を別の作業ツリーで作成。`tools/rdp-package`、`tools/oci` と `tests/traffic-sessions`、`tests/pod-traffic`、`tests/pod-traffic --rdp` を手元で検査した。同時 2 セッションの再接続と再起動、PE の入れ替え、別セッションの接続コードと保存領域の拒否は成功。Kubernetes 実機と顧客間の隔離全体は未検証。

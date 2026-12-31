@@ -195,6 +195,41 @@ static void shifts(void) {
     }
     CHECK(screen_close(h));
 }
+static void byte_pages(void) {
+    u64 h = make_screen(ScreenRead | ScreenWrite), n = STACK + 28;
+    CHECK(SCREEN(SetConsoleCP, UTF8) && SCREEN(GetConsoleCP, 0) == UTF8);
+    CHECK(SCREEN(GetConsoleOutputCP, 0) == Japanese);
+    CHECK(!SCREEN(SetConsoleCP, 0) && last_error == 87 && SCREEN(GetConsoleCP, 0) == UTF8);
+    CHECK(SCREEN(SetConsoleCP, Japanese));
+    CHECK(SCREEN(SetConsoleOutputCP, UTF8) && SCREEN(GetConsoleOutputCP, 0) == UTF8);
+    CHECK(SCREEN(GetConsoleCP, 0) == Japanese);
+    save(STACK, 4, 0xa597e641); // A日
+    CHECK(SCREEN(WriteConsoleOutputCharacterA, h, STACK, 4, 0, n) && load(n, 4) == 4);
+    save(STACK, 8, ~0ul);
+    CHECK(SCREEN(ReadConsoleOutputCharacterA, h, STACK, 3, 0, n) && load(n, 4) == 1);
+    CHECK(load(STACK, 8) == 0xffffffffffffff41ul);
+    CHECK(SCREEN(ReadConsoleOutputCharacterA, h, STACK, 4, 0, n) && load(n, 4) == 4);
+    CHECK(load(STACK, 8) == 0xffffffffa597e641ul);
+    save(STACK, 4, 0x0097e642);
+    CHECK(!SCREEN(WriteConsoleOutputCharacterA, h, STACK, 3, 0, n) && last_error == 1113);
+    CHECK(!SCREEN(WriteConsoleA, h, STACK, 3, n, 0) && last_error == 1113);
+    CHECK(!SCREEN(FillConsoleOutputCharacterA, h, 0xe6, 2, 0, n) && last_error == 1113);
+    save(STACK, 4, 0xa59796f0); // U+165E5 must not be truncated to a BMP character.
+    CHECK(!SCREEN(WriteConsoleA, h, STACK, 4, n, 0) && last_error == 50);
+    CHECK(!SCREEN(WriteConsoleOutputCharacterA, h, STACK, 4, 0, n) && last_error == 50);
+    CHECK(SCREEN(SetConsoleOutputCP, Japanese));
+    // Re-read the existing screen without rewriting it in the new page.
+    save(STACK, 4, 0x7d7d7d7d);
+    CHECK(SCREEN(ReadConsoleOutputCharacterA, h, STACK, 3, 0, n) && load(n, 4) == 3);
+    CHECK(load(STACK, 4) == 0x7dfa9341);
+    CHECK(SCREEN(FillConsoleOutputCharacterA, h, 0xb1, 2, 3, n) && load(n, 4) == 2);
+    CHECK(SCREEN(ReadConsoleOutputCharacterA, h, STACK, 2, 3, n) && load(STACK, 2) == 0xb1b1);
+    CHECK(screen_close(h));
+    exe.subsystem = 2;
+    CHECK(!SCREEN(SetConsoleOutputCP, UTF8) && last_error == 6);
+    exe.subsystem = 3;
+    CHECK(SCREEN(GetConsoleOutputCP, 0) == Japanese);
+}
 void boot(void) {
     lifetimes();
     japanese();
@@ -202,5 +237,6 @@ void boot(void) {
     clipping();
     areas();
     shifts();
+    byte_pages();
     quit(0);
 }

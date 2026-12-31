@@ -1,0 +1,16 @@
+LIBRARY kernel32.dll
+EXPORTS
+GetCommandLineW
+GetCurrentProcessId
+GetStartupInfoW
+GetConsoleTitleW
+GetConsoleTitleA
+GetConsoleOriginalTitleW
+GetConsoleOriginalTitleA
+SetConsoleTitleA
+SetConsoleTitleW
+GetConsoleProcessList
+GetLastError
+SetConsoleOutputCP
+Sleep
+ExitProcess

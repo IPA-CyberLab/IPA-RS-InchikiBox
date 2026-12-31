@@ -11,6 +11,8 @@ _Static_assert(TitleUnits <= ImageUnits, "title CP932 capacity");
 
 static struct {
     u64 title;
+    u8 console_title[ImageUnits * 2];
+    u32 console_title_bytes;
     u64 ansi_streams[3];
     unsigned flags, show, first, ansi_ready;
 } startup_info;
@@ -65,6 +67,10 @@ static void prepare_startup(const GuestImage *image, const u8 *p, unsigned n, in
     d = d ? d : sizeof station_desktop;
     unsigned title_bytes = t ? t : (image->length + 1) * 2;
     startup_info.title = t ? START_TITLE : IMAGE_PATH;
+    if (title_bytes < 2 || title_bytes > sizeof startup_info.console_title)
+        fail("startup console title", title_bytes);
+    memcpy(startup_info.console_title, title, title_bytes);
+    startup_info.console_title_bytes = title_bytes - 2;
     startup_info.flags = (redirect ? StartStandard : 0) | (show != NoStartShow ? StartShow : 0);
     startup_info.show = show == NoStartShow ? 0 : show;
     startup_info.first = show != NoStartShow;

@@ -76,21 +76,40 @@ static void break_screen_pair(TextScreen *s, unsigned pos) {
     }
     cell->attr &= ~(ScreenLead | ScreenTail);
 }
-static u32 screen_linear(TextScreen *s, const u64 *a, int attribute, int fill) {
+static u32 screen_linear(TextScreen *s, const u64 *a, unsigned id) {
+    int attribute = id == ApiWriteConsoleOutputAttribute || id == ApiFillConsoleOutputAttribute;
+    int ansi = id == ApiWriteConsoleOutputCharacterA || id == ApiFillConsoleOutputCharacterA;
+    int fill = id == ApiFillConsoleOutputAttribute || id == ApiFillConsoleOutputCharacterW ||
+               id == ApiFillConsoleOutputCharacterA;
     int start = screen_position(a[3]);
     u32 n = a[2];
     if (start < 0 || !a[4] || (n && !fill && !a[1]))
         return error(87);
-    if (n > ConsoleCells - (unsigned)start)
+    if (ansi && !fill) {
+        if (n > ConversionLimit)
+            return error(8);
+    } else if (n > ConsoleCells - (unsigned)start)
         n = ConsoleCells - start;
     u8 *result = access_at(a[4], 4, W);
-    const u8 *src = fill || !n ? 0 : access_at(a[1], 2 * n, R);
-    unsigned count = 0, pos = start;
+    const u8 *src = fill || !n ? 0 : access_at(a[1], ansi ? n : 2 * n, R);
+    unsigned count = 0, consumed = 0, pos = start;
     // Width and unsupported characters must be checked before any
     // partial write. This also snapshots input aliased by the output.
     _Static_assert(sizeof nls_work.bytes >= 2 * ConsoleCells, "screen scratch");
-    while (count < n && pos < ConsoleCells) {
-        u16 v = fill ? (u16)a[1] : decode(src + 2 * count, 2);
+    while (consumed < n && pos < ConsoleCells) {
+        unsigned used = 1;
+        u32 v;
+        if (ansi) {
+            u8 byte = a[1];
+            v = fill ? screen_decode(&byte, 1, &used)
+                     : screen_decode(src + consumed, n - consumed, &used);
+            if (v == ~0u)
+                return error(1113);
+            if (v > 0xffff)
+                return error(50);
+        } else
+            v = fill ? (u16)a[1] : decode(src + 2 * count, 2);
+        consumed += used;
         unsigned width = attribute ? 1 : screen_width(v);
         if ((attribute && (v & (ScreenLead | ScreenTail))) || !width ||
             (width == 2 && (fill || pos % ConsoleColumns == ConsoleColumns - 1)))
@@ -120,7 +139,38 @@ static u32 screen_linear(TextScreen *s, const u64 *a, int attribute, int fill) {
             second->attr |= ScreenTail;
         }
     }
-    encode(result, 4, count);
+    encode(result, 4, consumed);
+    return 1;
+}
+// A trailing cell is a continuation of the preceding code point. Never
+// return a partial encoded character, including at the last buffer byte.
+static u32 screen_read_bytes(TextScreen *s, const u64 *a) {
+    int start = screen_position(a[3]);
+    unsigned capacity = a[2];
+    if (start < 0 || !a[4] || (capacity && !a[1]))
+        return error(87);
+    u8 *count = access_at(a[4], 4, W);
+    _Static_assert(sizeof nls_work.bytes >= 3 * ConsoleCells, "screen bytes");
+    unsigned n = 0;
+    for (unsigned i = start; i < ConsoleCells && n < capacity; ++i) {
+        ConsoleCell cell = *screen_cell(s, i);
+        if (cell.attr & ScreenTail)
+            continue;
+        if (cell.ch >= 0xd800 && cell.ch <= 0xdfff)
+            return error(50);
+        u8 bytes[4];
+        unsigned length =
+            console_output_page == UTF8 ? encode_utf8(cell.ch, bytes) : encode_sjis(cell.ch, bytes);
+        if (!length)
+            return error(1113);
+        if (length > capacity - n)
+            break;
+        memcpy(nls_work.bytes + n, bytes, length);
+        n += length;
+    }
+    if (n)
+        memcpy(access_at(a[1], n, W), nls_work.bytes, n);
+    encode(count, 4, n);
     return 1;
 }
 static u32 screen_cursor(TextScreen *s, u64 data, int set) {

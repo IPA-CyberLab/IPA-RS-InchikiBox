@@ -8,14 +8,11 @@ done
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 for arch in x86_64 aarch64; do
-    for suite in threadopen threadnames; do
+    for suite in threadtime threadopen threadnames; do
         timeout 15 build/inchiki "tests/$suite/$arch.exe" </dev/null >"$work/out" 2>"$work/err"
         [[ ! -s $work/err ]]
         printf '%s' "$(cat "tests/$suite/observed.txt")" | cmp - "$work/out"
     done
-    timeout 15 build/inchiki "tests/threadtime/$arch.exe" </dev/null >"$work/out" 2>"$work/err"
-    [[ ! -s $work/err ]]
-    printf '%s' "$(cat tests/threadtime/runtime.txt)" | cmp - "$work/out"
     timeout 20 build/inchiki --startup-slices 8 "tests/threadburn/$arch.exe" \
         </dev/null >"$work/out" 2>"$work/err"
     [[ ! -s $work/out && ! -s $work/err ]]

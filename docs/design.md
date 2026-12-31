@@ -4661,3 +4661,11 @@ PE ごとに Linux の実行プロセスは 1 個。スレッド切り替えと�
 座標はゲストの符号付き 16 ビット、矩形の右端と下端も範囲に含む。画面と配列の両方で切り取り、返す範囲だけ更新する。配列の行幅は指定値を保つ。スクロールは移動元と先が重なるので、操作前の 80 列×25 行を既存の一時領域に退避してから、移動先と空いた部分を書き込む。行の物理位置が循環しても、座標は左上を原点とする。
 
 文字だけ、色だけの変更ではカーソルを進めない。全角文字の片方に上書きした場合は古いペアを解消し、隣の色を保つ。単独のサロゲート、全角文字での一括充填、行末の残り 1 セルへの全角書き込み、連続した属性の指定で先行・後続フラグを直接立てる要求は未対応。エラー 50 で書き込み前に停止する。ANSI 版の矩形操作とアクティブ画面の切り替えは未実装。
+
+## コンソールのコードページとタイトル
+
+2026-12-31。Microsoft Learn の Windows Console [文字コード](https://learn.microsoft.com/en-us/windows/console/console-code-pages)、[入力](https://learn.microsoft.com/en-us/windows/console/setconsolecp)・[出力](https://learn.microsoft.com/en-us/windows/console/setconsoleoutputcp)の設定、[プロセス一覧](https://learn.microsoft.com/en-us/windows/console/getconsoleprocesslist)、[タイトル取得](https://learn.microsoft.com/en-us/windows/console/getconsoletitle) は 2021-02-12 版。[WriteConsole](https://learn.microsoft.com/en-us/windows/console/writeconsole) は 2021-12-30 版、[タイトル設定](https://learn.microsoft.com/en-us/windows/console/setconsoletitle) は 2021-08-03 版、[起動時タイトル](https://learn.microsoft.com/en-us/windows/console/getconsoleoriginaltitle) は 2022-07-25 版。
+
+セッション内の独立プロセスごとに仮想コンソールを持つ。入力と出力のコードページを別々に保持し、932 と 65001 に限定する。A 版の画面出力、文字の読み出し、タイトルは出力側を使う。全角の後続セルは二度出力せず、領域末尾で符号化した途中のバイトを返さない。パイプの ReadFile はバイト列のまま。コンソールのキー入力キューは未対応。
+
+起動時のタイトルをコピーし、後の変更から独立させた。変換できない設定は従来の値を残す。Linux 側の端末にタイトル変更は送らない。参加者一覧は単独の仮想コンソールに属する自プロセスの ID を返す。親子共有の一覧はエラー 50。Windows の参照試験では既存のコンソールのコードページとタイトルを変更しない。

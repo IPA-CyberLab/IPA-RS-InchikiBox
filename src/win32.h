@@ -5,6 +5,7 @@
 #include "waittimerapi.h"
 #include "poolwork.h"
 #include "consolectrl.h"
+#include "consoletitle.h"
 #include "pipeasync.h"
 #include "rangelock.h"
 #include "pipeapi.h"
@@ -430,9 +431,7 @@ static void gateway(void) {
         reg[0] = volume_api(id, a);
         break;
     case ConsoleCall:
-        reg[0] = (id == ApiSetConsoleCtrlHandler || id == ApiGenerateConsoleCtrlEvent)
-                     ? control_request(id, a)
-                     : console_api(id, a);
+        reg[0] = console_dispatch(id, a);
         break;
     case DiskCall:
         if (id == ApiGetFileType && screen_range(a[0]))

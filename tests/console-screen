@@ -3,7 +3,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-for suite in screenio screenarea screenshift; do
+for suite in screenio screenarea screenshift screenedge screenbytes consoletitle; do
     (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 dir=$(mktemp -d)
@@ -14,15 +14,51 @@ cleanup() {
 trap cleanup EXIT
 expected='cp=932,932 redirect=0,6,0,1 file=2 mode=3 cursor=1,0 row=68,98,32,67 attr=30,30 lf=1,1 wrap=1,2 edge=75 jp=4,0 wide=286,542,286,542 closed=0,6'
 printf '%s' "$expected" >"$dir/expected"
+for cp in 932 65001; do
+    printf '%s' "$(cat "tests/screenbytes/runtime-$cp.txt")" >"$dir/$cp"
+done
 for guest in x86_64 aarch64; do
-    for suite in screenarea screenshift; do
+    timeout 15 build/inchiki --args inchiki-left "tests/consoletitle/$guest.exe" \
+        </dev/null >"$dir/title" 2>"$dir/errors"
+    [[ ! -s $dir/errors && ! -s $dir/title ]]
+    for cp in 932 65001; do
+        args=()
+        if [[ $cp == 65001 ]]; then args=(--args inchiki-utf8); fi
+        timeout 15 build/inchiki "${args[@]}" "tests/screenbytes/$guest.exe" \
+            </dev/null >"$dir/bytes" 2>"$dir/errors"
+        [[ ! -s $dir/errors ]]
+        cmp "$dir/$cp" "$dir/bytes"
+    done
+    echo "$guest CP932 and UTF-8 screen I/O checked"
+    for suite in screenarea screenshift screenedge; do
+        record=runtime
+        if [[ $suite == screenshift ]]; then record=observed; fi
         timeout 15 build/inchiki "tests/$suite/$guest.exe" </dev/null >"$dir/area" 2>"$dir/errors"
         [[ ! -s $dir/errors ]]
-        printf '%s' "$(cat "tests/$suite/runtime.txt")" | cmp - "$dir/area"
+        printf '%s' "$(cat "tests/$suite/$record.txt")" | cmp - "$dir/area"
     done
     echo "$guest clipped screen rectangles, overlapping moves, colors, characters and cursor state checked"
     timeout 15 build/inchiki "tests/screenio/$guest.exe" </dev/null >"$dir/received" 2>"$dir/errors"
     [[ ! -s $dir/errors ]]
     cmp "$dir/expected" "$dir/received"
     echo "Console screen guest=$guest $expected"
+done
+# One complete WriteFile per process. Either order is valid.
+cat "$dir/932" "$dir/65001" >"$dir/left"
+cat "$dir/65001" "$dir/932" >"$dir/right"
+for slot in 1 2; do
+    timeout 16 build/inchiki --process-args "$slot" inchiki-utf8 --session \
+        tests/screenbytes/{x86_64,aarch64}.exe </dev/null >"$dir/pair" 2>"$dir/errors"
+    [[ ! -s $dir/errors ]]
+    cmp -s "$dir/pair" "$dir/left" || cmp "$dir/pair" "$dir/right"
+done
+echo 'Two independent consoles in one session retained different output code pages'
+for arch in x86_64 aarch64; do
+    peer=aarch64
+    if [[ $arch == aarch64 ]]; then peer=x86_64; fi
+    timeout 16 build/inchiki --args inchiki-left --process-args 2 inchiki-right \
+        --session "tests/consoletitle/$arch.exe" "tests/consoletitle/$peer.exe" \
+        </dev/null >"$dir/title" 2>"$dir/errors"
+    [[ ! -s $dir/errors && ! -s $dir/title ]]
+    echo "$arch and $peer independent titles, original titles and console membership checked"
 done

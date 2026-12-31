@@ -1,0 +1,21 @@
+LIBRARY kernel32.dll
+EXPORTS
+CreateConsoleScreenBuffer
+GetConsoleScreenBufferInfo
+GetConsoleCP
+GetConsoleOutputCP
+SetConsoleCP
+SetConsoleOutputCP
+GetCommandLineW
+GetACP
+WriteConsoleA
+WriteConsoleOutputCharacterA
+ReadConsoleOutputCharacterA
+ReadConsoleOutputCharacterW
+FillConsoleOutputCharacterA
+ReadConsoleOutputW
+GetLastError
+CloseHandle
+GetStdHandle
+WriteFile
+ExitProcess

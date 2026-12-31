@@ -25,6 +25,26 @@ typedef struct {
 } TextScreen;
 static TextScreen screens[ConsoleBuffers];
 static unsigned screen_sequence;
+// The private console has its own input and output code pages. Neither
+// changes the process ACP, the Linux locale or a redirected byte stream.
+static u32 console_input_page = Japanese, console_output_page = Japanese;
+static u32 console_page(unsigned id, const u64 *args) {
+    if (exe.subsystem != 3)
+        return error(InvalidHandle);
+    u32 *page = (id == ApiGetConsoleCP || id == ApiSetConsoleCP) ? &console_input_page
+                                                                 : &console_output_page;
+    if (id == ApiGetConsoleCP || id == ApiGetConsoleOutputCP)
+        return *page;
+    u32 value = args[0];
+    if (!installed_page(value))
+        return error(87);
+    *page = value;
+    return 1;
+}
+static u32 screen_decode(const u8 *source, unsigned left, unsigned *used) {
+    return console_output_page == UTF8 ? decode_utf8(source, left, used)
+                                       : decode_sjis(source, left, used);
+}
 static int screen_range(u64 h) {
     return h >= ConsoleBase && h < ConsoleEnd;
 }
@@ -184,15 +204,16 @@ static u32 screen_write(u64 handle, u64 buf, u32 n, u64 written, u64 reserved, i
     unsigned unit = wide ? 2 : 1;
     const u8 *src = access_at(buf, n * unit, R);
     // Validate a single snapshot before scrolling or changing attributes.
-    // In the ANSI API the count is bytes, even for CP932 pairs.
+    // In the ANSI API the count is bytes, including multibyte sequences.
     unsigned units = 0;
     for (unsigned i = 0; i < n;) {
         unsigned used = 1;
-        u32 ch = wide ? decode(src + 2 * i, 2) : decode_sjis(src + i, n - i, &used);
+        u32 ch = wide ? decode(src + 2 * i, 2) : screen_decode(src + i, n - i, &used);
         if (ch == ~0u)
             return error(1113);
-        if (!screen_width(ch) || ((s->mode & ScreenProcess) && ch < 32 && ch != '\r' &&
-                                  ch != '\n' && ch != '\t' && ch != '\b'))
+        if (ch > 0xffff || !screen_width(ch) ||
+            ((s->mode & ScreenProcess) && ch < 32 && ch != '\r' && ch != '\n' && ch != '\t' &&
+             ch != '\b'))
             return error(50);
         encode(nls_work.bytes + 2 * units++, 2, ch);
         i += used;
@@ -225,21 +246,23 @@ static u32 screen_read(TextScreen *s, const u64 *a, int attrs) {
 static u64 console_api(unsigned id, const u64 *a) {
     if (id == ApiCreateConsoleScreenBuffer)
         return create_screen(a);
-    if (id == ApiGetConsoleCP || id == ApiGetConsoleOutputCP)
-        return exe.subsystem == 3 ? profile.ansi : (u32)error(InvalidHandle);
+    if (id == ApiGetConsoleCP || id == ApiGetConsoleOutputCP || id == ApiSetConsoleCP ||
+        id == ApiSetConsoleOutputCP)
+        return console_page(id, a);
     if (id == ApiWriteConsoleW || id == ApiWriteConsoleA)
         return screen_write(a[0], a[1], a[2], a[3], a[4], id == ApiWriteConsoleW);
-    int linear = id == ApiWriteConsoleOutputCharacterW || id == ApiWriteConsoleOutputAttribute ||
+    int linear = id == ApiWriteConsoleOutputCharacterA || id == ApiFillConsoleOutputCharacterA ||
+                 id == ApiWriteConsoleOutputCharacterW || id == ApiWriteConsoleOutputAttribute ||
                  id == ApiFillConsoleOutputCharacterW || id == ApiFillConsoleOutputAttribute;
     u32 rights = linear || id == ApiWriteConsoleOutputW ? ScreenWrite : ScreenRead;
     TextScreen *s = lookup_screen(a[0], rights);
     if (!s)
         return 0;
     if (linear)
-        return screen_linear(
-            s, a, id == ApiWriteConsoleOutputAttribute || id == ApiFillConsoleOutputAttribute,
-            id == ApiFillConsoleOutputCharacterW || id == ApiFillConsoleOutputAttribute);
+        return screen_linear(s, a, id);
     switch (id) {
+    case ApiReadConsoleOutputCharacterA:
+        return screen_read_bytes(s, a);
     case ApiScrollConsoleScreenBufferW:
         return screen_scroll(s, a);
     case ApiGetConsoleCursorInfo:

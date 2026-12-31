@@ -117,7 +117,7 @@ static const char *public_export(const char *name) {
         "SetDefaultDllDirectories", "AddDllDirectory", "SetFileCompletionNotificationModes",
         "SetProcessPriorityBoost", "GetSystemTimeAdjustment", "GetSystemTimeAdjustmentPrecise",
         "GetSystemCpuSetInformation", "GetProcessDefaultCpuSets", "GetThreadSelectedCpuSets",
-        "GetCurrentProcessorNumberEx", "GetConsoleProcessList", "GetSystemWindowsDirectoryW",
+        "GetCurrentProcessorNumberEx", "GetSystemWindowsDirectoryW",
         "GetProcessTimes", "QueryThreadCycleTime",
         "SetThreadInformation", "SetProcessInformation", "GetProcessInformation",
         "NtCreateWaitCompletionPacket", "NtAssociateWaitCompletionPacket",
