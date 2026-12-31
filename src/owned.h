@@ -125,6 +125,10 @@ static void finish_owned(u64 owner) {
     pending_display = owner_context.pending;
     window = owner_context.root;
     queue_caret = owner_context.caret;
+    if (queue_caret.hwnd) {
+        queues[running].caret_x = queue_caret.x;
+        queues[running].caret_y = queue_caret.y;
+    }
     dialog_state = owner_context.dialog;
     ime = owner_context.language;
     window_menu = owner_context.menu;

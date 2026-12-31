@@ -776,6 +776,21 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiGetKeyboardState:
     case ApiSetKeyboardState:
     case ApiMapVirtualKeyA:
+    case ApiGetKeyboardLayout:
+    case ApiGetKeyboardLayoutList:
+    case ApiGetKeyboardLayoutNameA:
+    case ApiGetKeyboardLayoutNameW:
+    case ApiGetKeyboardType:
+    case ApiMapVirtualKeyExA:
+    case ApiMapVirtualKeyExW:
+    case ApiVkKeyScanA:
+    case ApiVkKeyScanW:
+    case ApiVkKeyScanExA:
+    case ApiVkKeyScanExW:
+    case ApiToAscii:
+    case ApiToAsciiEx:
+    case ApiToUnicode:
+    case ApiToUnicodeEx:
     case ApiMapVirtualKeyW:
         return key_api(id, a);
     case ApiIsDialogMessageW:

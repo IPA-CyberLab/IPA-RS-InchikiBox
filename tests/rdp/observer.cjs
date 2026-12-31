@@ -36,6 +36,18 @@ function assertOrder(marks) {
     }
 }
 
+// A child-process or stdin error can precede the first TCP event.
+// Neither event has a socket sequence number. Keep only short codes.
+function probeError(error) {
+    return typeof error?.code === 'string' && /^[A-Z0-9_]{1,48}$/.test(error.code) ?
+        error.code : 'unknown';
+}
+function probeExit(child) {
+    if (Number.isInteger(child.exitCode)) return String(child.exitCode);
+    return typeof child.signalCode === 'string' && /^SIG[A-Z0-9]{1,12}$/.test(child.signalCode) ?
+        child.signalCode : 'unavailable';
+}
+
 // Never include COM strings, localized errors or unexpected child output.
 const controlLimit = 256;
 function controlResult(raw) {
@@ -90,6 +102,7 @@ async function run(self, mode, maxVersion) {
     let requested = 0;
     let status = 'none', security = 'none', depth = 0, failure = 'none', timeLimit = false;
     let clock, interval, closed = false, stoppedByTest = false;
+    let launch = 'pending', input = 'pending';
     const marks = [];
     const elapsed = () => Math.round(performance.now() - clock);
     function mark(phase) {
@@ -215,7 +228,10 @@ async function run(self, mode, maxVersion) {
                 const probe = ['-NoProfile', '-NonInteractive', '-File', 'tests/rdp-schannel.ps1',
                     '-Port', String(port), '-Protocol', maxVersion === 'TLSv1.3' ? 'Tls13' : 'Tls12'];
                 child = spawn(process.argv[4], probe, {stdio: ['pipe', 'inherit', 'inherit'], timeout: 18000});
-                child.stdin.on('error', note);
+                child.once('spawn', () => { launch = 'started'; });
+                child.once('error', error => { launch = probeError(error); });
+                child.stdin.once('finish', () => { if (input === 'pending') input = 'sent'; });
+                child.stdin.on('error', error => { input = probeError(error); });
                 child.stdin.end(new X509Certificate(cert).raw.toString('base64') + '\n' +
                     initial(24, 1, 432).toString('base64') + '\n');
             } else {
@@ -288,7 +304,12 @@ async function run(self, mode, maxVersion) {
     console.log(label + ' transport=' + status + ' security=' + security +
         ' depth=' + depth + ' desktop=untested mode=' + mode + ' max=' + maxVersion +
         ' error=' + failure + ' timeout=' + timeLimit + ' requested=' + requested);
-    if (mode === 'schannel') return status === 'gcc' && depth === 24 && child.exitCode === 0;
+    if (mode === 'schannel') {
+        console.log('Schannel process max=' + maxVersion + ' launch=' + launch +
+            ' stdin=' + input + ' exit=' + probeExit(child) + ' accepted=' + accepted);
+        return status === 'gcc' && depth === 24 && child.exitCode === 0 &&
+            launch === 'started' && input === 'sent';
+    }
     check(status !== 'spawn-error', 'could not launch mstsc');
     if (self) check(status === 'gcc' && depth === 24 && !fs.existsSync(local), 'transport check');
 }
@@ -299,6 +320,10 @@ check((self && process.platform === 'linux' && process.argv.length === 3) ||
     'requires an isolated Windows comparison job');
 process.exitCode = 1;
 (async () => {
+    check(probeError({code: 'EPIPE'}) === 'EPIPE' && probeError({code: 'ERR_X extra'}) === 'unknown' &&
+        probeError({code: 'E'.repeat(49)}) === 'unknown' && probeExit({exitCode: 1}) === '1' &&
+        probeExit({signalCode: 'SIGTERM'}) === 'SIGTERM' &&
+        probeExit({signalCode: 'SIGTERM extra'}) === 'unavailable', 'process diagnostics');
     const example = 'connecting=1 connected=0 reason=50331656 extended=0 fatal=-1' +
         ' prior=1 state=0,2,0 warning=none logon=-1 displayed=1 dismissed=0';
     const skipped = 'unavailable=settings hresult=-2147467259';

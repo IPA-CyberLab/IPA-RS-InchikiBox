@@ -189,29 +189,13 @@ static int ime_keystroke(unsigned key) {
     return ime_update(&old);
 }
 static u64 post_translation(u64 hwnd, u32 msg, u64 key, u64 detail) {
-    const u8 *state = queues[running].keys;
-    if (key == 16 || key == 17)
+    int value = key_character(key, queues[running].keys);
+    // Key-down is consumed even when there is no character (e.g. F2).
+    if (value == NoKeyChar)
         return 1;
-    if (key >= 'A' && key <= 'Z') {
-        if (state[17] & 128)
-            key -= 'A' - 1;
-        else if (!((state[16] >> 7) ^ (state[0x14] & 1)))
-            key += 32;
-    } else if (key == 0xbd)
-        key = '-';
-    else if (key == 0xbc)
-        key = ',';
-    else if (key == 0xbe)
-        key = '.';
-    else if (!((key >= '0' && key <= '9') || key == 8 || key == 9 || key == 13 || key == 27 ||
-               key == 32)) {
-        // TranslateMessage returns nonzero for WM_KEYDOWN even if this key
-        // (for example F2) has no character mapping.
-        if ((key >= 0x70 && key <= 0x87) || (key >= 0x21 && key <= 0x28) || key == 0x2e)
-            return 1;
+    if (value == UnsupportedKeyChar)
         fail("unmapped virtual key", key);
-    }
-    return post(hwnd, msg == WmSysKeyDown ? WmSysChar : Character, key, detail);
+    return post(hwnd, msg == WmSysKeyDown ? WmSysChar : Character, value, detail);
 }
 static u64 translate_message(u64 ptr) {
     access_at(ptr, 48, R);

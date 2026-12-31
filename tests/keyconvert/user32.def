@@ -1,0 +1,13 @@
+LIBRARY USER32.dll
+EXPORTS
+GetKeyboardLayout
+MapVirtualKeyExW
+MapVirtualKeyExA
+VkKeyScanA
+VkKeyScanW
+VkKeyScanExA
+VkKeyScanExW
+ToUnicode
+ToUnicodeEx
+ToAscii
+ToAsciiEx

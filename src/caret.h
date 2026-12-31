@@ -52,6 +52,10 @@ static int publish_caret(QueueCaret next) {
     if (!rpc(&m))
         return 0;
     queue_caret = next;
+    if (next.hwnd) {
+        queues[running].caret_x = next.x;
+        queues[running].caret_y = next.y;
+    }
     return 1;
 }
 static void refresh_child_caret(const GuestWindow *w) {
@@ -68,6 +72,15 @@ static u32 caret_api(unsigned id, const u64 *a) {
     // No timer or idle wakeup is needed to keep a steady caret visible.
     if (id == ApiGetCaretBlinkTime)
         return ~0u;
+    MessageQueue *q = queues + running;
+    if (id == ApiGetCaretPos) {
+        if (!a[0])
+            return error(87);
+        u8 *point = access_at(a[0], 8, W);
+        encode(point, 4, q->caret_x);
+        encode(point + 4, 4, q->caret_y);
+        return 1;
+    }
     if (id == ApiCreateCaret) {
         GuestWindow *w = local_window(a[0]);
         if (!w)
@@ -83,20 +96,13 @@ static u32 caret_api(unsigned id, const u64 *a) {
             width = system_metric(5, 96);
         if (!height)
             height = system_metric(6, 96);
-        return publish_caret((QueueCaret){w->hwnd, 0, 0, width, height, 1, !!a[1]});
+        return publish_caret(
+            (QueueCaret){w->hwnd, q->caret_x, q->caret_y, width, height, 1, !!a[1]});
     }
     QueueCaret next = queue_caret;
     if (!next.hwnd || window.owner != running || !local_window(next.hwnd))
-        return 0;
+        return error(5);
     switch (id) {
-    case ApiGetCaretPos: {
-        if (!a[0])
-            return error(87);
-        u8 *point = access_at(a[0], 8, W);
-        encode(point, 4, next.x);
-        encode(point + 4, 4, next.y);
-        return 1;
-    }
     case ApiSetCaretPos:
         if (next.x == (int)a[0] && next.y == (int)a[1])
             return 1;
@@ -108,7 +114,7 @@ static u32 caret_api(unsigned id, const u64 *a) {
     case ApiShowCaret:
     case ApiHideCaret: {
         if (a[0] && a[0] != next.hwnd)
-            return 0;
+            return error(5);
         if (id == ApiHideCaret) {
             if (next.hidden == ~0u)
                 return error(534);
@@ -118,7 +124,9 @@ static u32 caret_api(unsigned id, const u64 *a) {
         if (!next.hidden != !queue_caret.hidden)
             return publish_caret(next);
         queue_caret = next;
-        return id == ApiHideCaret || !next.hidden;
+        // A balanced ShowCaret consumes one outstanding hide even
+        // when additional hides still prevent the caret from appearing.
+        return 1;
     }
     default:
         fail("unsupported caret operation", id);

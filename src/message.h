@@ -14,6 +14,8 @@ typedef struct {
     u32 quit_code, wake;
     u32 last_time, last_point, changed, synthetic;
     u8 keys[256];
+    // The queue remembers the last insertion point after DestroyCaret.
+    int caret_x, caret_y;
 } MessageQueue;
 static MessageQueue queues[ThreadLimit];
 #include "keyboard.h"

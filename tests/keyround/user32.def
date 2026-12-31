@@ -1,0 +1,23 @@
+LIBRARY USER32.dll
+EXPORTS
+RegisterClassW
+CreateWindowExW
+DefWindowProcW
+DestroyWindow
+GetKeyboardLayout
+GetKeyboardLayoutList
+GetKeyboardLayoutNameW
+GetKeyboardState
+SetKeyboardState
+VkKeyScanW
+VkKeyScanA
+VkKeyScanExW
+MapVirtualKeyExA
+MapVirtualKeyExW
+ToUnicodeEx
+TranslateMessage
+PeekMessageW
+CreateCaret
+GetCaretPos
+SetCaretPos
+DestroyCaret

@@ -1,3 +1,4 @@
+#include "keylayout.h"
 // Subset of Windows virtual keys for which the connected client sends
 // complete presses. Use keyboard scan set 1, with E0 in the high byte.
 static u16 scan_code(u32 key) {
@@ -32,6 +33,11 @@ static u16 scan_code(u32 key) {
         return 29;
     case 0xa3:
         return 0xe01d;
+    case 18:
+    case 0xa4:
+        return 56;
+    case 0xa5:
+        return 0xe038;
     case 0x14:
         return 58;
     case 27:
@@ -46,8 +52,10 @@ static u16 scan_code(u32 key) {
         return 87;
     case 0x7b:
         return 88;
-    default:
-        return 0;
+    default: {
+        const SymbolKey *symbol = key_symbol(key);
+        return symbol ? symbol->scan : 0;
+    }
     }
 }
 static unsigned map_key(unsigned code, unsigned kind) {
@@ -57,11 +65,11 @@ static unsigned map_key(unsigned code, unsigned kind) {
         // low scan byte in this direction, even with VK_TO_VSC_EX.
         // The keyboard message still carries its extended-key bit.
         if (scan)
-            return kind && code == 0xa3 ? scan : scan & 255;
+            return kind && (code == 0xa3 || code == 0xa5) ? scan : scan & 255;
     } else if (kind == 1 || kind == 3) {
         if (code)
             for (unsigned k = 1; k < 256; k++) {
-                if (kind == 3 && (k == 16 || k == 17))
+                if (kind == 3 && (k == 16 || k == 17 || k == 18))
                     continue;
                 if (scan_code(k) != code)
                     continue;
@@ -69,12 +77,19 @@ static unsigned map_key(unsigned code, unsigned kind) {
                     return 16;
                 if (kind == 1 && (k == 0xa2 || k == 0xa3))
                     return 17;
+                if (kind == 1 && (k == 0xa4 || k == 0xa5))
+                    return 18;
                 return k;
             }
     } else if (kind == 2) {
         if (code == 8 || code == 9 || code == 13 || code == 27 || code == 32 ||
             (code >= '0' && code <= '9') || (code >= 'A' && code <= 'Z'))
             return code;
+        const SymbolKey *symbol = key_symbol(code);
+        if (symbol)
+            return symbol->plain;
+        if (scan_code(code))
+            return 0;
     }
     return error(50);
 }
@@ -99,8 +114,37 @@ static void key_transition(MessageQueue *q, unsigned key, int up) {
 }
 static u64 key_api(unsigned id, const u64 *a) {
     u8 *state = queues[running].keys;
-    if (id == ApiMapVirtualKeyW || id == ApiMapVirtualKeyA)
+    switch (id) {
+    case ApiGetKeyboardLayout:
+    case ApiGetKeyboardLayoutList:
+    case ApiGetKeyboardLayoutNameA:
+    case ApiGetKeyboardLayoutNameW:
+    case ApiGetKeyboardType:
+        return keyboard_layout(id, a);
+    case ApiToAscii:
+    case ApiToAsciiEx:
+    case ApiToUnicode:
+    case ApiToUnicodeEx:
+        return convert_key(id, a);
+    case ApiMapVirtualKeyExW:
+    case ApiMapVirtualKeyExA:
+        if (a[2] && a[2] != JapaneseHkl)
+            return error(50);
         return map_key(a[0], a[1]);
+    case ApiMapVirtualKeyW:
+    case ApiMapVirtualKeyA:
+        return map_key(a[0], a[1]);
+    case ApiVkKeyScanA:
+    case ApiVkKeyScanW:
+    case ApiVkKeyScanExA:
+    case ApiVkKeyScanExW:
+        if ((id == ApiVkKeyScanExA || id == ApiVkKeyScanExW) && a[1] && a[1] != JapaneseHkl) {
+            error(50);
+            return 0xffff;
+        }
+        return key_for_character(id == ApiVkKeyScanA || id == ApiVkKeyScanExA ? (u8)a[0]
+                                                                              : (u16)a[0]);
+    }
     if (id == ApiGetKeyState) {
         u32 k = a[0];
         if (k >= 256)

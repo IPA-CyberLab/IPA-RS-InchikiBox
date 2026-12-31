@@ -5517,7 +5517,7 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 ## キャレットと画面転送
 
-2026-12-31。手元の Linux x86-64 で `tools/host x86_64 && tests/caret-screen`。[caret](../tests/caret/client.c) の x64・ARM64 は実装前は CreateCaret 未解決で終了 255。実装後は両方が終了 0 となり [155 項目](../tests/caret/runtime.txt) が一致。新規 API の Windows 参照は未完了。
+2026-12-31。手元の Linux x86-64 で `tools/host x86_64 && tests/caret-screen`。[caret](../tests/caret/client.c) の x64・ARM64 は実装前は CreateCaret 未解決で終了 255。実装後は両方が終了 0 となり [155 項目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/blob/f0a1f4e4052422fe1b49f3b4221211e30ee17b0a/tests/caret/runtime.txt) が一致。新規 API の Windows 参照は未完了。
 
 [caretframe](../tests/caretframe/client.c) の x64 と ARM64 を同時に起動。指定順を交換し、`--workspace`、`--workspace-rows`、`--workspace-720-rows` で各 22 フレーム、計 132 フレームを [外部の検査プログラム](../tests/caret-rgb.c) で照合した。ウィンドウごとに 80 × 44 画素を検査。通常色、反転、上下左右の切り取り、非表示、置き換え、破棄後の表示を確認した。単体試験では別のウィンドウからの更新を拒否。親を停止したときの消し忘れを修正し、復帰後の再表示も確認した。
 
@@ -5525,6 +5525,12 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 ## 親子の描画、文字数とセル数
 
-2026-12-31。手元の Linux x86-64 で `tools/host x86_64 && tests/caret-screen && tests/console-screen`。[caretchild](../tests/caretchild/client.c) は実装前は両 PE とも最初の子に対する作成が失敗。修正後は [140 項目](../tests/caretchild/runtime.txt) が一致。`build/inchiki --args inchiki-frames --process-args 2 inchiki-frames --workspace-rows tests/caretchild/{x86_64,aarch64}.exe` の両プロセスで二段の子を移動、非表示、再表示し、子と親の破棄後も検査した。2 順序と 3 種類の転送で子の 120 フレーム、従来の最上位の 132 フレームを確認した。
+2026-12-31。手元の Linux x86-64 で `tools/host x86_64 && tests/caret-screen && tests/console-screen`。[caretchild](../tests/caretchild/client.c) は実装前は両 PE とも最初の子に対する作成が失敗。修正後は [140 項目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/blob/eff6cf218717ffb977ec32e630604b778d3d8d17/tests/caretchild/runtime.txt) が一致。`build/inchiki --args inchiki-frames --process-args 2 inchiki-frames --workspace-rows tests/caretchild/{x86_64,aarch64}.exe` の両プロセスで二段の子を移動、非表示、再表示し、子と親の破棄後も検査した。2 順序と 3 種類の転送で子の 120 フレーム、従来の最上位の 132 フレームを確認した。
 
 `e55642ad` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53000675914/job/164105786594)、[Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53000675914/job/164105787123) は成功。[Server 2025 x64 26100.34034](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53000675914/job/164105787023) と手元の差を修正後、[screenarea](../tests/screenarea/observed.txt) 74 項目、[screenedge](../tests/screenedge/observed.txt) 98 項目、[screenbytes の UTF-8](../tests/screenbytes/observed-65001.txt) 72 項目が一致。例えば「日本ｱZ」は 6 セルで文字の読み出しは 4 文字。属性は 6 セル分を取得した。出力コードページ 932 の読み出し、[screenrange](../tests/screenrange/client.c) の短い領域 7 通りと子の試験は Windows 未照合。日本語対象版、Linux 実機は未検証。
+
+2026-12-31。手元の Linux x86-64 で `tools/host x86_64 && tests/key-input && tests/ime-query && tests/caret-screen`。新規 API 追加前は [keyconvert](../tests/keyconvert/client.c)、[keywhere](../tests/keywhere/client.c) の両 PE が 255 で停止。追加後は 127 項目と配列依存の 21 項目で両 PE の出力が一致。[keyround](../tests/keyround/client.c) は印字可能な ASCII 95 文字と Ctrl＋英字 26 通りでキー・文字変換とメッセージを確認し、別スレッドのキーとキャレット状態を検査。ARM64 ホスト版はクロスビルド。日本語 Windows 11 と実機は未検証。
+
+`f0a1f4e4` の [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53002238027/job/164111044048) と [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53002238027/job/164111044200) は成功。[Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53002238027/job/164111043926) ではキャレット破棄後にも最後の位置が残り、表示の重複要求も成功した。この挙動をキューに反映し、手元で [155 項目](../tests/caret/observed.txt) が一致。
+
+`2f9ab653` の [英語 Windows 11 ARM64 26200.10251](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52994880678/job/164086394095) は threadnames、winround、stackrequest、threadopen の出力が一致した後、RDP 接続の検査で失敗した。TLS 1.2 側で TCP 到達記録が残らず原因は未確定。補助試験で子プロセスの起動、標準入力、終了を別々に記録するよう変更した。手元の `tests/rdp/observer.cjs --self` では TLS 1.2 と 1.3 の合成入力を確認。標準クライアントでのデスクトップ操作は未検証。

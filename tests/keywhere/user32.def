@@ -1,0 +1,7 @@
+LIBRARY USER32.dll
+EXPORTS
+GetKeyboardLayout
+GetKeyboardLayoutList
+GetKeyboardLayoutNameA
+GetKeyboardLayoutNameW
+GetKeyboardType
