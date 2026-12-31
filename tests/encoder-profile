@@ -1,0 +1,23 @@
+#!/bin/bash
+# A same-process comparison with identical inputs on each Linux host.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+[[ $# == 0 ]] || exit 2
+tools/preflight build/rgbruns
+hash=$(sha256sum build/rgbruns | cut -c1-64)
+timeout 60 build/rgbruns --measure |
+    awk -F '\t' -v commit="$(git rev-parse HEAD)" -v host="$(uname -m)" -v image="$hash" '
+    BEGIN {
+        OFS=FS
+        print "commit","host","encoder_sha256","pattern","width","height","body_bytes","batch","scalar_ns","optimized_ns"
+    }
+    {
+        if (NF != 8 || $1 != "display-encoder" || $2 !~ /^(solid|unchanged|patch|raw|changed|tiles|mixed|shared|pairs)$/ ||
+            $3 != 1024 || $4 !~ /^(384|720)$/ || $5 !~ /^[1-9][0-9]*$/ || $5 > 3*$3*$4 ||
+            $6 != 8 || $7 !~ /^[1-9][0-9]*$/ || $8 !~ /^[1-9][0-9]*$/ || seen[$2,$4]++) exit 1
+        if ($2=="unchanged" && $5!=2*$3*$4/16384) exit 1
+        if ($2=="solid" && $5!=5*$3*$4/16384) exit 1
+        print commit,host,image,$2,$3,$4,$5,$6,$7,$8
+    }
+    END { if (NR != 18) exit 1 }'

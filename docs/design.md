@@ -4194,3 +4194,9 @@ Windows 11 26H2 日本語の Win64 ABI を対象に、2026-12-31 に以下を確
 ### サービスを導入する Pod とメモ帳を導入する Pod
 
 2026-12-31。Kubernetes v1.38 の [ConfigMap](https://kubernetes.io/docs/concepts/configuration/configmap/) と [初期化コンテナ](https://kubernetes.io/docs/concepts/workloads/pods/init-containers/) を前提とした既存のオフライン設計を再利用した。ホストの配置と PE の選択を分離し、再開時はセットアップもインストール媒体もマウントしない。ホストで同じ構成を再現する回帰試験では生成した引数を配列のまま照合してから実行する。2 つのサービスでは同じゲスト内オブジェクト名を使い、応答回数を変えて再接続先も照合した。実際の Pod、保存デバイス、ネットワークに対する隔離の保証は含まない。
+
+### 画面転送の比較処理
+
+2026-12-31。配信前の [RGB24 エンコーダー](../src/updates.h) で、同一色と前フレームからのコピーを 16 画素ずつ比較する。同一色の探索では同じ列を 1 画素（3 バイト）ずらして照合する。差が出た場合は先頭の相違を含む画素の手前で打ち切る。リテラルは次の画素や前フレームと一致する成分がなければ 5 画素をまとめて進める。一成分でも一致すれば、そのグループを画素ごとに再判定する。いずれも先読みはレコードと画面の端までに制限した。
+
+既存の Ubuntu Clang 18.1.3 で [Clang 18.1 系のベクトル型](https://releases.llvm.org/18.1.8/tools/clang/docs/LanguageExtensions.html#vectors-and-extended-vectors) と同系統の [整数ベクトルの縮約](https://releases.llvm.org/18.1.8/tools/clang/docs/LanguageExtensions.html#reduction-builtins) を使う。アラインメントを仮定せず固定長のバイトコピーで読む。両ホスト向けの命令選択は既定のターゲット設定で行い、CPU 固有の追加オプションは付けない。ゲスト側のコードや処理方式、更新形式、受信側は変更しない。短い繰り返しでは比較の準備に時間がかかるため、既知の 2 画素と直後の変化を先に扱う。

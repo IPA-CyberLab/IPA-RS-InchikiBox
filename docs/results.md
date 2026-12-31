@@ -4775,3 +4775,13 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 ### 2 セッションの新規導入と再開
 
 2026-12-31。手元 Linux x64 で `tests/pod-paper`、`--panel`、`--notebook` の各構成をローカルの Web 試験クライアントと `--rdp` の両方で確認した。各回 2 つのスコープで MSI を導入し、媒体を外して同時操作、再接続、再起動、スコープの取り違え時の拒否を確認。サービスでは異なる回数の応答、終了後の停止、画像付きメモ帳では独立したクリップボード、2 種の日本語文書の保存と再読込を確認。`tests/msiiconapp/pod.sha256` に 10 枚分のハッシュを記録した。Kubernetes 実機および他社製アプリの実行は含めない。
+
+### 配布版の追加照合
+
+- [4e1733c5 の Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52900749571/job/163774670891) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52900749571/job/163774670806) で、配布物のサービス画面の新規起動、操作、再開が両方のサービス形式で通った。[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52900749571/job/163774670829) の接続用スクリプトとアイコン配列の比較も通過。
+- 手元で `97f4cb0a05b9e2eab5b51d0521d1d1fe640e6d5a` から `tools/oci` で両 ISA 用の静的 ELF を含む 2 種の OCI を作成した。通常の index.json SHA-256 は `cdb279a451b4fa82c1e79e48fcca4a58df7a65124562eb6eafb0819484f04f07`、試験用は `6a15853d4f0ec2293f6226a6ff24f15f051bb9c1eba2f7df88306f2e0eede573`。両方から取り出した Linux x64 版のランタイムと中継はバイト単位で一致。これを使って `tests/pod-matrix` の PE 各 88 件、`tests/prepare-media`、`tests/pod-paper` 3 種と `--panel --rdp`・`--notebook --rdp`、デプロイ文書の設定生成を確認した。実クラスタの結果と区別する。
+
+### RGB24 の出力照合と単体計測
+
+- Linux x64 で `tools/unit` の `rgbruns`、`restore`、`web` 相当の対象別実行を確認。[試験](../tests/rgbruns.c) は画素単位の参照処理で期待する記録列を別に作り、長さと全バイトを比較する。該当する圧縮結果がないときは両方が非圧縮を選ぶことも確認する。16 種のアラインメント、RGB の各バイト、16384 画素の記録境界、未マップ領域直前の終端を検査する。ARM64 の手元の結果はクロスビルドと ELF 検査のみ。
+- 再測定は `tools/unit && tests/encoder-profile`。同じ実行ファイルの中で、旧処理相当と更新後の処理の測定順を入れ替えながら 8 枚ずつを 7 回計り、8 枚の経過時間の中央値を ns で出す。1024×384 と 1024×720 で単色、無変更、16×16 の部分変更、連続した異色、前フレームとの比較を伴う異色、タイル、疑似乱数、緑成分共通、短い繰り返しを含む画像の 9 種。`body_bytes` はヘッダーを除く転送量。測定範囲はレコード列の選択と符号化であり、非圧縮選択後のコピー、ゲスト計算、ネットワークや表示は含めない。負荷で値が変わるので時間を合否の閾値にはしない。
