@@ -1,6 +1,5 @@
 // One immutable virtual adapter and its primary monitor. The guest draws
 // into 32-bit surfaces even if a viewer negotiates RGB565 or BGR24.
-enum { AdapterDepth = 32, AdapterRefresh = 0 };
 static const char adapter_name[] = "\\\\.\\DISPLAY1";
 static void display_text(u8 *out, unsigned unit, const char *s) {
     for (unsigned i = 0;; ++i) {

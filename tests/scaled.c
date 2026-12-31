@@ -357,7 +357,13 @@ void boot(void) {
     to = dc_by_id(compatible_dc(0));
     Surface *a = allocate_bitmap(3, 2, 32, 1, 1), *b = allocate_bitmap(4, 4, 32, 1, 0);
     CHECK(from && to && a && b);
+    // The stock 1x1 bitmap and a selected 3x2 bitmap describe neither
+    // the colour depth nor the resolution of their backing device.
+    CHECK(dc_bitmap(from) == MonoPixel && display_caps(from, 12) == 32);
+    CHECK(display_caps(from, 116) == 0 && display_caps(from, 14) == 1);
     CHECK(select_gdi(from, a->id) == MonoPixel && select_gdi(to, b->id) == MonoPixel);
+    CHECK(display_caps(from, 8) == (u32)ScreenWidth && display_caps(from, 10) == (u32)ScreenHeight);
+    CHECK(display_caps(from, 12) == 32 && display_caps(from, 88) == 96);
     to->stretch = 3;
     icon_budget();
     screen_transfer();

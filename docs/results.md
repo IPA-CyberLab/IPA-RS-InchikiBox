@@ -5133,3 +5133,5 @@ Windows Server 2025 x64 の参照試験で [丸め](https://github.com/IPA-Cyber
 ### 32 ビット RDP のパッケージ
 
 `2037e68f` で `tools/rdp-node verify && tests/rdp-package`。Linux x86-64 で 20 設定、6 個の自作 MSI、両 ISA の自作 DLL、ホスト別 ELF、接続ファイルと再起動を検査し、3 個の配布アーカイブを SHA-256 で照合した。端末状態の返却幅の修正は後続の `0cfed80b`。
+
+仮想画面試験の初版 [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52937178884) では Linux 2 ジョブが `tests/scaled.c` のコンパイルで停止。単独の GDI 試験にはウィンドウ列挙のヘッダーが含まれず、表示形式の定数が見えなかった。手元でも再現し、宣言を共通の `src/surface.h` に移動した。既定の 1×1 と選択後の 3×2 のビットマップで表示機器の能力を検査。x64 の scaled、surfaces、classunit は成功し、scaled は ARM64 へのクロスビルドも確認した。

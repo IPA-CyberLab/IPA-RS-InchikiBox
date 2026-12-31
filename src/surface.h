@@ -1,6 +1,8 @@
 // DC attributes and graphics object identity in the interpreter process.
 // Stock objects are shared locally, issued handles never recycle.
 enum {
+    AdapterDepth = 32,
+    AdapterRefresh = 0,
     BrushSlots = 32,
     MemoryDCs = 8,
     WhiteBrush = 0x13800100,
