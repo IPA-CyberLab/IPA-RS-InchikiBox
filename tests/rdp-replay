@@ -3,6 +3,11 @@ set -euo pipefail
 source tools/workspace-env
 dir=$(mktemp -d)
 trap 'find "$dir" -depth -delete' EXIT
+version=55c1425a86c684dcbe1302991c64a53ac2b88548
+traffic=docs/traffic-55c1425a-ci.tsv
+replay=docs/traffic-replay-55c1425a-ci.tsv
+tools/rdp-records --traffic saved-ci "$version" <"$traffic" | cmp - "$traffic"
+tools/rdp-replay-records saved-ci "$version" <"$replay" | cmp - "$replay"
 base=31a96a1879e180e6a1fdd704c04311e58811882b
 saved=docs/traffic-replay-31a96a18-ci.tsv
 tools/rdp-replay-records saved-ci "$base" <"$saved" | cmp - "$saved"
@@ -22,4 +27,4 @@ for change in '1d' '1s/944478/944479/' '2d' '3s/201/202/' '3s/31a96a18/11a96a18/
         exit 1
     fi
 done
-echo 'RDP: 288 measurements checked, 9 inconsistent logs refused'
+echo 'RDP: 576 replay and 30 session measurements checked, 9 inconsistent logs refused'

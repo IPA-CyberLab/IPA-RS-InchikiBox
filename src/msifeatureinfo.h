@@ -26,6 +26,54 @@ static u32 msi_set_feature_attributes(unsigned id, const u64 *a) {
     s->feature_attributes[i] = attrs;
     return 0;
 }
+// Query the *possible* installation states, independent of the current
+// selection or whether a component condition evaluated to false.
+static u32 msi_feature_valid_states(const u64 *a, int wide) {
+    MsiSession *s = msi_session(a[0]);
+    if (!s)
+        return 6;
+    if (!a[1] || !a[2])
+        return 87;
+    if (s->cost_step != CostDone)
+        return 1627;
+    MsiData *db = msi_books + s->index;
+    MsiTable *features = msi_table(db, MSI_LITERAL("Feature"));
+    MsiTable *components = msi_table(db, MSI_LITERAL("Component"));
+    MsiTable *links = msi_table(db, MSI_LITERAL("FeatureComponents"));
+    if (!features || !components || !links || !features->data || !components->data ||
+        !links->data || features->rows > ChoiceFeatures || components->rows > ChoiceComponents)
+        return MsiInvalid;
+    unsigned row;
+    u32 status = msi_selection_index(db, features, a[1], wide, 1606, 2711, &row);
+    if (status)
+        return status;
+    unsigned flags = msi_int(features, row, 7);
+    if (flags & ~56u)
+        return 50; // Source and parent-following policies have separate constraints.
+    unsigned states = 0;
+    if (!(flags & 8))
+        states |= 1u << 1; // ADVERTISED
+    if (!(flags & 16))
+        states |= 1u << 2; // ABSENT
+    unsigned key = msi_raw(features, row, 0);
+    for (unsigned i = 0; i < links->rows; i++) {
+        if (msi_raw(links, i, 0) != key)
+            continue;
+        unsigned c = msi_row_key(components, msi_raw(links, i, 1));
+        if (c == components->rows)
+            return MsiInvalid;
+        // Our cost planner admits local-only components with optional
+        // registry-key-path and 64-bit flags. Do not infer source support.
+        if ((unsigned)msi_int(components, c, 3) & ~260u)
+            return 50;
+        states |= 1u << 3; // LOCAL
+    }
+    // A feature with no direct component permits both local and source.
+    if (!(states & (1u << 3)))
+        states |= (1u << 3) | (1u << 4);
+    save(a[2], 4, states);
+    return 0;
+}
 // The read-only product cache and package session have separate handle
 // types. Neither title lookup nor querying attributes changes selection.
 static u32 msi_feature_info(const u64 *a, int wide) {
@@ -65,7 +113,9 @@ static u32 msi_feature_info(const u64 *a, int wide) {
     for (unsigned i = 0; i < features->rows; i++) {
         if (!msi_same(key, db->strings[msi_raw(features, i, 0)]))
             continue;
-        unsigned flags = msi_feature_flags(session, features, i);
+        // A setter edits the session's selection defaults. The package
+        // metadata remains the authored row throughout the cost cycle.
+        unsigned flags = msi_int(features, i, 7);
         if (flags & ~63u)
             return 50;
         MsiText title = db->strings[msi_raw(features, i, 2)];

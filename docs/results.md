@@ -5369,3 +5369,22 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 2026-12-31。手元 Linux x86_64、`tests/com-apartments`。`tests/winstring` の x64 と ARM64 は両方ともインタープリターで終了 0。日本語、途中の NUL、富士山の絵文字、所有元の寿命、複製、比較、結合、部分文字列と範囲外、確定、600 回の確保と破棄、STA と MTA の別スレッドからの読み取りを検査した。`tools/unit` の arena と systems で API セットのロードと解放、終端異常、確保上限、確定後の書き込みと解放後の読み出しの拒否を個別確認。再生成する場合は空の build で `tools/abi-probe winstring`。配布済みの同一 PE と `tests/winstring/SHA256SUMS` を両ホストで使用する。対象の日本語 Windows 11 実機は未検証。
 
 補助比較のジョブ 163991737277 は `cliprepeat` の 96 項目のうち 2 項目で、クリップボードを閉じた後に別のウィンドウを示す値を返した。`tests/cliprepeat/foreign-window.txt` にその全項目を保存。Windows Server x64 に限ってこの記録と完全一致した場合に既存の回数上限内で別プロセスを試す。合格判定は元の比較値 96 項目を維持する。
+
+## 機能の選択可能状態と照会順序
+
+2026-12-31。補助比較の Windows Server 2025 x64、英語版 26100.34034 で [02b93278](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52967299772/job/163994429797) と [55c1425a](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52968453685/job/163998257125) の `msiattrphase` 10 ケース × 28 項目が一致。各 [実測](../tests/msiattrphase/observed.txt) で W/A の序数は 62/61、マスクはともに 14、不明な機能で 1606、出力 702 のまま、レコード 2711。実測のない版に一般化しない。
+
+手元の Linux x64 で `tools/host x86_64 && tests/installer-components && tests/com-apartments`。両 ISA の PE が通過。`msiattrphase` の [互換側](../tests/msiattrphase/runtime.txt) は 260/280 項目一致。全ケースで最終選択が Windows では機能 2、構成要素 -1、互換側では両方 3（記録上はそれぞれ 8 を加算）。`msiattrset` でも最初の情報取得に続く初期化前の設定が 1627 となる差が残る。`msivalid` の 10 条件は Linux x64 上で両 PE の 310 項目が一致。マウント専用の追加試験は 2 種の MSI × 作成側 2 ISA × 読む側 2 ISA、状態マスク 8 と 12、無効な引数と閉じたハンドルを検査。再生成時は `tools/msicost-probe --valid`。ARM64 ホスト用のビルドも成功。ターゲットの日本語 Windows 11 実機では未検証。
+
+## RDP の変更範囲を追跡する費用
+
+`55c1425a` の [Linux x86_64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52968453685/job/163998256762) と [Linux aarch64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52968453685/job/163998256983) の仮想ランナー。`tests/rdp-replay` で [セッション 30 件](traffic-55c1425a-ci.tsv) と [再生 288 件](traffic-replay-55c1425a-ci.tsv) を再検査する。入力応答は 1、2、4 セッション時の順、処理時間は同じ入力で全画面探索から範囲追跡に変えたときの 24 組の中央値。復号と圧縮の合計は独立した測定。
+
+| ホスト | 応答 p50 ms | 応答 p95 ms | 復号 µs | 復号と圧縮 µs | 復号と圧縮の CPU µs |
+|---|---|---|---|---|---|
+| x64 | 3.54 / 5.77 / 9.65 | 4.46 / 7.27 / 12.69 | 55.62 → 61.62 | 339.32 → 277.42 | 342.53 → 282.59 |
+| ARM64 | 4.99 / 7.00 / 11.56 | 5.89 / 8.76 / 15.00 | 113.56 → 125.99 | 637.58 → 513.42 | 641.47 → 517.22 |
+
+復号単体は両方で増加、合計は x64 で 23 組、ARM64 で 24 組短縮した。通信モニター専用の自作画面 32 更新、同一ランナー内の比較。実機や外部ネットワーク経由の値は未測定。
+
+`17fbee5c` の [Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52970599953/job/164005348449) では `aptcom` が終了 0、`winstring` が終了 12。部分文字列の末尾、範囲外、長さのオーバーフロー、解放を一緒に判定しており該当条件を特定できない。改訂版では範囲の 9 条件で各 HRESULT と出力変更を別に記録し、0 文字の事前確保を含む計 21 項目を [互換側](../tests/winstring/runtime.txt) で固定した。アドレスの値は出力しない。手元の両 PE は一致。比較機の再測定で各値を確認する。

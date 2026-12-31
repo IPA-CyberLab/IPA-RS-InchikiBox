@@ -1,4 +1,11 @@
 #include "api.h"
+#define CHECK(c, e)                                                                                \
+    do {                                                                                           \
+        if (!(c))                                                                                  \
+            ExitProcess(e);                                                                        \
+    } while (0)
+API int WriteFile(Q, const void *, D, D *, void *);
+#include "../msipkg/report.h"
 
 API Q CreateThread(void *, Q, D (*)(Q), Q, D, D *);
 API D WaitForSingleObject(Q, D);
@@ -68,6 +75,22 @@ static Q fastpass(void) {
     return dup;
 }
 
+static void field(D v) {
+    if (pos)
+        append(",");
+    number(v);
+}
+// Keep each status and the output change separate. Never inspect a
+// returned string on error or expose an address in the comparison log.
+static void edge(Q text, D index, int explicit_length, D n) {
+    Q value = text;
+    D status = explicit_length ? WindowsSubstringWithSpecifiedLength(text, index, n, &value)
+                               : WindowsSubstring(text, index, &value);
+    field(status);
+    field(!value ? 0 : value == text ? 1 : 2);
+    if (!status && (!matches(value, L"", 0) || WindowsDeleteString(value)))
+        ExitProcess(17);
+}
 static void strings(Q text) {
     W name[] = {0x6771, 0x4eac, 0, 'Z', '!'};
     Q a = 0, b = 0, joined = 0, sub = 0, tail = 0;
@@ -89,17 +112,28 @@ static void strings(Q text) {
         WindowsSubstring(joined, 7, &tail) || !matches(tail, L"\U0001f5fb", 2) ||
         WindowsDeleteString(sub) || WindowsDeleteString(tail))
         ExitProcess(11);
-    if (WindowsSubstring(joined, 9, &tail) || tail ||
-        WindowsSubstring(joined, 10, &sub) != 0x8000000b ||
-        WindowsSubstringWithSpecifiedLength(joined, 8, 2, &sub) != 0x8000000b ||
-        WindowsSubstringWithSpecifiedLength(joined, 1, ~0u, &sub) != 0x80070057 ||
-        WindowsDeleteString(joined))
+    edge(joined, 9, 0, 0);
+    edge(joined, 10, 0, 0);
+    edge(joined, 8, 1, 2);
+    edge(joined, 1, 1, ~0u);
+    edge(joined, ~0u, 1, 2);
+    edge(joined, 0, 1, 10);
+    edge(joined, 9, 1, 0);
+    edge(joined, 10, 1, 0);
+    edge(0, 0, 0, 0);
+    if (WindowsDeleteString(joined))
         ExitProcess(12);
 }
 
 static void buffers(void) {
     W *p = 0;
     Q b = 0, s = 0;
+    D status = WindowsPreallocateStringBuffer(0, &p, &b);
+    field(status);
+    field(!!p);
+    field(!!b);
+    if (!status && b && WindowsDeleteStringBuffer(b))
+        ExitProcess(18);
     if (WindowsPreallocateStringBuffer(3, &p, &b) || !b || !p || p[3])
         ExitProcess(13);
     p[0] = 0x65e5;
@@ -127,5 +161,5 @@ void start(void) {
     if (!matches(text, L"東京\0\U0001f5fb", 5) || WindowsDeleteString(text))
         ExitProcess(16);
     RoUninitialize();
-    ExitProcess(0);
+    finish(0);
 }

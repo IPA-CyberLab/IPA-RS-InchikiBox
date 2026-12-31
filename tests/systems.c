@@ -82,7 +82,7 @@ static void check_table(unsigned index) {
     CHECK(count && count == expected && (sparse_exports(index) ? span > count : span == count));
     if (index == Msi) {
         CHECK(load(dir + 16, 4) == 1);
-        CHECK(count == 137 && span == 294);
+        CHECK(count == 139 && span == 294);
         CHECK(numbered_service(Msi, 15) == ApiMsiConfigureProductA);
         CHECK(numbered_service(Msi, 16) == ApiMsiConfigureProductW);
         CHECK(numbered_service(Msi, 189) == ApiMsiConfigureProductExA);
@@ -118,6 +118,8 @@ static void check_table(unsigned index) {
         CHECK(numbered_service(Msi, 48) == ApiMsiGetLastErrorRecord);
         CHECK(numbered_service(Msi, 53) == ApiMsiGetFeatureCostA);
         CHECK(numbered_service(Msi, 54) == ApiMsiGetFeatureCostW);
+        CHECK(numbered_service(Msi, 61) == ApiMsiGetFeatureValidStatesA);
+        CHECK(numbered_service(Msi, 62) == ApiMsiGetFeatureValidStatesW);
         CHECK(numbered_service(Msi, 142) == ApiMsiVerifyDiskSpace);
         CHECK(numbered_service(Msi, 220) == ApiMsiEnumComponentCostsA);
         CHECK(numbered_service(Msi, 221) == ApiMsiEnumComponentCostsW);

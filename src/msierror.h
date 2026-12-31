@@ -36,6 +36,8 @@ static void msi_error_begin(unsigned id) {
     case ApiMsiGetComponentStateW:
     case ApiMsiSetComponentStateA:
     case ApiMsiSetComponentStateW:
+    case ApiMsiGetFeatureValidStatesA:
+    case ApiMsiGetFeatureValidStatesW:
     case ApiMsiGetFeatureStateA:
     case ApiMsiGetFeatureStateW:
     case ApiMsiSetFeatureStateA:

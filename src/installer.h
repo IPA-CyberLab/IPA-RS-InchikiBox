@@ -46,6 +46,8 @@ static u64 installer_api(unsigned id, const u64 *a) {
         case ApiMsiSetMode:
         case ApiMsiDoActionA:
         case ApiMsiDoActionW:
+        case ApiMsiGetFeatureValidStatesA:
+        case ApiMsiGetFeatureValidStatesW:
         case ApiMsiGetFeatureInfoA:
         case ApiMsiGetFeatureInfoW:
         case ApiMsiGetSourcePathA:
@@ -123,6 +125,9 @@ static u64 installer_api(unsigned id, const u64 *a) {
     case ApiMsiSetFeatureAttributesA:
     case ApiMsiSetFeatureAttributesW:
         return msi_set_feature_attributes(id, a);
+    case ApiMsiGetFeatureValidStatesA:
+    case ApiMsiGetFeatureValidStatesW:
+        return msi_feature_valid_states(a, id == ApiMsiGetFeatureValidStatesW);
     case ApiMsiGetFeatureInfoW:
     case ApiMsiGetFeatureInfoA:
         return msi_feature_info(a, id == ApiMsiGetFeatureInfoW);
