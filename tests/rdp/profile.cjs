@@ -1,6 +1,6 @@
 // Measure the complete private station, not the test client. No production
 // listener is added. The client reconstructs every bitmap before accepting
-// a save or service reply. Warm-up data are outside the measured intervals.
+// a save, device operation or service reply. Warm-up data are outside the measured intervals.
 'use strict';
 const fs = require('node:fs');
 const {once} = require('node:events');
@@ -11,10 +11,12 @@ const {setTimeout: delay} = require('node:timers/promises');
 const assert = require('node:assert/strict');
 const {open, handshake, keyboard, scan, unicode, Display} = require('./client.cjs');
 const [commit, host, profile] = process.argv.slice(2);
-assert.ok(process.argv.length === 5 && ['notes', 'desk720', 'notebook', 'panel', 'panelarm'].includes(profile));
+assert.ok(process.argv.length === 5 && ['notes', 'desk720', 'notebook', 'panel', 'panelarm', 'meter', 'meterarm'].includes(profile));
 const tall = profile === 'desk720';
 const notebook = profile === 'notebook';
 const panel = profile === 'panel' || profile === 'panelarm';
+const meter = profile === 'meter' || profile === 'meterarm';
+const meterApp = profile === 'meterarm' ? 'x86_64' : 'aarch64';
 const service = profile === 'panelarm' ? 'aarch64' : 'x86_64';
 const dirName = new RegExp('^build/' + profile + '\\.[a-zA-Z0-9]{8}$');
 const rows = tall ? 768 : 432;
@@ -36,13 +38,27 @@ assert.match(host, /^(x86_64|aarch64)$/);
 assert.ok(Number.isSafeInteger(hz) && hz > 0);
 const now = () => process.hrtime.bigint();
 const frames = {};
-const reference = panel ? 'tests/msipanel/frames.sha256' :
+const reference = meter ? 'tests/devmeter/frames.sha256' : panel ? 'tests/msipanel/frames.sha256' :
     notebook ? 'tests/msiiconapp/frames.sha256' : tall ? 'tests/appdesk/frames720.sha256' : 'tests/inkpad/frames.sha256';
 for (const line of fs.readFileSync(reference, 'ascii').trim().split('\n')) {
+    if (meter && !line.includes('  devmeter-' + meterApp + '-')) continue;
     if (panel && !line.includes('  msipanel-' + service + '-')) continue;
     if (notebook && !line.includes('  msiiconapp-x86_64-')) continue;
-    const [, hash, name] = line.match(/^([a-f0-9]{64})  (?:appdesk|inkpad|msiiconapp-x86_64|msipanel-(?:x86_64|aarch64))-(\w+)\.ppm$/);
+    const [, hash, name] = line.match(/^([a-f0-9]{64})  (?:appdesk|inkpad|msiiconapp-x86_64|(?:msipanel|devmeter)-(?:x86_64|aarch64))-(\w+)\.ppm$/);
     frames[name] = hash;
+}
+if (meter) {
+    const extra = fs.readFileSync('tests/devmeter/steps.sha256', 'ascii');
+    for (const line of extra.trim().split('\n')) {
+        const [, hash, cpu, number, state] = line.match(
+            /^([a-f0-9]{64})  meter-(x86_64|aarch64)-(18|19|20|21)-(changed|saved|lower|restored)\.ppm$/);
+        if (cpu === meterApp) {
+            if (number === '18') assert.equal(frames[state], hash);
+            const key = state + number;
+            assert.ok(!Object.hasOwn(frames, key));
+            frames[key] = hash;
+        }
+    }
 }
 const ctrl = key => [scan(29), scan(key), scan(key, 0x8000), scan(29, 0x8000)];
 const notes = ['駅前で十時に集合', '会議は十時に変更'].map(s =>
@@ -103,6 +119,11 @@ class Station {
     constructor(index) {
         this.inputs = notes;
         this.check = 'InkInstalledEast';
+        if (meter) {
+            this.target = 18 + index;
+            this.check = 'Meter' + this.target;
+            this.inputs = [[scan(61), scan(61, 0x8000)], [scan(75, 0x100), scan(75, 0x8100)]];
+        }
         if (panel) {
             this.reply = index + 1;
             this.pulse = [scan(63), scan(63, 0x8000)];
@@ -147,6 +168,11 @@ class Station {
         await display.full();
         await display.expectStrip(false);
         display.input(...keyboard(this.code), scan(28));
+        if (meter) {
+            await display.expect(first ? frames.start : frames['restored' + this.target]);
+            await display.expectStrip(true);
+            return;
+        }
         if (panel) {
             await display.expect(first ? frames.start : this.finalReply);
             await display.expectStrip(true);
@@ -211,6 +237,22 @@ class Station {
             return;
         }
         this.expected = [];
+        if (meter) {
+            // Each simultaneous pair has a distinct persisted value. Check
+            // the encoded screen before timing exact full-frame transitions.
+            for (let n = 18; n <= this.target; ++n) {
+                this.display.input(scan(77, 0x100), scan(77, 0x8100));
+                await this.display.expect(frames['changed' + n]);
+            }
+            this.display.input(scan(60), scan(60, 0x8000));
+            await this.display.expect(frames['saved' + this.target]);
+            for (const i of [1, 0]) {
+                this.display.input(...this.inputs[i]);
+                await this.display.expect(frames[(i ? 'lower' : 'restored') + this.target]);
+                this.expected[i] = Buffer.from(this.display.frame);
+            }
+            return;
+        }
         for (const i of [1, 0]) {
             if (tall) await this.primeLine(i);
             else if (notebook) await this.primeMemo(i);
@@ -248,7 +290,7 @@ class Station {
             await this.display.update();
             if (this.expected[i].equals(this.display.frame)) return now() - begin;
         }
-        throw new Error('no complete saved frame');
+        throw new Error('no complete operation frame');
     }
     async disconnect() {
         const closed = once(this.stream, 'close');
@@ -332,6 +374,7 @@ process.exitCode = 1;
 (async () => {
     await run(1);
     await run(2);
+    if (meter) await run(4);
     console.log('commit\thost\tsessions\tphase\twall_ns\tcpu_ticks\thz\tprocesses\trss_kib\tpss_kib\tinputs\tp50_ns\tp95_ns\tmax_ns\tbitmap_bytes');
     console.log(reports.join('\n'));
 })().then(() => { process.exitCode = 0; }).catch(e => { console.error(e); process.exitCode = 1; });

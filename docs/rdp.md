@@ -362,3 +362,20 @@ Linux の配布物で `tools/rdp-start new journal`、Windows の起動補助で
 4. 終了後は表示された `resume` コマンドを使います。装置とアプリは再起動するため左は 17、右は前回の保存値です。F3 で復元できます。
 
 テストは `tests/device-meter` と `tests/rdp-check` です。自作アプリの [確認内容](results.md#仮想デバイスの操作画面) のほか、RDP での初回描画、操作、切断、再接続、保存領域を使う再起動を照合します。
+
+### 仮想デバイスの応答時間と同時起動
+
+ローカルの RDP 接続で 1、2、4 画面を個別に測ります。調整用の最初の操作で各画面の保存値を 18、19、20、21 に分けます。各画面は、現在値を 1 減らす操作と保存値を戻す操作を交互に 32 回繰り返します。いずれも仮想 SYS で入出力が発生します。入力前から対応する画面全体が届くまでの時間を集計します。初回接続、接続したままの待機、操作、切断した状態の待機、再接続を別々に記録します。
+
+```bash
+source tools/workspace-env
+tools/host
+tools/unit --dirunit
+tools/rdp-node verify
+for profile in meter meterarm; do
+    tools/rdp-profile "--$profile" | tee "build/$profile-profile.tsv"
+    tests/rdp-records "--$profile"
+done
+```
+
+各アプリが同じファイル名で別々の値を保存し、終了後にはホスト側の独立した検査で保存領域とファイルの内容を読み直します。1 つの画面の 32 回、2 画面の計 64 回、4 画面の計 128 回の分布を区別してください。0.5 秒の待機中に CPU のカウンターが進まない場合もあり、長時間のアイドル性能は別途測定が必要です。

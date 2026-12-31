@@ -578,6 +578,16 @@ static void history(const char *path, unsigned phase) {
         state_save();
     }
 }
+// Verify the session's saved meter value outside the guest and renderer.
+static void verify_meter(const char *path, unsigned expected) {
+    static Registry keys;
+    registry = &keys;
+    state_open(path, 0);
+    state_load();
+    const MemoryFile *file = find_disk(&(Name){u"装置の値.dat"});
+    CHECK(file_count == 1 && file && !file->directory && file->length == 8);
+    CHECK(decode(file->bytes, 4) == 0x314d4249 && decode(file->bytes + 4, 4) == expected);
+}
 static int argument(const char *s, const char *t) {
     while (*s && *s == *t) {
         s++;
@@ -605,6 +615,14 @@ void boot(long *args) {
     }
     if (args[0] == 1)
         directory_cases();
+    else if (args[0] == 3 && argument((const char *)args[2], "Meter18"))
+        verify_meter((const char *)args[3], 18);
+    else if (args[0] == 3 && argument((const char *)args[2], "Meter19"))
+        verify_meter((const char *)args[3], 19);
+    else if (args[0] == 3 && argument((const char *)args[2], "Meter20"))
+        verify_meter((const char *)args[3], 20);
+    else if (args[0] == 3 && argument((const char *)args[2], "Meter21"))
+        verify_meter((const char *)args[3], 21);
     else if (args[0] == 3 && argument((const char *)args[2], "LayoutPack"))
         check_layout((const char *)args[3], 1, 1);
     else if (args[0] == 3 && argument((const char *)args[2], "LayoutCopy"))
