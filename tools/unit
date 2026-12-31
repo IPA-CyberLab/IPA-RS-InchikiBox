@@ -30,7 +30,7 @@ for name in "${units[@]}"; do
         transient|groupdesk) "$out" >/dev/null ;;
         arena)
             "$out"
-            for denial in h d r w x; do "$out" "$denial"; done ;;
+            for denial in h d r w x P F; do "$out" "$denial"; done ;;
         keys)
             "$out"
             for damaged in s c v e; do "$out" "$damaged"; done ;;

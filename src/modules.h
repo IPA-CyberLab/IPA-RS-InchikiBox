@@ -86,9 +86,9 @@ _Static_assert(sizeof lookup_issues / sizeof lookup_issues[0] == ThreadLimit, "t
 // thread later terminates on a null instruction fetch.
 static const char *public_library(const u16 *name, unsigned n) {
     static const char *const known[] = {
-        "winmm.dll", "psapi.dll", "userenv.dll", "crypt32.dll", "wsock32.dll",
-        "secur32.dll", "combase.dll", "wininet.dll", "setupapi.dll", "cfgmgr32.dll",
-        "version.dll", "dbghelp.dll", "powrprof.dll", "wintrust.dll"};
+        "winmm.dll",   "psapi.dll",    "userenv.dll",  "crypt32.dll",  "wsock32.dll",
+        "secur32.dll", "wininet.dll",  "setupapi.dll", "cfgmgr32.dll", "version.dll",
+        "dbghelp.dll", "powrprof.dll", "wintrust.dll"};
     const u16 prefix[] = GUEST_SYSTEM u"\\";
     unsigned len = sizeof prefix / sizeof *prefix - 1;
     if (n > len) {

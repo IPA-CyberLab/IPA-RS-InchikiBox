@@ -5363,3 +5363,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 短い画素列と RGB 直接圧縮を加えた開発中の手元 Linux x64 で、変更前 `02b93278` のソースと変更後を同一プロセス、同じ入力で交互に測定。復号と変換を合わせた 24 組の経過時間の中央値は 2,442.28 / 1,314.67 µs、CPU 中央値は 2,500 / 1,250 µs。旧版と新版の全パケット、540 個の矩形の圧縮結果、`tests/rdp/regions.cjs --meter` の復元結果が一致。`tests/pod-traffic --rdp` で 2 セッションの別コード・別ボリュームを拒否し、再接続と ISA を入れ替えた再起動に成功。ローカルでの Pod 構成の試験に限る。
 
 自作 RDP 試験 `tests/rdp-check` の全工程が手元 Linux x64 で終了 0。20 種類の起動構成で再起動を確認。`tests/rdp-replay` は保存済みの計測値と実ログから作った TSV の一致に加え、9 種類の欠落・混入・変形を拒否した。
+
+## Windows Runtime の基本操作
+
+2026-12-31。手元 Linux x86_64、`tests/com-apartments`。`tests/winstring` の x64 と ARM64 は両方ともインタープリターで終了 0。日本語、途中の NUL、富士山の絵文字、所有元の寿命、複製、比較、結合、部分文字列と範囲外、確定、600 回の確保と破棄、STA と MTA の別スレッドからの読み取りを検査した。`tools/unit` の arena と systems で API セットのロードと解放、終端異常、確保上限、確定後の書き込みと解放後の読み出しの拒否を個別確認。再生成する場合は空の build で `tools/abi-probe winstring`。配布済みの同一 PE と `tests/winstring/SHA256SUMS` を両ホストで使用する。対象の日本語 Windows 11 実機は未検証。
+
+補助比較のジョブ 163991737277 は `cliprepeat` の 96 項目のうち 2 項目で、クリップボードを閉じた後に別のウィンドウを示す値を返した。`tests/cliprepeat/foreign-window.txt` にその全項目を保存。Windows Server x64 に限ってこの記録と完全一致した場合に既存の回数上限内で別プロセスを試す。合格判定は元の比較値 96 項目を維持する。

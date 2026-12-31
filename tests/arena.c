@@ -9,6 +9,7 @@ static _Noreturn void fail(const char *s, u64 x) {
 #include "../src/nt.h"
 #include "../src/apis.h"
 #include "../src/heap.h"
+#include "../src/winstring.h"
 #include "../src/virtual.h"
 #include "../src/crtbytecompare.h"
 #include "../src/flags.h"
@@ -22,7 +23,44 @@ static _Noreturn void fail(const char *s, u64 x) {
 #define HEAP(api, ...) heap_api(Api##api, (u64[]){__VA_ARGS__, 0, 0, 0})
 #define VM(api, ...) virtual_api(Api##api, (u64[]){__VA_ARGS__, 0, 0, 0})
 
+#define STR(api, ...) win_string_api(ApiWindows##api, (u64[]){__VA_ARGS__, 0, 0, 0})
+static void string_storage(void) {
+    u64 src = STACK + 16, result = STACK + 32, out = STACK + 40, ref = STACK + 64;
+    save(src, 4, 0x672c65e5);
+    CHECK(STR(CreateString, 0, 1, out) == HsPointer && !load(out, 8));
+    CHECK(STR(CreateString, src, 1, 0) == HsInvalid);
+    CHECK(STR(CreateStringReference, src, 1, ref, out) == HsInvalid);
+    CHECK(!STR(CreateString, src, 1, out));
+    u64 text = load(out, 8);
+    CHECK(text && block_count == 1 && !HEAP(HeapFree, PROCESS_HEAP, 0, text));
+    CHECK(STR(DeleteStringBuffer, text) == HsInvalid);
+    CHECK(STR(PromoteStringBuffer, text, out) == HsInvalid);
+    CHECK(!STR(DuplicateString, text, out) && load(out, 8) == text);
+    CHECK(!STR(DeleteString, text) && block_count == 1);
+    CHECK(!STR(DeleteString, text) && !block_count);
+    CHECK(STR(PreallocateStringBuffer, ~0u, result, out) == HsTooLarge);
+    CHECK(STR(PreallocateStringBuffer, HeapBytes, result, out) == HsMemory);
+    CHECK(!load(result, 8) && !load(out, 8) && !block_count);
+    CHECK(!STR(PreallocateStringBuffer, 2, result, out));
+    u64 buf = load(out, 8), raw = load(result, 8);
+    save(raw + 4, 2, 1);
+    CHECK(STR(PromoteStringBuffer, buf, out) == HsInvalid && !load(out, 8));
+    CHECK(!STR(DeleteStringBuffer, buf) && !block_count && !heaps[0].used);
+}
 static void denied(char c) {
+    if (c == 'P' || c == 'F') {
+        CHECK(!STR(PreallocateStringBuffer, 2, STACK, STACK + 8));
+        u64 data = load(STACK, 8);
+        save(data, 2, 0x65e5);
+        CHECK(!STR(PromoteStringBuffer, load(STACK + 8, 8), STACK + 16));
+        fault_address = data;
+        if (c == 'F') {
+            CHECK(!STR(DeleteString, load(STACK + 16, 8)));
+            load(data, 2);
+        } else
+            save(data, 2, 0);
+        quit(253);
+    }
     if (c == 'd') {
         u64 h = HEAP(HeapCreate, 0, 0, 0);
         u64 p = HEAP(RtlAllocateHeap, h, 8, 64);
@@ -634,6 +672,7 @@ void boot(long *a) {
     private_bytes = pool + HeapBytes;
     if (a[0] == 2)
         denied(*(char *)a[2]);
+    string_storage();
     private_heaps();
     movable_storage();
     u64 h = PROCESS_HEAP;

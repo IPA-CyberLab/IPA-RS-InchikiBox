@@ -17,6 +17,8 @@ static const struct {
     {"api-ms-win-crt-locale-l1-1-0", Ucrt},
     {"api-ms-win-crt-math-l1-1-0", Ucrt},
     {"api-ms-win-crt-multibyte-l1-1-0", Ucrt},
+    {"api-ms-win-core-winrt-string-l1-1-0", ComBase},
+    {"api-ms-win-core-winrt-l1-1-0", ComBase},
     {"api-ms-win-core-processenvironment-l1-1-0", KernelBase},
     {"api-ms-win-core-file-l1-1-0", KernelBase},
     {"api-ms-win-core-path-l1-1-0", KernelBase},

@@ -45,5 +45,6 @@ enum {
     CfgMgr32,
     SetupApi,
     WtsApi32,
+    ComBase,
     SystemLimit
 };

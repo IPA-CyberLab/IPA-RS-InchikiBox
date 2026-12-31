@@ -33,12 +33,15 @@ enum {
     MibTableAllocation,
     SspiAllocation,
     WorkAllocation,
-    SessionAllocation
+    SessionAllocation,
+    WinString,
+    WinStringBuffer
 };
 typedef struct {
     u64 handle;
     u32 offset, size, span;
     u8 kind, locks, owned, heap;
+    u32 string_refs;
 } Block;
 static u8 *pool;
 static Block blocks[MaxBlocks];

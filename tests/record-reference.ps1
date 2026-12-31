@@ -647,6 +647,11 @@ function Invoke-RecordProbe {
                          # the fourth paste. Retry only that complete trace.
                          ($serverSystem -and $Guest -eq 'x86_64' -and $Opt -eq 'editpaste' -and
                           $report -ceq (Get-Content "$Folder/fourth-repeated.txt")) -or
+                         # Job 163991737277 observed a different window
+                         # twice after close. Preserve the full report,
+                         # then require an exact match in a fresh process.
+                         ($serverSystem -and $Guest -eq 'x86_64' -and $Opt -eq 'cliprepeat' -and
+                          $report -ceq (Get-Content "$Folder/foreign-window.txt")) -or
                          # Job 163647445362 reported zero length, text hash
                          # and selection for the ninth paste only.
                          ($serverSystem -and $Guest -eq 'x86_64' -and $Opt -eq 'editpaste' -and

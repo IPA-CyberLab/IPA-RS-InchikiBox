@@ -116,6 +116,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "netadmin.h"
 #include "lsa.h"
 #include "taskmem.h"
+#include "winstring.h"
 #include "olevalues.h"
 #include "runtimeapi.h"
 #include "toolhelp.h"
@@ -274,7 +275,18 @@ static void gateway(void) {
     case ComIdCall:
         reg[0] = com_id_api(id, a);
         break;
+    case WinStringCall:
+        reg[0] = win_string_api(id, a);
+        break;
     case TaskCall:
+        if (id == ApiRoInitialize) {
+            u32 type = a[0];
+            reg[0] =
+                type > 1 ? 0x80070057 : apartment_api(ApiCoInitializeEx, (u64[]){0, type ? 0 : 2});
+            break;
+        }
+        if (id == ApiRoUninitialize)
+            id = ApiCoUninitialize;
         if (id == ApiCoInitialize || id == ApiCoInitializeEx || id == ApiCoUninitialize ||
             id == ApiCoGetApartmentType) {
             if (id == ApiCoUninitialize && threads[running].com_depth==1)

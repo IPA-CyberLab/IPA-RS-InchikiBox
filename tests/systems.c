@@ -316,6 +316,21 @@ static void contract_lifetime(void) {
     CHECK(direct_service() && pc == GATE + GateStride * ApiWriteFile);
     CHECK(!API(FreeLibrary, h) && last_error == 6);
     check_list(3);
+    static const char rt[] = "api-ms-win-core-winrt-l1-1-0.dll";
+    static const char strings[] = "API-MS-WIN-CORE-WINRT-STRING-L1-1-0";
+    memcpy(stack + 512, rt, sizeof rt);
+    h = API(LoadLibraryA, name);
+    CHECK(h && h == systems[ComBase].va);
+    memcpy(stack + 1024, "RoInitialize", sizeof "RoInitialize");
+    CHECK(API(GetProcAddress, h, symbol));
+    memcpy(stack + 512, strings, sizeof strings);
+    CHECK(API(LoadLibraryA, name) == h && references[ComBase] == 2);
+    memcpy(stack + 1024, "WindowsCreateString", sizeof "WindowsCreateString");
+    CHECK(API(GetProcAddress, h, symbol));
+    CHECK(imports[ApiWindowsCreateString] == (1ul << ComBase));
+    CHECK(API(FreeLibrary, h) && API(FreeLibrary, h));
+    CHECK(!imports[ApiWindowsCreateString] && !imports[ApiRoInitialize]);
+    check_list(3);
 }
 static void lifetimes(void) {
     // ANSI APIs on the Japanese profile use CP932 with two-byte characters.

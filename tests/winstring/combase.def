@@ -1,0 +1,19 @@
+LIBRARY combase.dll
+EXPORTS
+RoInitialize
+RoUninitialize
+WindowsCreateString
+WindowsCreateStringReference
+WindowsDeleteString
+WindowsDuplicateString
+WindowsGetStringLen
+WindowsGetStringRawBuffer
+WindowsIsStringEmpty
+WindowsStringHasEmbeddedNull
+WindowsCompareStringOrdinal
+WindowsConcatString
+WindowsSubstring
+WindowsSubstringWithSpecifiedLength
+WindowsPreallocateStringBuffer
+WindowsPromoteStringBuffer
+WindowsDeleteStringBuffer
