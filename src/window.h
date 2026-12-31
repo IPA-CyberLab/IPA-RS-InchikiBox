@@ -66,12 +66,18 @@ static u64 call_guest5(u64 target, u64 first, u64 second, u64 third, u64 fourth,
     }
     pc = target;
     unsigned origin = running;
-    int cooperative = in_action_body();
+    int cooperative = in_action_body(), outer_window = in_window_body();
+    if (cooperative && window_caller)
+        fail("overlapping installer and window callback schedules", running);
     while (pc != WINDOW_RETURN || running != origin) {
         instruction();
-        if (cooperative) {
+        // Keep ordinary window dispatch synchronous. One explicit wait
+        // can park the outer handler. Other guest threads run through
+        // their usual instruction boundaries until the owner is resumed.
+        if (cooperative ||
+            (outer_window && (running != origin || threads[origin].state == Blocked))) {
             if (pc == WINDOW_RETURN && running != origin)
-                fail("MSI callback returned on a different thread", running);
+                fail("guest callback returned on a different thread", running);
             // The guest's stack and registers, including a pending wait
             // result, are saved by the regular scheduler. Only the caller
             // has the outer host callback frame. Loader callbacks remain
@@ -107,7 +113,13 @@ static u64 invoke_procedure(GuestWindow *w, u64 proc, u32 message, u64 wp, u64 l
         return dialog_proc(w->hwnd, message, wp, lp);
     if (w->klass->kind && proc == w->klass->proc)
         return control_proc(w, message, wp, lp);
-    return call_guest4(proc, w->hwnd, message, wp, lp);
+    int outer = !nesting && !in_callback && !action_caller && !window_caller;
+    if (outer)
+        window_caller = running + 1;
+    u64 result = call_guest4(proc, w->hwnd, message, wp, lp);
+    if (outer)
+        window_caller = 0;
+    return result;
 }
 static u64 raw_target(GuestWindow *w, u32 message, u64 wp, u64 lp) {
     return invoke_procedure(w, w ? w->proc : 0, message, wp, lp);

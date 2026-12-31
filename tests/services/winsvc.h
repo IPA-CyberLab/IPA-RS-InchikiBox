@@ -40,7 +40,9 @@ API int SetServiceStatus(H, const Status *);
         if (!(t))                                                                                  \
             ExitProcess(n);                                                                        \
     } while (0)
+#ifndef SILENT_SERVICE
 static void mark(char c) {
     D n = 0;
     CHECK(WriteFile(GetStdHandle(-11), &c, 1, &n, 0) && n == 1, 90);
 }
+#endif

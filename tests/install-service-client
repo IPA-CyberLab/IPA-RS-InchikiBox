@@ -109,6 +109,10 @@ for cpu in x86_64 aarch64; do
     reject 'requires scoped storage' "${state[@]}" --peer-image-dir GuestApp --boot-service-client "$guid" "$app" "$job"
     reject 'requires scoped storage' "${state[@]}" --dll "tests/dll/$other/math.dll" "${run[@]}"
     reject 'application child requires' "${state[@]}" --peer-image-dir GuestApp --application-child "$app" "$job"
+    # This particular service writes a console marker at startup. The
+    # desktop service path must reject it before it reaches the viewer.
+    reject 'unsupported background service operation' "${state[@]}" "${cmd[@]}" "$guid" --workspace "$app" "$job"
+    reject 'requires scoped storage' "${state[@]}" "${cmd[@]}" "$guid" --desktop "$app" "$job"
     for attempt in 1 2; do
         expect 0 "DR$name state 4"$'\nPSX' "${state[@]}" "${run[@]}"
         expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "$app"

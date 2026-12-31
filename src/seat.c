@@ -13,6 +13,7 @@
 #include "statescope.h"
 static u8 *latest, *incoming, *sending;
 static char *state_file, *volume_kib, *package_mib, *scope;
+static char *service_package;
 static int interactive, installed, workspace, defer_child, application_child;
 static char *dll_files[ClientLimit][LibraryLimit];
 static char *image_dirs[ClientLimit];
@@ -80,7 +81,7 @@ static long start(char **args, int *keys, int *pixels) {
             die("desktop stdio");
         // Fixed options plus one path and up to 2 + LibraryLimit triples
         // per client. Include the terminator and never invoke a shell.
-        char *argv[18 + (1 + 3 * (2 + LibraryLimit)) * ClientLimit] = {args[0]};
+        char *argv[20 + (1 + 3 * (2 + LibraryLimit)) * ClientLimit] = {args[0]};
         unsigned at = 1;
         if (volume_kib) {
             argv[at++] = "--volume-kib";
@@ -124,6 +125,10 @@ static long start(char **args, int *keys, int *pixels) {
         }
         if (allow_dynamic)
             argv[at++] = "--dynamic";
+        if (service_package) {
+            argv[at++] = "--boot-service-client";
+            argv[at++] = service_package;
+        }
         if (defer_child)
             argv[at++] = application_child  ? "--application-child"
                          : defer_child == 2 ? "--defer-children"
@@ -542,6 +547,12 @@ void boot(long *a) {
             scope = argv[2];
             argc--;
             argv++;
+        } else if (argc > 2 && equal(argv[1], "--boot-service-client")) {
+            if (service_package || length(argv[2]) != 38)
+                die("expected one service client package GUID");
+            service_package = argv[2];
+            argc--;
+            argv++;
         } else if (argc > 2 && equal(argv[1], "--package-mib")) {
             if (package_mib || !archive_option(argv[2]))
                 die("invalid package capacity");
@@ -614,7 +625,11 @@ void boot(long *a) {
     int packed_output = passed == 3 && equal(argv[1], "export");
     int attach = passed == 3 && equal(argv[1], "attach");
     unsigned libraries = 0;
-    if (application_child != !!package_mib ||
+    if (service_package && (!serve || !workspace || tall_screen || !scope || !state_file ||
+                            !package_mib || defer_child || installed || extra_count || suffix[1] ||
+                            !image_dirs[0] || !image_dirs[1] || dll_count[0] || dll_count[1]))
+        die("service desktop needs a scoped package and two approved EXEs");
+    if ((application_child || service_package) != !!package_mib ||
         (application_child && (installed || !scope || !state_file)))
         die("--application-child needs a scoped package and one approved executable");
     if (defer_child == 1 && (!workspace || !serve || extra_count || suffix[1]))
@@ -631,7 +646,7 @@ void boot(long *a) {
         if ((image_dirs[i] || dll_count[i]) && (!serve || i >= 2 + extra_count))
             die("no process for image options");
         libraries += dll_count[i];
-        int on_disk = installed || (application_child && i == 1);
+        int on_disk = installed || service_package || (application_child && i == 1);
         if ((image_dirs[i] && !on_disk) || (on_disk && dll_count[i] && !image_dirs[i]))
             die("installed DLLs require an image directory for their process");
     }
@@ -639,7 +654,8 @@ void boot(long *a) {
         (!serve && (notify || interactive || libraries || volume_kib)) ||
         !(prepare || serve || browser || ascii || once || attach || remote || packed_output))
         die("usage: seat [--wide|--workspace|--workspace-720 "
-            "[--defer-child|--defer-children|--application-child --package-mib N]] "
+            "[--defer-child|--defer-children|--application-child --package-mib N|"
+            "--boot-service-client GUID --package-mib N]] "
             "[--notify] "
             "[--interactive] "
             "[--volume-kib N] "

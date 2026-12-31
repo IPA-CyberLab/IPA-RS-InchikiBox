@@ -5,7 +5,11 @@
 #undef PACKAGE_A64
 #undef PRODUCT_X64
 #undef PRODUCT_A64
-#ifdef SERVICE_CLIENT
+#ifdef SERVICE_PANEL
+#define PRODUCT_NAME "InchikiBox Service Panel"
+#define PRODUCT_X64 "{88376215-38F0-4550-BB8F-02CA3E95C270}"
+#define PRODUCT_A64 "{04C4E254-11FC-4B7A-AD30-E159FA871DC6}"
+#elif defined(SERVICE_CLIENT)
 #define PRODUCT_NAME "InchikiBox Service Monitor"
 #define PRODUCT_X64 "{F06D60DC-573C-46DA-8094-0E1DB12406BA}"
 #define PRODUCT_A64 "{CD25DC38-3251-4C1F-BDA5-2F2DF2259755}"
@@ -107,10 +111,15 @@
 #define FIXTURE_WORD 2
 #define FIXTURE_CABINET "#Job.cab"
 // One more byte distinguishes EOF from overflow.
-#if defined(NOTE_APPLICATION) || defined(SERVICE_CLIENT)
+#ifdef SERVICE_PANEL
+static u8 service_data[10752 + 1];
+#elif defined(NOTE_APPLICATION) || defined(SERVICE_CLIENT)
 static u8 service_data[8704 + 1];
 #else
 static u8 service_data[6144 + 1];
+#endif
+#ifdef SERVICE_CLIENT
+static unsigned client_bytes;
 #endif
 static unsigned service_bytes;
 static const char *read_service(int arm) {
@@ -129,8 +138,13 @@ static const char *read_service(int arm) {
             break;
         service_bytes += n;
     }
-#ifdef SERVICE_CLIENT
-    REQUIRE(service_bytes == (arm ? 4608u : 4096u) + 3072u);
+#ifdef SERVICE_PANEL
+    client_bytes = arm ? 6144 : 6656;
+    REQUIRE(service_bytes == 4096 + client_bytes);
+    return "4096";
+#elif defined(SERVICE_CLIENT)
+    client_bytes = 3072;
+    REQUIRE(service_bytes == (arm ? 4608u : 4096u) + client_bytes);
     return arm ? "4608" : "4096";
 #elif defined(MATH_APPLICATION)
     (void)arm;
@@ -174,7 +188,7 @@ static void make_cabinet(void) {
     h[24] = 3;
     h[25] = h[26] = h[28] = h[32] = h[40] = h[42] = 1;
 #ifdef SERVICE_CLIENT
-    number(s, 4, service_bytes - 3072);
+    number(s, 4, service_bytes - client_bytes);
 #elif defined(MATH_APPLICATION)
     number(s, 4, 2048);
 #else
@@ -189,8 +203,8 @@ static void make_cabinet(void) {
 #if defined(MATH_APPLICATION) || defined(SELECTED_CLIENT) || defined(SERVICE_CLIENT)
     h[28] = 2;
 #ifdef SERVICE_CLIENT
-    number(s, 4, 3072);
-    number(s, 4, service_bytes - 3072);
+    number(s, 4, client_bytes);
+    number(s, 4, service_bytes - client_bytes);
 #elif defined(MATH_APPLICATION)
     number(s, 4, 2048);
     number(s, 4, 2048);

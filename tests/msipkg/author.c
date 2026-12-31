@@ -175,6 +175,9 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #define PACKAGE_A64 "{7A6CEC82-77DC-4073-A3A2-C3182F0A1998}"
 // CP932 for 表 ソ.exe. Both trail bytes are 0x5c.
 #define APP_LONG_NAME "\x95\x5c \x83\x5c.exe"
+#elif defined(SERVICE_PANEL)
+#define PACKAGE_X64 "{530CC1D0-B2F4-4A41-9D80-A774F837BF16}"
+#define PACKAGE_A64 "{49CB06BA-16C5-450F-827C-CCF6BD202EC1}"
 #elif defined(SERVICE_CLIENT)
 #define PACKAGE_X64 "{2EB3E6D2-0427-46C3-A71C-28F07C8BF1AB}"
 #define PACKAGE_A64 "{40C2A8D3-A536-480B-AAE8-1547B90F22AC}"
@@ -646,7 +649,15 @@ static void rows(int arm) {
                                     {"Directory_", 0x0d48}, {"Attributes", 0x0502},
                                     {"Condition", 0x1dff},  {"KeyPath", 0x1d48}};
     const char *components[] = {"Documents",
-#ifdef SERVICE_CLIENT
+#ifdef SERVICE_PANEL
+                                arm ? "{C41F64AD-DADB-4212-80D9-64372934FE20}"
+                                    : "{BF3BD2C6-C00C-4E93-91EA-B1702D02EAC4}",
+                                "APPDIR", "256", 0, "First",
+                                "Monitor",
+                                arm ? "{34BAF2CC-7A43-4073-9870-C60827F79BF0}"
+                                    : "{1838DE32-F966-4DD9-9FAE-0BCDFDBA9506}",
+                                "APPDIR", "256", 0, "Second",
+#elif defined(SERVICE_CLIENT)
                                 arm ? "{8F3DCC4C-BBE9-47B1-812A-2B90802CA928}"
                                     : "{9A083084-18C6-4749-B328-9FADECE668CA}",
                                 "APPDIR", "256", 0, "First",
@@ -822,8 +833,13 @@ static void rows(int arm) {
                                {"Attributes", 0x1502}, {"Sequence", 0x0502}};
 #ifdef SERVICE_CABINET
 #ifdef SERVICE_CLIENT
+#ifdef SERVICE_PANEL
+    const char *monitor_size = arm ? "6144" : "6656";
+#else
+    const char *monitor_size = "3072";
+#endif
     const char *files[] = {"First", "Documents", "job.exe", read_service(arm), 0, 0, "0", "1",
-                           "Second", "Monitor", "monitor.exe", "3072", 0, 0, "0", "2"};
+                           "Second", "Monitor", "monitor.exe", monitor_size, 0, 0, "0", "2"};
 #elif defined(MATH_APPLICATION)
     const char *files[] = {"First", "Documents", APP_LONG_NAME, read_service(arm), 0, 0, "0", "1",
                            "Second", "Arithmetic", "math.dll", "2048", 0, 0, "0", "2"};

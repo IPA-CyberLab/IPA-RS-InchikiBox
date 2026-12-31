@@ -210,7 +210,8 @@ static void gateway(void) {
         end_thread(a[0]);
         return;
     }
-    if (nesting && !in_action_body() && (id == ApiSleep || id == ApiSleepEx) && (u32)a[0])
+    if (nesting && !in_action_body() && (id == ApiSleep || id == ApiSleepEx) && (u32)a[0] &&
+        (!in_window_body() || (id == ApiSleepEx && (u32)a[1])))
         fail("blocking sleep inside guest callback", id);
     if ((thread_memory & (thread_memory - 1)) && (id == ApiReadFile && a[0] == 4))
         fail("blocking input with multiple threads", id);

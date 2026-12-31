@@ -4175,3 +4175,9 @@ Windows 11 26H2 日本語の Win64 ABI を対象に、2026-12-31 に以下を確
 ### 同じ製品の操作側とサービス側
 
 - [起動規約、根拠と再現例](service-client.md)。既存のアプリ子プロセス用の起動経路にはサービスの自動開始や停止の取り決めがないため、`--boot-service-client` で明示する。2 つのプロセスの ISA はそれぞれの PE ヘッダーから決める。実行するのは保存済みのバイト列で、照合用の PE は各ワーカーへの転送時に置き換える。
+
+### 画面を持たないサービスと WNDPROC の待機
+
+- 2026-12-31 確認。Win32 の [対話型サービス](https://learn.microsoft.com/en-us/windows/win32/services/interactive-services) の説明を参考に、操作側とサービスは別プロセスとした。`--boot-service-client` に `--workspace` または `--workspace-rows` を明示するときだけ、サービス側の要求と待機先を [許可リスト](../src/broker.h) で制限する。Windows のセッション 0、アクセストークン、デスクトップ ACL の完全な再現は未実装。
+- [CreateEventW](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createeventw) と [OpenEventW](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-openeventw) を使い、別々の名前で要求用と応答用の 2 つのイベントを開く。サービスは [WaitForMultipleObjects](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjects) で停止要求か照会を待機し、[SetEvent](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-setevent) で応答する。画面側は SCM の状態と実際の往復を独立に記録する。
+- [SendMessageW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendmessagew) と [DispatchMessageW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-dispatchmessagew) から呼ばれる外側のウィンドウプロシージャで、非警告可能な [オブジェクト待機](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobject) または [Sleep](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-sleep) が実際にブロックした場合に限り通常のスレッド選択へ移る。ゲストのレジスターとスレッドごとの最終エラーを復元し、元のコールバックに戻す。待機中に UI メッセージを勝手に処理しない。入れ子、TLS 通知、異なるコールバック同士の並行した待機、警告可能な待機にはこの拡張を適用しない。

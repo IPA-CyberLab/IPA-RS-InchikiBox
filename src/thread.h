@@ -64,6 +64,13 @@ static const char *action_thread_limit;
 static int in_action_body(void) {
     return action_caller == running + 1 && nesting == 1 && !in_callback;
 }
+// A single outer application WNDPROC can leave its host frame parked
+// while a non-alertable guest wait completes. Do not grant that ability
+// to unrelated calls by the thread which is currently scheduled.
+static unsigned window_caller;
+static int in_window_body(void) {
+    return window_caller == running + 1 && nesting == 1 && !in_callback;
+}
 static u32 exit_code;
 static u8 tls_template[0x4000];
 static unsigned inactive_tls, tls_length, tls_modules, tls_offset[LibraryLimit + 1];

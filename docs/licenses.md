@@ -1469,3 +1469,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。アイコンの一括取得・作成中断・出力配列の比較は自作 MIT。[枠数の比較](../tests/iconruns/SHA256SUMS) と [失敗時の後始末](../tests/icontransaction/SHA256SUMS) は既存の Ubuntu LLVM 18.1.3 で CRT なしに生成した。各 CPU のインポートを自作 def と照合した。寸法と色の数値は自作 PE の実測で、OS の画像データを配布しない。新しい依存はない。
 
 2026-12-31。`tests/msisvcpair` は自作のサービス、照会プログラム、データ専用 PE と自作の表から組み立てる試験専用 MSI。[両パッケージの SHA-256](../tests/msisvcpair/PACKAGES.sha256) を固定した。[ショートカットの確認用 PE](../tests/pairlinks/SHA256SUMS) は既存の自作 C と宣言を同じ Ubuntu LLVM 18.1.3 で CRT なしに生成し、両 CPU の 9 個のインポートを確認した。全て自作 MIT。外部依存、配布フォント、サーバーのリンク対象を変更しない。
+
+2026-12-31。[サービス](../tests/scbeacon/SHA256SUMS)、[操作画面](../tests/scpanel/SHA256SUMS)、[待機比較](../tests/wndwait/SHA256SUMS)、[試験 MSI](../tests/msipanel/PACKAGES.sha256) は自作 MIT。既存の Ubuntu LLVM 18.1.3、手書きの宣言と def のみで生成した。CRT なし。両 CPU で 9・34・22 インポートを照合した。既存の自作画像と表示用の IB16 を再利用した。フォントの OFL 表示、サーバーと接続用ツールの依存関係は従来どおり。

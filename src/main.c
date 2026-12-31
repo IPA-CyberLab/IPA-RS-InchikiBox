@@ -842,6 +842,23 @@ void boot(long *args) {
         files++;
         count--;
     }
+    if (count && same_option((char *)files[0], "--boot-service-client")) {
+        int gui = count == 5 && (same_option((char *)files[2], "--workspace") ||
+                                 same_option((char *)files[2], "--workspace-rows"));
+        if ((!gui && count != 4) || !state_path || !state_scope[0] || !archive_capacity ||
+            media_path || inspect_state || inspect_action || installed || large_exe ||
+            defer_child || !programs[0].directory || !programs[1].directory || programs[0].count ||
+            programs[1].count || ((char *)files[count - 2])[0] == '-' ||
+            ((char *)files[count - 1])[0] == '-' ||
+            !assign_package_code(service_client_package, (const char *)files[1]))
+            fail("--boot-service-client requires scoped storage, package GUID, both image "
+                 "directories and two EXE references",
+                 0);
+        // Keep the existing two reference positions. Only an explicit
+        // workspace requests a desktop. A GUID cannot select a mode.
+        count -= 1 + gui;
+        files += 1 + gui;
+    }
     application_child =
         (count == 3 || count == 4) && same_option((char *)files[0], "--application-child");
     if (application_child && count == 4) {
@@ -939,19 +956,6 @@ void boot(long *args) {
         configure_group("Dnscache,iphlpsvc,netprofm,WinHttpAutoProxySvc,msiserver");
     else if (network_services)
         configure_group("Dnscache,iphlpsvc,netprofm,WinHttpAutoProxySvc");
-    if (count && same_option((char *)files[0], "--boot-service-client")) {
-        if (count != 4 || !state_path || !state_scope[0] || !archive_capacity || media_path ||
-            inspect_state || inspect_action || installed || large_exe || application_child ||
-            !programs[0].directory || !programs[1].directory || programs[0].count ||
-            programs[1].count || ((char *)files[2])[0] == '-' || ((char *)files[3])[0] == '-' ||
-            !assign_package_code(service_client_package, (const char *)files[1]))
-            fail("--boot-service-client requires scoped storage, package GUID, both image "
-                 "directories and two EXE references",
-                 0);
-        // Retain the same two reference positions as --boot-installed-service.
-        files++;
-        count--;
-    }
     boot_from_volume = service_client_package[0] ||
                        (count == 3 && same_option((char *)files[0], "--boot-installed-service"));
     if (boot_from_volume && !archive_capacity)
@@ -1013,7 +1017,7 @@ void boot(long *args) {
              "--service [NAME] a.exe b.exe | --persistent-service a.exe b.exe | --boot-service "
              "a.exe b.exe | "
              "--boot-installed-service a.exe b.exe | "
-             "--boot-service-client PACKAGE_GUID client.exe service.exe | "
+             "--boot-service-client PACKAGE_GUID [--workspace[-rows]] client.exe service.exe | "
              "[--service-pipe SERVICE/ENDPOINT] --boot-network-service client.exe host.exe "
              "service.exe | "
              "--service-group NAME[,NAME...] a.exe b.exe | "

@@ -279,7 +279,28 @@ static _Noreturn void live_environment(u64 *args) {
         CHECK(!b[i]);
     quit(0);
 }
+static void service_desktop_permissions(void) {
+    service_client_package[0] = '{';
+    CHECK(!background_service(1));
+    workspace = 1;
+    CHECK(!background_service(0) && background_service(1) && !background_service(2));
+    CHECK(background_request(ScReport) && background_request(ReadImage) &&
+          background_request(OpenEvent) && background_request(Signal));
+    CHECK(!background_request(PublishWindow) && !background_request(RenderList) &&
+          !background_request(Present) && !background_request(TrayRequest) &&
+          !background_request(ClipEmpty) && !background_request(Key) &&
+          !background_request(Input) && !background_request(Output) &&
+          !background_request(NetSocket) && !background_request(OpenDisk) &&
+          !background_request(Launch) && !background_request(~0u));
+    CHECK(background_wait(CONTROL_WAIT) && background_wait(WAIT_SET_BASE + ThreadLimit - 1));
+    CHECK(!background_wait(WAIT_SET_BASE + ThreadLimit) && !background_wait(WINDOW_WAIT) &&
+          !background_wait(QUEUE_WAIT) && !background_wait(MSG_WAIT_BASE));
+    service_client_package[0] = 0;
+    CHECK(!background_service(1));
+    workspace = 0;
+}
 void boot(u64 *args) {
+    service_desktop_permissions();
     if (args[0] == 3)
         live_environment(args);
     environment_case();

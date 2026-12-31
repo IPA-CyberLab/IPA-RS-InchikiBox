@@ -508,6 +508,38 @@ static void refresh_idle(unsigned owner, Message *m) {
                      isolated_scope(owner);
     }
 }
+// This automatic service does not belong to the operator desktop.
+// It may report state, wait for SCM commands, use private event IPC
+// and receive its own pinned image. New operations default to denied.
+static int background_service(unsigned owner) {
+    return owner == 1 && service_client_package[0] && workspace;
+}
+static int background_request(unsigned op) {
+    switch (op) {
+    case Diagnostic:
+    case ReadImage:
+    case Timestamp:
+    case FileTimeNow:
+    case ScName:
+    case ScDispatch:
+    case ScRegister:
+    case ScReport:
+    case ScAcknowledge:
+    case PublishThread:
+    case RetireThread:
+    case OpenEvent:
+    case Signal:
+    case CloseObject:
+    case BeginWait:
+    case CancelObjectWait:
+    case WaitBatch:
+        return 1;
+    }
+    return 0;
+}
+static int background_wait(u64 id) {
+    return !id || id == CONTROL_WAIT || id - WAIT_SET_BASE < ThreadLimit;
+}
 static void service_waiters(unsigned owner, u64 *limit, int *input) {
     Channel *channel = &channels[owner];
     Message *m = &channel->pending;
@@ -564,6 +596,8 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
         assign_packets(owner, m->b);
     for (unsigned j = 0; j < m->n; j += 16) {
         u64 id = decode(m->data + j, 8), until = decode(m->data + j + 8, 8);
+        if (background_service(owner) && !background_wait(id))
+            fail("unsupported background service wait", id);
         if (id - SERVICE_PORT_WAIT < SystemPorts) {
             if (!network_services || id - SERVICE_PORT_WAIT >= service_group.count ||
                 owner != group_owner(id - SERVICE_PORT_WAIT))
@@ -710,6 +744,8 @@ static void complete_notification(unsigned target) {
 static void handle_request(unsigned i) {
     Channel *c = &channels[i];
     Message *m = &c->pending;
+    if (background_service(i) && !background_request(m->op))
+        fail("unsupported background service operation", m->op);
     unsigned cost = m->op == RenderList ? draw_cost(m) : m->n + 1;
     if (m->op == WaitBatch)
         cost += system_wait_charge(m->inherit);
