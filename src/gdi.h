@@ -5,6 +5,7 @@
 #include "scale.h"
 #include "gradient.h"
 #include "icon.h"
+static u32 extract_icon_ex(const u64 *a, int wide);
 static u64 graphics_api(unsigned id, const u64 *a) {
     retire_contexts();
     // A drawing operation may modify DIB bytes without going through
@@ -31,6 +32,9 @@ static u64 graphics_api(unsigned id, const u64 *a) {
         return compatible_dc(a[0]);
     case ApiCreateBitmap:
         return create_bitmap(a);
+    case ApiExtractIconExW:
+    case ApiExtractIconExA:
+        return extract_icon_ex(a, id == ApiExtractIconExW);
     case ApiCreateIcon:
         return create_icon(a);
     case ApiCreateIconIndirect:

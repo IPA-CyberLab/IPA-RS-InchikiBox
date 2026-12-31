@@ -42,6 +42,7 @@
 #include "serviceport.h"
 #include "osversion.h"
 #include "installer.h"
+#include "extracticon.h"
 #include "winhttp.h"
 #include "iphelper.h"
 #include "deviceprops.h"

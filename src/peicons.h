@@ -76,7 +76,17 @@ static int icon_dib32(LinkInput *in, const IconLeaf *leaf, const u8 *item) {
            decode(header + 14, 2) == 32 && !decode(header + 16, 4) &&
            (!stored || stored == bytes || stored == bytes + mask) && !decode(header + 32, 4);
 }
-static int icon_resource_file(LinkInput *in, unsigned length) {
+typedef struct {
+    unsigned rva, width, height;
+} IconBitmap;
+typedef struct {
+    unsigned id, count;
+    IconBitmap images[IconImages];
+} IconGroup;
+static IconBitmap icon_bitmap(unsigned rva, const u8 *p) {
+    return (IconBitmap){rva, p[0] ? p[0] : 256, p[1] ? p[1] : 256};
+}
+static int read_icon_resources(LinkInput *in, unsigned length, IconGroup *out) {
     LinkImageHeader head;
     if (!link_header(in, length, &head) || in->count != 1 || !(decode(head.bytes + 22, 2) & 2) ||
         decode(head.bytes + 40, 4) || decode(head.bytes + 28, 4))
@@ -112,6 +122,15 @@ static int icon_resource_file(LinkInput *in, unsigned length) {
             leaf.language != index.language || !icon_dib32(in, &leaf, item))
             return 0;
         seen |= 1u << j;
+        if (out)
+            out->images[i] = icon_bitmap(leaf.rva, item);
+    }
+    if (out) {
+        out->id = group.id;
+        out->count = n;
     }
     return 1;
+}
+static int icon_resource_file(LinkInput *in, unsigned length) {
+    return read_icon_resources(in, length, 0);
 }

@@ -5,7 +5,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-for d in tests/{msisetup,scquery,services,msirowplan,msishortcut,linkfile,linksave,installstate} guest/system; do
+for d in tests/{msisetup,scquery,services,msirowplan,msishortcut,iconextract,linkfile,linksave,installstate} guest/system; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 if [[ ! -e build/msishortcut/PACKAGES.sha256 ]]; then tools/author-msi --shortcuts; fi
@@ -65,6 +65,7 @@ for cpu in x86_64 aarch64; do
     for arch in x86_64 aarch64; do
         expect 0 'links=2 icon=1' "${state[@]}" "tests/msishortcut/$arch.exe"
         expect 0 AW2 "${state[@]}" "tests/linkfile/$arch.exe"
+        expect 0 "$(cat tests/iconextract/ico.txt)" "${state[@]}" --args 'Installer\Badge.ico' "tests/iconextract/$arch.exe"
         [[ $(sha256sum <"$disk") == "$installed" ]]
         expect 0 "$status bytes=$size sha256=$hash" "${opts[@]}" --inspect-state "$disk" \
             --args "$label Installer\Local.msi" "tests/installstate/$arch.exe"

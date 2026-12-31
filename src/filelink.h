@@ -10,6 +10,7 @@ typedef struct {
 typedef struct {
     u64 handle;
     u32 length, status, reads, next;
+    int compact;
     LinkPage cache[2];
 } FileLink;
 static int file_link_read(void *arg, unsigned offset, void *dest, unsigned n) {
@@ -31,10 +32,14 @@ static int file_link_read(void *arg, unsigned offset, void *dest, unsigned n) {
             f->reads++;
             i = f->next;
             LinkPage *q = f->cache + i;
-            q->offset = offset - offset % FileBytes;
+            // Icon directories and image rows are usually far apart.
+            // Bound read-ahead for those queries without changing the
+            // maximum request count or the broker credit per byte.
+            unsigned window = f->compact ? FileBytes / 2 : FileBytes;
+            q->offset = offset - offset % window;
             q->size = f->length - q->offset;
-            if (q->size > FileBytes)
-                q->size = FileBytes;
+            if (q->size > window)
+                q->size = window;
             f->status = binary_read(&q->page, f->handle, q->offset, q->size);
             if (f->status)
                 return 0;

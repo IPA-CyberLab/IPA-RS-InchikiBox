@@ -643,3 +643,5 @@ RDP の [導入済みのメモ帳](docs/rdp.md#導入済みのメモ帳) は Lin
 `tools/host && tests/install-application-path` では新規プロセスが `SearchPathW` で [MSI が追加した場所](docs/design.md#msi-が追加した場所からアプリを起動する) を探し、`CreateProcessW` で自作 DLL 付きのアプリを起動します。起動元、アプリとも x64 と ARM64 の同じ PE を使い回します。
 
 自作 MSI を削除して文書を残す試験は `tools/host && tests/remove-application` です。テスト専用ボリューム上で導入、保存、削除、再導入、再読込を行います。[削除できる製品と検査条件](docs/design.md#導入したアプリの削除と再導入) を限定しています。
+
+`tools/host && tests/install-badge && tests/install-shortcuts` で、自作 MSI が保存した [画像専用 PE と ICO の読み取り](docs/results.md#導入済み画像の抽出と破棄) を検査します。両 ISA から `ExtractIconExW/A` を呼び、メモリ上の描画結果を照合します。
