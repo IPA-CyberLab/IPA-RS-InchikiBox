@@ -27,6 +27,9 @@ enum {
     CancelTracking = 7,
     FocusNotification = 8
 };
+// Only emitted by the local seat on its private pipe. These are deliberately
+// absent from valid_record(), including for floating desktop viewers.
+enum { SeatRecord = 0xf0, RemoteConnect = 3, RemoteDisconnect = 4 };
 static int stroke_key(unsigned k) {
     return (k >= 'A' && k <= 'Z') || (k >= '0' && k <= '9') || (k >= 0x70 && k <= 0x7b) || k == 8 ||
            k == 9 || k == 13 || k == 27 || (k >= 32 && k <= 40) || k == 46;

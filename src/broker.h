@@ -1068,6 +1068,17 @@ static void handle_request(unsigned i) {
         m->value = 0;
         return;
     }
+    if (m->op == QueryConnection) {
+        if (m->n || m->a || m->b || m->c || m->value || !session_for_slot(i)) {
+            m->error = 87;
+            m->value = m->n = 0;
+        } else {
+            m->a = seat_events && !viewer_connected ? 4 : 0; // Disconnected or Active
+            m->value = 1;
+        }
+        respond(c);
+        return;
+    }
     if (m->op == ClipListen) {
         m->value = 0;
         if (!desk[i].id)
@@ -1107,7 +1118,8 @@ static void handle_request(unsigned i) {
         complete_notification(i);
     if (!frames && (m->op == ListWindows || (m->op >= PublishWindow && m->op <= PointerState)))
         fail("window request in console service session", m->op);
-    if (m->op == ListWindows || (m->op >= PublishWindow && m->op <= AnswerWindow)) {
+    if (m->op == ListWindows || m->op == WatchSession ||
+        (m->op >= PublishWindow && m->op <= AnswerWindow)) {
         int defer;
         u32 status = desk_request(i, m, monotonic(), &defer);
         if (status)
@@ -1589,13 +1601,17 @@ static _Noreturn void broker(void) {
             if (c->pending.op == Key) {
                 if (c->pending.b >= 2 && desktop && !key_count[i] && !clipboard_pending(i) &&
                     !window_pending(i) && !defer_input(&limit)) {
-                    struct pollfd probe = {0, 1, 0};
-                    long zero[2] = {0, 0};
-                    long n = call(Poll, &probe, 1, zero);
-                    if (n < 0 && n != -4)
-                        fail("desktop peek", -n);
-                    if (n > 0 && (probe.revents & 1))
-                        read_key(1);
+                    if (complete_key())
+                        route_key(1);
+                    else {
+                        struct pollfd probe = {0, 1, 0};
+                        long zero[2] = {0, 0};
+                        long n = call(Poll, &probe, 1, zero);
+                        if (n < 0 && n != -4)
+                            fail("desktop peek", -n);
+                        if (n > 0 && (probe.revents & 1))
+                            read_key(1, 1);
+                    }
                 }
                 if (c->pending.b == 3) {
                     // Inspect only. GetMessage/PeekMessage take the input.
@@ -1664,7 +1680,13 @@ static _Noreturn void broker(void) {
         }
         if (input >= 0 && defer_input(&limit))
             input = -1;
-        p[clients] = (struct pollfd){input < 0 ? -1 : 0, 1, 0};
+        if (desktop && complete_key()) {
+            if (route_key(input >= 0))
+                continue;
+            input = -1;
+        }
+        int ahead = seat_events && !complete_key();
+        p[clients] = (struct pollfd){input < 0 && !ahead ? -1 : 0, 1, 0};
         long ts[2], *timeout = 0;
         if (limit != ~0ul) {
             u64 now = monotonic(), delta = limit > now ? limit - now : 0;
@@ -1677,8 +1699,8 @@ static _Noreturn void broker(void) {
             continue;
         if (ready < 0)
             fail("broker ppoll", -ready);
-        if (input >= 0 && p[clients].revents && desktop)
-            read_key(0);
+        if ((input >= 0 || ahead) && p[clients].revents && desktop)
+            read_key(0, input >= 0);
         else if (input >= 0 && p[clients].revents) {
             Channel *c = &channels[input];
             long done = transfer(Read, 0, c->pending.data, c->pending.n);

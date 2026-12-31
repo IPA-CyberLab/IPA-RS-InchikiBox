@@ -718,7 +718,9 @@ void boot(long *args) {
             count--;
             continue;
         }
-        if (same_option((char *)files[0], "--interactive") && !interactive) {
+        if (!interactive && (same_option((char *)files[0], "--interactive") ||
+                             same_option((char *)files[0], "--seat-events"))) {
+            seat_events = same_option((char *)files[0], "--seat-events");
             interactive = 1;
             files++;
             count--;

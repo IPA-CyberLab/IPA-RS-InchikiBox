@@ -9,7 +9,7 @@ typedef struct {
     u32 id, thread, class_size, title_size, head, count, focus, deactivate, activate;
     u8 class_name[WindowLabelBytes], title[WindowLabelBytes];
     u32 class_stamp, ansi;
-    u32 clip_listener, clip_deferred;
+    u32 clip_listener, clip_deferred, session_watches;
     SavedPlacement saved;
     DeskPost posts[PostedLimit];
 } DeskWindow;
@@ -275,6 +275,30 @@ static u32 window_labels(unsigned owner, Message *m, unsigned n, u64 after, Fram
 }
 // Only the broker can create WM_CLIPBOARDUPDATE. An application cannot
 // post arbitrary system messages through the peer PostMessage path.
+// Reserve space for all recipients before changing any queue. Suspended
+// owner windows receive their messages when the modal dialog returns.
+static int session_change(unsigned change, u32 time) {
+    for (unsigned slot = 0; slot < clients; ++slot)
+        for (unsigned hidden = 0; hidden < 2; ++hidden) {
+            DeskWindow *w = (hidden ? suspended : desk) + slot;
+            if (w->id && w->session_watches && w->count == PostedLimit)
+                return 0;
+        }
+    for (unsigned slot = 0; slot < clients; ++slot)
+        for (unsigned hidden = 0; hidden < 2; ++hidden) {
+            DeskWindow *w = (hidden ? suspended : desk) + slot;
+            if (!w->id || !w->session_watches)
+                continue;
+            DeskPost *p = &w->posts[(w->head + w->count) % PostedLimit];
+            *p = (DeskPost){.code = 0x2b1, .time = time};
+            encode(p->parameters, 8, change);
+            encode(p->parameters + 8, 8, session_for_slot(slot));
+            w->count++;
+            if (!hidden)
+                input_changes[slot] |= QsPosted;
+        }
+    return 1;
+}
 static void clipboard_post(DeskWindow *w, unsigned target, u64 now, u32 formats) {
     if (w->count == PostedLimit) {
         // Keep the last published count even if a writer reopens
@@ -517,6 +541,25 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         return m->op == IdentifyWindow && !m->a ? 0 : 1400;
     DeskWindow *w = (saved ? suspended : desk) + target;
     switch (m->op) {
+    case WatchSession:
+        if (target != owner)
+            return 5;
+        if (!session_for_slot(owner))
+            return 50;
+        if (n || m->a > 1 || m->c || m->inherit || (!m->a && (m->b || !w->session_watches)))
+            return 87;
+        // Both flags select this broker's sole interactive session.
+        // A repeated registration ignores flags and needs its own removal.
+        if (m->a) {
+            if (!w->session_watches && m->b > 1)
+                return 87;
+            if (w->session_watches == ~0u)
+                return 1816;
+            w->session_watches++;
+        } else
+            w->session_watches--;
+        m->value = 1;
+        return 0;
     case PromotePopup: {
         // Only the foreground launcher can return to its own live child.
         // A real pointer press is always bound to its original recipient.

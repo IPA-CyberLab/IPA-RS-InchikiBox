@@ -5065,3 +5065,13 @@ Windows Server 2025 x64 の参照試験で [丸め](https://github.com/IPA-Cyber
 `tools/host x86_64 && tests/terminal-services`。手元の Linux x64 で [wtsself](../tests/wtsself/SHA256SUMS) の x64 と ARM64 の両方が PEB・PID 照会・現在指定と明示指定の WTS A/W に同じ番号を得た。4 回とも 4 バイト。[wtsnames](../tests/wtsnames/SHA256SUMS) は仮想利用者名・端末名の照合、528 回の確保と解放、別セッション・他種ヒープの拒否に成功した。[wtschild](../tests/wtschild/SHA256SUMS) は親子それぞれ x64 と ARM64 の 4 組で、作成前の拒否、サスペンド中の照会、子から親への拒否、終了値 73 と終了後の照会失敗を確認した。この 4 組は単一ホスト上の親子の組。物理 ARM64 ホストの実測を含まない。
 
 `tools/abi-probe wtsself wtsnames wtschild` がクリーンな作業領域での再生成手順。Windows 参照試験では wtsself のみを実行し、番号の実値や名前を出力しない。顧客間隔離、実ネットワーク・端末のセッション管理、対象の日本語版実機での一致は未検証。
+
+### 日本語画面のセッション通知
+
+手元の Linux x64 で `tools/host x86_64 && timeout 20 tests/session-change`。自作の [x64 と ARM64 の PE](../tests/wtswatch/SHA256SUMS) を同じデスクトップに起動した。直接のパイプ試験は未接続、接続、切断、再接続、切断、再接続の [6 画面](../tests/wtswatch/frames.sha256) を各 10 回照合した。x64 側では 3 件目に登録を解除し、ARM64 側だけが残りの 2 件を受け取った。ともに終了値 0。登録解除・通知数はゲスト自身が検査する。
+
+事前に `tools/rdp-node fetch` で検証済み Node を準備して `timeout 40 tests/rdp-session`。ローカルの専用ソケット上の RDP 接続を 3 回行い、各回の 24 ビット画像を再構成した。接続中の 1、3、5 件目は直接実行と全 1,179,664 バイトの SHA-256 が一致した。切断中の 2、4 件目は直接試験だけで照合した。操作・保存と再読込・再起動・別顧客との隔離はこの通知試験の判定に含めない。`tools/abi-probe wtswatch` で再生成できる。
+
+### 続報
+
+[45867b40 の 54 行](vectors-45867b40.tsv) を `tests/vector-records` で検査した。[Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52926052249/job/163857309344) の lanestring は 2,944 バイト一致、終了値 0。[Windows 11 ARM64 25H2 26200.10251 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52917540082/job/163829580374) では setupopen の 22 項目と cfgempty の 12 組が同じ PE の期待記録と一致した。対象の日本語版 26H2 は未検証。

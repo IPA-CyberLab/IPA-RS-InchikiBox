@@ -49,3 +49,5 @@ suites+=(lanemath)
 records d2f11cbf27460a601bf90156235ecc40a72a0b6d 163851029366 163851029221 "${suites[@]}"
 suites+=(lanecrc)
 records cc234cf031cde45f6f95744bad37de8f047dd4fd 163854366797 163854366784 "${suites[@]}"
+suites+=(lanestring)
+records 45867b404c949c85c56654ae4ac7dac59ae05bc0 163857309391 163857309487 "${suites[@]}"

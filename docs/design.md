@@ -4333,3 +4333,13 @@ Windows 11 26H2 日本語版を対象とし、2026-12-31 に Microsoft Learn の
 ブローカーごとにセッション番号を割り当てる。対話用を 1、専用サービスとデバイス用のワーカーを 0 とするのは現在の仮想環境の方針。64 ビット PEB の 0x2c0 には開始時の値を記載し、アプリが後から書ける欄を判定には使わない。PID 照会は OpenProcess の照会権限判定を共有する。自身と起動した生存中の子が対象で、列挙の可否と照会権限を区別する。
 
 WTS はローカルの現在のセッションに限定する。番号は ULONG、利用者名とドメイン名は既存の仮想アカウントと端末名を使う。対話用の両名は ASCII 範囲、セッション 0 では空文字列とした。A と W の返却長は終端込みのバイト数。各バッファーを独立して確保し、通常のヒープと解放経路を分ける。リモートのサーバーハンドルや未実装の情報クラスは 50、範囲外のセッションは 7022。エラーの優先順序・セッション 0 の名前は対象版での照合が残る。
+
+### 接続と切断をウィンドウに通知する
+
+2026-12-31、Windows 11 26H2 向けに [登録](https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/nf-wtsapi32-wtsregistersessionnotification)、[解除](https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/nf-wtsapi32-wtsunregistersessionnotification)、[WM_WTSSESSION_CHANGE](https://learn.microsoft.com/en-us/windows/win32/termserv/wm-wtssession-change)、[接続状態の照会](https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/ne-wtsapi32-wts_info_class) を確認した。値の照合は SDK 0a23c13 の [WtsApi32.h](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/um/WtsApi32.h) と [WinUser.h](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/um/WinUser.h)。
+
+`seat --interactive serve` で受理した画面接続をリモート端末とみなす。最初は WTSDisconnected。画面への接続で WTSActive、切断で WTSDisconnected に戻す。RDP のログイン画面を開いただけの段階では接続扱いにしない。管理側から直接起動した通常のローカル対話セッションは WTSActive とする。接続プロトコルの種別、サービスの接続状態、ロック・ログオン・ログオフ、別の端末サーバーの管理は対象外。
+
+中継側が子を起動するときだけ `--seat-events` で非公開パイプの通知を有効にする。既存の入力と同じパイプにする理由は、操作の取り消し、切断、次の接続を順に渡すため。外部入力の検証では通知用バイト 0xf0 を許可しない。ブローカーは通常の入力を 1 件まで先読みでき、消費を要求されるまでフォーカスや実行予算を変えない。通知でも入力予算を与えない。セッション状態はブローカーが保持する。先行する通常入力や満杯の宛先キューがある場合は順序を守るため通知が遅れる。
+
+登録は生存中の自プロセスのトップレベル HWND に限定する。登録済みの再登録はフラグを無視して参照数を増やし、解除ごとに減らす。登録済みの各窓に 0x02b1 と接続 3 または切断 4、対話セッション番号を渡す。モーダル表示中は元の窓のキューを保存する。受信側すべての空きを先に確認し、満杯なら配信を保留する。全セッション指定でも対象はこのブローカーの対話セッションだけ。制限到達時の互換性と解除時のエラー値は対象版で要照合。

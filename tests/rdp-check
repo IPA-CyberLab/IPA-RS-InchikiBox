@@ -4,6 +4,7 @@ set -euo pipefail
 source tools/workspace-env
 umask 077
 tools/rdp-node verify
+timeout 40 tests/rdp-session
 # The Windows reference tests pin both reviewed scripts before execution.
 for verb in Open Start; do
     digest=$(sha256sum "deploy/$verb-InchikiBox.ps1" | cut -d' ' -f1)

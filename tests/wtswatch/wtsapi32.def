@@ -1,0 +1,6 @@
+LIBRARY WTSAPI32.dll
+EXPORTS
+WTSFreeMemory
+WTSQuerySessionInformationW
+WTSRegisterSessionNotification
+WTSUnRegisterSessionNotification

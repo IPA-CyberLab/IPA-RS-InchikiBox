@@ -10,10 +10,21 @@ static int terminal_query(const u64 *a, unsigned stride) {
     u16 station[StationLength + 1];
     const u16 *text = 0;
     unsigned bytes;
+    u32 scalar = process_session;
     switch ((u32)a[2]) {
     case 4: // WTSSessionId
         bytes = 4;
         break;
+    case 8: { // WTSConnectState
+        if (!process_session)
+            return error(50);
+        Message m = {.op = QueryConnection};
+        if (!rpc(&m))
+            return 0;
+        scalar = m.a;
+        bytes = 4;
+        break;
+    }
     case 5: // WTSUserName
         text = process_session ? GUEST_LOGIN : u"";
         bytes = stride * (process_session ? sizeof GUEST_LOGIN / 2 : 1);
@@ -37,7 +48,7 @@ static int terminal_query(const u64 *a, unsigned stride) {
         for (unsigned i = 0; i < bytes / stride; ++i)
             encode(out + i * stride, stride, text[i]);
     } else
-        save(block->handle, 4, process_session);
+        save(block->handle, 4, scalar);
     save(a[3], 8, block->handle);
     save(a[4], 4, bytes);
     return 1;
@@ -60,6 +71,14 @@ static int terminal_api(unsigned id, const u64 *a) {
     case ApiWTSQuerySessionInformationW:
     case ApiWTSQuerySessionInformationA:
         return terminal_query(a, id == ApiWTSQuerySessionInformationW ? 2 : 1);
+    case ApiWTSRegisterSessionNotification:
+    case ApiWTSUnRegisterSessionNotification: {
+        if (!process_session)
+            return error(50);
+        int add = id == ApiWTSRegisterSessionNotification;
+        Message m = {.op = WatchSession, .value = a[0], .a = add, .b = add ? (u32)a[1] : 0};
+        return !!rpc(&m);
+    }
     case ApiWTSFreeMemory: {
         if (a[0]) {
             Block *b = by_handle(a[0]);

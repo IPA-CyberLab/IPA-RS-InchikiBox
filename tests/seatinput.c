@@ -42,5 +42,9 @@ static void stale_poll(void) {
 }
 void boot(void) {
     stale_poll();
+    for (unsigned action = 0; action < 256; ++action) {
+        u8 private_record[] = {SeatRecord, action, 0, 0};
+        CHECK(!valid_layout_record(private_record, 0) && !valid_layout_record(private_record, 1));
+    }
     quit(0);
 }

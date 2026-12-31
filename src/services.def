@@ -1760,4 +1760,6 @@ SERVICE(ProcessIdToSessionId, Kernel32, 2, SessionCall)
 SERVICE(WTSQuerySessionInformationW, WtsApi32, 5, SessionCall)
 SERVICE(WTSQuerySessionInformationA, WtsApi32, 5, SessionCall)
 SERVICE(WTSFreeMemory, WtsApi32, 1, SessionCall)
+SERVICE(WTSRegisterSessionNotification, WtsApi32, 2, SessionCall)
+SERVICE(WTSUnRegisterSessionNotification, WtsApi32, 1, SessionCall)
 #undef SERVICE

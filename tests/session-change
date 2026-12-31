@@ -1,0 +1,40 @@
+#!/bin/bash
+# Controlled pipe run. Check disconnected frames directly while no viewer
+# could see them, then send Escape and require both programs to exit.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/wtswatch && sha256sum -c --quiet SHA256SUMS)
+run=(build/inchiki --seat-events --font fonts/IB16.ibf --desktop-wide
+     tests/wtswatch/{x86_64,aarch64}.exe)
+dir=$(mktemp -d)
+cleanup() {
+    if [[ -n ${watch_PID:-} ]]; then kill "$watch_PID" 2>/dev/null || :; fi
+    find "$dir" -depth -delete
+}
+trap cleanup EXIT
+coproc watch { exec "${run[@]}"; }
+pid=$watch_PID
+exec 5<&"${watch[0]}" 6>&"${watch[1]}"
+for phase in {0..5}; do
+    case $phase in
+        1|3|5) printf '\xf0\003\0\0' >&6 ;;
+        2|4) printf '\xf0\004\0\0' >&6 ;;
+    esac
+    file=wts-$phase.ppm
+    hash=$(awk -v file="$file" '$2==file{print $1}' tests/wtswatch/frames.sha256)
+    [[ $hash =~ ^[a-f0-9]{64}$ ]]
+    for trial in {1..6}; do
+        dd iflag=fullblock bs=1179664 count=1 status=none <&5 >"$dir/$file"
+        [[ $(stat -c%s "$dir/$file") == 1179664 ]]
+        if printf '%s  %s\n' "$hash" "$dir/$file" | sha256sum -c --quiet --status -; then
+            echo "x64 and ARM64 session transition $phase $hash"
+            break
+        fi
+        [[ $trial -lt 6 ]]
+    done
+done
+printf '\0\033' >&6
+cat <&5 >/dev/null
+wait "$pid"
+(cd "$dir" && sha256sum -c --quiet "$OLDPWD/tests/wtswatch/frames.sha256")

@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+umask 077
+tools/rdp-node verify
+tools/preflight build/seat build/inchiki
+(cd tests/wtswatch && sha256sum -c --quiet SHA256SUMS)
+dir=$(mktemp -d build/tmp/session.XXXXXXXX)
+cleanup() {
+    local pid
+    for pid in $(jobs -pr); do kill "$pid" 2>/dev/null || :; done
+    wait || :
+    find "$dir" -depth -delete
+}
+trap cleanup EXIT
+tools/rdp cert "$dir"
+mkfifo "$dir/ready"
+build/seat --notify --wide --interactive serve "$dir" build/inchiki \
+    tests/wtswatch/{x86_64,aarch64}.exe fonts/IB16.ibf >"$dir/ready" &
+relay=$!
+read -r ready <"$dir/ready"
+[[ $ready == R && -S $dir/display ]]
+timeout 30 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
+    build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/session.cjs "$dir"
+wait "$relay"

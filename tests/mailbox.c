@@ -622,6 +622,46 @@ static void usage_lines(void) {
     usage_text(&line, "\n");
     CHECK(line.used < Chunk && !line.text[line.used] && line.text[line.used - 1] == '\n');
 }
+static void session_notifications(u64 a, u64 b) {
+    unsigned before = clients;
+    clients = 2;
+    CHECK(!desk[0].count && !desk[1].count);
+    Message m = {.op = WatchSession, .value = b, .a = 1};
+    CHECK(deliver(0, &m) == 5 && !m.value);
+    m = (Message){.op = WatchSession, .value = a, .a = 1, .b = 2};
+    CHECK(deliver(0, &m) == 87 && !m.value);
+    m = (Message){.op = WatchSession, .value = a, .a = 1};
+    CHECK(!deliver(0, &m) && m.value);
+    m = (Message){.op = WatchSession, .value = a, .a = 1, .b = 7};
+    CHECK(!deliver(0, &m) && m.value);
+    m = (Message){.op = WatchSession, .value = a};
+    CHECK(!deliver(0, &m) && desk[0].session_watches == 1);
+    m = (Message){.op = WatchSession, .value = b, .a = 1, .b = 1};
+    CHECK(!deliver(1, &m) && m.value);
+    desk[1].count = PostedLimit;
+    CHECK(!session_change(RemoteConnect, 23) && !desk[0].count);
+    desk[1].count = 0;
+    CHECK(session_change(RemoteConnect, 24));
+    m = (Message){.op = WatchSession, .value = b};
+    CHECK(!deliver(1, &m) && !desk[1].session_watches);
+    CHECK(session_change(RemoteDisconnect, 25));
+    CHECK(desk[0].count == 2 && desk[1].count == 1);
+    for (unsigned slot = 0; slot < 2; ++slot) {
+        CHECK(input_changes[slot] & QsPosted);
+        for (unsigned step = 0; step < 2 - slot; ++step) {
+            m = (Message){.op = ReceiveWindow, .value = slot ? b : a};
+            CHECK(!deliver(slot, &m) && m.value == 2 && m.a == 0x2b1 && m.b == 24 + step &&
+                  m.n == 16 && decode(m.data, 8) == 3 + step && decode(m.data + 8, 8) == 1);
+        }
+        CHECK(!desk[slot].count);
+        input_changes[slot] &= ~QsPosted;
+    }
+    m = (Message){.op = WatchSession, .value = a};
+    CHECK(!deliver(0, &m) && m.value);
+    m = (Message){.op = WatchSession, .value = a};
+    CHECK(deliver(0, &m) == 87 && !m.value);
+    clients = before;
+}
 void boot(void) {
     usage_lines();
     compact_waits();
@@ -658,6 +698,7 @@ void boot(void) {
     CHECK(deliver(0, &m) == 87 && !desk[0].id);
     u64 sender = announce(0), receiver = announce(1);
     CHECK(sender != receiver);
+    session_notifications(sender, receiver);
     saved_positions(sender);
     test_geometry(sender, receiver);
     test_order(sender, receiver);

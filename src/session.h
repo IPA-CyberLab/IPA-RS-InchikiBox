@@ -318,7 +318,9 @@ enum {
     QueryNodeFields,
     PublishNodeFields,
     QueryPidSession,
-    LastRequest = QueryPidSession,
+    QueryConnection,
+    WatchSession,
+    LastRequest = WatchSession,
     Chunk = 256
 };
 enum {

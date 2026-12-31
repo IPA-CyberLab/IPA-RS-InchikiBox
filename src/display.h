@@ -472,23 +472,45 @@ static InputEvent take_input(unsigned slot, int *fresh) {
     key_count[slot]--;
     return e;
 }
-static void read_key(int probe) {
+// The seat uses the existing ordered input pipe. At most one ordinary
+// record can be read ahead; it waits for the normal input demand before
+// it can change focus or give the guest any input credit.
+static int seat_events, viewer_connected;
+static u8 pending_key[4];
+static unsigned key_bytes;
+static int session_change(unsigned change, u32 time);
+static int complete_key(void) {
+    return key_bytes && key_bytes == input_size(pending_key[0]);
+}
+static int route_key(int consume) {
+    u32 time = (monotonic() - session_start) / 1000000;
+    if (seat_events && pending_key[0] == SeatRecord) {
+        if (pending_key[2] || pending_key[3] ||
+            pending_key[1] != (viewer_connected ? RemoteDisconnect : RemoteConnect))
+            fail("invalid seat transition", pending_key[1]);
+        if (!session_change(pending_key[1], time))
+            return 0; // Keep this record until the posted queues have space.
+        viewer_connected = !viewer_connected;
+    } else if (consume)
+        queue_input(pending_key, time);
+    else
+        return 0;
+    key_bytes = 0;
+    return 1;
+}
+static void read_key(int probe, int consume) {
     // Never block the peer on a fragmented header or coordinate pair.
-    static u8 record[4];
-    static unsigned have;
-    unsigned expected = have ? input_size(record[0]) : 2;
-    long n = transfer(Read, 0, record + have, expected - have);
+    unsigned expected = key_bytes ? input_size(pending_key[0]) : 2;
+    long n = transfer(Read, 0, pending_key + key_bytes, expected - key_bytes);
     // Nonblocking message retrieval may have a pending WM_PAINT even
     // when there is no keyboard stream. A partial record remains an error.
-    if (!n && !have && probe)
+    if (!n && !key_bytes && probe)
         return;
     if (n <= 0)
-        fail("desktop input closed", have);
-    have += n;
-    if (have == input_size(record[0])) {
-        queue_input(record, (monotonic() - session_start) / 1000000);
-        have = 0;
-    }
+        fail("desktop input closed", key_bytes);
+    key_bytes += n;
+    if (complete_key())
+        route_key(consume);
 }
 static void pointer_request(unsigned owner, Message *m) {
     m->value = 0;

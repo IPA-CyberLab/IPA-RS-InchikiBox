@@ -97,7 +97,7 @@ static long start(char **args, int *keys, int *pixels) {
             argv[at++] = scope;
         }
         if (interactive)
-            argv[at++] = "--interactive";
+            argv[at++] = "--seat-events";
         if (state_file) {
             argv[at++] = "--state";
             argv[at++] = state_file;
@@ -205,7 +205,10 @@ static _Noreturn void relay(int listener, char **args) {
     if (sys(BlockSignals, 0, (long)&mask, 0, sizeof mask, 0))
         die("signal mask");
     ViewerInput state = {0};
-    u8 outgoing[4];
+    // A detach, a capture cancellation and a replacement connection may
+    // coincide in one poll cycle. Keep them together in pipe order.
+    u8 outgoing[12];
+    int report = args && interactive;
     unsigned queued = 0;
     unsigned fill = 0, offset = FrameSize, dirty = 0, have = 0;
     unsigned expected = header;
@@ -220,9 +223,9 @@ static _Noreturn void relay(int listener, char **args) {
             dirty = offset = 0;
         }
         // Keep draining display traffic even with a full input pipe. Only
-        // one serialized record may be pending in this direction.
+        // one bounded input batch may be pending in this direction.
         PollFd p[] = {{pixels, Input, 0},
-                      {listener, Input, 0},
+                      {report && queued && client < 0 ? -1 : listener, Input, 0},
                       {queued ? -1 : client, Input | (offset < FrameSize ? Output : 0), 0},
                       {queued ? keys : -1, Output, 0}};
         wait_io(p, 4);
@@ -272,6 +275,10 @@ static _Noreturn void relay(int listener, char **args) {
                 outgoing[2] = outgoing[3] = 0;
                 queued = 4;
             }
+            if (report) {
+                memcpy(outgoing + queued, (u8[]){SeatRecord, RemoteDisconnect, 0, 0}, 4);
+                queued += 4;
+            }
             call(Close, client, 0, 0);
             client = -1;
             state = (ViewerInput){0};
@@ -292,6 +299,10 @@ static _Noreturn void relay(int listener, char **args) {
                 else {
                     client = next;
                     dirty = have;
+                    if (report) {
+                        memcpy(outgoing + queued, (u8[]){SeatRecord, RemoteConnect, 0, 0}, 4);
+                        queued += 4;
+                    }
                 }
             }
         }
