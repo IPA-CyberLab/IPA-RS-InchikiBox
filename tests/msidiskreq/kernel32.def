@@ -7,3 +7,5 @@ CloseHandle
 DeleteFileW
 GetFullPathNameW
 GetStdHandle
+GetLastError
+Sleep

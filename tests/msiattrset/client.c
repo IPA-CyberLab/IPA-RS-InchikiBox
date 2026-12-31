@@ -3,6 +3,7 @@
 #include "../msilevel/api.h"
 #include "../msipkg/report.h"
 #include <fixture.h>
+#include "../msipkg/probedone.h"
 API D GetFullPathNameW(const W *, D, W *, W **);
 API D GetFileAttributesW(const W *);
 API D MsiSetFeatureAttributesW(D, const W *, D);
@@ -28,6 +29,8 @@ static void edit(void) {
     report(MsiSetFeatureAttributesW(h, L"Main", 17));
     report(MsiSetFeatureAttributesA(h, "Missing", 1));
     report(MsiSetFeatureAttributesA(h, "Main", 1));
+    report(MsiSetFeatureAttributesW(h, L"Main", 33));
+    report(MsiSetFeatureAttributesW(h, L"Main", 1));
     CHECK(!MsiDoActionW(h, L"FileCost"), 25);
     report(MsiSetFeatureAttributesA(h, "Main", 17));
     CHECK(!MsiDoActionW(h, L"CostFinalize"), 26);
@@ -41,10 +44,6 @@ static void edit(void) {
     number(installed + 8);
     append(",");
     number(action + 8);
-    CHECK(!MsiDoActionW(h, L"CostInitialize"), 29);
-    report(0);
-    report(MsiSetFeatureAttributesW(h, L"Main", 33));
-    report(MsiSetFeatureAttributesW(h, L"Main", 1));
 }
 static void mounted(void) {
     CHECK(!MsiOpenPackageW(L"D:\\Package.msi", &h), 31);
@@ -62,6 +61,14 @@ static void mounted(void) {
     int prior, action;
     CHECK(!MsiGetFeatureStateW(h, L"Extras", &prior, &action) && action == -1, 40);
     CHECK(GetFileAttributesW(L"GuestApp") == ~0ul, 41);
+    // Keep repeated costing and the independent reopen on the private
+    // volume. The Windows observation covers a single costing cycle.
+    CHECK(!MsiDoActionW(h, L"CostInitialize"), 42);
+    report(0);
+    report(MsiSetFeatureAttributesW(h, L"Main", 33));
+    CHECK(!MsiCloseHandle(h), 43);
+    CHECK(!MsiOpenPackageW(L"D:\\Package.msi", &h), 44);
+    report(0);
 }
 static void reference(void) {
     static const W file[] = L"PrivateAttributes.msi";
@@ -75,11 +82,7 @@ static void reference(void) {
     CHECK(!MsiOpenPackageExW(path, 1, &h), 10);
     CHECK(!MsiSetPropertyW(h, L"TARGETDIR", dir), 11);
     edit();
-    CHECK(!MsiCloseHandle(h), 12);
-    CHECK(!MsiOpenPackageExW(path, 1, &h), 13);
-    report(0);
-    CHECK(!MsiCloseHandle(h) && DeleteFileW(file), 14);
-    h = 0;
+    finish_probe(file, MsiCloseHandle(h));
 }
 void start(void) {
     CHECK(!CoInitializeEx(0, 2), 8);

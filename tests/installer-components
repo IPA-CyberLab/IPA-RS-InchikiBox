@@ -4,7 +4,7 @@
 set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki
-for probe in msicomponent msiattrset msidiskreq msispacelimit; do
+for probe in msicomponent msiattrset msidiskreq msispacelimit msispaceapi msifault; do
     (cd tests/"$probe" && sha256sum -c --strict --quiet SHA256SUMS)
 done
 work=$(mktemp -d)
@@ -19,6 +19,10 @@ for cpu in x86_64 aarch64; do
     for probe in msicomponent msiattrset msidiskreq; do
         check "$(cat tests/$probe/runtime.txt)" "tests/$probe/$cpu.exe"
     done
+    # Until the named exports are present check GetLastError, never
+    # count an unresolved procedure as a successful cost or record call.
+    check '0,0,0,127' "tests/msispaceapi/$cpu.exe"
+    check '0,127' "tests/msifault/$cpu.exe"
 done
 unset_cost=0,2147483648
 for suite in msichoice msirank; do
@@ -36,7 +40,7 @@ for suite in msichoice msirank; do
         for reader in x86_64 aarch64; do
             check "$unset_cost/$unset_cost/$unset_cost/$unset_cost/0,0/0,0/0,0/$unset_cost/0,0/$unset_cost" \
                 --query-msi-media "$media" --args private "tests/msicomponent/$reader.exe"
-            check "0,1/0,1/0,1" --query-msi-media "$media" --args private "tests/msiattrset/$reader.exe"
+            check "0,1/0,1/0,1/0,17/0,33/0,17" --query-msi-media "$media" --args private "tests/msiattrset/$reader.exe"
             for kib in 64 128 1024; do
                 check "1603/0,8,16,$child,16/1603/0,16/0/0,8" --volume-kib "$kib" \
                     --query-msi-media "$media" "tests/msispacelimit/$reader.exe"

@@ -9,3 +9,5 @@ DeleteFileW
 GetFullPathNameW
 GetStdHandle
 GetFileAttributesW
+GetLastError
+Sleep

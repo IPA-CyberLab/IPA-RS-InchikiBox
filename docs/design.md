@@ -4493,3 +4493,9 @@ Kubernetes v1.38 向けに、通信モニターは 1 個の不変 [ConfigMap](ht
 2026-12-31。[Windows Server 2025 x64 26100.34034](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52958339249/job/163964759087) と [Windows 11 ARM64 25H2 26200.10251](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52961287118/job/163974485785) で、未導入部品への除外要求後、`MsiGetComponentState` の処理予定は −1、`$Documents=2` の条件式は偽になった。要求を保持して削除対象の有無を検査しつつ、実行する処理がない状態を返す。`CostFinalize` 直後の `MsiGetFeatureCost` で ABSENT と LOCAL は 0x80000000、DEFAULT と UNKNOWN は 0、未定義の機能では 1606 と出力値 0 を観測した。ここでは 0x80000000 を容量に加算しない。
 
 [InstallValidate](https://learn.microsoft.com/en-us/windows/win32/msi/installvalidate-action) を単独で呼び出すと、対応する通常の新規パッケージに限り、導入可能な各ファイルの配置先と重複を調べる。ファイルごとに切り上げたセクター数を部品に集計し、選択中の部品だけを合計して仮想ボリュームの残量と比較する。容量の予約やファイル作成は行わない。再検証は最新の空き容量を使う。[CostingComplete](https://learn.microsoft.com/en-us/windows/win32/msi/costingcomplete) と [OutOfDiskSpace](https://learn.microsoft.com/en-us/windows/win32/msi/outofdiskspace) は計算済みかと容量が足りるかを別々に示す。制限付きの単独呼び出しは引き続き 5。既存の宛先、追加資源を持つ表、複数ドライブ、ソース実行の確定費用は対象外。実際の導入には別途、既存の仲介側の検証が必要である。
+
+### 容量列挙とエラー情報の比較
+
+2026-12-31。Windows Installer 5.0 の [MsiVerifyDiskSpace](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiverifydiskspace)、[MsiEnumComponentCostsW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msienumcomponentcostsw)、[MsiGetLastErrorRecord](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetlasterrorrecord) を参照。自作パッケージだけを使い、検証中の値と確定後の値、最終容量と一時容量、バッファ不足、未知の部品、エラー記録の読出しと消去を比較する。公開名と番号は同一プロセス内で比較し、番号で関数を呼ばない。結果にはコード、個数、試験文字列との一致だけを含め、ドライブ名、パス、ハンドル、アドレス、エラー文字列は出力しない。
+
+属性照会の比較は 1 回の費用計算に限定した。再計算と開き直しの動作は両 ISA の専用ボリュームで別途検査する。比較用の 4 試験は別々のファイルで実行し、数値や終了値が異なる場合には全 4 件の終了時点で失敗させる。ハッシュ不一致やタイムアウトは直ちに停止する。後片付けではファイル共有とロック競合のみ 25 ms 間隔、最大 40 回まで再試行し、失敗時には結果を出力してから終了する。

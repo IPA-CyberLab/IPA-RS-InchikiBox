@@ -5330,3 +5330,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 `msispacelimit` は手元の 64、128、1024 KiB の仮想ボリュームで 2 種類の媒体、両方の作成 ISA と両方の読み手を組み合わせた 24 通り。1 ファイルに対して空き 4,095 バイト、2 ファイルに対して 8,191 バイトでは 1603、各 1 バイト増やすと成功。共有部品は一度だけ計上した。直接の除外または条件が偽の場合は 4,096 バイトで収まり、再検証しても媒体、対象フォルダー、残量に変化なし。これは自作の小さな試験専用で、他のインストーラーのエラーの根拠には使わない。
 
 選択用の自作 DLL を更新し、機能と部品の選択が逆の場合も保存後の状態、反対 ISA からのサービス起動、キャンセル、削除指定の拒否を再確認した。日本語版 26H2 の実機比較は残っている。
+
+### Windows 比較試験の切り分けと CI の応答時間
+
+2026-12-31。`8c37e6fd` の `msicomponent` は両 Windows ジョブで 17 組が一致。続く `msiattrset` は [Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52962437429/job/163978311489) でハンドル解放と削除を一括判定した 14、[Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52962437429/job/163978311742) で 20 秒超過。原因は未確定。修正後はハンドル解放エラーに 10000、削除エラーに 20000 を加算して区別する。`tests/installer-components` で手元の両 PE は属性の再計算と開き直しに成功した。`msispaceapi`、`msifault` の追加時点で、未対応の関数の名前解決では 127 を確認。容量列挙とエラー記録の一致は未確認。
+
+`22071c4c` の [x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52960037163/job/163970373441) と [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52960037163/job/163970373056) の Linux CI が完了。[通信モニター 30 件](traffic-22071c4c-ci.tsv) を `tools/rdp-records --traffic saved-ci "$(git rev-parse 22071c4c)" < docs/traffic-22071c4c-ci.tsv` で再検算できる。1、2、4 セッションの応答中央値は順に x64 が 6.56、9.89、15.49 ms、ARM64 が 4.93、6.90、11.29 ms。いずれも `f5e56e2c` の別ジョブより長い。異なる仮想マシンでの全体時間から、特定の処理の効果は断定しない。

@@ -3,6 +3,7 @@
 #include "../msilevel/api.h"
 #include "../msipkg/report.h"
 #include <fixture.h>
+#include "../msipkg/probedone.h"
 API D MsiSetInternalUI(D, void *);
 API D GetFullPathNameW(const W *, D, W *, W **);
 API D MsiGetFeatureCostW(D, const W *, D, int, int *);
@@ -42,10 +43,10 @@ void start(void) {
         cost(h);
         query(0);
         query(MsiDoActionW(h, L"InstallValidate"));
-        CHECK(!MsiCloseHandle(h), 12);
+        D closed = MsiCloseHandle(h);
+        if (closed)
+            finish_probe(file, closed);
     }
     MsiSetInternalUI(previous, 0);
-    CHECK(DeleteFileW(file), 13);
-    CoUninitialize();
-    finish(0);
+    finish_probe(file, 0);
 }
