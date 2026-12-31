@@ -4423,3 +4423,7 @@ Windows 11 26H2 を想定し 2026-12-31 に確認した資料は [WTSEnumerateSe
 2026-12-31。[InitializeIpInterfaceEntry](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-initializeipinterfaceentry) の初期値の説明と [MIB_IPINTERFACE_ROW](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/ns-netioapi-mib_ipinterface_row) に対する実測には差があった。補助環境の 26100.34034 では Family、LUID、Index、BaseReachableTime、RetransmitTime、PathMtuDiscoveryTimeout、NlMtu がゼロ。残る各バイトはパディングも含めて全ビットが 1。照会前の初期化と照会後の値の組み立てを分けた。日本語版 26H2 で同じかは未検証。
 
 Kubernetes v1.38 向けに、通信モニターは 1 個の不変 [ConfigMap](https://kubernetes.io/docs/concepts/configuration/configmap/) を各顧客の名前空間に作り、2 ファイルとも同じ Pod に渡す。状態の識別子を必須とし、ホスト ISA の指定にかかわらず両方を起動する。再開用の起動順変更でも入力ファイルは共通。仮想 UDP のキュー、イベント、接続状態を PVC に書かない。比較用のローカル試験で使う RDP 中継は運用者側に置く。
+
+### 仮想ループバックの 2 プロセスを使った応答時間
+
+2026-12-31。`tests/traffic/rounds.sha256` は送信直後の途中画面を完了と数えないため、双方の描画が終わった自作アプリの P6 出力全体を 32 枚分記録した。`tests/folio-ui traffic` は両方の起動順で、`tools/rdp-profile --traffic` は RDP 経由で同じハッシュを照合する。応答時間の計測に使う接続は手元の専用ソケット。CPU と RSS はサーバー側のプロセス群のみを集計する。RSS 合計は共有ページを重複計上しうる。

@@ -1,6 +1,6 @@
 // Measure the complete private station, not the test client. No production
 // listener is added. The client reconstructs every bitmap before accepting
-// a save, device operation or service reply. Warm-up data are outside the measured intervals.
+// a save, datagram, device operation or service reply. Warm-up data are outside the measured intervals.
 'use strict';
 const fs = require('node:fs');
 const {once} = require('node:events');
@@ -9,15 +9,16 @@ const {X509Certificate, createHash} = require('node:crypto');
 const {createInterface} = require('node:readline');
 const {setTimeout: delay} = require('node:timers/promises');
 const assert = require('node:assert/strict');
-const {open, handshake, keyboard, scan, unicode, Display} = require('./client.cjs');
+const {open, handshake, keyboard, scan, unicode, pointer, Display} = require('./client.cjs');
 const [commit, host, profile] = process.argv.slice(2);
-assert.ok(process.argv.length === 5 && ['notes', 'desk720', 'notebook', 'panel', 'panelarm', 'meter', 'meterarm', 'inventory', 'inventoryarm'].includes(profile));
+assert.ok(process.argv.length === 5 && ['notes', 'desk720', 'notebook', 'panel', 'panelarm', 'meter', 'meterarm', 'inventory', 'inventoryarm', 'traffic'].includes(profile));
 const tall = profile === 'desk720';
 const notebook = profile === 'notebook';
 const panel = profile === 'panel' || profile === 'panelarm';
 const meter = profile === 'meter' || profile === 'meterarm';
 const inventory = profile === 'inventory' || profile === 'inventoryarm';
 const device = meter || inventory;
+const traffic = profile === 'traffic';
 const deviceApp = profile.endsWith('arm') ? 'x86_64' : 'aarch64';
 const service = profile === 'panelarm' ? 'aarch64' : 'x86_64';
 const dirName = new RegExp('^build/' + profile + '\\.[a-zA-Z0-9]{8}$');
@@ -40,18 +41,29 @@ assert.match(host, /^(x86_64|aarch64)$/);
 assert.ok(Number.isSafeInteger(hz) && hz > 0);
 const now = () => process.hrtime.bigint();
 const frames = device ? require('./meter.cjs')(deviceApp, inventory) : {};
-const reference = panel ? 'tests/msipanel/frames.sha256' :
+const reference = traffic ? 'tests/traffic/frames.sha256' : panel ? 'tests/msipanel/frames.sha256' :
     notebook ? 'tests/msiiconapp/frames.sha256' : tall ? 'tests/appdesk/frames720.sha256' : 'tests/inkpad/frames.sha256';
 for (const line of device ? [] : fs.readFileSync(reference, 'ascii').trim().split('\n')) {
     if (panel && !line.includes('  msipanel-' + service + '-')) continue;
     if (notebook && !line.includes('  msiiconapp-x86_64-')) continue;
-    const [, hash, name] = line.match(/^([a-f0-9]{64})  (?:appdesk|inkpad|msiiconapp-x86_64|msipanel-(?:x86_64|aarch64))-(\w+)\.ppm$/);
+    const [, hash, name] = line.match(/^([a-f0-9]{64})  (?:appdesk|inkpad|traffic|msiiconapp-x86_64|msipanel-(?:x86_64|aarch64))-(\w+)\.ppm$/);
     frames[name] = hash;
 }
 const ctrl = key => [scan(29), scan(key), scan(key, 0x8000), scan(29, 0x8000)];
 const notes = ['駅前で十時に集合', '会議は十時に変更'].map(s =>
     [...ctrl(30), ...[...s].map(c => unicode(c.charCodeAt(0))), ...ctrl(31)]);
 const rounds = 32;
+const transfers = [];
+if (traffic) {
+    const lines = fs.readFileSync('tests/traffic/rounds.sha256', 'ascii').trim().split('\n');
+    assert.equal(lines.length, rounds);
+    for (const line of lines) {
+        const [, digest, index] = line.match(/^([a-f0-9]{64})  traffic-round(\d+)\.ppm$/);
+        assert.equal(+index, transfers.length + 1);
+        transfers.push(digest);
+    }
+}
+const click = x => [pointer(0x9000, x, 152), pointer(0x1000, x, 152)];
 function sample(stations, memory) {
     const ids = new Set();
     let ticks = 0, rss = 0, pss = 0;
@@ -107,6 +119,10 @@ class Station {
     constructor(index) {
         this.inputs = notes;
         this.check = 'InkInstalledEast';
+        if (traffic) {
+            this.check = 'NoFiles';
+            this.inputs = [click(930), click(258)];
+        }
         if (inventory) {
             this.target = 42 + index;
             this.check = 'Node' + this.target;
@@ -160,6 +176,11 @@ class Station {
         await display.full();
         await display.expectStrip(false);
         display.input(...keyboard(this.code), scan(28));
+        if (traffic) {
+            await display.expect(first ? frames.empty : transfers[rounds - 1]);
+            await display.expectStrip(true);
+            return;
+        }
         if (device) {
             const initial = inventory ? frames.blank : frames.start;
             const restored = frames[(inventory ? 'loaded' : 'restored') + this.target];
@@ -221,6 +242,13 @@ class Station {
         throw new Error('missing installed memo save');
     }
     async warm() {
+        if (traffic) {
+            for (const [x, name] of [[258, 'small'], [619, 'ipv6'], [930, 'large'], [352, 'middle']]) {
+                this.display.input(...click(x));
+                await this.display.expect(frames[name]);
+            }
+            return;
+        }
         if (panel) {
             // Different initial counts make a stale or interchanged display observable.
             for (const name of ['first', 'second'].slice(0, this.reply)) {
@@ -285,6 +313,14 @@ class Station {
             if (this.baseline.equals(frame)) return now() - begin;
         }
         throw new Error('no complete service reply frame');
+    }
+    // Alternate a 24-byte IPv4 send from x64 with a 1 KiB IPv6 send
+    // from ARM64. Both windows must show the same transfer count.
+    async transfer(i) {
+        const begin = now();
+        this.display.input(...this.inputs[i & 1]);
+        await this.display.expect(transfers[i - 1]);
+        return now() - begin;
     }
     async save(i) {
         const begin = now();
@@ -360,7 +396,7 @@ async function run(n) {
         const received = () => stations.reduce((v, s) => v + s.display.received, 0);
         const startBytes = received(), times = [];
         begin = now();
-        for (let i = 1; i <= rounds; i++) times.push(...await all(s => panel ? s.probe() : s.save(i & 1)));
+        for (let i = 1; i <= rounds; i++) times.push(...await all(s => panel ? s.probe() : traffic ? s.transfer(i) : s.save(i & 1)));
         record(n, 'interactive', now() - begin, before, sample(stations, true), times, received() - startBytes);
         if (panel) for (const station of stations)
             station.finalReply = createHash('sha256').update(station.baseline).digest('hex');
@@ -377,7 +413,7 @@ process.exitCode = 1;
 (async () => {
     await run(1);
     await run(2);
-    if (device) await run(4);
+    if (device || traffic) await run(4);
     console.log('commit\thost\tsessions\tphase\twall_ns\tcpu_ticks\thz\tprocesses\trss_kib\tpss_kib\tinputs\tp50_ns\tp95_ns\tmax_ns\tbitmap_bytes');
     console.log(reports.join('\n'));
 })().then(() => { process.exitCode = 0; }).catch(e => { console.error(e); process.exitCode = 1; });

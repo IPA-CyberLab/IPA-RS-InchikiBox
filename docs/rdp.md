@@ -398,3 +398,19 @@ done
 ソースツリーからの入口は `tools/rdp-notes new inventory` です。起動前に `tools/rdp-node fetch` で管理側の Node.js を用意します。自作の [アプリ](../tests/inventory) と [SYS](../tests/nodedriver) は Linux の互換層で動き、Windows ホストの装置・ドライバーには触れません。保存先はこの起動プロファイルとセッション専用です。
 
 [管理番号の保存と再開](deploy.md#管理番号の保存と再開) に同時接続の試験手順がある。`tools/rdp-profile --inventory` と `tools/rdp-profile --inventoryarm` は、各セッションで管理番号を保存してから、右キーで編集中の値を 1 増やす操作と F5 で再読込する操作を交互に送り、画面の一致までを測る。保存は操作時間に含めない。接続中と切断中の待機をそれぞれ 500 ms 測定する。ループバックでの結果には外部回線の遅延は含まれない。
+
+### 通信モニターの応答時間と同時起動
+
+ソースツリーで `tools/host`、`tools/unit --dirunit` と `tools/rdp-node fetch` を済ませた後、外部ネットワークを使わず実行できます。
+
+```bash
+set -euo pipefail
+source tools/workspace-env
+tests/folio-ui traffic
+tools/rdp-profile --traffic | tee build/traffic-profile.tsv
+tests/rdp-records --traffic
+```
+
+1、2、4 セッションで起動、接続したままの待機、操作、切断中の待機、再接続を別々に測ります。1 セッションは同じデスクトップの x64 と ARM64 の 2 プロセスを含みます。
+
+最初の 3 回の送信後、左から IPv4 で 24 バイト、右から IPv6 で 1,024 バイトを交互に 16 組送ります。各クリックから、受信結果を含む両ウィンドウの画素がすべて一致するまでの時間です。中継、RDP 圧縮・復号、試験クライアントでの画像照合を含み、インターネットの往復時間は含みません。再接続時に双方とも合計 18,072 バイトの最終画面が復元され、終了時にディスク上のファイル数がゼロであることも確認します。

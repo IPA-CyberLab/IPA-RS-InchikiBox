@@ -57,7 +57,7 @@ jobs:
           tests/rdp-records --desk720
           timeout 240 tools/rdp-profile --notebook | tee build/notebook-profile.tsv
           tests/rdp-records --notebook
-          for profile in panel panelarm meter meterarm inventory inventoryarm; do
+          for profile in panel panelarm meter meterarm inventory inventoryarm traffic; do
             timeout 240 tools/rdp-profile "--$profile" | tee "build/$profile-profile.tsv"
             tests/rdp-records "--$profile"
           done

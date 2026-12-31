@@ -151,7 +151,7 @@ for left in x86_64 aarch64; do
         stop
         start
         expect_frame restart
-        press_traffic 258 small
+        traffic_rounds
         stop
         echo "traffic $left + $right passed (IPv4, IPv6, receive events, reconnect, restart)"
         continue
