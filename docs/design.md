@@ -4577,3 +4577,13 @@ Windows 参照側の `msiattrset` は、試験用の親が空の専用ディレ�
 呼出規約は MSVC 17.0 の [x64](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention?view=msvc-170) と [Windows ARM64](https://learn.microsoft.com/en-us/cpp/build/arm64-windows-abi-conventions?view=msvc-170) を参照。暗黙の this を含む。x64 の第 2 引数の浮動小数点は XMM1、16 バイトの構造体は間接渡し。ARM64 は整数と浮動小数点を別に数え、Rect は v0 から v3 の下位 32 ビット、GUID は x1 と x2 から受ける。静的な型の幅で読み書きし、浮動小数点のビットを保つ。
 
 同じクラスの複数のインターフェイスで参照数を共有する。値を保持する間に参照元の HSTRING_HEADER が消えるため、参照形式の文字列は作成時に内容を複製し、所有形式は参照を増やす。取得時は呼び出し側が個別に解放できるようにする。外部 COM サーバーの起動は行わない。今回の段階では未照合の数値間変換、配列の生成は E_NOTIMPL。IReference の派生型は未実装。
+
+## 配列の所有権と入れ子の解放
+
+2026-12-31。WinRT 26100 版の [CreateUInt8Array](https://learn.microsoft.com/en-us/uwp/api/windows.foundation.propertyvalue.createuint8array?view=winrt-26100)、[GetStringArray](https://learn.microsoft.com/en-us/uwp/api/windows.foundation.ipropertyvalue.getstringarray?view=winrt-26100)、[GetInspectableArray](https://learn.microsoft.com/en-us/uwp/api/windows.foundation.ipropertyvalue.getinspectablearray?view=winrt-26100)、[公開 IDL の 604～667 行](https://github.com/microsoft/win32metadata/blob/5a6e088a7e520ebb6688e2fb98dddd1e293c52fc/generation/WinSDK/RecompiledIdlHeaders/winrt/windows.foundation.idl#L604) を照合した。対象は x64 と ARM64 の 64 ビット ABI。両方とも配列長は 32 ビット、要素を指すアドレスは 64 ビットで、総バイト数は 64 ビットの積で上限を確認する。
+
+19 種類の値を作成時に複製する。内部配列にもプロセスのヒープ上限を適用し、バイト列を CPU から直接読み書きできないようにした。取得するたびに `CoTaskMemFree` 用の別の領域を渡す。文字列と同じワーカーの WinRT オブジェクトには要素ごとの参照を持たせる。作成時は全要素を保持できた時点で初めて配列の ID を払い出すため、格納できるのは既存のオブジェクトに限られる。変更できない配列同士で循環参照を作らず、最後に解放する ID が連続する場合も固定長のキューで処理する。要素の途中で容量を超えた場合は取得済みの参照を引き戻す。型をまたぐ配列変換、任意のゲスト製 COM サーバーの呼び出しは未対応。
+
+## HSTRING の文書と観測値の相違
+
+[WindowsCreateStringReference、2026-03-27](https://learn.microsoft.com/en-us/windows/win32/api/winstring/nf-winstring-windowscreatestringreference) は終端の欠落に E_INVALIDARG、[WindowsDeleteStringBuffer、2024-02-22](https://learn.microsoft.com/en-us/windows/win32/api/winstring/nf-winstring-windowsdeletestringbuffer) は NULL に E_POINTER を記載。自作 PE で確認した Windows Server 2025 x64 の振る舞いに合わせ、指定長の直後に文字が続く場合は `0x80000017`、空のバッファを解放する場合は解放対象がないため 0 とした。書き込み可能なバッファの終端を失った [WindowsPromoteStringBuffer](https://learn.microsoft.com/en-us/windows/win32/api/winstring/nf-winstring-windowspromotestringbuffer) は従来どおり E_INVALIDARG。対象ビルドの仕様として確定するには日本語 Windows 11 での同一 PE の観測が残る。

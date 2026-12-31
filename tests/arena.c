@@ -93,7 +93,9 @@ static void string_storage(void) {
     save(src, 4, 0x672c65e5);
     CHECK(STR(CreateString, 0, 1, out) == HsPointer && !load(out, 8));
     CHECK(STR(CreateString, src, 1, 0) == HsInvalid);
-    CHECK(STR(CreateStringReference, src, 1, ref, out) == HsInvalid);
+    save(out, 8, 1);
+    CHECK(STR(CreateStringReference, src, 1, ref, out) == HsTerminator && !load(out, 8));
+    CHECK(!STR(DeleteStringBuffer, 0));
     CHECK(!STR(CreateString, src, 1, out));
     u64 text = load(out, 8);
     CHECK(text && block_count == 1 && !HEAP(HeapFree, PROCESS_HEAP, 0, text));
@@ -740,6 +742,18 @@ void boot(long *a) {
     private_bytes = pool + HeapBytes;
     if (a[0] == 2)
         denied(*(char *)a[2]);
+    Block *hidden = allocate(16, WinRtValues);
+    CHECK(hidden);
+    u64 boxed = address_of(hidden);
+    CHECK(!resolve_address(boxed, 1, R, OptionalRead));
+    handler_count = 1;
+    CHECK(!cpu_access(boxed, 1, R) && pending_trap == GuestAccess);
+    CHECK(!access_parameters[0] && access_parameters[1] == boxed);
+    pending_trap = 0;
+    CHECK(!cpu_access(boxed + 15, 1, W) && pending_trap == GuestAccess);
+    CHECK(access_parameters[0] == 1 && access_parameters[1] == boxed + 15);
+    pending_trap = handler_count = 0;
+    discard(hidden);
     string_storage();
     replacement_test();
     private_heaps();

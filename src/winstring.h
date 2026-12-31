@@ -4,6 +4,7 @@
 enum {
     HsPrefix = 8,
     HsHeader = 24,
+    HsTerminator = 0x80000017u,
     HsInvalid = 0x80070057u,
     HsPointer = 0x80004003u,
     HsMemory = 0x8007000eu,
@@ -131,7 +132,7 @@ static u32 hstr_create(const u64 *a, int reference) {
         return hstr_out(result, 0, HsMemory);
     const u8 *source = access_at(a[0], 2 * n + 2, R);
     if (decode(source + 2 * n, 2))
-        return hstr_out(result, 0, HsInvalid);
+        return hstr_out(result, 0, HsTerminator);
     u8 *header = access_at(a[2], HsHeader, W);
     encode(header, 8, HsReferenceTag);
     encode(header + 8, 8, a[0]);
@@ -152,8 +153,9 @@ static u32 hstr_buffer(unsigned id, const u64 *a) {
     }
     Block *b = a[0] ? by_handle(a[0]) : 0;
     if (id == ApiWindowsDeleteStringBuffer) {
+        // The null handle denotes no outstanding buffer on the reference system.
         if (!a[0])
-            return HsPointer;
+            return 0;
         if (!b || b->kind != WinStringBuffer)
             return HsInvalid;
         discard(b);

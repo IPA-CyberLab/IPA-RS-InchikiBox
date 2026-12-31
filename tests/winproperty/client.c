@@ -95,6 +95,7 @@ void start(void) {
     scalars(make);
     strings(make);
     cases(make);
+    numeric_report();
     release(make);
     RoUninitialize();
     finish(0);

@@ -30,13 +30,8 @@ static const u8 pv_order[] = {PvEmpty, PvByte,    PvI16,    PvU16,         PvI32
                               PvChar,  PvBoolean, PvString, PvInspectable, PvGuid,
                               PvDate,  PvSpan,    PvPoint,  PvSize,        PvRect};
 static const u8 pv_width[] = {0, 1, 2, 2, 4, 4, 8, 8, 4, 8, 2, 1, 8, 8, 8, 8, 16, 8, 8, 16};
-static void rt_value_destroy(RtObject *object) {
-    if (object->value.type == PvString)
-        hstr_release(hstr_view(decode(object->value.data, 8)));
-}
-static u32 pv_inspectable(u64 object, u64 out) {
-    // An inspectable reference is already a property value. Only retain
-    // objects backed by one of the worker's own inspectable interfaces.
+static u32 pv_retain_object(u64 object) {
+    // Only retain a live inspectable interface in this worker.
     if (!object)
         return 0;
     u64 off = object - COM_OBJECTS;
@@ -46,11 +41,20 @@ static u32 pv_inspectable(u64 object, u64 out) {
     if (!view->refs || view->kind < ActivationFactoryKind || view->kind == BufferBytesKind)
         return ComNoInterface;
     RtObject *source = rt_objects + view->principal;
+    if (!source->refs)
+        return ComNoInterface;
     if (source->refs == ~0u)
         return ComNoMemory;
     ++source->refs;
-    save(out, 8, object);
     return 0;
+}
+#include "winarray.h"
+static void rt_value_destroy(RtObject *object, RtPending *dead) {
+    if (object->value.type == PvString)
+        hstr_release(hstr_view(decode(object->value.data, 8)));
+    else if (object->value.type >= PvArray && object->value.count)
+        pv_array_dispose(object->value.type - PvArray, object->value.count,
+                         decode(object->value.data, 8), dead);
 }
 static int pv_float_argument(unsigned type) {
     return type == PvSingle || type == PvDouble || type == PvPoint || type == PvSize ||
@@ -58,7 +62,7 @@ static int pv_float_argument(unsigned type) {
 }
 static u32 rt_value_create(unsigned slot, const u64 *a) {
     if (slot >= 26)
-        return ComNotImplemented; // arrays have a separate ownership contract
+        return pv_array_create(pv_order[slot - 25], a);
     unsigned type = pv_order[slot - 6];
     // ARM64 has independent integer and vector argument counters.
     // x64 uses register positions, including the implicit 'this'.
@@ -68,8 +72,12 @@ static u32 rt_value_create(unsigned slot, const u64 *a) {
     if (!out)
         return ComPointer;
     save(out, 8, 0);
-    if (type == PvInspectable)
-        return pv_inspectable(a[1], out);
+    if (type == PvInspectable) {
+        u32 status = pv_retain_object(a[1]);
+        if (!status)
+            save(out, 8, a[1]);
+        return status;
+    }
     RtObject *object = rt_new(RtValue);
     if (!object)
         return ComNoMemory;
@@ -116,7 +124,7 @@ static u32 rt_value_get(const RtObject *object, unsigned slot, const u64 *a) {
         return 0;
     }
     if (slot >= 26)
-        return PvMismatch;
+        return pv_array_get(object, pv_order[slot - 25], a);
     unsigned want = pv_order[slot - (slot >= 20 ? 6 : 7)];
     if (want != type)
         return pv_numeric(type) && pv_numeric(want) ? ComNotImplemented : PvMismatch;

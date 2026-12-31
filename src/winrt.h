@@ -92,7 +92,28 @@ static RtObject *rt_new(unsigned type) {
 static u64 rt_address(RtObject *object, unsigned face) {
     return com_address(com_objects + (face ? object->other : object->first));
 }
-static void rt_release(RtObject *object);
+// Releasing nested inspectable arrays must not consume one host stack
+// frame per guest object. Only the final reference enqueues an identity.
+typedef struct {
+    unsigned count;
+    u16 index[ComObjectCount];
+} RtPending;
+static void rt_drop(RtObject *object, RtPending *dead) {
+    if (!object->refs)
+        fail("WinRT reference underflow", object->first);
+    if (!--object->refs) {
+        if (dead->count == ComObjectCount)
+            fail("WinRT release queue", object->first);
+        dead->index[dead->count++] = object->first;
+    }
+}
+static void rt_collect(RtPending *dead);
+static void rt_release(RtObject *object) {
+    RtPending dead;
+    dead.count = 0;
+    rt_drop(object, &dead);
+    rt_collect(&dead);
+}
 static int rt_name_equal(HStringView name, const RtClass *c) {
     if (name.count != c->length)
         return 0;
@@ -163,17 +184,18 @@ static u32 rt_iids(const RtClass *c, u64 count, u64 out) {
 }
 #include "winbuffer.h"
 #include "winproperty.h"
-static void rt_release(RtObject *object) {
-    if (--object->refs)
-        return;
-    if (object->type == RtBuffer)
-        rt_buffer_destroy(object);
-    else if (object->type == RtValue)
-        rt_value_destroy(object);
-    if (rt_classes[object->type].other)
-        com_forget(com_objects + object->other);
-    com_forget(com_objects + object->first);
-    *object = (RtObject){0};
+static void rt_collect(RtPending *dead) {
+    while (dead->count) {
+        RtObject *object = rt_objects + dead->index[--dead->count];
+        if (object->type == RtBuffer)
+            rt_buffer_destroy(object);
+        else if (object->type == RtValue)
+            rt_value_destroy(object, dead);
+        if (rt_classes[object->type].other)
+            com_forget(com_objects + object->other);
+        com_forget(com_objects + object->first);
+        *object = (RtObject){0};
+    }
 }
 static u32 rt_method(ComObject *o, unsigned slot, const u64 *a) {
     RtObject *object = rt_objects + o->principal;

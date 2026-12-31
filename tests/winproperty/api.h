@@ -48,16 +48,26 @@ static Q factory(void) {
     CHECK(!WindowsDeleteString(ref), 5);
     return make;
 }
+// Keep the HRESULT, boolean and adjacent bytes separate. A single failed
+// comparison otherwise hides the IID list and the remaining type probes.
+static D checked, failed, boolean_difference, adjacent_difference, last_hr, last_word;
 static Q value(Q obj, D expected, Byte numeric) {
     Q p = 0;
     CHECK(obj && !CALL(obj, 0, Query)(obj, &property, &p) && p, 6);
     release(obj);
     D type = ~0u;
-    Byte bytes[4] = {2, 11, 22, 33};
     CHECK(!CALL(p, 6, Read)(p, &type) && type == expected, 7);
-    CHECK(!CALL(p, 7, Read)(p, bytes) && bytes[0] == numeric && bytes[1] == 11 && bytes[2] == 22 &&
-              bytes[3] == 33,
-          8);
+    D bit = 1u << (expected % 1024);
+    D word = 0x21160b02;
+    last_hr = CALL(p, 7, Read)(p, &word);
+    last_word = word;
+    checked |= bit;
+    if (last_hr)
+        failed |= bit;
+    if ((Byte)word != numeric)
+        boolean_difference |= bit;
+    if ((word >> 8) != 0x21160b)
+        adjacent_difference |= bit;
     return p;
 }
 static int same(const void *a, const void *b, D n) {
@@ -71,4 +81,12 @@ static void field(D v) {
     if (pos)
         append(",");
     number(v);
+}
+static void numeric_report(void) {
+    field(checked);
+    field(failed);
+    field(boolean_difference);
+    field(adjacent_difference);
+    field(last_hr);
+    field(last_word);
 }

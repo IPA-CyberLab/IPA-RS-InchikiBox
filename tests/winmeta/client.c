@@ -54,6 +54,7 @@ void start(void) {
     p = value(p, 5, 1);
     describe(p, name, LENGTH(name));
     release(p);
+    numeric_report();
     release(make);
     RoUninitialize();
     finish(0);

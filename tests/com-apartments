@@ -2,6 +2,7 @@
 set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki
+(cd tests/winarray && sha256sum --strict --quiet -c SHA256SUMS)
 (cd tests/winmeta && sha256sum --strict --quiet -c SHA256SUMS)
 (cd tests/winproperty && sha256sum --strict --quiet -c SHA256SUMS)
 (cd tests/winempty && sha256sum --strict --quiet -c SHA256SUMS)
@@ -14,13 +15,18 @@ for arch in x86_64 aarch64; do
     timeout 12 build/inchiki "tests/winreplace/$arch.exe" </dev/null
     trace=$(timeout 12 build/inchiki "tests/winstring/$arch.exe" </dev/null)
     [[ "$trace" == "$(cat tests/winstring/observed.txt)" ]]
+    trace=$(timeout 12 build/inchiki "tests/winarray/$arch.exe" </dev/null)
+    [[ "$trace" == "$(cat tests/winarray/runtime.txt)" ]]
+    full=$(timeout 12 build/inchiki --args private "tests/winarray/$arch.exe" </dev/null)
+    [[ "$full" == "$trace" ]]
+    echo "WinRT guest=$arch 19 array types, independent copies, reference rollback and nested release passed"
     for probe in winmeta winproperty; do
         trace=$(timeout 12 build/inchiki "tests/$probe/$arch.exe" </dev/null)
         [[ "$trace" == "$(cat "tests/$probe/runtime.txt")" ]]
     done
     echo "WinRT guest=$arch scalar types, GUID, floating aggregates, strings and interface lists passed"
     trace=$(timeout 12 build/inchiki "tests/winempty/$arch.exe" </dev/null)
-    [[ "$trace" == "$(cat tests/winempty/runtime.txt)" ]]
+    [[ "$trace" == "$(cat tests/winempty/observed.txt)" ]]
     trace=$(timeout 12 build/inchiki "tests/winbuffer/$arch.exe" </dev/null)
     [[ "$trace" == "$(cat tests/winbuffer/runtime.txt)" ]]
     full=$(timeout 12 build/inchiki --args private "tests/winbuffer/$arch.exe" </dev/null)

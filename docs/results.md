@@ -5417,3 +5417,16 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 2026-12-31。`a5dabdf0` の [Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52973495188/job/164014952534) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52973495188/job/164014953048) で `winbuffer` の両 PE が通った。[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52973495188/job/164014952871) で同一 SHA-256 の x64 PE が終了 0。公開インターフェイス一覧を示す 3 項目に差がある。ファクトリの件数と分類は Windows が 3 と 35、手元が 2 と 3。バッファの分類は 36 と 12。残る 24 項目は一致した。未識別の IID を憶測で追加せず、[winmeta](../tests/winmeta/client.c) で公開一覧をバイト順に出力し、列挙されたすべての IID を問い合わせ直す。
 
 手元の Linux x86-64 で `tools/host x86_64 && tests/com-apartments` を実行。両方の自作インタープリターで [winproperty](../tests/winproperty/SHA256SUMS) は 17 個の数値・構造体などと、埋め込み NUL のある文字列を元の型で取り出せた。引数の幅、後続バイト、呼び出し元の参照の解放も検査。空値、既存オブジェクト、異なる型の取得を含む [41 項目](../tests/winproperty/runtime.txt) は両 PE とも同じで終了 0。`winmeta` の [出力](../tests/winmeta/runtime.txt) も一致。ここでの比較対象は手元の両 PE。新規 2 件の Windows 参照、物理 ARM64、対象の日本語版は未検証。ARM64 ホスト向けはクロスビルドまで。`tests/guard-reload`、`tests/ole-values`、単体試験 systems、arena、nls も成功。
+
+## 文字列の再測定と配列の寿命
+
+2026-12-31。`96806a00` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52975029623/job/164020046100)、[Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52975029623/job/164020046250) と [Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52975029623/job/164020046155) は成功。Windows の `winstring`、`msiattrset`、`msiattrphase`、`msivalid` の x64 PE はそれぞれの SHA-256 と終了コードを確認し、633 項目が前節と一致した。追加の `winempty` では 3、21 番目の戻り値を修正し、手元で両 PE とも [21 項目](../tests/winempty/observed.txt) が Windows Server と一致。`tools/oci` の通常版と試験版の index.json も手元と両 Linux CI で一致した。
+
+| OCI | SHA-256 |
+|---|---|
+| 通常版 | `58f6f2da431c3947bcac18352533589153fa52940896a016a3ee77df4d7ae110` |
+| 試験版 | `85fbff63182f3ffa5ea30de3e97d49922767940a425a898f544e6fc316937a71` |
+
+`2d59047c` の [Windows Server x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52976897883/job/164026273811) で `winmeta` が 8 で終了。UInt32 に対する IsNumericScalar の HRESULT、値、後続 3 バイトの一括判定のいずれかに差がある。原因はこの時点では未確定。`winmeta`、`winproperty`、`winarray` の末尾に検査した型、HRESULT が非ゼロの型、真偽値が異なる型、後続が異なる型の 4 ビットマスクと、最後の HRESULT・4 バイトの生値を出力するよう変更した。個々の試験は独立に記録し、Windows でも異常終了と出力形式違反は最終的に失敗にする。
+
+手元の Linux x86-64、`tools/host x86_64 && tests/com-apartments`。両 PE は終了 0。配列 19 種類で入力と 2 回分の取得結果を独立に変更・解放した。`--args private` では 600 要素の途中で文字列の確保に失敗させ、その後 320 要素を取得して個別に解放。さらに 2 つの要素が同じオブジェクトを参照する配列を容量まで入れ子にして解放し、3 回繰り返した。`tests/arena.c` では内部配列を読む命令と書く命令にそれぞれアクセス違反が届くことを確認。`tests/stream-io`、`tests/guard-reload`、`tests/ole-values` と単体試験 arena、systems、nls にも成功。ARM64 ホスト版はクロスビルドと ELF 検査まで。再生成には清浄なツリーで `tools/abi-probe winarray winmeta winproperty` を使う。変更後の Windows 比較は未検証。
