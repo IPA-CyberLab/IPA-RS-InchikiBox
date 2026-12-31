@@ -1453,3 +1453,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。ドライブ相対表記の処理と境界試験は自作 MIT。`tests/cchsteps/server.txt` と `docs/console-e00e0693-*.tsv` は既存の自作 PE による観測値。Windows のコード、SDK、配布物の追加はない。
 
 2026-12-31。仮想バスの属性、[アプリ](../tests/devprops)、[試験用ドライバー](../tests/propdriver)、[生成手順](../tools/propdriver-probe) は自作 MIT。既存の自作 WDM 試験ソースを再利用し、公開宣言は定数と ABI の照合に使用した。LLVM 18.1.3 の既審査構成でアプリ 10、SYS 11 のインポート名を検査。CRT、SDK、WDK、実機用ドライバーは組み込まない。CP932 は既存の変換表を利用する。試験 PE と SYS はソースリポジトリ内の自作試験用で、配布用の実行環境には追加しない。
+
+2026-12-31。`tests/msibadge` の C ソース、独自の 2 サイズの図柄、RC 宣言、アイコン用 PE、MSI 作成処理、検査処理、`tests/msibadgelink` と装置の集計は自作 MIT。[生成手順](../tools/msibadge-probe) は既審査の LLVM 18.1.3 で自作の画像だけをリソース化し、`/noentry /nodefaultlib` で結合した。両ファイルともインポート、入力ライブラリ、CRT、実行コードなし。SDK 標準画像や外部素材は含まない。ソースと試験 PE はリポジトリ、MSI は試験時の生成物に限定し、運用用の配布物への追加はない。既存サービス PE、リンク読取用 PE の宣言と入力の SHA-256 も検査する。`docs/devices-91f9a158.tsv` は自作プログラムの実測値。

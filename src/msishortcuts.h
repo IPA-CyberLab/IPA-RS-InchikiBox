@@ -39,14 +39,23 @@ static u32 msi_icon_file(unsigned slot, unsigned size) {
     }
     return 0;
 }
-static u32 msi_shortcut_icon(MsiPlan *p, unsigned key, u16 *path, LinkString *result) {
+static u32 msi_image_icon(unsigned slot, unsigned size);
+static int msi_exe_suffix(const u16 *s, unsigned n) {
+    return n > 4 && s[n - 4] == '.' && disk_fold(s[n - 3]) == 'e' && disk_fold(s[n - 2]) == 'x' &&
+           disk_fold(s[n - 1]) == 'e';
+}
+static u32 msi_shortcut_icon(MsiPlan *p, unsigned key, u16 *path, LinkString *result,
+                             const LinkString *target) {
+    MsiText name = p->db->strings[key];
+    int image = msi_exe_suffix(name.s, name.n);
+    if (image && (!target || !msi_exe_suffix(target->p, target->n)))
+        return 50;
     unsigned i = 0;
     while (i < p->additions && p->extra[i].key != key)
         i++;
     if (i == p->additions) {
         if (i == FileCount)
             return 8;
-        MsiText name = p->db->strings[key];
         if (!msi_name(name) || !msi_cache_parent(p))
             return 50;
         unsigned source, size;
@@ -54,12 +63,12 @@ static u32 msi_shortcut_icon(MsiPlan *p, unsigned key, u16 *path, LinkString *re
         if (err)
             return err;
         unsigned slot = source - MsiLocalStreams - 1;
-        err = msi_icon_file(slot, size);
+        err = image ? msi_image_icon(slot, size) : msi_icon_file(slot, size);
         if (err)
             return err;
         MsiAttachment *file = p->extra + i;
         file->name = (Name){u"Installer"};
-        if (!msi_leaf(&file->name, name, 0) || !msi_link_suffix(&file->name, u".ico"))
+        if (!msi_leaf(&file->name, name, 0) || (!image && !msi_link_suffix(&file->name, u".ico")))
             return 50;
         file->stream = slot + 1;
         file->size = size;
@@ -106,7 +115,7 @@ static u32 msi_plan_panel(MsiPlan *p) {
         return MsiInvalid;
     LinkString reference;
     u16 path[PathUnits];
-    u32 error = msi_shortcut_icon(p, key, path, &reference);
+    u32 error = msi_shortcut_icon(p, key, path, &reference, 0);
     if (error)
         return error;
     for (unsigned i = 0; i < p->additions; ++i)
@@ -162,7 +171,7 @@ static u32 msi_shortcut_row(MsiPlan *p, MsiTable *t, unsigned r, u32 serial) {
     if (msi_raw(t, r, 7))
         link.hotkey = msi_int(t, r, 7);
     if (msi_raw(t, r, 9) && msi_int(t, r, 9))
-        return 50; // only standalone ICO files, one icon group
+        return 50; // Only the first icon group is available.
     if (msi_raw(t, r, 10))
         link.show = msi_int(t, r, 10);
     MsiText desc = msi_field(p, t, r, 6);
@@ -186,7 +195,7 @@ static u32 msi_shortcut_row(MsiPlan *p, MsiTable *t, unsigned r, u32 serial) {
     link.arguments = (LinkString){args, n};
     if (msi_raw(t, r, 8)) {
         p->action_stop = "link-icon";
-        err = msi_shortcut_icon(p, msi_raw(t, r, 8), icon, &link.icon);
+        err = msi_shortcut_icon(p, msi_raw(t, r, 8), icon, &link.icon, &link.target);
         if (err)
             return err;
     }

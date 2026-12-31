@@ -3,7 +3,10 @@
 #include "api.h"
 static const W launch[] = L"C:\\Inchiki\\Programs\\Launch utility.lnk";
 static const W login[] = L"C:\\Inchiki\\StartUp\\Startup.lnk";
-static const W badge[] = L"C:\\Inchiki\\Installer\\Badge.ico";
+#ifndef BADGE_FILE
+#define BADGE_FILE "Badge.ico"
+#endif
+static const W badge[] = L"C:\\Inchiki\\Installer\\" BADGE_FILE;
 static const W target[] = L"C:\\Inchiki\\GuestApp\\job.exe";
 static void read_link(FileLink *p, Link *w, Narrow *a, int startup) {
     const W *name = startup ? login : launch;
@@ -18,7 +21,7 @@ static void read_link(FileLink *p, Link *w, Narrow *a, int startup) {
     CHECK(!a->v->args(a, raw, 260) && match(raw, startup ? "--instance" : ""), 25);
     CHECK(!w->v->dir(w, buf, 260) && equal(buf, L"C:\\Inchiki\\GuestApp"), 26);
     CHECK(!a->v->icon(a, raw, 260, &index) && !index &&
-              match(raw, "C:\\Inchiki\\Installer\\Badge.ico"),
+              match(raw, "C:\\Inchiki\\Installer\\" BADGE_FILE),
           27);
     CHECK(!w->v->show(w, &index) && index == (startup ? 7 : 1), 28);
     CHECK(!a->v->set_desc(a, "\x93\xfa\x96\x7b") && !p->v->dirty(p), 29);

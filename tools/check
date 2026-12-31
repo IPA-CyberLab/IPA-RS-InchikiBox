@@ -7,6 +7,7 @@ tests/workspace-env
 tools/verify-records
 tests/console-records
 tests/application-records
+tests/device-records
 tests/profile-records
 tests/ci-log
 uname -a
@@ -257,6 +258,7 @@ timeout 120 tests/install-selected-client
 timeout 120 tests/install-choice-dll
 timeout 90 tests/install-labels
 timeout 120 tests/install-shortcuts
+timeout 120 tests/install-badge --measure
 timeout 120 tests/install-application --measure
 timeout 120 tests/install-application-ui
 timeout 120 tests/install-application-dll

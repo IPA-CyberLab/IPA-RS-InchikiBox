@@ -215,25 +215,43 @@ static u32 msi_selection_block(void *arg, unsigned offset, const u8 *data, unsig
     }
     return 0;
 }
+// Only after the cabinet has been consumed may the worker reuse its
+// forward reader. The catalog has already validated the icon headers.
+// Preserve all sector reservations and the broker's package read budget.
+static u32 msi_write_icon(const MsiAttachment *file, MsiProgress *progress) {
+    if (!msi_external || !file->stream || file->stream > MsiExternalStreams)
+        return MsiInvalid;
+    MsiExternalStream *stream = msi_external->streams + file->stream - 1;
+    if (!stream->units || stream->err || stream->size != file->size)
+        return MsiInvalid;
+    if (file->size < 4096)
+        return msi_archive_block(progress, progress->offset, stream->small, file->size);
+    CfbSweep *s = install_sweep;
+    if (!s ||
+        !cf_sweep_begin(s, &msi_external->cf, &stream->chain, file->size, msi_package_fetch, 0))
+        return MsiInvalid;
+    while (s->end < file->size) {
+        if (!cf_sweep_fill(s))
+            return msi_media_error(&msi_external->cf);
+        u32 error = msi_archive_block(progress, progress->offset, s->data, s->end - s->start);
+        if (error)
+            return error;
+    }
+    return 0;
+}
 static u32 msi_write_attachments(MsiPlan *p, MsiProgress *progress) {
-    u8 buffer[4096];
     for (unsigned i = 0; i < p->additions; i++) {
         const MsiAttachment *f = p->extra + i;
-        if (!f->stream) {
-            if (f->start > p->content_bytes || f->size > p->content_bytes - f->start ||
-                msi_archive_block(progress, progress->offset, p->content + f->start, f->size))
-                return 1603;
-            continue;
+        u32 error;
+        if (f->stream)
+            error = msi_write_icon(f, progress);
+        else {
+            if (f->start > p->content_bytes || f->size > p->content_bytes - f->start)
+                return MsiInvalid;
+            error = msi_archive_block(progress, progress->offset, p->content + f->start, f->size);
         }
-        for (unsigned pos = 0; pos < f->size;) {
-            unsigned n = f->size - pos;
-            if (n > sizeof buffer)
-                n = sizeof buffer;
-            if (msi_stream_piece(msi_external, f->stream - 1, pos, buffer, n) ||
-                msi_archive_block(progress, progress->offset, buffer, n))
-                return 1603;
-            pos += n;
-        }
+        if (error)
+            return error;
     }
     return 0;
 }

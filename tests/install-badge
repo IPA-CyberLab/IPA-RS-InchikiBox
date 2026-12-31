@@ -1,0 +1,111 @@
+#!/bin/bash
+# Only the private test service is executable. Both icon images are data.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+measure=0
+if [[ $# == 1 && $1 == --measure ]]; then
+    tools/preflight build/measure
+    measure=1
+elif (( $# )); then
+    echo 'usage: tests/install-badge [--measure]' >&2
+    exit 2
+fi
+tools/preflight build/inchiki
+for d in tests/{msibadge,msibadgelink,msisetup,msirowplan,installstate,services,scquery} guest/system; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msibadge/PACKAGES.sha256 ]]; then tools/author-msi --badge; fi
+cmp tests/msibadge/PACKAGES.sha256 build/msibadge/PACKAGES.sha256
+(cd build/msibadge && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+trap 'find "$work" -depth -delete' EXIT
+expect() {
+    local rc=0 want=$1 text=$2 phase= ns rss usec
+    local -a runner=()
+    shift 2
+    if ((measure)); then
+        if [[ $text == MsiInstallProduct=0 ]]; then phase=install
+        elif [[ $text == DR* ]]; then phase=boot-$attempt
+        fi
+        if [[ -n $phase ]]; then runner=(build/measure); fi
+    fi
+    timeout 12 "${runner[@]}" build/inchiki "$@" </dev/null >"$work/out" 2>"$work/log" || rc=$?
+    if [[ $rc != "$want" ]] || ! printf %s "$text" | cmp - "$work/out"; then
+        echo "badge $cpu exit=$rc expected=$want" >&2
+        cat "$work/out" "$work/log" >&2
+        exit 1
+    fi
+    if [[ -n $phase ]]; then
+        [[ $(wc -l <"$work/log") == 1 ]]
+        grep -Exq '[1-9][0-9]* [0-9]+ [0-9]+' "$work/log"
+        read -r ns rss usec <"$work/log"
+        if [[ $rss == 0 ]]; then rss=; fi
+        printf 'badge-record\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+            "$(uname -m)" "$cpu" "$other" "$phase" "$original" "$image" "$job_sha" "$rc" "$ns" "$rss" "$usec"
+    elif [[ $rc == 0 && -s $work/log ]]; then
+        cat "$work/log" >&2
+        exit 1
+    fi
+}
+name=IBoxTest-F64A19D5
+for cpu in x86_64 aarch64; do
+    other=aarch64
+    guid='{CEDE9570-C9B4-43CE-AD50-EF4C2031B98C}'
+    if [[ $cpu == aarch64 ]]; then
+        other=x86_64
+        guid='{C5D03055-B5A9-4003-9B60-D086C7B9077A}'
+    fi
+    job=tests/services/$cpu/job.exe
+    badge=tests/msibadge/$cpu/Badge.exe
+    msi=$work/$cpu.msi
+    disk=$work/$cpu.vol
+    install -m400 "build/msibadge/$cpu/Files.msi" "$msi"
+    size=$(stat -c%s "$msi")
+    n=$(stat -c%s "$badge")
+    start=$((size-n))
+    [[ $n -gt 4096 && $start -gt 0 ]]
+    tail -c "$n" "$msi" | cmp "$badge" -
+    timeout 15 build/inchiki --query-msi-media "$msi" "tests/msirowplan/$other.exe" </dev/null >"$work/rows"
+    grep -Fxq "shortcuts 4/0,21/0,6/1:0/0,9/0e:$n 7/0,7/0,8/2:0/27,9/0e:$n selected=2/2" "$work/rows"
+    opts=(--state-scope fixture/badge --package-mib 4)
+    state=("${opts[@]}" --state "$disk")
+    caller=(--install-service "tests/msisetup/$cpu.exe" "guest/system/$other.exe")
+    expect 0 '' "${opts[@]}" --create-state "$disk"
+    before=$(sha256sum "$disk")
+    # A damaged signature in our data image must stop the whole operation.
+    cp --no-preserve=mode "$msi" "$work/bad"
+    printf '\000' | dd of="$work/bad" bs=1 seek="$start" conv=notrunc status=none
+    chmod 0400 "$work/bad"
+    expect 1 'MsiInstallProduct=1620' "${state[@]}" --assign-msi "$guid" \
+        --msi-media "$work/bad" "${caller[@]}"
+    grep -Eq 'action=CreateShortcuts .*status=1620 .*reason=link-icon' "$work/log"
+    [[ $(sha256sum "$disk") == "$before" ]]
+    expect 1 "$name open-error 1060"$'\n' "${state[@]}" --args "$name" "tests/scquery/$other.exe"
+    unlink "$work/bad"
+    read -r original _ < <(sha256sum "$msi")
+    read -r image _ < <(sha256sum "$badge")
+    read -r job_sha _ < <(sha256sum "$job")
+    expect 0 'MsiInstallProduct=0' "${state[@]}" --assign-msi "$guid" --msi-media "$msi" "${caller[@]}"
+    unlink "$msi"
+    saved=$(sha256sum "$disk")
+    status='matches=1 installed=1 service-state=1'
+    label="\"InchikiBox Machine Product\" $name"
+    for reader in x86_64 aarch64; do
+        probe=tests/installstate/$reader.exe
+        expect 0 "$status bytes=$size sha256=$original" "${opts[@]}" --inspect-state "$disk" \
+            --args "$label Installer\Local.msi" "$probe"
+        expect 0 "$status bytes=$n sha256=$image" "${opts[@]}" --inspect-state "$disk" \
+            --args "$label Installer\Badge.exe" "$probe"
+        expect 0 AW2 "${state[@]}" "tests/msibadgelink/$reader.exe"
+        [[ $(sha256sum "$disk") == "$saved" ]]
+        echo "MSI badge package=$cpu reader=$reader links=2 bytes=$n sha256=$image"
+    done
+    query=tests/scquery/$other.exe
+    for attempt in 1 2; do
+        expect 0 "DR$name state 4"$'\nPSX' "${state[@]}" --peer-image-dir GuestApp \
+            --args "$name" --boot-installed-service "$query" "$job"
+        expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "$query"
+    done
+    echo "MSI badge $cpu service restart, stop and cache verification passed"
+done

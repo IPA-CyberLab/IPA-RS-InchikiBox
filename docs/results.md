@@ -4620,3 +4620,34 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 [91f9a158 の Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52883691021/job/163718349837) の空集合 6 組と、手元の Linux x64 上の x64／ARM64 アプリの出力が[一致](../tests/setupnone/server.txt)。Windows 側ではクラスの対応、空一覧の終端、集合の破棄のみを観測し、実機を開いていない。
 
 `tools/host` と `tests/pnp-devices` で追試できる。新しい自作アプリと SYS は手元の x64（gVisor）で 4 通りとも無出力、終了 0。SYS は接続直前に 9 項目を照会し、開始後のアプリは 12 項目を 2 系統の API の A/W 双方で検証した。CP932 の日本語名、複数の ID、必要長、1 バイト不足、無効な装置情報、未登録値と破棄後のハンドルを検査した。x64 ネイティブビルドと ARM64 クロスビルドの両 ELF で `tools/audit` が通過。実機、顧客間隔離、Windows 上でのドライバー動作は判定しない。`tools/abi-probe devprops` と `tools/propdriver-probe` は空のビルド先に各 ISA を 1 回だけ生成し、配布元のハッシュと比較する。
+
+### ドライブ相対パスと装置列挙の追試
+
+[3c5b5f63 の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52879718747/job/163705182420) では、ドライブ相対表記など 55 組が Windows Server と一致した。[6f80b73a](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52884249207) では Linux 両 CI と Windows Server で同じ比較を通過。対象の日本語版 26H2 と物理ホストは未検証。
+
+[91f9a158](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52883691021) の装置列挙について、[24 件の計測](devices-91f9a158.tsv) を `tests/device-records` で照合した。各行はアプリと SYS の 4 組を 1 回ずつ実行した時間の範囲と、その中の最大 RSS を示す。起動・終了を含む。アプリの標準出力は空、終了値は 0。時間は操作 1 回の待ち時間には換算しない。
+
+| 環境 | PnP 経過 ms | 最大 RSS KiB | SetupAPI 経過 ms | 最大 RSS KiB |
+|---|---:|---:|---:|---:|
+| 手元 x64、gVisor | 31.979–37.761 | 12424 | 30.211–39.712 | 11284 |
+| [Linux CI x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52883691021/job/163718350060) | 2.209–2.289 | 1584 | 2.479–2.594 | 1584 |
+| [Linux CI ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52883691021/job/163718350081) | 2.163–2.255 | 1720 | 2.432–2.482 | 1592 |
+
+[7b756296](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52886020509) の追加プロパティ試験も Linux CI x64 と ARM64 で各 4 通り通過。この結果は上の経過時間に含めていない。
+
+### 自作サービスと画像専用 PE を含む MSI
+
+`tools/host && tools/unit && tests/install-badge --measure`。手元の x64（gVisor）で [MSI](../tests/msibadge/PACKAGES.sha256) は x64 57,344 バイト、ARM64 57,856 バイト。[画像専用 PE](../tests/msibadge/SHA256SUMS) は両方 43,520 バイト。自作のサービスと読み取り専用の媒体だけを使用した。
+
+- 保存対象の画像を破損させた場合は両方とも 1620。ボリュームのハッシュは一致し、サービス照会は 1060。PE の単体試験で短い入力、重なる領域、画像とグループの不一致も拒否した。
+- 正常な場合は両方とも `MsiInstallProduct=0`。元の媒体を外してから両 ISA の別プロセスで照合し、製品 1 件、サービスの停止状態、画像と MSI の長さ・SHA-256、ショートカット 2 件の A/W 読み取りが全 4 組で一致した。各サービスを保存先から 2 回起動し、実行状態 4 と停止後の状態 1 を確認した。
+- 以下は別のビルド試験を同時実行した単発値。導入にはサービス登録、起動試験には照会、停止、仲介側の終了も含む。CPU 差の推定には使わない。実際の Windows での導入、第三者製品、実機、顧客間隔離は未検証。
+
+| MSI | 操作 | 経過 ns | 最大 RSS KiB | CPU µs |
+|---|---|---:|---:|---:|
+| x86_64 | 導入 | 258481248 | 15768 | 160000 |
+| x86_64 | 起動 1 | 42044692 | 12100 | 60000 |
+| x86_64 | 起動 2 | 44212466 | 12664 | 60000 |
+| aarch64 | 導入 | 160852996 | 15404 | 140000 |
+| aarch64 | 起動 1 | 53416135 | 11740 | 40000 |
+| aarch64 | 起動 2 | 44294137 | 12020 | 70000 |

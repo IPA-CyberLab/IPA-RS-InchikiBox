@@ -204,6 +204,11 @@ elif [[ $# == 1 && $1 == --link-application ]]; then
     flags=(-DWITH_CABINET -DSERVICE_CABINET -DCOST_PHASE -DQUIET_SCRIPT -DREGISTER_PRODUCT
            -DCLIENT_LINKS -DSHORTCUT_FILES -DLINK_APPLICATION)
     (cd tests/msilinkapp && sha256sum --strict --quiet -c SHA256SUMS)
+elif [[ $# == 1 && $1 == --badge ]]; then
+    suite=msibadge
+    flags=(-DWITH_CABINET -DSERVICE_CABINET -DCOST_PHASE -DQUIET_SCRIPT -DREGISTER_PRODUCT
+           -DCLIENT_LINKS -DSHORTCUT_FILES -DBADGE_IMAGE)
+    for dir in tests/{services,msibadge}; do (cd "$dir" && sha256sum --strict --quiet -c SHA256SUMS); done
 elif [[ $# == 1 && $1 == --shortcuts ]]; then
     suite=msishortcut
     flags=(-DWITH_CABINET -DSERVICE_CABINET -DCOST_PHASE -DQUIET_SCRIPT -DREGISTER_PRODUCT
@@ -331,6 +336,8 @@ for arch in x86_64 aarch64;do
         build/$suite/author "$arch" <"tests/notedesk/$arch.exe" >"$out/Files.msi"
     elif [[ $suite == msilinkapp || $suite == msimaintapp ]]; then
         build/$suite/author "$arch" <"tests/msilinkapp/$arch.exe" >"$out/Files.msi"
+    elif [[ $suite == msibadge ]]; then
+        build/$suite/author "$arch" <"tests/services/$arch/job.exe" 3<"tests/msibadge/$arch/Badge.exe" >"$out/Files.msi"
     elif [[ $suite == msienvpath || $suite == msiregwrite || $suite == msishortcut || $suite == msilabels || $suite == msiselectclient || $suite == msifresh || $suite == msiinherited || $suite == msilisted || $suite == msitree || $suite == msiprotect || $suite == msiclients || $suite == msipublish || $suite == msiquiet || $suite == msicostphase || $suite == msisvc || $suite == msistart || $suite == msirequires || $suite == msiproduct ]]; then
         build/$suite/author "$arch" <"tests/services/$arch/job.exe" >"$out/Files.msi"
     else
@@ -344,7 +351,7 @@ if [[ $suite == msiselectdll ]]; then
 fi
 (cd build/$suite && sha256sum */Files.msi >PACKAGES.sha256)
 cmp tests/$suite/PACKAGES.sha256 build/$suite/PACKAGES.sha256
-if [[ $suite == msiargs || $suite == msilocalized || $suite == msicommand || $suite == msilinkapp || $suite == msimaintapp || $suite == msipaper || $suite == msimath || $suite == msimathpath ]]; then exit 0; fi
+if [[ $suite == msibadge || $suite == msiargs || $suite == msilocalized || $suite == msicommand || $suite == msilinkapp || $suite == msimaintapp || $suite == msipaper || $suite == msimath || $suite == msimathpath ]]; then exit 0; fi
 if [[ $suite == msicoupled || $suite == msicachestart || $suite == msiresident || $suite == msislice || $suite == msithread || $suite == attacherr || $suite == msiflow || $suite == msideps || $suite == msiscmview || $suite == msiassigned || $suite == msistartpeers || $suite == msischeduled || $suite == msipair || $suite == msitenant || $suite == msiscope || $suite == msibind || $suite == msidll || $suite == msiguard || $suite == msilarge || $suite == msisearch || $suite == msiapp || $suite == msiseq || $suite == msiseqfiles || $suite == msiwide || $suite == msienvpath || $suite == msiregwrite || $suite == msishortcut || $suite == msilabels || $suite == msiselectclient || $suite == msifresh || $suite == msiinherited || $suite == msilisted || $suite == msitree || $suite == msiprotect || $suite == msiclients || $suite == msipublish || $suite == msiquiet || $suite == msicostphase || $suite == msisvc || $suite == msistart || $suite == msiproduct || $suite == msirequires || $suite == msiasync || $suite == msilocal || $suite == msiroute || $suite == msicache || $suite == longsvc || $suite == fullsvc || $suite == pagedimage || $suite == msiprogram || $suite == msibare ]]; then exit 0; fi
 for arch in x86_64 aarch64; do
     out=build/$suite/$arch

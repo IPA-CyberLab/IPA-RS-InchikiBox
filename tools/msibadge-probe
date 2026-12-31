@@ -1,0 +1,28 @@
+#!/bin/bash
+# A resource-only file with the same suffix as the shortcut target.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/toolchain
+out=build/msibadge
+mkdir -p "$out"
+[[ ! -e $out/Badge.res && ! -e $out/badge.ico ]]
+clang --target="$(uname -m)-linux-gnu" -O2 -Wall -Wextra -Werror -ffreestanding -nostdinc -nostdlib \
+    -fno-stack-protector -static -fuse-ld=lld tests/msibadge/icon.c -o "$out/make-icon"
+tools/preflight "$out/make-icon"
+"$out/make-icon" >"$out/badge.ico"
+llvm-rc /no-preprocess /X /C 65001 /I "$out" /FO "$out/Badge.res" tests/msibadge/icon.rc
+for cpu in x86_64 aarch64; do
+    mkdir -p "$out/$cpu"
+    m=x64
+    if [[ $cpu == aarch64 ]];then m=arm64;fi
+    file="$out/$cpu/Badge.exe"
+    [[ ! -e $file ]]
+    lld-link /nodefaultlib /noentry /dll /timestamp:0 /machine:"$m" /out:"$file" "$out/Badge.res"
+    llvm-readobj --file-headers --sections --coff-imports "$file" >"$out/$cpu/view.txt"
+    grep -q 'AddressOfEntryPoint: 0x0$' "$out/$cpu/view.txt"
+    [[ $(grep -c 'Name: .rsrc ' "$out/$cpu/view.txt") == 1 ]]
+    if grep -Eq 'IMAGE_SCN_MEM_(WRITE|EXECUTE)|^Import ' "$out/$cpu/view.txt"; then exit 1; fi
+done
+(cd "$out" && sha256sum */Badge.exe >SHA256SUMS)
+cmp tests/msibadge/SHA256SUMS "$out/SHA256SUMS"

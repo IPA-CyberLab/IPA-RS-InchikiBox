@@ -318,7 +318,7 @@ build/inchiki --service-group S1,S3,S2,S0 tests/scgroup/x86_64/controller.exe te
 
 `build/inchiki --pnp-device tests/devprops/aarch64.exe tests/propdriver/x86_64.sys` では、自作 SYS が接続時に読む 9 項目と、自作アプリが起動後に読む 12 項目を検査します。日本語の装置名、複数の互換 ID、クラス GUID、バッファ不足、未登録の値を含みます。ホストには装置を登録しません。
 
-`tests/pnp-devices` で 3 種のアプリとそれぞれの SYS を両 ISA で組み合わせます。`--measure` を付けると前の 2 種の計 8 通りを個別に計測します。事前に `tools/unit` でホスト用の計測プログラムを生成してください。
+`tests/pnp-devices` で 3 種のアプリとそれぞれの SYS を両 ISA で組み合わせます。`--measure` を付けると前の 2 種の計 8 通りを個別に計測します。事前に `tools/unit` でホスト用の計測プログラムを生成してください。[3 環境の 24 件](docs/devices-91f9a158.tsv) は `tests/device-records` で照合できます。
 
 `tests/driver-service` では仮想サービスを介して装置を 2 回起動・停止します。1 組の実行例です。
 
@@ -627,6 +627,8 @@ tools/class-probe windirs winprofile winphysical winlabels tempdir tempnames tem
 `tools/host && tests/service-notices && tests/service-catalog && tests/install-requirements` で、ゲストのサービス状態、登録と最終削除の通知、自作 MSI の確定と取消を検査します。すべて個別の試験セッションで実行します。
 
 [通知領域](docs/rdp.md#通知領域) は `tools/rdp-start new iconarea` で試せます。右下の封筒とメモは別々の Windows PE が登録します。RDP に `Win＋B` を送ると、左右キーで選べます。両方の「通知を送る」を押すと、日本語の通知が順番に出ます。通知の選択、取消、時間切れ、ツールチップ、キーボード操作、左右クリック、非表示と再表示、削除と再登録、押下中の切断を `tools/host && tools/unit && tests/notification-ui` で検査できます。
+
+`tools/host && tests/install-badge` は自作サービスとショートカット 2 件、画像専用 PE 1 本を含む MSI を導入します。元の媒体を外して、保存した画像と MSI 全体の SHA-256、リンク先、登録したサービスの起動と停止を確かめます。画像はデータとして読みます。計測する場合は `tools/unit` の後で `tests/install-badge --measure` を実行してください。
 
 自作のサービスなし MSI を試すには `tools/host && tests/install-application` を実行します。アプリと親プロセスの CPU を入れ替え、日本語名の PE をリンクから開き、保存、終了、別のリンクからの再読込を確認します。`tools/unit` を先に実行すると `tests/install-application --measure` で各コマンドの時間とメモリも記録できます。[対応範囲と起動条件](docs/design.md#サービスを持たないアプリの導入と起動)を参照してください。
 

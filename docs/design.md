@@ -4133,3 +4133,12 @@ Windows 11 日本語向けに [MS-SHLLINK 10.0（2025-11-21）の LinkInfo](http
 - [IoGetDeviceProperty](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-iogetdeviceproperty)（2024-09-12）と [DEVICE_REGISTRY_PROPERTY](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ne-wdm-device_registry_property)（2025-05-23）。ドライバーの追加開始から取り外しまで、自分の PDO だけを対象とする。WDK の番号を個別に変換して 9 項目を返す。長さ不足は `STATUS_BUFFER_TOO_SMALL`、未対応の番号は `STATUS_INVALID_PARAMETER_2` とする。
 
 [仮想バスの定義](../src/deviceprops.h) から説明、ハードウェア ID、互換 ID、クラス名と GUID、製造元、表示名、場所、列挙子を取得する。Win32 にはさらに PDO の種類、排他設定、特性を出す。全 API のサイズはバイト単位。文字列は終端と `REG_MULTI_SZ` の追加の終端を含む。ANSI の長さは CP932 に変換してから決める。短い出力先は変更しない。日本語名、設定値、識別子はこの仮想装置専用で、ホストのハードウェア識別子、INF、レジストリにはアクセスしない。実際の Windows でこの自作 SYS は起動しない。個々のエラーの優先順位や未使用領域の動作は対象版で未検証。
+
+### インストーラーでの画像専用 PE の扱い
+
+Windows 11 26H2 日本語の Win64 ABI を対象に、2026-12-31 に以下を確認した。
+
+- Windows Installer 5.0 の [Icon](https://learn.microsoft.com/en-us/windows/win32/msi/icon-table) と [Shortcut](https://learn.microsoft.com/en-us/windows/win32/msi/shortcut-table) テーブルでは、ショートカットの対象とは別にアイコンを格納する。EXE へのリンク用に同じ拡張子を持つ画像専用 PE を扱う。既存試験の単独 ICO も引き続き扱う。
+- [PE/COFF のリソースディレクトリ](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-rsrc-section)、[リソース種別](https://learn.microsoft.com/en-us/windows/win32/menurc/resource-types)、[アイコン群の格納形式](https://devblogs.microsoft.com/oldnewthing/20120720-00/?p=7083)（2012-07-20）、[BITMAPINFOHEADER](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-bitmapinfoheader) を参照した。試験画像は [リソース専用 DLL](https://learn.microsoft.com/en-us/cpp/build/creating-a-resource-only-dll?view=msvc-170)（MSVC 17 系向けの説明）の形式で、独自の 32×32 と 96×96 の DIB を 1 組格納する。名前は `Badge.exe`。このファイルをロード、起動しない。
+- [検査処理](../src/peicons.h) は読み取り専用の初期化済みデータ 1 セクション、コードと開始アドレスなし、データディレクトリはリソースのみを受け付ける。番号による名前、言語 1 件、1 グループ最大 32 枚、非圧縮 32 ビット DIB が対象。表とデータの占有範囲、グループからの対応、サイズ、色とマスクの寸法を検査する。PNG、複数グループ、インデックス指定、コードを含む汎用 DLL、プログラム一覧の表示用 PE はこの範囲外。
+- [MS-CFB 13.0](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/53989ce4-7b05-4f8d-829b-d08d6148375b) の v3 形式で自作した MSI を使用する。個別の表とヘッダーの検査後、添付データの保存にはキャビネットを読み終えた作業領域を再利用する。小さいストリームは検査済みのバイト列を使う。通常セクターでは同じ媒体、同じセクター所有権表、既存の読み取り上限と一括公開の制約を維持する。画像をゲストの実行許可リストには追加しない。

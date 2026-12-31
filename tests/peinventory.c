@@ -346,7 +346,9 @@ static void check_version_file(void) {
         CHECK(read_version(sizeof data, 160, 0, 0) == 13);
     }
 }
+#include "msibadge/unit.h"
 void boot(void) {
+    check_icon_file();
     check_version_file();
     check_layout();
     check_direct_exports(0x14c);

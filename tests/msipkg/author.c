@@ -38,6 +38,9 @@ static int remove_extra, remove_folder;
 #endif
 #if defined(LARGE_CABINET) || defined(PAIR_DLL) || defined(LONG_SERVICE) || defined(GUARDED_ACTION)
 static u8 file[4 * 1024 * 1024];
+#elif defined(BADGE_IMAGE)
+static u8 file[129 * 512];
+#include "../msibadge/pack.h"
 #else
 static u8 file[16384 * MiniFatSectors];
 #endif
@@ -168,6 +171,9 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #define PACKAGE_A64 "{7A6CEC82-77DC-4073-A3A2-C3182F0A1998}"
 // CP932 for 表 ソ.exe. Both trail bytes are 0x5c.
 #define APP_LONG_NAME "\x95\x5c \x83\x5c.exe"
+#elif defined(BADGE_IMAGE)
+#define PACKAGE_X64 "{CEDE9570-C9B4-43CE-AD50-EF4C2031B98C}"
+#define PACKAGE_A64 "{C5D03055-B5A9-4003-9B60-D086C7B9077A}"
 #elif defined(SHORTCUT_FILES)
 #define PACKAGE_X64 "{23017835-B88E-483A-A93C-4702FAC87543}"
 #define PACKAGE_A64 "{DB5508AA-7D66-43C3-8D9D-BED0A6ED2950}"
@@ -1111,6 +1117,10 @@ static unsigned pack(void) {
             j--;
         }
         order[j] = i;
+#ifdef BADGE_IMAGE
+        if (s == badge)
+            continue;
+#endif
 #if defined(LARGE_CABINET) || defined(SERVICE_CABINET) || defined(PAIR_DLL) || \
     defined(GUARDED_ACTION)
         if (i + 1 == count) {
@@ -1163,6 +1173,9 @@ static unsigned pack(void) {
         total = service_pack(streams + count - 1, total);
 #elif defined(LARGE_CABINET)
     total = big_pack(streams + count - 1, total);
+#endif
+#ifdef BADGE_IMAGE
+    total = pack_badge(total);
 #endif
     u8 *root = entry(0, u"Root Entry", 10, first, used * 64);
     root[66] = 5;
