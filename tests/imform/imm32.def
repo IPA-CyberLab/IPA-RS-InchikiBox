@@ -1,0 +1,12 @@
+LIBRARY IMM32.dll
+EXPORTS
+ImmGetContext
+ImmReleaseContext
+ImmIsIME
+ImmGetDescriptionA
+ImmGetDescriptionW
+ImmGetProperty
+ImmSetCandidateWindow
+ImmGetCandidateWindow
+ImmSetCompositionWindow
+ImmGetCompositionWindow

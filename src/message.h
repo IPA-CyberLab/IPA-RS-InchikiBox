@@ -1,6 +1,8 @@
 // Per-thread message queues. No guest pointer to MSG is retained across a
 // scheduling point. An awakened thread re-enters the import gate to dequeue.
-enum { TimerMessage = 0x113, TimerLimit = 16 };
+// Private posted messages and broker input have independent lifetimes.
+// Leave room for a full IME result plus queued lifecycle notifications.
+enum { TimerMessage = 0x113, TimerLimit = 16, UiPostLimit = 128 };
 typedef struct {
     u64 hwnd;
     u32 message, input;
@@ -8,7 +10,7 @@ typedef struct {
     u32 time, point, kind, trail;
 } Posted;
 typedef struct {
-    Posted items[QueueLength];
+    Posted items[UiPostLimit];
     unsigned count, active;
     int quit_pending, quit_hint;
     u32 quit_code, wake;
@@ -28,7 +30,7 @@ static u64 timer_id = 0x5000;
 static int enqueue_message(unsigned owner, u64 hwnd, u32 message, u64 wp, u64 lp, u32 time,
                            u32 kind) {
     MessageQueue *q = &queues[owner];
-    if (q->count == QueueLength)
+    if (q->count >= UiPostLimit)
         return error(1816);
     q->items[q->count++] = (Posted){hwnd, message, 0, wp, lp, time, q->last_point, kind, 0};
     q->changed |= kind;

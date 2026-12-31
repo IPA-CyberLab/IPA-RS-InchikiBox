@@ -1641,3 +1641,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。IME の文字列設定、ANSI・Unicode 通知、imwrite、imappend、imlimit、imcharacter、imansi は自作 MIT。既存の LLVM 18.1.3 で自作 PE を ISA ごとに各 1 回生成し、インポート 22、15、20、11、21 件を確認。imcharacter の初回リンクは標準出力用の宣言が足りず PE 生成前に終了した。既存の自作かな処理と既存の確認済み文字コード表、IB16（SIL OFL 1.1）を使用。Microsoft IME 本体、辞書、利用者データ、外部サービスを追加しない。
 
 2026-12-31。IME の属性と文節、キー変換の余白処理、imclause、editorigin、更新した keyround は自作 MIT。既存のビルド専用 LLVM 18.1.3 で各ソース・ISA ごとに CRT なしの PE を 1 回生成。インポートを順に 17、15、32 件確認した。keyextent の観測値は自作 PE の出力。外部コードの追加や配布範囲の変更はない。
+
+2026-12-31。自作 IME の情報、位置、候補表示、投稿枠、試験の変更は自作 MIT。公開 API と Windows SDK の定数を照合し、SDK ヘッダーや実装は取り込まない。既存のビルド専用 LLVM 18.1.3 により imfull、imform、impaint、改訂した imansi、editpadbox の CRT なし PE をソースと ISA ごとに 1 回生成。各 15、20、23、21、9 インポートを両 ISA で照合。描画は既存の IB16 を使用。追加依存なし。

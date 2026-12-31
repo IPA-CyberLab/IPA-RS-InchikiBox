@@ -48,8 +48,8 @@ static Word wide(H h, U m, Word w, Word l) {
 }
 static void receive(H h, U expected) {
     Message m;
-    CHECK(PeekMessageA(&m, h, Char, Char, 0) && m.wp == expected, 10);
-    CHECK(PeekMessageA(&m, h, Char, Char, 1) && m.wp == expected, 11);
+    CHECK(PeekMessageA(&m, h, Char, Char, 0) && m.wp == expected && m.lp == 1, 10);
+    CHECK(PeekMessageA(&m, h, Char, Char, 1) && m.wp == expected && m.lp == 1, 11);
     DispatchMessageA(&m);
 }
 static void notify(H h, U expected) {
@@ -72,7 +72,7 @@ void start(void) {
     receive(h, 0xfa);
     SendMessageA(w, Ime, 0x967b, 2);
     CHECK(p == 2 && packed[1] == 0x672c, 4);
-    CHECK(PeekMessageW(&m, w, Char, Char, 1) && m.wp == 0x672c && m.lp == 2, 5);
+    CHECK(PeekMessageW(&m, w, Char, Char, 1) && m.wp == 0x672c && m.lp == 1, 5);
     CHECK(PostMessageA(h, Ime, 0x93fa, 3), 6);
     CHECK(PeekMessageW(&m, h, Ime, Ime, 0) && m.wp == 0x65e5, 7);
     CHECK(PeekMessageA(&m, h, Ime, Ime, 1) && m.wp == 0x93fa && m.lp == 3, 8);

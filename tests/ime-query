@@ -2,7 +2,7 @@
 set -euo pipefail
 tools/preflight build/inchiki
 (cd fonts && sha256sum --strict --quiet -c SHA256SUMS)
-for p in reading imwrite imappend imlimit imcharacter imansi imclause; do
+for p in reading imwrite imappend imlimit imcharacter imansi imclause imfull imform impaint; do
     (cd tests/"$p" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 # Type the same romaji phrase, change the first and last clauses, commit.
@@ -11,12 +11,18 @@ for first in x86_64 aarch64; do
     timeout 10 build/inchiki --keyboard 106 --font fonts/IB16.ibf "tests/imwrite/$first.exe" </dev/null
     timeout 10 build/inchiki "tests/imlimit/$first.exe" </dev/null
     timeout 10 build/inchiki "tests/imansi/$first.exe" </dev/null
+    timeout 10 build/inchiki "tests/imform/$first.exe" </dev/null
+    timeout 10 build/inchiki "tests/imfull/$first.exe" </dev/null
     timeout 10 build/inchiki "tests/imclause/$first.exe" </dev/null
     timeout 10 build/inchiki "tests/imcharacter/$first.exe" </dev/null |
-        cmp - <(printf '%s' "$(cat tests/imcharacter/runtime.txt)")
+        cmp - <(printf '%s' "$(cat tests/imcharacter/observed.txt)")
     echo "$first: composition input, rollback, context owner and ANSI/Unicode delivery passed"
     other=x86_64
     if [[ $first == x86_64 ]]; then other=aarch64; fi
+    timeout 12 build/inchiki --monitor 1024x768 --font fonts/IB16.ibf "tests/impaint/$first.exe" </dev/null
+    timeout 15 build/inchiki --font fonts/IB16.ibf --workspace-rows "tests/impaint/$first.exe" \
+        "tests/impaint/$other.exe" </dev/null >/dev/null
+    echo "$first + $other EDIT composition position, candidate movement, selection, exclusion and commit passed"
     for k in K Y O U H A T E N K I ' ' q "'" "'" r $'\r' s A $'\r' t N $'\033' x; do
         printf '\000%s\001%s' "$k" "$k"
     done | timeout 8 build/inchiki --desktop "tests/reading/$first.exe" "tests/reading/$other.exe" >build/ime-$first.out

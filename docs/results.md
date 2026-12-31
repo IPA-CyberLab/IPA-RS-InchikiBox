@@ -5552,3 +5552,20 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 2026-12-31。`tools/host x86_64 && tests/ime-query && tests/key-input && tests/caret-screen`。手元の Linux x86-64 では [imclause](../tests/imclause/client.c) が修正前は両 PE で終了 13、修正後は 0。「今日は天気」の変換対象を「天気」に移し、先頭に戻して読みを「きょ／うは／てんき」に変更。表示が「きょうは天気」に変わり、CP932 の位置を指定して「今日は天気」に復帰した。2 バイトの途中、不均一な属性、2 境界の同時変更、読みと表示の矛盾は拒否された。
 
 `0b9dc919` の [Windows Server 2025 x64 英語版](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53008481440/job/164132087954) と比較した。[keyextent](../tests/keyextent/observed.txt) の 60 項目は出力末尾の修正後に両 PE と一致。新しい [keyround](../tests/keyround/client.c) は旧実装の終了 13 から 0 になった。[editcaret](../tests/editcaret/client.c) は 146 項目中 145 件一致。フォーカス解除後の縦座標に差があり、[editorigin](../tests/editorigin/client.c) に高さと枠の有無を分けた観測を追加。日本語版 Windows 11 での照合は未実施。
+
+2026-12-31。[df76026a の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52998135534) の 4 ジョブが完了。[Linux の 352 件](console-df76026a-linux.tsv) と [Windows の 104 件](console-df76026a-windows.tsv) を `tools/console-summary df76026a6ade1890f3eb446eb9d68063b587c810 docs/console-df76026a-{linux,windows}.tsv` で再検査。Linux の各セルは 88 件、標準出力と終了コードの対照は 208 組一致。CI 仮想ホストの各プロセスの経過時間中央値と最大 RSS を示す。
+
+| Linux ホスト | Windows PE | 経過時間中央値 ms | 最大 RSS KiB |
+|---|---|---:|---:|
+| x86-64 | AMD64 | 1.076240 | 1628 |
+| x86-64 | ARM64 | 1.049430 | 1628 |
+| ARM64 | AMD64 | 1.272986 | 1496 |
+| ARM64 | ARM64 | 1.264029 | 1472 |
+
+実行方式は全件自作インタープリター。Windows の補助対照は英語版 Server 2025 x64 と Windows 11 ARM64 25H2。物理ホストの記録と日本語版 26H2 の結果はない。
+
+`tools/host x86_64 && tests/ime-query && tests/caret-screen`。手元の Linux x86-64 で [imfull](../tests/imfull/client.c) が両 PE とも終了 9、投稿上限の変更後は 0。64 文字の順序、空き不足時に文字が一部だけ届かないこと、再試行を確認。[imform](../tests/imform/client.c) は未対応の ImmGetCandidateWindow で 255 から 0。位置の取得・更新、未実装のモードと通知枠不足のエラーを確認した。[impaint](../tests/impaint/client.c) は位置未反映で 12、描画の実装後は 0。単一行・複数行で変換位置、候補の選択色、除外領域の上下への移動、非表示、カタカナへの確定を確認。別々の起動と両 PE 同居の両順序で成功した。
+
+[bdf2459a の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53010084195/job/164137447436) は [imcharacter](../tests/imcharacter/observed.txt) の lParam 4 項目が異なった。修正後は 33 項目一致し、両 PE で更新した imansi も終了 5 から 0。[07245ac4 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53011224343/job/164141278006) でも同じ参照値。editorigin では単一行の枠なしの縦位置は高さによらず 0、枠ありは 2。行の配置、左右の余白と枠の差を切り分けるため [editpadbox](../tests/editpadbox/client.c) を追加した。
+
+`07245ac4` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53011224343/job/164141278301) は成功。[Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53011224343/job/164141277677) は RDP で付箋の spread 画面を待っている間に接続が終了。手元の x86-64 では `tests/rdp-check` 内の sticky 単独起動を 15 回通過。次に前の窓を選択した時点の比較を追加し、元の連続操作も残して 5 回成功。失敗時の最終画面を自作試験画像のハッシュと照合するようにした。原因未確定。

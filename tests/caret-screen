@@ -3,7 +3,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 (cd fonts && sha256sum --strict --quiet -c SHA256SUMS)
-for p in caret caretframe caretchild editcaret editbeam editorigin; do
+for p in caret caretframe caretchild editcaret editbeam editorigin editpadbox; do
     (cd tests/"$p" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 clang -O2 -std=gnu11 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-const-variable \
@@ -14,7 +14,7 @@ tools/audit build/caret-rgb
 for a in x86_64 aarch64; do
     b=x86_64
     if [[ $a == x86_64 ]]; then b=aarch64; fi
-    for suite in editcaret editorigin; do
+    for suite in editcaret editorigin editpadbox; do
         timeout 12 build/inchiki --font fonts/IB16.ibf "tests/$suite/$a.exe" </dev/null |
             cmp - <(printf '%s' "$(cat tests/$suite/runtime.txt)")
     done

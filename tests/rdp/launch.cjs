@@ -174,7 +174,12 @@ async function station(phase) {
         }
         try { await screen.expect(frames[name]); }
         catch (error) {
-            console.error('Waiting for ' + suite + ' frame ' + name);
+            // Only this private test fixture is hashed. Never log any
+            // client data, raster bytes or session identifiers.
+            const digest = createHash('sha256').update(screen.frame).digest('hex');
+            const seen = Object.keys(frames).filter(key => frames[key] === digest);
+            console.error('Waiting for ' + suite + ' frame ' + name +
+                ', last fixture ' + (seen.join(',') || 'unmatched') + ' sha256 ' + digest);
             throw error;
         }
     }

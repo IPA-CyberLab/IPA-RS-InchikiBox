@@ -192,6 +192,10 @@ async function exercise(profile, expect, connect, ctrl) {
         await expect('third', ...next, ...text('午後に図書館へ'), ...stroke(28), ...text('予約の本を返す'), ...ctrl(31));
         await expect('fourth', ...next, ...text('雨の日は早めに'), ...ctrl(31));
         await expect('stacked', ...next);
+        // Check the selected foreground independently, then repeat the
+        // same transition with the command in the very same input PDU.
+        await expect('fourth', ...click(230, 408));
+        await expect('stacked', ...next);
         await expect('spread', ...click(230, 408), ...ctrl(49));
     } else if (profile === 'traffic') {
         await expect('small', ...click(258, 152));

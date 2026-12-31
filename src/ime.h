@@ -30,7 +30,12 @@ enum {
     ModeHiragana = 0x19,
     ModeKatakana = 0x1b
 };
+typedef struct {
+    u32 style;
+    int x, y, left, top, right, bottom;
+} ImeForm;
 static struct {
+    ImeForm form, candidate;
     unsigned refs, key, raw, prefix, variant, delta, mode;
     u64 target, key_window, result_window;
     int open, visible, initialized;
@@ -59,7 +64,8 @@ static unsigned ime_virtual_key(u64 hwnd, unsigned key) {
     return key;
 }
 static int ime_room(unsigned n) {
-    return queues[window.owner].count <= QueueLength - n || error(1816);
+    _Static_assert(UiPostLimit >= KanaLimit + 2, "IME result plus end and close messages");
+    return (n <= UiPostLimit && queues[window.owner].count <= UiPostLimit - n) || error(1816);
 }
 static int ime_notice(unsigned code) {
     return post(ime_window(), ImeNotify, code, code <= OpenedChoices);
@@ -240,7 +246,11 @@ static u64 translate_message(u64 ptr) {
     }
     return post_translation(hwnd, msg, key, detail);
 }
+#include "immform.h"
 static u64 ime_api(unsigned id, const u64 *a) {
+    if (id == ApiImmIsIME || id == ApiImmGetDescriptionA || id == ApiImmGetDescriptionW ||
+        id == ApiImmGetProperty)
+        return ime_information(id, a);
     if (id == ApiImmGetContext || id == ApiImmReleaseContext || id == ApiImmGetVirtualKey) {
         GuestWindow *w = local_window(a[0]);
         if (!w || w->owner != running)
@@ -267,6 +277,11 @@ static u64 ime_api(unsigned id, const u64 *a) {
                                                                                       : 0;
     }
     switch (id) {
+    case ApiImmGetCompositionWindow:
+    case ApiImmSetCompositionWindow:
+    case ApiImmGetCandidateWindow:
+    case ApiImmSetCandidateWindow:
+        return ime_form(id, a);
     case ApiImmSetOpenStatus:
         return ime_set_open(!!(u32)a[1]);
     case ApiImmGetOpenStatus:
@@ -346,7 +361,7 @@ static u64 ime_default(GuestWindow *w, const u64 *a) {
     if ((u32)a[1] == ImeCharacter) {
         if (a[2] > 0xffff)
             return error(1113);
-        post(hwnd, Character, a[2], a[3]);
+        post(hwnd, Character, a[2], 1);
         return 0;
     }
     if ((u32)a[3] & ~(CompositionData | CommitData))

@@ -33,7 +33,7 @@ static void paint_edit_rows(GuestWindow *c, u32 color, int focus) {
     const EditRows *map = edit_map(c, a);
     unsigned cursor = edit_row_number(map, e->caret);
     int show = focus || (c->style & EKeepSelection);
-    int composing = focus && ime.raw && ime_window() == c->hwnd;
+    int composing = edit_composing(c) && !ime.form.style;
     for (unsigned k = e->top; k < map->count && k < e->top + a.lines; k++) {
         EditRow row = map->rows[k];
         unsigned first = edit_clamp(e->first, row.first, row.end);
@@ -59,7 +59,8 @@ static void paint_edit_rows(GuestWindow *c, u32 color, int focus) {
                              show ? 0xffffff : color, show);
         }
         edit_row_run(c, v->value + last, row.end - last, a, origin, x, y, color, 0);
-        if (focus && e->first == e->last && draw_edit_caret(c)) {
+        if (focus && e->first == e->last && draw_edit_caret(c) &&
+            !(edit_composing(c) && ime.form.style)) {
             int cx = queue_caret.control ? queue_caret.x : caret;
             if ((queue_caret.control ? queue_caret.y == y : k == cursor) && cx >= a.x &&
                 cx < a.right)
