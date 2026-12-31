@@ -1589,3 +1589,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-31。部品別容量照会・検証と境界試験は自作 MIT。`msispacelimit` の確定版から各 ISA 1 個の CRT 無し PE を既存 LLVM 18.1.3 で生成。両方の 23 インポートと自作定義を照合。参照用の `msispaceapi` と `msidiskreq` は同じ SHA-256 のまま。新規依存なし。
 
 2026-12-31。Installer エラー保持・取得、SQL の診断、`tests/msifaultstate` と単体試験は自作 MIT。エラー番号・引数と数値比較結果を使用し、表示文・DLL・外部 SQL 実装は取り込まない。既存の LLVM 18.1.3 で自作 MSI 内蔵の PE を両 ISA 各 1 個生成。両方の 30 インポートと自作定義を照合。外部依存の変更なし。
+
+2026-12-31。`tests/msiattrphase` と比較スクリプトは自作 MIT。自作 MSI を含む CRT なしの PE を既存の LLVM 18.1.3 で CPU ごとに 1 個生成し、両方の 26 インポートを定義と照合。10 条件は同じ PE に引数で渡す。既存の PowerShell、シェルと標準コマンドの範囲で新規依存なし。

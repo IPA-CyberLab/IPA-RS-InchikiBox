@@ -4,7 +4,7 @@
 set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki
-for probe in msicomponent msiattrset msidiskreq msispacelimit msispaceapi msifault msifaultstate; do
+for probe in msicomponent msiattrset msidiskreq msispacelimit msispaceapi msifault msifaultstate msiattrphase; do
     (cd tests/"$probe" && sha256sum -c --strict --quiet SHA256SUMS)
 done
 work=$(mktemp -d)
@@ -18,6 +18,12 @@ check() {
 for cpu in x86_64 aarch64; do
     for probe in msicomponent msiattrset; do
         check "$(cat tests/$probe/runtime.txt)" "tests/$probe/$cpu.exe"
+    done
+    # Each case gets a fresh volume and process. The last fields expose
+    # the current lookup result for the two valid-state functions.
+    for step in {0..9}; do
+        check "$(sed -n "$((step+1))p" tests/msiattrphase/runtime.txt)" --args "test$step" \
+            "tests/msiattrphase/$cpu.exe"
     done
     check '2,73,62,256,2235' "tests/msifaultstate/$cpu.exe"
     check "$(cat tests/msiattrset/runtime.txt)" --args parent "tests/msiattrset/$cpu.exe"

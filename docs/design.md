@@ -4519,3 +4519,9 @@ Windows 参照側の `msiattrset` は、試験用の親が空の専用ディレ�
 2026-12-31。Windows Installer 5.0 の [MsiGetLastErrorRecord](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetlasterrorrecord) と [エラー番号とフィールド](https://learn.microsoft.com/en-us/windows/win32/msi/windows-installer-error-messages) を参照した。Win32 の最終エラーとは別にプロセスが保持する。対象 API 呼び出しの開始時に古い記録を消し、対応済みの失敗では番号と文字列をコピーする。取り出すときに 1 回だけ通常のレコードを割り当て、容量が足りないときは途中のフィールドを解放する。パッケージを借りる自作 DLL は一時的に独立の記録を使用し、戻るときに破棄する。スレッドやセッションのアクセス制限は維持する。
 
 実装範囲は自作パッケージ内の機能・部品・フォルダー名、SELECT の列・テーブル名、FROM 欠落の一部。エラー 1607 と一緒に取得する番号は両参照環境の観測から照会時は 2711、設定時は 2709。未対応の SQL、引数異常、全種類のレコード生成、表示用のローカライズは未検証。更新対象の未対応な失敗では以前の記録を返さない。ハンドル枯渇、フィールド枯渇の上限はこの実装の値。
+
+## 機能属性の変更時点を独立に比較
+
+2026-12-31。Windows Installer 5.0 の [MsiSetFeatureAttributesW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msisetfeatureattributesw)、[MsiGetFeatureInfoW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetfeatureinfow)、[MsiGetFeatureValidStatesW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetfeaturevalidstatesw) を確認。前者は `CostInitialize` の後、`CostFinalize` の前に限定すると記載されるが、先行する変更を受理した比較環境がある。
+
+`tools/msicost-probe --phases` と `tests/installer-components` で、1 プロセスにつき 1 パッケージ、1 回の計算に固定。`test0` は変更なし、1 は初期化前に 17、2 は初期化後に 17、3 は FileCost 後に 17、4 は初期化後に 33、5 は 1 と 2 の両方。6 と 7 は通常の開き方でそれぞれ 0 と 2 を繰り返す。8 は存在しない機能、9 は 2 に続いて FileCost 後に 1 へ戻す。機能情報と状態は分けて照会する。試験ごとの番号、4 時点の設定結果（設定なしの欄は 0）・照会結果・属性、機能と部品それぞれの照会結果と符号付き状態 2 個（8 を加算）、有効な状態を照会する W/A の序数、各照会結果・ビット集合、未知の機能の照会結果・出力・エラー記録番号を収録。未解決の関数は序数の後に Win32 エラーを返して打ち切る。

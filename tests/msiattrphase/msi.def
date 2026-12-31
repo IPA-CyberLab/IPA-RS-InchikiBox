@@ -1,0 +1,14 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiOpenPackageExW
+MsiCloseHandle
+MsiSetPropertyW
+MsiDoActionW
+MsiGetFeatureStateW
+MsiGetFeatureInfoW
+MsiSetFeatureAttributesA
+MsiSetFeatureAttributesW
+MsiGetComponentStateW
+MsiGetLastErrorRecord
+MsiRecordGetInteger
+MsiSetInternalUI

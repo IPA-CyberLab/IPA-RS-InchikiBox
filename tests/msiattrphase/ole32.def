@@ -1,0 +1,4 @@
+LIBRARY OLE32.dll
+EXPORTS
+CoInitializeEx
+CoUninitialize
