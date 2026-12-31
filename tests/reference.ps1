@@ -524,7 +524,7 @@ foreach ($opt in $testOrder) {
                     throw 'Private device property comparison'
                 }
                 # All four batches include dimensions and sampled pixel colors.
-                if ($opt -in 'iconextract','iconslots','iconbatch' -and $reported -cne (Get-Content "$folder/windows.txt")) {
+                if ($opt -in 'iconextract','iconslots','iconbatch','iconruns' -and $reported -cne (Get-Content "$folder/windows.txt")) {
                     throw "Icon extraction comparison for $opt"
                 }
                 if ($opt -eq 'cfglists') {

@@ -4169,7 +4169,7 @@ Windows 11 26H2 日本語の Win64 ABI を対象に、2026-12-31 に以下を確
 ### PE からのアイコン一括取得
 
 - 2026-12-31。[ExtractIconExW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-extracticonexw) と [ExtractIconExA](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-extracticonexa) の `nIcons` は出力配列の要素数。呼出元には各 [HICON の破棄](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-destroyicon) が必要になる。戻り値と実際の要素数の関係を一律に扱うと、比較機と合わなかった。
-- グループが 1 個で先頭から 2 枠を指定する PE では、比較機で 2 枠目は大きい方の配列でも小アイコンの寸法になった。返り値は片方でも両方でも 2。これは [自作画像による実測](../tests/iconbatch/windows.txt) に基づく暫定規則。単独 ICO、複数のグループ、別の DPI に一般化しない。PE の 3 枠以上はエラー 50 とし、[比較用 PE](../tests/iconruns/client.c) で 3・4 枠と ID 指定を別に確かめる。
+- グループが 1 個で先頭から 2 枠を指定する PE では、比較機で 2 枠目は大きい方の配列でも小アイコンの寸法になった。返り値は片方でも両方でも 2。これは [自作画像による実測](../tests/iconbatch/windows.txt) に基づく暫定規則。単独 ICO、複数のグループ、別の DPI に一般化しない。この時点で未対応だった PE の 3・4 枠と ID 指定の追加結果は後述。
 - [処理](../src/extracticon.h) は実際に書く範囲と重複を先に確認する。画像を 1 度だけ復号し、同サイズが必要なら CopyIcon と同じ処理で複製し、ファイルを閉じた後で全枠を渡す。作成失敗時は途中の画像も解放する。再読込で 64 KiB の通信上限に達したため、呼出中だけ使う 8 KiB のキャッシュを 2 KiB × 4 に再配分した。通常の PE 診断は 4 KiB × 2 のまま。別ファイルや別の呼出しとキャッシュを共有せず、読取回数・容量・課金の上限も変更しない。
 
 ### 同じ製品の操作側とサービス側
@@ -4181,3 +4181,7 @@ Windows 11 26H2 日本語の Win64 ABI を対象に、2026-12-31 に以下を確
 - 2026-12-31 確認。Win32 の [対話型サービス](https://learn.microsoft.com/en-us/windows/win32/services/interactive-services) の説明を参考に、操作側とサービスは別プロセスとした。`--boot-service-client` に `--workspace` または `--workspace-rows` を明示するときだけ、サービス側の要求と待機先を [許可リスト](../src/broker.h) で制限する。Windows のセッション 0、アクセストークン、デスクトップ ACL の完全な再現は未実装。
 - [CreateEventW](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createeventw) と [OpenEventW](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-openeventw) を使い、別々の名前で要求用と応答用の 2 つのイベントを開く。サービスは [WaitForMultipleObjects](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjects) で停止要求か照会を待機し、[SetEvent](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-setevent) で応答する。画面側は SCM の状態と実際の往復を独立に記録する。
 - [SendMessageW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendmessagew) と [DispatchMessageW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-dispatchmessagew) から呼ばれる外側のウィンドウプロシージャで、非警告可能な [オブジェクト待機](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobject) または [Sleep](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-sleep) が実際にブロックした場合に限り通常のスレッド選択へ移る。ゲストのレジスターとスレッドごとの最終エラーを復元し、元のコールバックに戻す。待機中に UI メッセージを勝手に処理しない。入れ子、TLS 通知、異なるコールバック同士の並行した待機、警告可能な待機にはこの拡張を適用しない。
+
+### 同一グループの追加比較
+
+2026-12-31。[ExtractIconExW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-extracticonexw) のグループ番号と負のリソース ID の両方を [iconruns](../tests/iconruns/client.c) で調べた。Windows Server 2025 x64 で自作の単一グループ PE に 3・4 枠を指定すると、大小を同時に渡しても戻り値は 1 で、各配列の先頭だけを書いた。ID 指定の 2 枠も番号指定と同じ扱いとする。[配列の後続要素を含む実測値](../tests/iconruns/windows.txt) を両 ISA で照合する。5 枠以上の PE 要求は引き続きエラー 50。対象の日本語 Windows 11 での一致は未確認。

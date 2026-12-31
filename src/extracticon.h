@@ -111,12 +111,12 @@ static u32 extract_icon_file(u64 handle, const u64 *a, IconBatch *batch) {
     unsigned index = a[1], requested = a[4];
     if (!requested || (index && ((int)index > 0 || 0u - index != group.id)))
         return 0;
-    // A standalone ICO supplies only the first entry in each requested
-    // array. For PE extraction, support the measured one- and two-slot
-    // layouts. Do not silently truncate a larger PE request.
-    if (image && requested > ExtractSlots)
+    // In the measured single-group PE, a two-slot request (including
+    // by resource ID) fills both entries. Three or four slots give only
+    // the first entry in each array. Never write beyond those entries.
+    if (image && requested > 4)
         return 50;
-    unsigned slots = image && !index ? requested : 1;
+    unsigned slots = image && requested == 2 ? 2 : 1;
     unsigned span = 8 * slots;
     u64 distance = a[2] < a[3] ? a[3] - a[2] : a[2] - a[3];
     if (a[2] && a[3] && distance < span)
@@ -148,7 +148,10 @@ static u32 extract_icon_file(u64 handle, const u64 *a, IconBatch *batch) {
             }
         }
     }
-    batch->count = slots == 1 ? !!a[2] + !!a[3] : slots;
+    if (image && requested > 2)
+        batch->count = 1;
+    else
+        batch->count = slots == 1 ? !!a[2] + !!a[3] : slots;
     return 0;
 }
 static u32 extract_error(u32 reason) {

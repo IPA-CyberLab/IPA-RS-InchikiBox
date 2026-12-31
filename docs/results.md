@@ -4744,3 +4744,17 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 
 - 当初の失敗は F5 からの `WaitForSingleObject`。自作の [最小試験](../tests/wndwait/client.c) でも両 CPU で同じゲート位置で終了 255 となった。同一 PE で修正後は同期メッセージとキュー経由の両方で成功。タイムアウト 258、無効なハンドルのエラー 6、別スレッドからの通知、待機した要素 1、呼出元スレッドへの復帰を検査した。
 - `tests/install-service-client` の拒否試験を 15 通りに拡張した。標準出力に文字を書こうとするサービスを画面モードで起動すると、出力前に仲介側が停止した。前項の 13 通りは初版の件数。MSI DLL のスレッド試験、複数待機、タイマー、従来のメモ帳の画面試験も成功。Linux ARM64 用ランタイムはクロスビルドと監査済み。
+
+### 登録済みのサービスと照会側を同時に起動した計測
+
+[932b503f の記録 18 件](service-client-932b503f.tsv) を `tests/badge-records --service-client` で検算する。再測定は `tests/install-service-client --measure`。[x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52897351143/job/163763566697) と [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52897351143/job/163763566690) の Linux CI および手元の gVisor でサービス x64＋照会 ARM64 とその逆を各 1 回導入した。媒体を外してから各 2 回起動。下表の 4 回は起動、状態 4 の照会、停止、終了まで。画面表示までの時間や常駐量ではない。経過時間は ms、ピークは試験用計測器が返した KiB。ベアメタル 2 台は未検証。
+
+| Linux 環境 | 導入 2 回 | 起動から終了まで 4 回 | 後者の最高ピーク |
+|---|---:|---:|---:|
+| 手元 gVisor x64 | 139.611–156.749 | 40.351–66.804 | 12652 |
+| Actions x64 | 3.746–4.200 | 1.445–1.513 | 1868 |
+| Actions ARM64 | 9.271–9.354 | 2.469–2.635 | 1752 |
+
+### 単一グループ PE の 3・4 枠と ID 指定
+
+[Windows Server 2025 での 1 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52896503787/job/163760830888) と [2 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52897351143/job/163763566344) の自作試験 8 組 72 値が一致した。Linux x64 手元の最適化ビルドで `tests/install-badge`、`tests/install-shortcuts`、`tests/native-entrypoints --icons`、`tests/install-service-panel` が完走。Linux ARM64 のローカル結果はクロスビルドのみ。

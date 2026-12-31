@@ -12,7 +12,7 @@ elif (( $# )); then
     exit 2
 fi
 tools/preflight build/inchiki
-for d in tests/{msibadge,msibadgelink,iconextract,iconslots,iconbatch,iconlimit,icontransaction,msisetup,msirowplan,installstate,services,scquery} guest/system; do
+for d in tests/{msibadge,msibadgelink,iconextract,iconslots,iconbatch,iconruns,iconlimit,icontransaction,msisetup,msirowplan,installstate,services,scquery} guest/system; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 if [[ ! -e build/msibadge/PACKAGES.sha256 ]]; then tools/author-msi --badge; fi
@@ -101,6 +101,7 @@ for cpu in x86_64 aarch64; do
         expect 0 "$(cat tests/iconextract/windows.txt)" "${state[@]}" --args 'Installer\Badge.exe' "tests/iconextract/$reader.exe"
         expect 0 "$(cat tests/iconslots/windows.txt)" "${state[@]}" --args 'Installer\Badge.exe' "tests/iconslots/$reader.exe"
         expect 0 "$(cat tests/iconbatch/windows.txt)" "${state[@]}" --args 'Installer\Badge.exe' "tests/iconbatch/$reader.exe"
+        expect 0 "$(cat tests/iconruns/windows.txt)" "${state[@]}" --args 'Installer\Badge.exe' "tests/iconruns/$reader.exe"
         expect 0 '' "${state[@]}" "tests/iconlimit/$reader.exe"
         expect 0 '' "${state[@]}" "tests/icontransaction/$reader.exe"
         [[ $(sha256sum "$disk") == "$saved" ]]

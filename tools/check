@@ -9,6 +9,7 @@ tests/console-records
 tests/application-records
 tests/device-records
 tests/badge-records
+tests/badge-records --service-client
 tests/profile-records
 tests/ci-log
 uname -a

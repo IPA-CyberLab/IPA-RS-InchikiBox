@@ -4,7 +4,22 @@
 set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
-awk -F '\t' '
+case "$*" in
+    '')
+        pair=0
+        ref=98020334fe7fc464b438afb65bcb354b9bbd9821
+        manifest=tests/msibadge/PACKAGES.sha256
+        table=docs/badge-98020334.tsv
+        ;;
+    --service-client)
+        pair=1
+        ref=932b503f6794a70f5c2971170344964e21365fef
+        manifest=tests/msisvcpair/PACKAGES.sha256
+        table=docs/service-client-932b503f.tsv
+        ;;
+    *) exit 2 ;;
+esac
+awk -v pair="$pair" -v ref="$ref" -F '\t' '
 function fail(reason) {
     print FILENAME ":" FNR ": " reason > "/dev/stderr"
     bad=1
@@ -12,8 +27,9 @@ function fail(reason) {
 }
 BEGIN {
     env["local"]="gvisor:x86_64"
-    env["163735141417"]="actions:x86_64"
-    env["163735141333"]="actions:aarch64"
+    env[pair?"163763566697":"163735141417"]="actions:x86_64"
+    env[pair?"163763566690":"163735141333"]="actions:aarch64"
+    source=pair?"controller_sha256":"image_sha256"
     opposite["aarch64"]="x86_64"
     opposite["x86_64"]="aarch64"
 }
@@ -30,14 +46,14 @@ NF==1 {
     next
 }
 FNR==1 {
-    if ($0!="commit\tenvironment\tjob\thost\tpackage\tpartner\tphase\tmsi_sha256\timage_sha256\tservice_sha256\tlauncher_sha256\tpeer_sha256\tstdout\trc\telapsed_ns\tmaxrss_kib\tcpu_us") fail("header")
+    if ($0!="commit\tenvironment\tjob\thost\tpackage\tpartner\tphase\tmsi_sha256\t" source "\tservice_sha256\tlauncher_sha256\tpeer_sha256\tstdout\trc\telapsed_ns\tmaxrss_kib\tcpu_us") fail("header")
     next
 }
 {
-    if(NF!=17 || $1!="98020334fe7fc464b438afb65bcb354b9bbd9821") fail("revision")
+    if(NF!=17 || $1!=ref) fail("revision")
     if(!($3 in env) || env[$3]!=$2 ":" $4 || !($5 in opposite) || opposite[$5]!=$6) fail("host or pair")
     if($7!~/^(install|boot-1|boot-2)$/ || seen[$3,$5,$7]++) fail("phase or duplicate")
-    if($8!=msi[$5] || $9!=image[$5] || $10!=job[$5]) fail("package or input")
+    if($8!=msi[$5] || $9!=(pair?query[$6]:image[$5]) || $10!=job[$5]) fail("package or input")
     fresh=($7=="install")
     if($11!=(fresh?setup[$5]:query[$6]) || $12!=(fresh?system_pe[$6]:job[$5])) fail("client or peer")
     if($13!=(fresh?"MsiInstallProduct=0":"DRIBoxTest-F64A19D5 state 4\\nPSX") || $14!~/^0$/) fail("guest result")
@@ -58,5 +74,5 @@ END {
         print ""
     }
 }
-' tests/msibadge/{PACKAGES.sha256,SHA256SUMS} tests/{services,msisetup,scquery}/SHA256SUMS \
-    guest/system/SHA256SUMS docs/badge-98020334.tsv | sort
+' "$manifest" tests/msibadge/SHA256SUMS tests/{services,msisetup,scquery}/SHA256SUMS \
+    guest/system/SHA256SUMS "$table" | sort
