@@ -6,12 +6,27 @@ source tools/workspace-env
 umask 077
 export LC_ALL=C.UTF-8
 rdp=0
+family=paper suite=msipaper author=--desktop-application
+frames=pod ui=Home.exe peer_image=メモ帳.exe peer_suite=notedesk
+install_mode=--install-application
+case ${1:-} in
+    --notebook)
+        family=notebook suite=msiiconapp author=--icon-application
+        shift ;;
+    --panel)
+        family=panel suite=msipanel author=--service-panel
+        frames=frames ui=monitor.exe peer_image=job.exe peer_suite=scbeacon
+        install_mode=--install-service
+        shift ;;
+esac
+ui_suite=$suite
+if [[ $family == panel ]]; then ui_suite=scpanel; fi
 if [[ $# == 1 && $1 == --rdp ]]; then rdp=1; tools/rdp-node verify
 elif (($#)); then exit 2; fi
 tools/preflight build/inchiki build/seat build/web-test
-(cd tests/installstate && sha256sum --strict --quiet -c SHA256SUMS)
-if [[ ! -f build/msipaper/PACKAGES.sha256 ]]; then tools/author-msi --desktop-application; fi
-cmp tests/msipaper/PACKAGES.sha256 build/msipaper/PACKAGES.sha256
+for check in installstate scquery; do (cd "tests/$check" && sha256sum --strict --quiet -c SHA256SUMS); done
+if [[ ! -f build/$suite/PACKAGES.sha256 ]]; then tools/author-msi "$author"; fi
+cmp "tests/$suite/PACKAGES.sha256" "build/$suite/PACKAGES.sha256"
 image=registry.invalid/paper@sha256:$(sha256sum build/oci/index.json | cut -d' ' -f1)
 base=$(mktemp -d build/tmp/ppr.XXXXXXXX)
 stop_jobs() {
@@ -24,10 +39,10 @@ source tests/remote-helper.sh
 source tests/pod-command.sh
 source tests/peer-control.sh
 declare -A expected
-while read -r sha key; do expected[$key]=$sha; done <tests/msipaper/pod.sha256
+while read -r sha key; do expected[$key]=$sha; done <"tests/$suite/$frames.sha256"
 plan() { tools/tenant-plan "$1" desk "${@:2}"; }
-for bad in 'new paper-installed-aarch64' 'resume paper-setup-x86_64' 'ephemeral paper-installed-x86_64' \
-           'new paper-setup-arm64ec' 'new paper' 'new paper-setup-arm64x'; do
+for bad in "new $family-installed-aarch64" "resume $family-setup-x86_64" "ephemeral $family-installed-x86_64" \
+           "new $family-setup-arm64ec" "new $family" "new $family-setup-arm64x"; do
     read -r phase profile <<<"$bad"
     if plan east pod "$image" any "$phase" "$profile" >"$base/bad" 2>/dev/null; then exit 1; fi
     [[ ! -s $base/bad ]]
@@ -45,21 +60,28 @@ step() {
     timeout 15 "${command[@]}" </dev/null
 }
 verify() {
-    local answer
+    local answer rc=0
+    if [[ $family == panel ]]; then
+        timeout 12 build/inchiki --state-scope "$tenant/desk" --package-mib 4 --inspect-state "$state" \
+            --args IBoxTest-F64A19D5 "tests/scquery/$parent.exe" </dev/null >"$root/query" || rc=$?
+        [[ $rc == 1 ]]
+        printf 'IBoxTest-F64A19D5 state 1\n' | cmp - "$root/query"
+        return
+    fi
     answer=$(timeout 12 build/inchiki --state-scope "$tenant/desk" --package-mib 4 --inspect-state "$state" \
         --args '"メモ帳" IBoxTest-F64A19D5 "GuestApp\机のメモ.txt"' "tests/installstate/$parent.exe" </dev/null)
     [[ $answer == "matches=1 installed=1 service-error=1060 bytes=42 sha256=$digest" ]]
 }
 check_plan() {
-    local owner=$1 phase=$2 profile=paper-setup-$child rule containers=5 bindings=3
+    local owner=$1 phase=$2 profile=$family-setup-$child rule containers=5 bindings=3
     if [[ $phase == resume ]]; then
-        profile=paper-installed-$child containers=2 bindings=1
+        profile=$family-installed-$child containers=2 bindings=1
     fi
     plan "$owner" pod "$image" any "$phase" "$profile" >"$dir/pod"
     grep -Fxq "  namespace: ib-4-$owner-desk" "$dir/pod"
     grep -Fxq "        name: \"$fixtures\"" "$dir/pod"
-    grep -Fxq "          - {key: msipaper-$parent.exe, path: Home.exe}" "$dir/pod"
-    grep -Fxq "          - {key: notedesk-$child.exe, path: メモ帳.exe}" "$dir/pod"
+    grep -Fxq "          - {key: $ui_suite-$parent.exe, path: $ui}" "$dir/pod"
+    grep -Fxq "          - {key: $peer_suite-$child.exe, path: $peer_image}" "$dir/pod"
     [[ $(grep -Fc '"--state-scope"' "$dir/pod") == "$bindings" ]]
     [[ $(grep -Fc "\"--state-scope\", \"$owner/desk\"" "$dir/pod") == "$bindings" ]]
     [[ $(grep -Fc '"--package-mib", "4"' "$dir/pod") == "$bindings" ]]
@@ -85,17 +107,18 @@ check_plan() {
             grep -Fxq "        - {name: installer, subPath: $key, mountPath: /setup/$key, readOnly: true}" "$dir/pod"
         done
         cmp <(awk '/^    - name: / {print $3} /^  volumes:/{exit}' "$dir/pod") \
-            <(printf '%s\n' private-socket prepare-media provision-state install-paper runtime)
+            <(printf '%s\n' private-socket prepare-media provision-state "install-$family" runtime)
         if sed -n '/^  containers:/,/^  volumes:/p' "$dir/pod" | grep -E 'installer|stage|setup'; then exit 1; fi
     fi
     read_command runtime seat
     cmp <(printf '%s\0' "${command[@]}") <(printf '%s\0' build/seat --state-scope "$owner/desk" \
-        --workspace --interactive --package-mib 4 --application-child --peer-image-dir GuestApp \
-        serve "$dir/exchange/private" build/inchiki "$dir/pe/Home.exe" "$dir/pe/メモ帳.exe" \
+        --workspace --interactive --package-mib 4 "${options[@]}" --peer-image-dir GuestApp \
+        serve "$dir/exchange/private" build/inchiki "$dir/pe/$ui" "$dir/pe/$peer_image" \
         fonts/IB16.ibf --state "$dir/data/desktop.ibs")
 }
 exercise() {
-    local dir="$root/exchange/private" seat server viewer ready mode=msipaper
+    local dir="$root/exchange/private" seat server viewer ready mode=$suite
+    if [[ $family == panel ]]; then mode=$suite-$child; fi
     mkfifo "$root/ready"
     build/seat --notify "${command[@]:1}" >"$root/ready" &
     seat=$!
@@ -112,7 +135,7 @@ exercise() {
         barrier P
         if [[ $tenant == east ]]; then
             timeout 85 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
-                build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/pair.cjs "$base" "$1" paper
+                build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/pair.cjs "$base" "$1" "$family"
         fi
         wait "$exporter"
         wait "$seat"
@@ -121,30 +144,47 @@ exercise() {
     else
         mkfifo "$dir/stop" "$dir/credentials"
         start_viewer "$peer/exchange/private"
-        expect_frame "${tenant}start"
-        send 0 13
-        if [[ $1 == new ]]; then
-            expect_frame "${tenant}open"
-            text 0 "$first"
-            send 0 13
-            text 0 "$second"
-            expect_frame "${tenant}written"
-            control 0 A
-            control 0 C
-            text 0 X
+        if [[ $family == panel ]]; then
+            expect_frame start
+            send 0 116
+            expect_frame first
+            if [[ $tenant == west ]]; then
+                send 0 13
+                expect_frame second
+            fi
             barrier C
             deny_other
             barrier D
-            control 0 A
-            control 0 V
-            control 0 S
-            expect_frame "${tenant}save"
             postcard_disconnect
-            expect_frame "${tenant}save"
+            if [[ $tenant == east ]]; then expect_frame first; else expect_frame second; fi
+            send 0 113
+            expect_frame details
         else
-            expect_frame "${tenant}reopened"
-            barrier R
-            deny_other
+            expect_frame "${tenant}start"
+            send 0 13
+            if [[ $1 == new ]]; then
+                expect_frame "${tenant}open"
+                text 0 "$first"
+                send 0 13
+                text 0 "$second"
+                expect_frame "${tenant}written"
+                control 0 A
+                control 0 C
+                text 0 X
+                barrier C
+                deny_other
+                barrier D
+                control 0 A
+                control 0 V
+                control 0 S
+                expect_frame "${tenant}save"
+                postcard_disconnect
+                expect_frame "${tenant}save"
+            else
+                expect_frame "${tenant}reopened"
+                barrier R
+                deny_other
+            fi
         fi
         barrier F
         stop
@@ -165,10 +205,21 @@ run_pair() {
         guid='{FE6DDD9B-B9F2-4550-B5E0-2459700947F1}'
         digest=b50a42644c83413ce693c742688459be65652fce158c018151673fbc53f645e3
     fi
+    local system_cpu=$child
+    local -a options=(--application-child)
+    if [[ $family == panel ]]; then
+        system_cpu=$parent
+        guid='{49CB06BA-16C5-450F-827C-CCF6BD202EC1}'
+        if [[ $child == x86_64 ]]; then guid='{530CC1D0-B2F4-4A41-9D80-A774F837BF16}'; fi
+        options=(--boot-service-client "$guid" --image-dir GuestApp)
+    elif [[ $family == notebook ]]; then
+        guid='{571C41C5-1BBE-4E8D-ADC3-10CC9A6B861E}'
+        if [[ $child == x86_64 ]]; then guid='{BC5A1FB3-5E81-4C7E-93BE-44619B62A658}'; fi
+    fi
     mkdir -m700 "$dir"/{setup,pe,data,frames}
     mkdir -m2770 "$dir"/{stage,exchange}
-    plan "$tenant" fixtures paper >"$dir/apps"
-    plan "$tenant" paper-package "$child" >"$dir/media"
+    plan "$tenant" fixtures "$family" >"$dir/apps"
+    plan "$tenant" "$family-package" "$child" >"$dir/media"
     local key f fixtures package media_hash target arch rc
     for f in apps media; do
         grep -Fxq 'immutable: true' "$dir/$f"
@@ -181,20 +232,20 @@ run_pair() {
     project_key "$dir/media" Files.msi "$dir/input.msi"
     project_key "$dir/media" setup.exe "$dir/setup/setup.exe"
     project_key "$dir/media" system.exe "$dir/setup/system.exe"
-    cmp "$dir/input.msi" "build/msipaper/$child/Files.msi"
+    cmp "$dir/input.msi" "build/$suite/$child/Files.msi"
     cmp "$dir/setup/setup.exe" "tests/msisetup/$child.exe"
-    cmp "$dir/setup/system.exe" "guest/system/$child.exe"
+    cmp "$dir/setup/system.exe" "guest/system/$system_cpu.exe"
     media_hash=$(sha256sum "$dir/input.msi" | cut -d' ' -f1)
-    project_key "$dir/apps" msipaper-$parent.exe "$dir/pe/Home.exe"
-    project_key "$dir/apps" notedesk-$child.exe "$dir/pe/メモ帳.exe"
-    cmp "tests/msipaper/$parent.exe" "$dir/pe/Home.exe"
-    cmp "tests/notedesk/$child.exe" "$dir/pe/メモ帳.exe"
+    project_key "$dir/apps" "$ui_suite-$parent.exe" "$dir/pe/$ui"
+    project_key "$dir/apps" "$peer_suite-$child.exe" "$dir/pe/$peer_image"
+    cmp "tests/$ui_suite/$parent.exe" "$dir/pe/$ui"
+    cmp "tests/$peer_suite/$child.exe" "$dir/pe/$peer_image"
     check_plan "$tenant" ephemeral
     check_plan "$tenant" new
     for target in x86_64 aarch64; do
         arch=amd64
         if [[ $target == aarch64 ]]; then arch=arm64; fi
-        plan "$tenant" pod "$image" "$target" new "paper-setup-$child" >"$dir/fixed"
+        plan "$tenant" pod "$image" "$target" new "$family-setup-$child" >"$dir/fixed"
         grep -Fxq "    kubernetes.io/arch: $arch" "$dir/fixed"
         sed '/kubernetes.io\/arch:/d' "$dir/fixed" | cmp "$dir/pod" -
     done
@@ -204,8 +255,8 @@ run_pair() {
     cmp "$dir/input.msi" "$dir/stage/private/Files.msi"
     unlink "$dir/input.msi"
     step provision-state inchiki build/inchiki --state-scope "$tenant/desk" --package-mib 4 --create-state "$state"
-    step install-paper inchiki build/inchiki --state-scope "$tenant/desk" --package-mib 4 --state "$state" \
-        --assign-msi "$guid" --msi-media "$dir/stage/private/Files.msi" --install-application \
+    step "install-$family" inchiki build/inchiki --state-scope "$tenant/desk" --package-mib 4 --state "$state" \
+        --assign-msi "$guid" --msi-media "$dir/stage/private/Files.msi" "$install_mode" \
         "$dir/setup/setup.exe" "$dir/setup/system.exe" >"$dir/installed"
     printf MsiInstallProduct=0 | cmp - "$dir/installed"
     # None of the installation staging directories is mounted by the desktop.
@@ -230,7 +281,7 @@ run_pair() {
     exercise resume
     verify
     sha256sum -c --quiet "$dir/before"
-    echo "$tenant installed $child from reviewed media, $parent launched, saved, reopened, peer scope denied"
+    echo "$tenant $family package $child, UI $parent, restart and peer scope denial passed"
 }
 mkdir "$base/east" "$base/west"
 mkfifo "$base/east.sync" "$base/west.sync"
@@ -242,4 +293,8 @@ status=0
 wait "$east" || status=$?
 wait "$west" || status=$?
 if ((status)); then exit "$status"; fi
-echo "Two concurrent MSI desktops (RDP=$rdp), separate files, clipboards and sessions verified"
+if [[ $family == panel ]]; then
+    echo "Two concurrent service desktops (RDP=$rdp), independent reply counters and stopped states verified"
+else
+    echo "Two concurrent MSI desktops (RDP=$rdp), separate files, clipboards and sessions verified"
+fi

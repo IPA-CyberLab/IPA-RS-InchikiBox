@@ -1477,3 +1477,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 - 2026-12-31。RDP 試験配布物の Linux x64 と ARM64 に、自作 MIT の `scpanel`、`scbeacon` の審査済み 2 形式（各 1 本）と、それらを格納した `msipanel` の MSI 2 本を共通で含める。出所は各 `tests` ディレクトリの C と `tests/msipkg`、照合値は `SHA256SUMS` と `PACKAGES.sha256`。Windows 接続用は自作スクリプトの選択肢を増やした。検査専用の `scquery` は配布物に含めない。追加依存なし。
 
 - 2026-12-31。RDP のサービス応答計測は既存の検査用 Node.js、既存の配布対象フォントの数字と空白、検証済みの自作画面を使用。自作 MIT の計測コードは試験専用で、追加依存および配布物の変更なし。
+
+- 2026-12-31。オフラインの Pod 設定と検査コードは自作 MIT。`msipanel` と `msiiconapp` の PE と MSI は既存の自作試験成果物。ConfigMap として別配布し、OCI に追加しない。`tests/msiiconapp/pod.sha256` は自作の画面を計測したハッシュのみ。外部バイナリ、ライブラリ、素材の追加なし。

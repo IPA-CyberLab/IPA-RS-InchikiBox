@@ -354,6 +354,8 @@ timeout 90 tests/pod-matrix
 timeout 90 tests/pod-scope
 timeout 35 tests/prepare-media
 timeout 180 tests/pod-paper
+timeout 180 tests/pod-paper --panel
+timeout 180 tests/pod-paper --notebook
 timeout 180 tests/pod-inkpad
 timeout 180 tests/pod-inkpad --installed
 timeout 180 tests/pod-desktop base

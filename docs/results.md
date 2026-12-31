@@ -4766,3 +4766,12 @@ tools/console-summary fb45e8868c969463821952ada00841ae94f29008 docs/console-fb45
 ### RDP のサービス応答試験
 
 2026-12-31。手元の Linux x64（gVisor）で `panel` と `panelarm` 各 1 および 2 画面同時の応答を確認。予備操作を除く 192 回の F5 で各回の数字とその他の画素、再接続時の画面、終了後の停止状態を照合した。`notebook` の保存試験も再実行した。比較条件は [計測手順](service-client.md#応答までの時間を測る) に記す。検査用スクリプトの開発中の計測値は確定したコミットの記録から除外した。
+
+### Linux x64 と ARM64 の CI および RDP 配布物
+
+- [82f29e8c の x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52899120805/job/163769318512) と [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52899120805/job/163769318747) で、サービス画面と反対の ISA のサービスを起動。両方向で詳細表示、応答、切断・再起動と停止を確認。[Windows Server 2025 x64 の自作 PE](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52899120805/job/163769318144) のウィンドウ内の待機結果は `8,25`、終了コード 0。
+- 手元で [4e1733c5](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/commit/4e1733c56dd887383d97ed9f4d3b5ec29692f0b1) の `tests/rdp-package` を実行。両 Linux アーカイブの MSI は各 6 本で全バイトが元の媒体と一致した。展開した Linux x64 の 16 種を操作した。集計表示が旧版のままだったため、以後は検査対象の配列から件数を求める。手元の ARM64 アーカイブは形式と内容の検査のみ。
+
+### 2 セッションの新規導入と再開
+
+2026-12-31。手元 Linux x64 で `tests/pod-paper`、`--panel`、`--notebook` の各構成をローカルの Web 試験クライアントと `--rdp` の両方で確認した。各回 2 つのスコープで MSI を導入し、媒体を外して同時操作、再接続、再起動、スコープの取り違え時の拒否を確認。サービスでは異なる回数の応答、終了後の停止、画像付きメモ帳では独立したクリップボード、2 種の日本語文書の保存と再読込を確認。`tests/msiiconapp/pod.sha256` に 10 枚分のハッシュを記録した。Kubernetes 実機および他社製アプリの実行は含めない。

@@ -8,7 +8,7 @@
 
 Linux 側の CPU に合う `InchikiBox-Linux-x86_64.tar.gz` または `InchikiBox-Linux-aarch64.tar.gz` だけを展開します。信頼できる経路で SHA-256 を確認し、所有者以外がアクセスできない短いパスを使います。アーカイブを展開したディレクトリで `tools/rdp-start new` を実行します。コンパイラは不要です。初回だけ取得が必要な Node.js の検証を含みます。Windows 側の接続設定は Linux 用にも、`InchikiBox-Windows.tar.gz` にも同じ内容で入っています。任意の起動スクリプトは Windows 用のアーカイブに入っています。Windows では `tar.exe -xf .\InchikiBox-Windows.tar.gz` で取り出せます。
 
-再生成はレビュー済みのコミットで `tools/rdp-package` を実行します。出力は `build/rdp-release/` です。ビルド環境で `tools/rdp-node fetch && tests/rdp-package` を実行すると、3 つのアーカイブを展開し、PE とホストの CPU、両 ISA の自作 DLL と MSI、Windows 用の設定を検査します。手元と同じ CPU の配布物で下の 14 種類の画面を操作します。
+再生成はレビュー済みのコミットで `tools/rdp-package` を実行します。出力は `build/rdp-release/` です。ビルド環境で `tools/rdp-node fetch && tests/rdp-package` を実行すると、3 つのアーカイブを展開し、PE とホストの CPU、両 ISA の自作 DLL と MSI、Windows 用の設定を検査します。手元と同じ CPU の配布物で下の 16 種類の画面を操作します。
 
 ## 起動するアプリを選ぶ
 
@@ -20,6 +20,8 @@ Linux で次のうち 1 つを実行します。ソース版は `tools/rdp-start
 | `tools/rdp-start new desk` | [アプリ一覧](remote.md#アプリ一覧から起動する) | 1 メモ帳、2 電卓、3 カレンダー。F2 で表示名変更。Ctrl+C と Ctrl+V で転記、Ctrl+S で保存 |
 | `tools/rdp-start new paper` | [導入済みのメモ帳](#導入済みのメモ帳) | Enter で開き Ctrl+S で保存、F5 で製品一覧を再取得 |
 | `tools/rdp-start new notebook` | [画像付きメモ帳](#導入済みのメモ帳) | ARM64 の起動元で x64 のメモ帳を開きます。Ctrl+S で保存します。|
+| `tools/rdp-start new panel` | [x64 サービスと ARM64 操作画面](service-client.md#rdp-からの操作) | F5 で応答を確認、F2 で詳細を表示 |
+| `tools/rdp-start new panelarm` | [ARM64 サービスと x64 操作画面](service-client.md#rdp-からの操作) | Enter かボタンでも操作可能 |
 | `tools/rdp-start new desk720` | 1024 × 768 のアプリ一覧 | 13 行のメモ帳、電卓、カレンダー。保存先は通常の `desk` と別です。 |
 | `tools/rdp-start new calendar` | [左右の予定表](remote.md#冬の予定表) | 日付を選び、タイトルをドラッグ。左上のアイコンでメニュー |
 | `tools/rdp-start new diary` | [予定表と日別メモ](remote.md#予定表と日別メモ) | 「次の窓」を 2 回、日付を選んで記入。Ctrl+S でその月を保存 |

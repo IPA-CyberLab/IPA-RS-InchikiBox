@@ -40,6 +40,8 @@ jobs:
           timeout 65 tests/rdp-link
           timeout 210 tests/pod-inkpad --rdp --installed
           timeout 210 tests/pod-paper --rdp
+          timeout 210 tests/pod-paper --panel --rdp
+          timeout 210 tests/pod-paper --notebook --rdp
           timeout 180 tests/pod-daybook --rdp
           timeout 180 tests/pod-appdesk --rdp
           timeout 180 tests/pod-appdesk --tall --rdp

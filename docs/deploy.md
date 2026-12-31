@@ -373,3 +373,42 @@ done
 - 再開は旧 Pod の削除とアンマウントを確認し、同じスコープ・保存先・アプリの `resume.yaml` を使用する。初回の導入処理と媒体は使わない。上記の `new.yaml` と同時に適用しない。RDP は前節と同じく `/seat --workspace export /exchange/private` を介して管理側から接続する。
 
 ローカル試験は `tools/host && tools/unit && tools/oci && tests/prepare-media && tests/pod-paper`、RDP の追加試験は `tools/rdp-node fetch && tests/pod-paper --rdp`。初期化・起動の引数を定義から読み、パスを一時ディレクトリに対応させる。起動の完了通知用に `--notify` を加える。生成した 2 組の ConfigMap を展開して照合する。Pod のマウント、CNI、実ストレージ、ノード間の移動やカーネルの資源制限は検査対象外。
+
+### サービス画面と画像付きメモ帳の 2 セッション試験
+
+2026-12-31。上記の Kubernetes v1.38 core/v1 用テンプレートを共用する。`panel` は新規導入時にサービスと画面を 1 個の MSI から登録し、再開時はサービス名とゲスト内の両 PE を照合する。`notebook` は画像付きショートカットとメモ帳を導入する。
+
+| アプリ | MSI の用意 | `cpu` が表すもの | 逆側の PE |
+|---|---|---|---|
+| `panel` | `tools/author-msi --service-panel` | サービス | 日本語操作画面 |
+| `notebook` | `tools/author-msi --icon-application` | メモ帳 | 起動元 |
+
+`tools/oci` 実行後に次を使う。ファイルを生成するだけで、クラスタには送信しない。`image` のレジストリとストレージクラスは試験用の仮値。実運用の接続先を表さない。
+
+```bash
+set -euo pipefail
+source tools/workspace-env
+image=registry.invalid/demo/desktop@sha256:$(sha256sum build/oci/index.json | cut -d' ' -f1)
+tools/author-msi --service-panel
+tools/author-msi --icon-application
+for family in panel notebook; do
+    for tenant in east west; do
+        cpu=aarch64
+        if [[ $tenant == west ]]; then cpu=x86_64; fi
+        out="build/$family-$tenant"
+        mkdir -p "$out"
+        plan=(tools/tenant-plan "$tenant" "$family")
+        "${plan[@]}" namespace >"$out/namespace.yaml"
+        "${plan[@]}" policy >"$out/policy.yaml"
+        "${plan[@]}" claim example-rwop >"$out/claim.yaml"
+        "${plan[@]}" fixtures "$family" >"$out/applications.yaml"
+        "${plan[@]}" "$family-package" "$cpu" >"$out/installer.yaml"
+        "${plan[@]}" pod "$image" any new "$family-setup-$cpu" >"$out/new.yaml"
+        "${plan[@]}" pod "$image" any resume "$family-installed-$cpu" >"$out/resume.yaml"
+    done
+done
+```
+
+- `any` は配置先の制限を設けない。試験ノードを指定した場合も変化するのはノード選択だけ。セッション名は開始時のまま保つ。RDP 配布物の `panelarm` に相当する組み合わせは `panel-setup-aarch64`。
+- 再開に MSI、セットアップ、作業領域は含まれない。通常コンテナの中で `/seat` が `/inchiki` を起動する。専用 CRI ハンドラー、RuntimeClass、特権 Pod、ホスト側ドライバーは使用しない。RDP 接続処理は [管理側の中継手順](rdp.md#pod-のデスクトップに接続する) に分ける。
+- `tests/pod-paper --panel` と `tests/pod-paper --notebook` は投影されたファイルを復元して、Pod の引数列で起動する。各コマンド末尾に `--rdp` を付けると 2 組の中継を同時に検査する。実 CNI、CSI、cgroup の動作は実クラスタで別に検証する。
