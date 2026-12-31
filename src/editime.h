@@ -59,8 +59,7 @@ static void paint_edit_choices(GuestWindow *c, EditPosition caret) {
         int row = y + 1 + i * 18;
         int active = i == list.selected;
         control_fill(c, x + 1, row, width - 2, 18, active ? 0x854313 : 0xffffff);
-        control_run(c, list.text[i], list.length[i], x + 5, row + 1, active ? 0xffffff : 0x36291f,
-                    0, 0);
+        edit_run(c, list.text[i], list.length[i], x + 5, row + 1, active ? 0xffffff : 0x36291f, 0);
     }
 }
 static void paint_edit_ime(GuestWindow *c) {

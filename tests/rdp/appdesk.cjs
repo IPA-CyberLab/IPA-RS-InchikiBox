@@ -9,13 +9,22 @@ const font = fs.readFileSync('fonts/IB16.ibf');
 const glyphs = new Map();
 for (let at = 8; at < font.length; at += 38)
     glyphs.set(String.fromCodePoint(font.readUInt32LE(at)), at);
-function label(frame, x, y, text, fg, bg) {
+function label(frame, x, y, text, fg, bg, edit = false) {
     for (const ch of text) {
         const at = glyphs.get(ch);
         assert.ok(at, 'missing verification glyph');
-        const advance = font.readUInt16LE(at + 4);
+        // Only the slash in the yyyy/mm/dd EDIT probe uses a
+        // proportional advance. The calendar keeps the original IB16.
+        const narrow = edit && ch === '/';
+        const advance = narrow ? 4 : font.readUInt16LE(at + 4);
         for (let j = 0; j < 16; ++j) {
-            const row = font.readUInt16LE(at + 6 + 2 * j);
+            let row = font.readUInt16LE(at + 6 + 2 * j);
+            if (narrow) {
+                // Four adjacent pairs of columns in the source glyph.
+                let condensed = 0;
+                for (let k = 0; k < 4; ++k) if (row & (3 << (2 * k))) condensed |= 1 << k;
+                row = condensed;
+            }
             for (let i = 0; i < advance; ++i) {
                 const pixel = frame.readUIntBE(16 + 3 * ((y + j) * 1024 + x + i), 3);
                 if (pixel !== (row & (1 << i) ? fg : bg)) return false;
@@ -55,7 +64,7 @@ async function rename(until, expect, dy) {
 async function operate(current, expect, connect, ctrl, day) {
     const until = (...args) => receive(current(), ...args);
     const saved = frame => label(frame, 424, 61, '保存しました', 0xc5efde, 0x155650);
-    const third = frame => label(frame, 302, 193, day, 0x1f2936, 0xffffff);
+    const third = frame => label(frame, 302, 186, day, 0x1f2936, 0xffffff, true);
     if (day) {
         await until('saved note', frame => third(frame) &&
             label(frame, 424, 61, '読込済み', 0xc5efde, 0x155650), ...stroke(2));
@@ -91,13 +100,13 @@ async function operate(current, expect, connect, ctrl, day) {
 async function operateTall(current, expect, connect, ctrl, day) {
     const until = (...args) => receive(current(), ...args);
     const saved = frame => label(frame, 744, 51, '保存しました', 0xc5efde, 0x155650);
-    const document = frame => label(frame, 622, 183, day, 0x1f2936, 0xffffff) &&
-        label(frame, 622, 603, 'これは最終行です', 0x1f2936, 0xffffff);
+    const document = frame => label(frame, 622, 176, day, 0x1f2936, 0xffffff, true) &&
+        label(frame, 622, 596, 'これは最終行です', 0x1f2936, 0xffffff);
     if (day) {
         await until('13-line note after restart', frame => document(frame) &&
             label(frame, 744, 51, '読込済み', 0xc5efde, 0x155650), ...stroke(2));
         await until('updated first line', frame =>
-            label(frame, 622, 99, '再開', 0x1f2936, 0xffffff), ...ctrl(30), ...text('再開'));
+            label(frame, 622, 92, '再開', 0x1f2936, 0xffffff), ...ctrl(30), ...text('再開'));
         await until('saved with slow-path input', frame => document(frame) && saved(frame), ...ctrl(31));
         return day;
     }

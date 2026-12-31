@@ -50,14 +50,14 @@ const ctrl = key => [scan(29), scan(key), scan(key, 0x8000), scan(29, 0x8000)];
 // conversion inside the guest's focused EDIT even without Unicode events.
 async function japanese(screen) {
     const stroke = code => [scan(code), scan(code, 0x8000)];
-    const confirmed = 'f971d72afbdd57ac21140a5c50fd5a9c7b5f84c1ebc0be66f1339c705463568a';
+    const confirmed = '091bb7cc287ad770c12e67b96b83c3f85b921164acd3a3e1f58ad1013ce239db';
     // Before the first EN_CHANGE the status still says 編集できます.
     // Compose in that pristine document using only the gateway toggle.
     const toggle = [pointer(0x9000, 942, 408), pointer(0x1000, 942, 408)];
     screen.input(...ctrl(30), ...toggle, ...[49, 23, 35, 24, 49, 34, 24].flatMap(stroke));
-    await screen.expect('18813d7495af1974522411cb4bf4e4eb384bad97927a5eb34309a20a9a393bcb');
+    await screen.expect('4c6c2d92cccb318c7af42ed0353eac68cd7880ab0a795841bd36255ba282ceb8');
     screen.input(...stroke(57));
-    await screen.expect('0cf4b3610e7f2fafdda3bc8c469c7f7d7309b9dea5551d87d826e941b2c29858');
+    await screen.expect('74b630d3b9e24d9acc735164a8aeba8a5581dbe8fc59de2d656d889b8bc9bd24');
     screen.input(...stroke(28));
     await screen.expect(confirmed);
     screen.input(...toggle);
@@ -67,9 +67,9 @@ async function japanese(screen) {
     await screen.expect(confirmed);
     screen.input(...ctrl(30), scan(41), scan(41, 0x4000), scan(41, 0x8000),
         ...[49, 23, 35, 24, 49, 34, 24].flatMap(stroke)); // nihongo
-    await screen.expect('521c5095de2d1330322ee974560aba1e7af8c95f46a1b79af54af7e48e33789c');
+    await screen.expect('f425bfd9d0e107377859715289983a919e30dffb3b1b776c86aca90b02e280c4');
     screen.input(...stroke(57)); // Space
-    await screen.expect('89d1dc5ccc30b61e909c53a14820a88f8792f6f1c96183d9dc809fd91eec9a41');
+    await screen.expect('8ae56d0da61673c04118f557199bffb93ea96acaa135a242bf6443b80a94b4b7');
     screen.input(...stroke(28)); // Enter must commit the edit, without saving it.
     await screen.expect(confirmed);
     screen.input(...stroke(41));

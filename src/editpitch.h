@@ -1,4 +1,4 @@
-// Advances in the default multiline control at 96 DPI. The categories
+// Advances in the default EDIT control at 96 DPI. The categories
 // come from EM_POSFROMCHAR measurements, not from a system font file.
 // Keep the advance of every wide cell, including the missing glyph.
 static unsigned edit_pitch(const u8 *g) {

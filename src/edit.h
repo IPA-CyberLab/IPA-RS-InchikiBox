@@ -281,6 +281,17 @@ static int edit_char(GuestWindow *c, u16 ch) {
     return edit_replace(c, EType, 1, &ch, 1);
 }
 static u64 edit_pointer(GuestWindow *c, u32 m, u64 w, u64 l);
+// A single-line control uses the top of the formatting rectangle.
+// The border is independent of EM_GETMARGINS. Explicit margins can
+// cross, so preserve both edges for callers but use zero layout width.
+static EditArea edit_single_area(GuestWindow *c) {
+    const EditLine *e = edit_line(c);
+    int inset = c->style & StyleBorder ? 2 : 0;
+    int w = c->box.w, h = c->box.h;
+    int x = inset + (int)e->left, right = w - inset - (int)e->right;
+    int y = inset < h ? inset : h, bottom = edit_clamp(y + 16, y, h - inset > y ? h - inset : y);
+    return (EditArea){x, y, right, bottom, right > x ? right - x : 0, bottom - y, 1};
+}
 static u64 edit_layout(GuestWindow *c, u32 m, u32 w, u32 l);
 static u64 edit_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
     EditLine *e = edit_line(c);
@@ -361,12 +372,12 @@ static u64 edit_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
             last_error = AccessDenied;
         return 1;
     case EmGetRect: {
-        int top = c->box.h > 16 ? (c->box.h - 16) / 2 : 0;
+        EditArea a = edit_single_area(c);
         u8 *r = access_at(l, 16, W);
-        encode(r, 4, e->left);
-        encode(r + 4, 4, top);
-        encode(r + 8, 4, c->box.w - e->right);
-        encode(r + 12, 4, top + 16);
+        encode(r, 4, a.x);
+        encode(r + 4, 4, a.y);
+        encode(r + 8, 4, a.right);
+        encode(r + 12, 4, a.bottom);
         return 1;
     }
     case EmSetMargins:

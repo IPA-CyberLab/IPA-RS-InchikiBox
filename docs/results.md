@@ -5569,3 +5569,17 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 [bdf2459a の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53010084195/job/164137447436) は [imcharacter](../tests/imcharacter/observed.txt) の lParam 4 項目が異なった。修正後は 33 項目一致し、両 PE で更新した imansi も終了 5 から 0。[07245ac4 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53011224343/job/164141278006) でも同じ参照値。editorigin では単一行の枠なしの縦位置は高さによらず 0、枠ありは 2。行の配置、左右の余白と枠の差を切り分けるため [editpadbox](../tests/editpadbox/client.c) を追加した。
 
 `07245ac4` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53011224343/job/164141278301) は成功。[Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53011224343/job/164141277677) は RDP で付箋の spread 画面を待っている間に接続が終了。手元の x86-64 では `tests/rdp-check` 内の sticky 単独起動を 15 回通過。次に前の窓を選択した時点の比較を追加し、元の連続操作も残して 5 回成功。失敗時の最終画面を自作試験画像のハッシュと照合するようにした。原因未確定。
+
+### 単一行 EDIT の参照値と画面の回帰試験
+
+[a7b0ea0d の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53014731031/job/164152985050)（26100.34034、英語）で取得した editcaret 146、editorigin 84、editpadbox 120 項目を PE の SHA-256 と終了値付きで確認した。手元の Linux x86-64 で `tools/host x86_64 && tests/caret-screen && tests/ime-query` を実行。変更後は x64、ARM64 の各 PE とも計 350 項目一致。新しい editascii の 95 項目はランタイムの回帰値として別に扱う。
+
+[bdf2459a の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53010084195/job/164137446951)（25H2、26200.10251、英語）でも editcaret 146 項目、imcharacter 33 項目を照合。日本語版の対象ビルドは未検証。a7b0ea0d の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53014731031/job/164152984704) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53014731031/job/164152985189) は付箋の RDP 再試験を含め成功。前回のタイムアウト原因は未確定。
+
+手元で変更前後の PPM を画素単位に比較。19 ファイルで重複を除く 369 画面中 358 画面、別に文机 11 画面中 8 画面で差があり、差分はすべて該当する EDIT 内に収まる。文机の 2 種類の起動経路で同一の結果を確認。初回の RDP 通し試験では文机の起動後に時間切れ。旧画面ハッシュと文字の旧座標を参照する検査を修正した。
+
+- 文机では `tests/rdp/launch.cjs` の変換用 5 画面も旧画像と比較し、入力欄外と文字の送り位置（上へ 8 画素）を確認した。直接入力の「日本語」と変換確定が同じハッシュになった。
+- 自作 MSI のメモ帳は通常版、アイコン付き版、Pod 用、再起動後の 5 ファイル 59 件を別に確認した。重複を除く 37 画面中 29 画面で差があり、5 個の入力欄の外に変化はなかった。`tests/install-application-ui` と `--icon`、`tests/pod-paper` と `--notebook` で両 ISA の起動、保存、再起動を確認。後者では 2 顧客の同時実行と別セッションへの接続拒否を確認。Pod 用の検証はローカルで構成を再現したもので、Kubernetes 実機での結果はない。
+- 変更した期待値で、採取用の変更を含まない 33 通りの UI 試験を再実行し成功。`tools/profile` の `--inkpad`、`--worklog`、`--kanban`、`tools/rdp-profile` の引数なし、`--desk720`、`--notebook` も各 1・2 セッションで実行。旧画面と照合した `--notebook` は時間切れ、更新後に完走した。
+
+共通ダイアログでさらに [共有日記](../tests/journal/frames.sha256) の `save` が旧表示と一致せず、ファイル名欄を使う 4 ファイル 61 件を再検査。55 件の新旧画像について画素ごとに比較し、変化した 36 件の差分は文書欄・ファイル名欄・所有者の入力欄のいずれかに限定された。ほかの 6 件（共有日記の初期表示 4 件と再読込後 2 件）は従来の SHA-256 と一致した。再現は `tests/common-dialog`、`tests/owned-document`、`tests/owned-document --journal`、`tests/fileselect-ui`、`tests/rdp-check`。

@@ -29,7 +29,7 @@ static EditGlyph edit_glyph(const u16 *s, unsigned n, unsigned mask, int proport
 static unsigned edit_width(const u16 *s, unsigned length, unsigned mask, unsigned stop) {
     unsigned width = 0;
     for (unsigned i = 0; i < length && width < stop;) {
-        EditGlyph g = edit_glyph(s + i, length - i, mask, 0);
+        EditGlyph g = edit_glyph(s + i, length - i, mask, 1);
         width += g.width;
         i += g.count;
     }
@@ -48,13 +48,13 @@ static unsigned edit_advance(const EditTabs *tabs, const u16 *s, unsigned n, uns
 }
 static int edit_start_x(GuestWindow *c, EditLine *e) {
     const EditVersion *v = edit_version(e);
-    unsigned w = c->box.w;
+    EditArea a = edit_single_area(c);
     if (e->origin || !(c->style & 3))
-        return e->left;
-    unsigned width = edit_width(v->value, v->length, e->password, w);
-    if (width + e->left + e->right >= w)
-        return e->left;
-    return (c->style & 1) ? e->left + (w - e->left - e->right - width) / 2 : w - width - e->right;
+        return a.x;
+    unsigned width = edit_width(v->value, v->length, e->password, a.width);
+    if (width >= a.width)
+        return a.x;
+    return a.x + (a.width - width) / ((c->style & 1) ? 2 : 1);
 }
 static void edit_reveal(GuestWindow *c) {
     EditLine *e = edit_line(c);
@@ -62,13 +62,13 @@ static void edit_reveal(GuestWindow *c) {
     if (e->origin > e->caret)
         e->origin = e->caret;
     if (c->style & EAutoH) {
-        unsigned left = e->caret, span = 1 + e->left + e->right;
+        unsigned left = e->caret, span = 1, width = edit_single_area(c).width;
         // Count back from the caret so moving to the end of a long string
         // requires at most one screen of font lookups.
         while (left) {
             unsigned before = edit_previous(v, left);
             span += edit_width(v->value + before, left - before, e->password, c->box.w);
-            if (span > c->box.w)
+            if (span > width)
                 break;
             left = before;
         }
@@ -103,7 +103,7 @@ static EditPosition edit_position_in_line(GuestWindow *c, unsigned at) {
         x -= (int)edit_width(v->value + at, e->origin - at, e->password, ~0u);
     else
         x += (int)edit_width(v->value + e->origin, at - e->origin, e->password, ~0u);
-    return (EditPosition){x, c->box.h > 16 ? (c->box.h - 16) / 2 : 0};
+    return (EditPosition){x, edit_single_area(c).y};
 }
 static int edit_composing(GuestWindow *c) {
     return window.focused == c->hwnd && ime.raw && ime_window() == c->hwnd;
@@ -181,9 +181,9 @@ static u64 edit_layout(GuestWindow *c, u32 m, u32 w, u32 l) {
         }
         unsigned left = (u16)l, right = l >> 16;
         if (left == 0xffff)
-            left = edit_default_margin(e);
+            left = 0;
         if (right == 0xffff)
-            right = edit_default_margin(e);
+            right = 0;
         if ((w & 1) && left <= c->box.w)
             e->left = left;
         if ((w & 2) && right <= c->box.w)
@@ -199,8 +199,10 @@ static u64 edit_layout(GuestWindow *c, u32 m, u32 w, u32 l) {
     }
     if (w >= v->length)
         return ~0ul;
+    // In a single line, EM_POSFROMCHAR reports row zero even when
+    // the caret itself is inset by the border.
     EditPosition p = edit_position_in_line(c, w);
-    return pair16(p.x, p.y);
+    return pair16(p.x, 0);
 }
 static int control_text_run(GuestWindow *c, const u16 *s, unsigned n, int x, int y, unsigned color,
                             int selected, unsigned mask, unsigned op) {
@@ -238,8 +240,7 @@ static int control_run(GuestWindow *c, const u16 *s, unsigned n, int x, int y, u
 }
 static int edit_run(GuestWindow *c, const u16 *s, unsigned n, int x, int y, unsigned color,
                     int selected) {
-    return control_text_run(c, s, n, x, y, color, selected, edit_line(c)->password,
-                            c->style & EMulti ? EditText : PaintText);
+    return control_text_run(c, s, n, x, y, color, selected, edit_line(c)->password, EditText);
 }
 #include "editrowpaint.h"
 #include "editime.h"
@@ -258,7 +259,7 @@ static void paint_edit(GuestWindow *c) {
         return;
     }
     edit_reveal(c);
-    int x = edit_start_x(c, e), y = ((int)h - 16) / 2;
+    int x = edit_start_x(c, e), y = edit_single_area(c).y;
     unsigned first = e->first > e->origin ? e->first : e->origin;
     unsigned last = e->last > e->origin ? e->last : e->origin;
     x = edit_run(c, v->value + e->origin, first - e->origin, x, y, color, 0);
@@ -282,10 +283,11 @@ static void paint_edit(GuestWindow *c) {
         int cx = queue_caret.control ? queue_caret.x : caret;
         int cy = queue_caret.control ? queue_caret.y : y;
         if (cx >= 0 && cx < (int)w && cy >= 0 && cy < (int)h)
-            control_fill(c, cx, cy - 1, 1, 18, 0x802400);
+            control_fill(c, cx, cy, 1, 16, 0x802400);
     }
     paint_edit_ime(c);
-    control_box(c, 0, 0, w, h, focus ? 0x865415 : (c->style & StyleBorder) ? 0x646464 : 0xd2c7bd);
+    if (c->style & StyleBorder)
+        control_box(c, 0, 0, w, h, focus ? 0x865415 : 0x646464);
 }
 static u64 edit_pointer(GuestWindow *c, u32 m, u64 w, u64 l) {
     EditLine *e = edit_line(c);

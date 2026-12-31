@@ -224,7 +224,7 @@ class Station {
             await this.display.update();
             const frame = this.display.frame;
             const ink = (y, value) => label(frame, 622, y, value, 0x1f2936, 0xffffff);
-            if (ink(99, this.title) && ink(141, this.answer) && ink(603, this.lines[index]) &&
+            if (ink(92, this.title) && ink(134, this.answer) && ink(596, this.lines[index]) &&
                 label(frame, 744, 51, '保存しました', 0xc5efde, 0x155650) &&
                 label(frame, 100, 678, this.day, 0x723550, 0xf4d5da)) return;
         }
@@ -236,7 +236,7 @@ class Station {
         for (let n = 0; n < 300; n++) {
             await this.display.update();
             const frame = this.display.frame;
-            if (label(frame, 302, 109, this.lines[index], 0x1f2936, 0xffffff) &&
+            if (label(frame, 302, 102, this.lines[index], 0x1f2936, 0xffffff) &&
                 label(frame, 424, 61, '保存しました', 0xc5efde, 0x155650)) return;
         }
         throw new Error('missing installed memo save');

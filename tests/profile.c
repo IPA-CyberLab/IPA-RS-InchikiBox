@@ -241,7 +241,7 @@ static int note_ready(unsigned west) {
     u32 paper = 0xffffff, ink = 0x18343a, type = 0x1f2936;
     return rgb(57, 55) == ink && rgb(561, 55) == 0x00665a && rgb(568, 289) == 0x00665a &&
            rgb(85, 199) == (west ? ink : paper) && rgb(97, 199) == (west ? paper : ink) &&
-           rgb(591, 175) == (west ? type : paper) && rgb(603, 175) == (west ? paper : type);
+           rgb(591, 167) == (west ? type : paper) && rgb(603, 167) == (west ? paper : type);
 }
 static void note_frame(Seat *s, unsigned west) {
     for (unsigned i = 0; i < 64; i++) {
@@ -263,7 +263,7 @@ static void note_open(Seat *s) {
     }
     for (unsigned i = 0; i < 32; i++) {
         receive(s);
-        if (rgb(57, 55) == 0x18343a && rgb(561, 55) == 0x00665a && rgb(656, 175) == 0x1f2936)
+        if (rgb(57, 55) == 0x18343a && rgb(561, 55) == 0x00665a && rgb(656, 167) == 0x1f2936)
             return;
     }
     die("document editor not ready");
