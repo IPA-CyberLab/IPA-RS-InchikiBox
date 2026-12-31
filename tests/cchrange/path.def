@@ -1,0 +1,10 @@
+LIBRARY api-ms-win-core-path-l1-1-0.dll
+EXPORTS
+PathCchAddBackslash
+PathCchAddExtension
+PathCchCanonicalize
+PathCchCanonicalizeEx
+PathCchFindExtension
+PathCchRemoveBackslash
+PathCchRemoveExtension
+PathCchRenameExtension

@@ -131,6 +131,10 @@ static u32 cch_extension(unsigned id, const u64 *a, CchText p) {
         save(a[2], 8, a[0] + 2 * start);
         return 0;
     }
+    // Finding an extension is a read-only scan. Editing an ordinary
+    // path has a separate length check (cchfile, cchrange).
+    if (p.n >= ShellPathLimit && !cch_prefix(p, u"\\\\?\\"))
+        return CchInvalid;
     if (id == ApiPathCchRemoveExtension) {
         if (start == p.n)
             return 1;

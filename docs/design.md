@@ -4064,3 +4064,15 @@ Windows 11 日本語向けに [MS-SHLLINK 10.0（2025-11-21）の LinkInfo](http
 [連結処理](../src/cchcompose.h) は 2 入力とも読み終えてから結果を出力する。出力がどちらかの入力を兼ねてもよい。先頭に区切りが 1 個あるとき、Combine は基準パスの根を使い、Append はその区切りを読み飛ばす。文字列を左から走査し、`..` では直前の成分を取り除く。共有名とドライブの根は残す。`/` は変換しない。相対表記の整理結果はアクセス許可の根拠に使わない。
 
 一時領域はワーカーごとの [TextWork](../src/textwork.h) の既存サイズに収めており、ゲスト側の可変長配列をホストスタックに置かない。PathAlloc 系は別途ゲストの固定ローカルメモリに終端を含めて複製する。フラグの矛盾、容量不足、上限超過、ヒープ不足を区別する。連結時点で終端込み 32,768 単位を超える場合、短縮できる文字列でも上限超過で止める。OS の長いパス設定やマニフェストの反映、名前の末尾や区切りが重なる全組み合わせは未確認。
+
+#### パス長の境界を追加で測る理由
+
+2026-12-31。拡張子を検索する場合と変更する場合で、長いパスに対する応答が異なった。[Windows のパス長](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation) と上記の関数仕様に加え、[cchrange](../tests/cchrange/client.c) で結果を切り分ける。接頭辞なし、ドライブ、拡張ドライブ、UNC、拡張 UNC の順で、各 32、257、258、259、260、261、262、266、321 単位を測る。ファイルは開かない。
+
+各列は、拡張子追加の HRESULT、追加結果の一致、検索位置の一致、名前変更、拡張子削除、末尾区切り追加、同削除、正規化、長いパスを明示した正規化の順。HRESULT の 0 と 1 をそのまま、0x80070057、0x8007007A、0x800700CE をそれぞれ 2、3、4 で記録し、他は診断停止する。
+
+### MSI の構成変更を識別する比較試験
+
+2026-12-31 確認。Windows Installer 5.0 系、Microsoft の [msi.h](https://learn.microsoft.com/en-us/windows/win32/api/msi/)、[MsiConfigureProductW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiconfigureproductw)、[MsiConfigureProductA](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiconfigureproducta)、[MsiConfigureProductExW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiconfigureproductexw)、[MsiConfigureProductExA](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiconfigureproductexa)、[MsiReinstallProductW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msireinstallproductw)、[MsiReinstallFeatureW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msireinstallfeaturew)、[MsiUseFeatureW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiusefeaturew)、[MsiUseFeatureExW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiusefeatureexw)、[MsiProvideComponentW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiprovidecomponentw) を参照した。
+
+[msimaint](../tests/msimaint/client.c) は公開名 8 組の ANSI と Unicode に対応する番号だけを測る。自プロセスに読み込まれたモジュール内の名前と番号の同一性を照合し、得た関数は呼ばない。Windows の製品を変更しない。未実装の名前はローカル試験で 0 とし、機能試験や導入成功には含めない。

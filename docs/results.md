@@ -4502,3 +4502,9 @@ tools/console-summary fd6fb11e540711dc1df0744e32941b229a4bf572 docs/console-fd6f
 | [cchalloc](../tests/cchalloc/SHA256SUMS) | 25 | 一致 | 一致 |
 
 日本語名、`.` と `..`、共有パス、別ドライブ、出力先と入力の重なり、終端の有無で変わる容量不足、304 単位の入力、長いパス対応の強制有効・無効、フラグの矛盾、2 つの返却領域の独立性と解放を含む。先行 71 項目、`--paths`、`--shell-paths`、`--contracts`、単体試験 systems、shlunit も通過。`tools/host aarch64` はクロスビルド。物理機と日本語版 Windows 11 での比較は未検証。
+
+### Windows Server 2025 x64 のパス比較
+
+2026-12-31。[7d74f4c0 の参照試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52869636201/job/163671536147) は shltext 29、shljoin 34、shldirs 16 項目が同一ハッシュの x64 PE で一致した。[a3b72601 の参照試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52870145170/job/163673268439) は cchroot の全 37 項目が一致し、cchfile の 34 項目中 3 項目が不一致だった。
+
+321 単位の相対名では拡張子追加と削除がともに `0x80070057`、検索は成功して終端を指す。編集時の長さの扱いと [比較値](../tests/cchfile/expected.txt) を修正した。長さ別の [cchrange](../tests/cchrange/SHA256SUMS) と MSI の構成変更用 [msimaint](../tests/msimaint/SHA256SUMS) は先に両 PE で記録の形式と同一性を確認した。対象の日本語版 Windows 11 上の測定は未検証。
