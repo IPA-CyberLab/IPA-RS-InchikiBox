@@ -1495,3 +1495,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 - 2026-12-31。RDP 接続のプロファイル、操作スクリプト、検査コードは自作 MIT。Linux 用の RDP 試験配布物に `tests/devmeter` の EXE と `tests/livedriver` の SYS を両 ISA 分、各 SHA256SUMS とともに追加した。いずれも本プロジェクトの自作試験用 PE。Windows 接続用は既存の設定、MIT 許諾文、手順書、自作の PowerShell とハッシュのみ。既存の Node.js の導入方法と配布範囲に変更はない。
 
 - 2026-12-31。RDP の操作時間計測、専用ファイルの検算、CI の入力と出力の検査は自作 MIT。`tests/devmeter/steps.sha256` は既存の自作 EXE、SYS と既存の試験用フォントで得たフレームのハッシュ 32 件。計測コードと記録は開発側のみで使用する。外部部品の追加・更新なし。
+
+- 2026-12-31。`meter` の Pod 生成、2 セッションの表示・保存・RDP 試験、PowerShell の検査は自作 MIT。`tests/devmeter/resume.sha256` は既存の自作アプリ、SYS、フォントから得た再開直後の画面 8 枚のハッシュ。設定と試験は管理・開発側のみ。配布する Windows 接続スクリプトとその検査用ハッシュを照合する。外部部品の追加・更新なし。

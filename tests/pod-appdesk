@@ -12,26 +12,17 @@ if [[ ${1-} == --tall ]]; then
     shift
 fi
 check_application() {
-    local a=$1 b=$2 alias key
+    local a=$1 b=$2
     cmp <(printf '%s\0' build/seat --state-scope "$target/$session" "$viewer_layout" --interactive \
         --defer-children --extra-window "$dir/pe/Abacus.exe" --extra-window "$dir/pe/Paper.exe" \
         serve "$dir/exchange/private" build/inchiki "$dir/pe/Home.exe" "$dir/pe/Month.exe" \
         fonts/IB16.ibf --state "$dir/data/desktop.ibs") <(printf '%s\0' "${command[@]}")
-    [[ $(grep -cx '        items:' "$dir/pod") == 1 ]]
-    [[ $(grep -c '^          - {key:' "$dir/pod") == 4 ]]
-    sed -nE 's/^          - \{key: ([a-z0-9_-]+\.exe), path: ([A-Za-z]+\.exe)\}$/\1 \2/p' \
-        "$dir/pod" >"$dir/items"
-    cmp "$dir/items" - <<ITEMS
+    project_items 4 <<ITEMS
 appdesk-$a.exe Home.exe
 monthgrid-$b.exe Month.exe
 pocketcalc-$a.exe Abacus.exe
 notedesk-$b.exe Paper.exe
 ITEMS
-    # Materialize only the four projected filenames for an actual run.
-    if [[ $arch == any ]]; then
-        while read -r key alias; do cp "$dir/source/$key" "$dir/pe/$alias"; done <"$dir/items"
-        [[ $(find "$dir/pe" -mindepth 1 | wc -l) == 4 ]]
-    fi
 }
 open_note() {
     local dir=$base/$owner line=東の計算 expression='123+45='

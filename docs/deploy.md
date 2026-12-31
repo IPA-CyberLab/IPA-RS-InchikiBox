@@ -412,3 +412,27 @@ done
 - `any` は配置先の制限を設けない。試験ノードを指定した場合も変化するのはノード選択だけ。セッション名は開始時のまま保つ。RDP 配布物の `panelarm` に相当する組み合わせは `panel-setup-aarch64`。
 - 再開に MSI、セットアップ、作業領域は含まれない。通常コンテナの中で `/seat` が `/inchiki` を起動する。専用 CRI ハンドラー、RuntimeClass、特権 Pod、ホスト側ドライバーは使用しない。RDP 接続処理は [管理側の中継手順](rdp.md#pod-のデスクトップに接続する) に分ける。
 - `tests/pod-paper --panel` と `tests/pod-paper --notebook` は投影されたファイルを復元して、Pod の引数列で起動する。各コマンド末尾に `--rdp` を付けると 2 組の中継を同時に検査する。実 CNI、CSI、cgroup の動作は実クラスタで別に検証する。
+
+### 仮想デバイスの保存と再開
+
+`meter` は ARM64 の操作アプリと x64 の自作 SYS、`meter-reverse` は x64 の操作アプリと ARM64 の SYS を使う。両方とも Linux のユーザー空間で命令を解釈する。実機のデバイスやホストのドライバーは必要ない。下のスクリプトは YAML だけを作る。先に `tools/oci` で通常イメージを作り、実際の配置ではレジストリ名とストレージクラスを置き換える。
+
+```bash
+set -euo pipefail
+image=registry.invalid/box@sha256:$(sha256sum build/oci/index.json | cut -d' ' -f1)
+for tenant in east west; do
+    plan=(tools/tenant-plan "$tenant" desk)
+    out="build/meter-$tenant"
+    mkdir -p "$out"
+    "${plan[@]}" namespace >"$out/namespace.yaml"
+    "${plan[@]}" policy >"$out/policy.yaml"
+    "${plan[@]}" claim example-rwop >"$out/claim.yaml"
+    "${plan[@]}" fixtures meter >"$out/applications.yaml"
+    "${plan[@]}" pod "$image" any new meter >"$out/new.yaml"
+    "${plan[@]}" pod "$image" any resume meter-reverse >"$out/resume.yaml"
+done
+```
+
+両顧客の専用 Namespace にそれぞれ同じ内容の不変 ConfigMap と専用 PVC を用意する。事前にポリシーの適用と実効性を確認する。各 Pod に見せるファイルは `Meter.exe` と `Live.sys` のみ。開始と再開の間に最初の Pod を停止して、同じボリュームを使う。再開時の CPU 形式の交換は試験条件であり、通常は同じ組でも再開できる。`any` の代わりに `x86_64` または `aarch64` を指定してもゲストの組は変わらない。
+
+`tests/pod-meter` は両画面を同時に起動し、東で 18、西で 19 を保存する。`tests/pod-meter --rdp` では 2 つの専用ソケットを通じて接続先の取り違え、切断後の再接続、復元を確認する。保存時の画面と、再起動直後に現在値が 17 に戻り保存値を保持する画面を区別する。両試験ともクラスタには接続しない。

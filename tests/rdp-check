@@ -4,6 +4,11 @@ set -euo pipefail
 source tools/workspace-env
 umask 077
 tools/rdp-node verify
+# The Windows reference tests pin both reviewed scripts before execution.
+for verb in Open Start; do
+    digest=$(sha256sum "deploy/$verb-InchikiBox.ps1" | cut -d' ' -f1)
+    grep -Fxq "        '$digest') {" tests/rdp-windows.ps1
+done
 tools/preflight build/seat build/inchiki build/dirunit build/boundary
 timeout 15 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
     build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/frames.cjs

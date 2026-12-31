@@ -37,28 +37,14 @@ assert.match(commit, /^[0-9a-f]{40}$/);
 assert.match(host, /^(x86_64|aarch64)$/);
 assert.ok(Number.isSafeInteger(hz) && hz > 0);
 const now = () => process.hrtime.bigint();
-const frames = {};
-const reference = meter ? 'tests/devmeter/frames.sha256' : panel ? 'tests/msipanel/frames.sha256' :
+const frames = meter ? require('./meter.cjs')(meterApp) : {};
+const reference = panel ? 'tests/msipanel/frames.sha256' :
     notebook ? 'tests/msiiconapp/frames.sha256' : tall ? 'tests/appdesk/frames720.sha256' : 'tests/inkpad/frames.sha256';
-for (const line of fs.readFileSync(reference, 'ascii').trim().split('\n')) {
-    if (meter && !line.includes('  devmeter-' + meterApp + '-')) continue;
+for (const line of meter ? [] : fs.readFileSync(reference, 'ascii').trim().split('\n')) {
     if (panel && !line.includes('  msipanel-' + service + '-')) continue;
     if (notebook && !line.includes('  msiiconapp-x86_64-')) continue;
-    const [, hash, name] = line.match(/^([a-f0-9]{64})  (?:appdesk|inkpad|msiiconapp-x86_64|(?:msipanel|devmeter)-(?:x86_64|aarch64))-(\w+)\.ppm$/);
+    const [, hash, name] = line.match(/^([a-f0-9]{64})  (?:appdesk|inkpad|msiiconapp-x86_64|msipanel-(?:x86_64|aarch64))-(\w+)\.ppm$/);
     frames[name] = hash;
-}
-if (meter) {
-    const extra = fs.readFileSync('tests/devmeter/steps.sha256', 'ascii');
-    for (const line of extra.trim().split('\n')) {
-        const [, hash, cpu, number, state] = line.match(
-            /^([a-f0-9]{64})  meter-(x86_64|aarch64)-(18|19|20|21)-(changed|saved|lower|restored)\.ppm$/);
-        if (cpu === meterApp) {
-            if (number === '18') assert.equal(frames[state], hash);
-            const key = state + number;
-            assert.ok(!Object.hasOwn(frames, key));
-            frames[key] = hash;
-        }
-    }
 }
 const ctrl = key => [scan(29), scan(key), scan(key, 0x8000), scan(29, 0x8000)];
 const notes = ['駅前で十時に集合', '会議は十時に変更'].map(s =>

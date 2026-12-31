@@ -66,7 +66,7 @@ YAML
         plan=("$action" "$1") ;;
     pod)
         [[ $# == 3 || $# == 4 ]] || usage
-        plan=("$1" "$2" "$desk" "$3" "${@:4}") ;;
+        plan=(--tenant "$tenant" "$1" "$2" "$desk" "$3" "${@:4}") ;;
     *) usage ;;
 esac
 # Only transform our own renderer output. Fail closed if the generated
@@ -76,8 +76,8 @@ yaml=$(tools/desktop-plan "${plan[@]}" | awk -v ns="$ns" -v scope="$tenant/$desk
     /^kind: Pod$/ {pod++}
     /^      command: / {
         if (tagged != uses) exit 1
-        if ($0 ~ /"\/inchiki",/ || $0 ~ /"\/seat", "--(wide|workspace|workspace-720)",/) {
-            if (!sub(/", /, "\", \"--state-scope\", \"" scope "\", ")) exit 1
+        if ($0 ~ /"\/inchiki",/ || $0 ~ /"\/seat", "--state-scope",/) {
+            if (!index($0, "\"--state-scope\", \"" scope "\", ")) exit 1
             tagged++
         }
     }

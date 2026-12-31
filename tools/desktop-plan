@@ -3,7 +3,7 @@
 set -euo pipefail
 export LC_ALL=C
 usage() {
-    echo 'usage: tools/desktop-plan fixtures [paper|notebook|panel|inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|desk|desk720|indexcards|cardkeys|cardpopup|sticky|kanban|tray] | package|tray-package|kanban-package|inkpad-package|paper-package|notebook-package|panel-package x86_64|aarch64 | claim SESSION STORAGECLASS | IMAGE@sha256:... x86_64|aarch64|any SESSION ephemeral|new|resume [{paper,notebook,panel}-{setup,installed}-{x86_64,aarch64}|inkpad|inkpad-reverse|inkpad[-reverse]-setup-{x86_64,aarch64}|inkpad[-reverse]-installed|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|diary-reverse|desk|desk-reverse|desk720|desk720-reverse|indexcards|cardkeys|cardpopup|sticky|kanban|kanban-setup-x86_64|kanban-setup-aarch64|kanban-installed|setup-x86_64|setup-aarch64|installed|tray-setup-x86_64|tray-setup-aarch64|tray-installed]' >&2
+    echo 'usage: tools/desktop-plan fixtures [paper|notebook|panel|meter|inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|desk|desk720|indexcards|cardkeys|cardpopup|sticky|kanban|tray] | package|tray-package|kanban-package|inkpad-package|paper-package|notebook-package|panel-package x86_64|aarch64 | claim SESSION STORAGECLASS | [--tenant TENANT] IMAGE@sha256:... x86_64|aarch64|any SESSION ephemeral|new|resume [meter|meter-reverse|{paper,notebook,panel}-{setup,installed}-{x86_64,aarch64}|inkpad|inkpad-reverse|inkpad[-reverse]-setup-{x86_64,aarch64}|inkpad[-reverse]-installed|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|diary-reverse|desk|desk-reverse|desk720|desk720-reverse|indexcards|cardkeys|cardpopup|sticky|kanban|kanban-setup-x86_64|kanban-setup-aarch64|kanban-installed|setup-x86_64|setup-aarch64|installed|tray-setup-x86_64|tray-setup-aarch64|tray-installed]' >&2
     exit 2
 }
 session() {
@@ -80,21 +80,28 @@ spec:
 CLAIM
     exit
 fi
+tenant=
+if [[ ${1:-} == --tenant ]]; then
+    [[ $# == 6 || $# == 7 ]] || usage
+    session "$2"
+    tenant=$2
+    shift 2
+fi
 program=folio
 reverse=0
 if [[ $# == 2 && $1 == fixtures ]]; then
-    case "$2" in paper|notebook|panel|inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|desk|desk720|indexcards|cardkeys|cardpopup|sticky|kanban|tray) program=$2 ;; *) usage ;; esac
+    case "$2" in paper|notebook|panel|meter|inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|desk|desk720|indexcards|cardkeys|cardpopup|sticky|kanban|tray) program=$2 ;; *) usage ;; esac
 elif [[ $# == 5 ]]; then
     case "$5" in
         paper-setup-x86_64|paper-setup-aarch64|paper-installed-x86_64|paper-installed-aarch64|\
         notebook-setup-x86_64|notebook-setup-aarch64|notebook-installed-x86_64|notebook-installed-aarch64|\
         panel-setup-x86_64|panel-setup-aarch64|panel-installed-x86_64|panel-installed-aarch64)
             program=${5%%-*} ;;
-        diary-reverse|desk-reverse|desk720-reverse) program=${5%-reverse}; reverse=1 ;;
+        meter-reverse|diary-reverse|desk-reverse|desk720-reverse) program=${5%-reverse}; reverse=1 ;;
         inkpad-reverse|inkpad-reverse-setup-x86_64|inkpad-reverse-setup-aarch64|inkpad-reverse-installed)
             program=inkpad; reverse=1 ;;
         inkpad-setup-x86_64|inkpad-setup-aarch64|inkpad-installed) program=inkpad ;;
-        inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|desk|desk720|indexcards|cardkeys|cardpopup|sticky|kanban) program=$5 ;;
+        meter|inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|desk|desk720|indexcards|cardkeys|cardpopup|sticky|kanban) program=$5 ;;
         kanban-installed|kanban-setup-x86_64|kanban-setup-aarch64) program=kanban ;;
         tray-installed|tray-setup-x86_64|tray-setup-aarch64) program=tray ;;
     esac
@@ -108,6 +115,7 @@ case "$program" in
     paper) bundle=(msipaper notedesk) ;;
     notebook) bundle=(msiiconapp notedesk) ;;
     panel) bundle=(scpanel scbeacon) ;;
+    meter) bundle=(devmeter livedriver) ;;
     inkpad) bundle=(letterbox inkpad) ;;
     diary) bundle=(almanac daybook) ;;
     desk) bundle=(appdesk monthgrid pocketcalc notedesk) ;;
@@ -127,9 +135,11 @@ binaryData:
 CONFIG
     if ((${#bundle[@]} > 1)); then
         for app in "${bundle[@]}"; do
+            ext=exe
+            if [[ $app == livedriver ]]; then ext=sys; fi
             for cpu in aarch64 x86_64; do
-                printf '  %s-%s.exe: "' "$app" "$cpu"
-                base64 -w0 "tests/$app/$cpu.exe"
+                printf '  %s-%s.%s: "' "$app" "$cpu" "$ext"
+                base64 -w0 "tests/$app/$cpu.$ext"
                 printf '"\n'
             done
         done
@@ -204,6 +214,8 @@ if [[ $# == 5 && $program == folio ]]; then
     esac
 fi
 session "$3"
+# A device workspace with persistent state must have a bound identity.
+if [[ $program == meter && -z $tenant ]]; then usage; fi
 image=$1
 [[ $image =~ ^[a-z0-9][a-z0-9.-]*(:[0-9]+)?(/[a-z0-9][a-z0-9._-]*)+@sha256:[0-9a-f]{64}$ ]] || usage
 [[ ${image##*@sha256:} == "$(sha256sum build/oci/index.json | cut -d' ' -f1)" ]] || usage
@@ -315,6 +327,20 @@ awk -v workspace="$workspace" -v program="$program" -v reverse="$reverse" -v mod
                 next
             }
         }
+        if(program=="meter") {
+            if(/"--interactive", "serve"/) sub(/"serve"/, "\"--pnp-device\", \"serve\"")
+            if(/"\/inchiki", "\/pe\/x86_64.exe", "\/pe\/aarch64.exe"/) {
+                print "                \"/inchiki\", \"/pe/Meter.exe\", \"/pe/Live.sys\", \"/fonts/IB16.ibf\","
+                next
+            }
+            if(/name: "FIXTURES"/) {
+                print
+                print "        items:"
+                print "          - {key: devmeter-" (reverse ? "x86_64" : "aarch64") ".exe, path: Meter.exe}"
+                print "          - {key: livedriver-" (reverse ? "aarch64" : "x86_64") ".sys, path: Live.sys}"
+                next
+            }
+        }
         if(program=="diary") {
             left=(reverse ? "aarch64" : "x86_64")
             right=(reverse ? "x86_64" : "aarch64")
@@ -407,4 +433,10 @@ awk -v workspace="$workspace" -v program="$program" -v reverse="$reverse" -v mod
             print "      persistentVolumeClaim: {claimName: inchiki-state-SESSION}"
         else print
     }
-' deploy/desktop.yaml | sed -e "$arch" -e "s/SESSION/$3/g" -e "s/FIXTURES/$fixtures/g" -e "s/PACKAGE/$installer/g" -e "s|IMAGE|$image|g"
+' deploy/desktop.yaml | sed -e "$arch" -e "s/SESSION/$3/g" -e "s/FIXTURES/$fixtures/g" -e "s/PACKAGE/$installer/g" -e "s|IMAGE|$image|g" |
+    awk -v tenant="$tenant" -v desk="$3" '
+    tenant!="" && /^      command: / && (/"\/inchiki",/ || /"\/seat", "--(wide|workspace|workspace-720)",/) {
+        if (!sub(/", /, "\", \"--state-scope\", \"" tenant "/" desk "\", ")) exit 1
+    }
+    {print}
+'

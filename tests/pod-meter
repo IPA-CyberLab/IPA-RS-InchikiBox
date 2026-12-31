@@ -1,0 +1,58 @@
+#!/bin/bash
+# Present exactly one guest app and one interpreted SYS in each namespace.
+set -euo pipefail
+project=devmeter
+profile=meter
+apps=(devmeter livedriver)
+checker=Meter
+declare -A meter_values=([east]=18 [west]=19)
+check_application() {
+    if [[ $phase == new && $arch == any ]]; then
+        if tools/desktop-plan "$image" any "$session" new "$variant" >"$dir/unbound" 2>/dev/null; then exit 1; fi
+        [[ ! -s $dir/unbound ]]
+    fi
+    local driver=$1 ui=$2
+    cmp <(printf '%s\0' build/seat --state-scope "$target/$session" --workspace --interactive \
+        --pnp-device serve "$dir/exchange/private" build/inchiki "$dir/pe/Meter.exe" \
+        "$dir/pe/Live.sys" fonts/IB16.ibf --state "$dir/data/desktop.ibs") \
+        <(printf '%s\0' "${command[@]}")
+    project_items 2 <<ITEMS
+devmeter-$ui.exe Meter.exe
+livedriver-$driver.sys Live.sys
+ITEMS
+}
+open_note() {
+    local dir=$base/$owner value=${meter_values[$owner]} n
+    open_view
+    if [[ $phase == new ]]; then
+        expect_frame aarch64-start
+        for ((n=18;n<=value;n++)); do
+            send 0 39
+            expect_frame "aarch64-$n-changed"
+        done
+        send 0 113
+        expect_frame "aarch64-$value-saved"
+    else
+        expect_frame "x86_64-$value-resumed"
+        send 0 114
+        expect_frame "x86_64-$value-restored"
+    fi
+    close_view
+}
+paste_note() {
+    local dir=$base/$owner value=${meter_values[$owner]} cpu=x86_64
+    open_view
+    if [[ $phase == new ]]; then
+        cpu=aarch64
+        expect_frame "$cpu-$value-saved"
+    else
+        expect_frame "$cpu-$value-restored"
+    fi
+    send 0 37
+    expect_frame "$cpu-$value-lower"
+    send 0 114
+    expect_frame "$cpu-$value-restored"
+    send 0 27
+    close_view
+}
+source tests/pod-pair.sh

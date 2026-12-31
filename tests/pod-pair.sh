@@ -30,23 +30,42 @@ if [[ $profile == desk720 ]]; then
 fi
 declare -A expected seats exports
 while read -r digest path; do expected[$path]=$digest; done <"tests/$project/$basis.sha256"
+if [[ $profile == meter ]]; then
+    while read -r digest path; do expected[dev$path]=$digest; done < <(
+        cat tests/devmeter/{steps,resume}.sha256)
+fi
 plan() { tools/tenant-plan "$1" "$session" "${@:2}"; }
 fixtures() {
-    local app cpu key source=$dir/pe
-    if [[ $project == appdesk ]]; then source=$dir/source; mkdir "$source"; fi
+    local app cpu key ext source=$dir/pe
+    if [[ $project == appdesk || $profile == meter ]]; then source=$dir/source; mkdir "$source"; fi
     plan "$owner" fixtures "$profile" >"$dir/apps"
     if [[ $profile == desk720 ]]; then plan "$owner" fixtures desk | cmp "$dir/apps" -; fi
     grep -Fxq 'immutable: true' "$dir/apps"
     grep -Fxq "  namespace: ib-4-$owner-$session" "$dir/apps"
-    [[ $(grep -c '^  .*\.exe: ' "$dir/apps") -eq $(($# * 2)) ]]
+    [[ $(grep -Ec '^  .*\.(exe|sys): ' "$dir/apps") -eq $(($# * 2)) ]]
     for app in "$@"; do
         (cd "tests/$app" && sha256sum --strict --quiet -c SHA256SUMS)
+        ext=exe
+        if [[ $app == livedriver ]]; then ext=sys; fi
         for cpu in x86_64 aarch64; do
-            key="$app-$cpu.exe"
+            key="$app-$cpu.$ext"
             grep -F "  $key: " "$dir/apps" | cut -d'"' -f2 | base64 -d >"$source/$key"
-            cmp "tests/$app/$cpu.exe" "$source/$key"
+            cmp "tests/$app/$cpu.$ext" "$source/$key"
         done
     done
+}
+# Compare all declared projections before materializing them as regular files.
+project_items() {
+    local count=$1 key alias
+    [[ $(grep -cx '        items:' "$dir/pod") == 1 ]]
+    [[ $(grep -c '^          - {key:' "$dir/pod") == "$count" ]]
+    sed -nE 's/^          - \{key: ([a-z0-9_-]+\.(exe|sys)), path: ([A-Za-z]+\.(exe|sys))\}$/\1 \3/p' \
+        "$dir/pod" >"$dir/items"
+    cmp "$dir/items" -
+    if [[ $arch == any ]]; then
+        while read -r key alias; do cp "$dir/source/$key" "$dir/pe/$alias"; done <"$dir/items"
+        [[ $(find "$dir/pe" -mindepth 1 | wc -l) == "$count" ]]
+    fi
 }
 manifest() {
     local target=$1 phase=$2 variant=$3 arch=$4 a=x86_64 b=aarch64
@@ -72,7 +91,7 @@ manifest() {
 strip_apps() {
     sed -e 's/"--workspace-720", "ready"/"--workspace", "ready"/' \
         -e '/^      command: .*"--interactive",/,/desktop.ibs"\]/d' \
-        -e '/^        items:$/d' -e '/^          - {key: .*\.exe, path: .*\.exe}$/d' \
+        -e '/^        items:$/d' -e '/^          - {key: .*\.\(exe\|sys\), path: .*\.\(exe\|sys\)}$/d' \
         -e 's/name: "inchiki-[a-z]*-[a-f0-9]*"/name: "apps"/'
 }
 prepare() {
@@ -136,7 +155,9 @@ finish_session() {
     fi
     wait "${seats[$owner]}"
     rmdir "$dir/exchange/private" "$dir/exchange"
-    build/dirunit --state-scope "$owner/$session" "${checker}${owner^}" "$dir/data/desktop.ibs"
+    local check="${checker}${owner^}"
+    if [[ $profile == meter ]]; then check=Meter${meter_values[$owner]}; fi
+    build/dirunit --state-scope "$owner/$session" "$check" "$dir/data/desktop.ibs"
 }
 for owner in east west; do prepare; done
 for phase in new resume; do
@@ -145,7 +166,7 @@ for phase in new resume; do
         timeout 90 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
             build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/pair.cjs "$base" "$phase" "$profile"
     else
-        # Both clipboards are populated before the first paste.
+        # Check both sessions before reattaching to either one.
         for owner in east west; do open_note; done
         for owner in east west; do paste_note; done
     fi

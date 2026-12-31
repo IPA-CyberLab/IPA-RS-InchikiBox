@@ -18,13 +18,16 @@ const apps = tall || process.argv[4] === 'desk';
 const panel = process.argv[4] === 'panel';
 const notebook = process.argv[4] === 'notebook';
 const paper = notebook || process.argv[4] === 'paper';
-const bar = diary || apps || paper || panel;
+const meter = process.argv[4] === 'meter';
+const bar = diary || apps || paper || panel || meter;
 assert.equal(process.argv.length, bar ? 5 : 4);
 const suite = panel ? 'msipanel' : notebook ? 'msiiconapp' :
     paper ? 'msipaper' : apps ? 'appdesk' : diary ? 'daybook' : 'inkpad';
 const basis = paper ? 'pod' : tall ? 'frames720' : 'frames';
-const frames = {};
-for (const line of fs.readFileSync('tests/' + suite + '/' + basis + '.sha256', 'ascii').trim().split('\n')) {
+const ui = fresh ? 'aarch64' : 'x86_64';
+const frames = meter ? require('./meter.cjs')(ui) : {};
+const list = meter ? [] : fs.readFileSync('tests/' + suite + '/' + basis + '.sha256', 'ascii').trim().split('\n');
+for (const line of list) {
     if (panel) {
         const [, hash, cpu, state] = line.match(/^([a-f0-9]{64})  msipanel-(aarch64|x86_64)-(\w+)\.ppm$/);
         frames[cpu + state] = hash;
@@ -37,7 +40,11 @@ for (const line of fs.readFileSync('tests/' + suite + '/' + basis + '.sha256', '
 const hash = b => createHash('sha256').update(b).digest('hex');
 const ctrl = key => [scan(29), scan(key), scan(key, 0x8000), scan(29, 0x8000)];
 const next = [scan(56), scan(15), scan(15, 0x8000), scan(56, 0x8000)];
-const pair = panel ? [
+const pair = meter ? ['east', 'west'].map((name, i) => ({
+    name, value: 18 + i,
+    saved: (fresh ? 'saved' : 'restored') + (18 + i),
+    restart: fresh ? 'start' : 'resumed' + (18 + i)
+})) : panel ? [
     {name: 'east', service: 'aarch64', saved: 'aarch64first', restart: 'aarch64start'},
     {name: 'west', service: 'x86_64', saved: 'x86_64second', restart: 'x86_64start'}
 ] : paper ? [
@@ -80,7 +87,7 @@ async function access(desk, i, resume) {
     const display = desk.display = new Display(stream, 24, height, apps && i === 0, extra);
     await display.full();
     if (bar) await display.expectStrip(false);
-    const first = (paper || panel) ? desk.restart : bar ? 'start' : 'initial';
+    const first = (paper || panel || meter) ? desk.restart : bar ? 'start' : 'initial';
     const expected = frames[resume ? desk.saved : (fresh || diary) ? first : desk.restart];
     assert.match(expected, /^[0-9a-f]{64}$/);
     assert.notEqual(hash(display.frame), expected);
@@ -188,6 +195,25 @@ async function probe(desk, i) {
         await desk.display.expect(frames[desk.saved]);
     }
 }
+async function device(desk) {
+    const screen = desk.display;
+    if (fresh) {
+        for (let n = 18; n <= desk.value; ++n) {
+            screen.input(scan(77, 0x100), scan(77, 0x8100));
+            await screen.expect(frames['changed' + n]);
+        }
+        screen.input(scan(60), scan(60, 0x8000));
+    } else {
+        screen.input(scan(61), scan(61, 0x8000));
+    }
+    await screen.expect(frames[desk.saved]);
+}
+async function restore(desk) {
+    desk.display.input(scan(75, 0x100), scan(75, 0x8100));
+    await desk.display.expect(frames['lower' + desk.value]);
+    desk.display.input(scan(61), scan(61, 0x8000));
+    await desk.display.expect(frames['restored' + desk.value]);
+}
 async function finish(desk) {
     const closed = once(desk.stream, 'close');
     desk.display.input(scan(1));
@@ -201,17 +227,17 @@ async function run() {
     await Promise.all(pair.map(setup));
     assert.ok(pair[0].pin !== pair[1].pin && pair[0].secret !== pair[1].secret);
     await Promise.all(pair.map((d, i) => access(d, i, false)));
-    if (panel) {
-        await Promise.all(pair.map(probe));
+    if (meter || panel) {
+        await Promise.all(pair.map(meter ? device : probe));
         await Promise.all(pair.map(disconnect));
         await delay(120);
         await Promise.all(pair.map((d, i) => access(d, i, true)));
-        await Promise.all(pair.map(async d => {
+        await Promise.all(pair.map(meter ? restore : async d => {
             d.display.input(scan(60), scan(60, 0x8000));
             await d.display.expect(frames[d.service + 'details']);
         }));
     } else await Promise.all(pair.map(openDocument));
-    if (fresh && !panel) {
+    if (fresh && !panel && !meter) {
         await Promise.all(pair.map(copy));
         await Promise.all(pair.map(paste));
         await delay(120);
@@ -223,7 +249,7 @@ async function run() {
             pointer(0x9000, 117, 267), pointer(0x1000, 117, 267))));
     }
     await Promise.all(pair.map(finish));
-    const outcome = panel ? 'verified independent replies after reconnect' :
+    const outcome = meter ? 'verified saved device values after reconnect' : panel ? 'verified independent replies after reconnect' :
         fresh ? 'saved independent documents, reauthenticated' : 'reopened both documents';
     console.log('RDP ' + (bar ? process.argv[4] + ' ' : '') + 'pair ' + outcome +
         ', opposite codes rejected, both relays removed');
