@@ -47,10 +47,11 @@ static unsigned paint_dib(unsigned id, ContextDC *dst, const u64 *a) {
             result -= sy - first;
         int begin = sy > first ? sy : first;
         int end = sy + sh < first + count ? sy + sh : first + count;
-        // Windows consumes the whole band even when none of its
-        // rows reach the requested source rectangle.
+        // A bottom-up band ending exactly at the first requested
+        // row reports zero. A gap beyond it reports the supplied count.
+        // Neither case changes a pixel.
         if (end <= begin)
-            return count;
+            return result == 0 ? 0 : count;
         dy += begin - sy;
         sy = begin - first;
         h = sh = end - begin;

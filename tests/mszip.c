@@ -248,6 +248,7 @@ static u32 cabinet_test(unsigned bytes) {
     u32 status = cab_open(&folder, cab_memory, wire, bytes);
     return status ? status : cab_extract(&folder, receive, decoded);
 }
+#include "cabselect.h"
 #include "../src/cabgroup.h"
 static ZipPackets packets;
 static ZipOutput blocks;
@@ -467,6 +468,7 @@ void boot(u64 *args) {
     CHECK(args[0] == 1);
     cabinets();
     grouped();
+    selection_tests();
     mixed();
     stored();
     fixed();

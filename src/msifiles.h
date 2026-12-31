@@ -6,12 +6,11 @@ typedef struct {
 } MsiFolder;
 // Attachments are serialized links, checked Icon streams, or copies of
 // selected cabinet members. The latter share one private source buffer.
+#include "cabselect.h"
+_Static_assert((int)FileCount == (int)CabSelectedFiles, "selection covers all installation files");
 enum { MsiCopyLimit = 1024 * 1024 };
 static u8 *install_copies;
 static unsigned install_copy_capacity;
-typedef struct {
-    unsigned start, size, captured;
-} MsiCopy;
 typedef struct {
     Name name;
     unsigned start, size, stream, key, copy;
@@ -31,8 +30,8 @@ typedef struct {
         unsigned units, number, completed, skipped;
         u16 data[MsiStringMax];
     } scheduled;
-    unsigned removal_steps, duplicate_files, copy_bytes;
-    MsiCopy copies[FileCount]; // indexed by File.Sequence - 1
+    unsigned removal_steps, duplicate_files;
+    CabCopies copies; // indexed by File.Sequence - 1
     unsigned remove_files, remove_registry, create_folders, write_registry, write_environment;
     RegBatch reg_batch;
     u16 reg_client[64]; // offset plus one, indexed by costed component

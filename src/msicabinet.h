@@ -180,55 +180,6 @@ static u32 msi_archive_block(void *arg, unsigned offset, const u8 *data, unsigne
     }
     return 0;
 }
-// A cabinet block can straddle several selected and unselected files.
-// Advance an independent input cursor over all members, including skipped
-// bytes. Only retained data advances the broker's compact output cursor.
-typedef struct {
-    MsiProgress output;
-    MsiPlan *plan;
-    unsigned read, member, mask;
-} MsiSelection;
-static u32 msi_selection_block(void *arg, unsigned offset, const u8 *data, unsigned n) {
-    MsiSelection *s = arg;
-    if (offset != s->read || offset > install_cabinet->unpacked ||
-        n > install_cabinet->unpacked - offset)
-        return 13;
-    while (n) {
-        if (s->member >= install_cabinet->count || s->member >= FileCount)
-            return 13;
-        const CabMember *member = install_cabinet->members + s->member;
-        if (s->read < member->offset || s->read - member->offset > member->length)
-            return 13;
-        unsigned left = member->length - (s->read - member->offset);
-        if (!left) {
-            s->member++;
-            continue;
-        }
-        unsigned take = n < left ? n : left;
-        if (s->mask & (1u << s->member)) {
-            if (s->plan && s->plan->copy_bytes) {
-                MsiCopy *copy = &s->plan->copies[s->member];
-                if (copy->size) {
-                    if (!install_copies || copy->size != member->length ||
-                        copy->captured != s->read - member->offset ||
-                        copy->start > install_copy_capacity ||
-                        copy->size > install_copy_capacity - copy->start ||
-                        take > copy->size - copy->captured)
-                        return MsiInvalid;
-                    memcpy(install_copies + copy->start + copy->captured, data, take);
-                    copy->captured += take;
-                }
-            }
-            u32 status = msi_archive_block(&s->output, s->output.offset, data, take);
-            if (status)
-                return status;
-        }
-        s->read += take;
-        data += take;
-        n -= take;
-    }
-    return 0;
-}
 // Only after the cabinet has been consumed may the worker reuse its
 // forward reader. The catalog has already validated the icon headers.
 // Preserve all sector reservations and the broker's package read budget.
@@ -258,15 +209,10 @@ static u32 msi_write_attachments(MsiPlan *p, MsiProgress *progress) {
         const MsiAttachment *f = p->extra + i;
         u32 error;
         if (f->copy) {
-            if (!install_copies || f->copy > FileCount)
+            const u8 *data = cab_copy_bytes(&p->copies, f->copy - 1, f->size);
+            if (!data)
                 return MsiInvalid;
-            const MsiCopy *copy = &p->copies[f->copy - 1];
-            if (copy->size != f->size || copy->captured != copy->size ||
-                copy->start > install_copy_capacity ||
-                copy->size > install_copy_capacity - copy->start)
-                return MsiInvalid;
-            error = msi_archive_block(progress, progress->offset, install_copies + copy->start,
-                                      copy->size);
+            error = msi_archive_block(progress, progress->offset, data, f->size);
         } else if (f->stream)
             error = msi_write_icon(f, progress);
         else {
@@ -319,14 +265,18 @@ static u32 msi_write_archive(MsiPlan *plan, unsigned mask) {
     if (error)
         return msi_archive_error("prepare", error, 1603);
     MsiProgress progress = {.total = payload};
-    if (mask || plan->copy_bytes) {
+    if (mask || plan->copies.used) {
         // With no selection filter, visit every original member. Extra
         // files are written only after the whole cabinet has validated.
-        MsiSelection choice = {.output = progress, .plan = plan, .mask = mask ? mask : ~0u};
-        error = msi_extract_payload(msi_selection_block, &choice);
-        if (error || choice.read != install_cabinet->unpacked || choice.output.offset != plan->bytes)
-            return msi_archive_error("selection", error ? error : 13, 1603);
-        progress = choice.output;
+        CabSelection choice = {.folder = install_cabinet,
+                               .store = msi_archive_block,
+                               .dest = &progress,
+                               .copies = plan->copies.used ? &plan->copies : 0,
+                               .mask = mask ? mask : ~0u};
+        error = msi_extract_payload(cab_selection_block, &choice);
+        if (error || choice.read != install_cabinet->unpacked || choice.written != plan->bytes ||
+            progress.offset != choice.written)
+            return msi_archive_error("selection", error ? error : CabBad, 1603);
     } else {
         error = msi_extract_payload(msi_archive_block, &progress);
         if (error || progress.offset != plan->bytes)

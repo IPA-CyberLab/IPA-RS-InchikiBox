@@ -4443,3 +4443,11 @@ Kubernetes v1.38 向けに、通信モニターは 1 個の不変 [ConfigMap](ht
 2026-12-31、Windows 11 26H2 日本語版を目標に [DuplicateFile 表](https://learn.microsoft.com/en-us/windows/win32/msi/duplicatefile-table)、[InstallFiles](https://learn.microsoft.com/en-us/windows/win32/msi/installfiles-action)、[DuplicateFiles](https://learn.microsoft.com/en-us/windows/win32/msi/duplicatefiles-action)、[RemoveDuplicateFiles](https://learn.microsoft.com/en-us/windows/win32/msi/removeduplicatefiles-action) を参照。新規導入で InstallFiles 後の DuplicateFiles に限る。選択された Component_ について同じ CAB 内の File_ を検査し、費用計算済みの Directory 行から複製先を決める。DestName が空なら元の長い名前を使う。元と同じファイル名・ディレクトリは処理しない。AppSearch や任意のプロパティによるパス、元ファイルの外部参照、既存製品の上書き・修復は対象外。未解決の宛先は診断して中断するため Windows のスキップ動作とは異なる。
 
 各宛先の容量を個別に計上する。アーカイブの展開を繰り返さず、必要な元ファイルを一度だけサービスの非公開領域に保持し、全長と順序を確認してから各複製を仲介プロセスに送る。同一トランザクションの衝突検査、公開、破棄を共用する。アプリの削除には無条件の RemoveDuplicateFiles を含む削除手順と、導入時に保存した所有物の照合が必要。削除時の任意パス指定は受け取らない。
+
+### 圧縮媒体での部分選択と画面・UDP の境界値
+
+2026-12-31。[MS-CAB 1.3、2011-03-04 版](https://download.microsoft.com/download/4/D/A/4DA14F27-B4EF-4170-A6E6-5B1EF85B1BAA/%5BMS-CAB%5D.pdf) の CFFILE と CFDATA の境界は一致するとは限らない。[展開先の選択](../src/cabselect.h) は全体の入力位置、選択済みの出力位置、複製元ごとの先頭からの位置を別に管理する。出力が受理されたときだけ各位置を進める。選択対象の上限は File 表に合わせて 16 件。複製元は展開順と異なる順序で要求でき、同じ元への複数回の要求は同じバイト数のときだけ共有する。全量を受け取るまで複製に使えない。
+
+[GetUdpStatisticsEx](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getudpstatisticsex) と [Ex2](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getudpstatisticsex2) の公開仕様には無効な family で 87 とある。Windows Server 2025 の 26100.34034 は 7 を渡すと両 API とも 50 を返して出力を変更しなかったため、16 ビット内の未対応の値はこの観測に合わせた。上位ビットを含む値の扱いは `udpaf` で比較する。ホストの統計値・アドレス・ポートは採録しない。
+
+[SetDIBitsToDevice](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-setdibitstodevice) では、ボトムアップ画像の供給帯の終端が要求範囲の先頭に一致すると 0 が返った。間に 1 行以上のすき間があれば供給行数が返る。どちらも画素は変化しない。`dibjoin` では 24 / 32 ビット、正負の高さ、3 種類の要求開始位置、境界の前後と一致、1 行と 2 行を区別した。

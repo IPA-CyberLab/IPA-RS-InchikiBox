@@ -27,8 +27,10 @@ static unsigned udp_snapshot(Message *m, unsigned af, u32 *keys, int order) {
 }
 static u32 udp_statistics(unsigned id, const u64 *a) {
     unsigned af = id == ApiGetUdpStatistics ? NetInet : (u32)a[1];
-    if (!a[0] || !ip_family(af))
+    if (!a[0] || af > 0xffff)
         return IpInvalid;
+    if (!ip_family(af))
+        return 50; // Unsupported ADDRESS_FAMILY, no output written.
     Message m = {0};
     unsigned count = udp_snapshot(&m, af, 0, 0);
     const u8 *p = m.data + (af == NetInet6 ? UdpCounterBytes : 0);

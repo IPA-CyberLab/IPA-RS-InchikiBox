@@ -6,6 +6,8 @@ static int msi_plan_duplicates(MsiPlan *p, unsigned selected) {
     if (!p->archive || !p->registration || !p->costed ||
         !msi_columns_limit(t, "FileKey Component_ File_ DestName DestFolder", 0, 1, MsiRows))
         return 0;
+    p->copies.data = install_copies;
+    p->copies.capacity = install_copy_capacity;
     for (unsigned i = 0; i < t->rows; ++i) {
         p->action_stop = "duplicate-source";
         unsigned owner = msi_row_key(p->components, msi_raw(t, i, 1));
@@ -40,16 +42,9 @@ static int msi_plan_duplicates(MsiPlan *p, unsigned selected) {
         if (!size || p->additions >= FileCount || p->added_bytes > archive_capacity ||
             size > archive_capacity - p->added_bytes)
             return 0;
-        MsiCopy *copy = &p->copies[seq - 1];
-        if (!copy->size) {
-            p->action_stop = "duplicate-workspace";
-            if (!install_copies || p->copy_bytes > install_copy_capacity ||
-                size > install_copy_capacity - p->copy_bytes)
-                return 0;
-            copy->start = p->copy_bytes;
-            copy->size = size;
-            p->copy_bytes += size;
-        }
+        p->action_stop = "duplicate-workspace";
+        if (!cab_reserve_copy(&p->copies, seq - 1, size))
+            return 0;
         p->action_stop = "duplicate-folder";
         if (!msi_add_target(p, dir))
             return 0;

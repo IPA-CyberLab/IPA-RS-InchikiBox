@@ -5269,3 +5269,11 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 2026-12-31。手元の Linux x64 で `tools/host x86_64 && tests/install-duplicates` を実行。初回は最適化なしでは通ったが通常ビルドで固定長の作業領域が収まらず中断。32 MiB の上限を変えず、必要な PE・スタック・カタログの確保後に 1 MiB から 4 KiB まで半減して再試行するよう修正した。元ファイル合計が確保量を越えれば `duplicate-workspace` で中断する。修正後は通常の -O2 と診断用 -O0 で、自作の x64 / ARM64 の媒体・呼出元と x64 / ARM64 のインストーラーサービスを組み合わせた各 4 通りが通過。
 
 `tests/msicopies/PACKAGES.sha256` と `tests/msiclash/PACKAGES.sha256` で媒体を固定。宛先が衝突した場合は 1603、保存領域全体の SHA-256 は不変。正常時は元と別名と別フォルダーの計 3 ファイルを独立プロセスから再読込し、元の PE とバイト数・SHA-256 が一致。保存・開き直し後に製品を削除し、複製が消え、利用者の文書が残ることを確認した。`tests/{remove-application,install-application,install-shortcuts,install-fresh,install-selected-client}` の既存試験も通過。`tools/host aarch64` はクロスビルドのみ。物理 ARM64 と対象の日本語版 Windows での照合は未検証。
+
+### 圧縮データの分割、UDP と画像の境界の照合
+
+2026-12-31、手元の Linux x64。`tools/unit` に含まれる `mszip` を単独でも実行。5 ファイル、4 ブロックの自作 CAB で、各ファイルの除外・導入のみ・導入と複製の 243 通りすべてのバイト、要求順序を逆にした場合、ぴったりの容量、出力拒否、途中までの再読込と範囲外を検証。`tests/install-cabinet`、`tests/install-selected-client`、`tests/install-duplicates`、`tests/remove-application` も通過した。
+
+[Windows 11 25H2 英語版 ARM64 26200.10251](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52941156352/job/163907441576) の `dcself`、`dibrows`、`dibband` は保存済みの実行結果と一致。[Windows Server 2025 x64 26100.34034](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52951662404/job/163942560098) の同一 SHA-256 の PE では `udpfields` の 4 / 14 件と `dibgap` の 2 / 48 件に戻り値の差があった。修正後は全件一致し、`dibedge` の 24 件、`ipinit` の 2 件とも一致。日本語版 Windows 11 26H2 での比較は未検証。
+
+同じ Linux x64 上で `tools/host x86_64` の後に `tests/bitmap-paint`、`tests/bitmap-rows`、`tests/display-modes`、`tests/network-services` を実行。新規の `udpaf` 32 件、`dibjoin` 72 件は両ゲストともローカルの期待値に一致。既存の 2 画面の転送も順序ごとに 30720 画素が一致。`tools/host aarch64` はクロスビルドのみ。

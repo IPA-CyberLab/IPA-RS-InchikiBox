@@ -4,7 +4,7 @@
 set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki
-for suite in guest/network tests/{scquery,scscalar,dns,iphelper,iproutes,ipaddresses,ifmeter,ifshape,ipfamily,ipdefaults,ipinit,udpstate,udpfields,ifname,ifbounds,wsname,wslookup,http,scgroup}; do
+for suite in guest/network tests/{scquery,scscalar,dns,iphelper,iproutes,ipaddresses,ifmeter,ifshape,ipfamily,ipdefaults,ipinit,udpstate,udpfields,udpaf,ifname,ifbounds,wsname,wslookup,http,scgroup}; do
     (cd "$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 work=$(mktemp -d)
@@ -33,7 +33,7 @@ pair() {
         run private "tests/$suite/$app.exe" "$job" "$label" 0
         [[ ! -s $work/$label.log ]]
     done
-    for suite in ifshape ipdefaults ipinit ifname udpfields; do
+    for suite in ifshape ipdefaults ipinit ifname udpfields udpaf; do
         run private "tests/$suite/$app.exe" "$job" "$label" 0
         printf '%s' "$(cat "tests/$suite/runtime.txt")" | cmp - "$work/$label.log"
     done
@@ -45,7 +45,7 @@ for c in x86_64 aarch64; do
         timeout 12 build/inchiki "tests/$suite/$c.exe" >"$work/$c.private"
         [[ ! -s $work/$c.private ]]
     done
-    for suite in ifshape ipdefaults ipinit ifname udpfields; do
+    for suite in ifshape ipdefaults ipinit ifname udpfields udpaf; do
         timeout 12 build/inchiki "tests/$suite/$c.exe" >"$work/$c.shape"
         printf '%s' "$(cat "tests/$suite/runtime.txt")" | cmp - "$work/$c.shape"
     done
