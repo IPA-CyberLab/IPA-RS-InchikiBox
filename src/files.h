@@ -10,7 +10,7 @@ static u64 create_file(int wide, u64 path, u32 access, u32 share, u64 security, 
     enum { OpenReparse = 0x00200000, AccessHints = 0x18000000,
            SecurityPresent = 0x00100000, SecurityIdentify = 0x00010000 };
     unsigned local =
-        flags & (AccessHints | OpenReparse | SecurityPresent | SecurityIdentify | 0x27);
+        flags & (AccessHints | OpenReparse | SecurityPresent | SecurityIdentify | 0x04000027);
     if (template)
         fail("unsupported CreateFile template", mode);
     if ((flags & ~local) & ~0x42000080u)
@@ -26,6 +26,10 @@ static u64 create_file(int wide, u64 path, u32 access, u32 share, u64 security, 
         return error(87), ~0ul;
     Message msg = {
         .op = OpenDisk, .a = disk_access(access) | ReadMetadata | 0x100000, .b = share, .c = mode};
+    if (flags & 0x04000000u) {
+        msg.a |= FileDelete;
+        msg.c |= OpenDeleteOnClose;
+    }
     if (flags & 1)
         msg.c |= CreateReadOnly;
     if (flags & 2)
@@ -65,7 +69,7 @@ static u64 create_file2(const u64 *a) {
             return error(87), ~0ul;
         const u8 *p = access_at(a[4], 32, R);
         u32 attributes = decode(p + 4, 4), flags = decode(p + 8, 4), qos = decode(p + 12, 4);
-        if ((attributes & ~0xa7u) || (flags & ~0x5a200000u) || (qos & ~0x00110000u) ||
+        if ((attributes & ~0xa7u) || (flags & ~0x5e200000u) || (qos & ~0x00110000u) ||
             decode(p + 24, 8))
             return error(50), ~0ul;
         options = attributes | flags | qos;

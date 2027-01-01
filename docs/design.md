@@ -4943,3 +4943,9 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 ### 標準フォントの整数 ABC 幅（2027-01-01）
 
 [GetCharABCWidthsW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getcharabcwidthsw) と [GetCharABCWidthsFloatW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getcharabcwidthsfloatw)（2023-02-09）は整数版を TrueType に限定して説明している。一方、補助 Windows Server 2025 では [TEXTMETRICW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-textmetricw) の TMPF_TRUETYPE が 0 の既定の書体でも整数版の A/W が成功した。日本語版 Windows 11 26H2 での照合を残し、暫定的に自作の IB16 でも整数の測定結果を返す。TrueType フラグは付けない。インクを持つ列を求め、A/B/C の各値を整数または単精度で書き込む。欠字は既定の字形で扱い、文字範囲の検証が終わるまで出力には触れない。フォントの置換、TrueType ラスタライズ、負のサイドベアリングは未対応。
+
+### 一時ファイルを閉じたときの削除（2027-01-01）
+
+- 日本語版 Windows 11 26H2 向けに [CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)、[FILE_DISPOSITION_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_disposition_info)（2024-02-22）、[ZwCreateFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwcreatefile)、Microsoft の[ファイルとファイルオブジェクトの寿命の説明](https://devblogs.microsoft.com/oldnewthing/20160108-00/?p=92821)（2016-01-08）を確認。
+- CreateFileA/W と CreateFile2 で FILE_FLAG_DELETE_ON_CLOSE は DELETE を要求する。NtCreateFile と NtOpenFile で FILE_DELETE_ON_CLOSE を指定する場合は呼出側の DELETE 指定も検査する。通常の共有・アクセス権の検査を通す。[仲介側](../src/session.h) は複製と継承で共有するファイルのカーソルに削除指定を保持し、その最後のハンドルを閉じた時点で削除待ちにする。別に開いてあったハンドルは有効なままで、新規のオープンは拒否。最後の参照がなくなれば容量を解放する。
+- ハンドルは再起動を越えないので、削除指定が有効なファイルを保存データ、ID、ACL の全列から除外。既存の別のファイルへの削除指定の引継ぎはしない。メモリマップと削除指定の併用、フォルダー、共有名・デバイスに対する削除指定には非対応。実 Windows でのエラー優先順位とマッピングの挙動は未確認。

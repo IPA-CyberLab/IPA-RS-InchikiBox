@@ -210,7 +210,7 @@ static void state_save(void) {
     unsigned used = state_prefix();
     for (unsigned i = 0; i < file_count; i++) {
         const MemoryFile *f = &files[i];
-        if (f->pending)
+        if (f->pending || delete_armed(f))
             continue; // No open handles survive a session restart.
         linked++;
         unsigned n = 0;

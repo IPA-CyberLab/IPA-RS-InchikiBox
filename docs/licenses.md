@@ -1779,3 +1779,7 @@ copyjournal と copyreview は自作の C、宣言、DEF とそれぞれの試�
 ### 整数 ABC 幅の比較（2027-01-01）
 
 [fontabc](../tests/fontabc) の検査内容を改訂し、[fontabcstock](../tests/fontabcstock) を新設。自作 MIT。既存の Ubuntu LLVM 18.1.3 で各版を各 ISA につき 1 回だけ生成し、両試験とも GDI32 と KERNEL32 計 13 インポートを実際の PE と自作 DEF で照合した。比較用の [fontabcinit](../tests/fontabcinit) の PE と自作 IB16 データは変更なし。CRT、第三者書体、新規依存なし。
+
+### 最後のハンドルを閉じる試験（2027-01-01）
+
+[autoremove](../tests/autoremove) と [ntretire](../tests/ntretire) は自作の C、宣言、DEF と PE（MIT）。既存 Ubuntu LLVM 18.1.3 で CRT をリンクせず各 ISA 1 回生成。前者は KERNEL32 14 件、後者は KERNEL32 と ntdll 計 9 件を実インポートと照合。参照 Windows の専用一時ディレクトリ内の自作ファイルだけを使用する。第三者コード、新規依存なし。

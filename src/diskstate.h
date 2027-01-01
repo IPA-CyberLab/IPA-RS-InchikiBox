@@ -37,7 +37,7 @@ static unsigned save_identities(u8 *p, unsigned pos) {
     pos += IdentityHeader;
     for (unsigned i = 0; i < file_count; i++) {
         const MemoryFile *f = files + i;
-        if (f->pending)
+        if (f->pending || delete_armed(f))
             continue;
         if (pos > state_room() - IdentityRow || !f->identity || f->identity > last_file_index)
             fail("state identity row", i);
@@ -70,7 +70,7 @@ static unsigned save_identities(u8 *p, unsigned pos) {
         pos += 4;
         for (unsigned i = 0; i < file_count; i++) {
             const MemoryFile *f = files + i;
-            if (f->pending || !f->acl.control)
+            if (f->pending || delete_armed(f) || !f->acl.control)
                 continue;
             if ((f->acl.control & ~(FileDaclProtected | FileDaclAutoInherited | FileSystemOwner)) !=
                     FileDaclPresent ||

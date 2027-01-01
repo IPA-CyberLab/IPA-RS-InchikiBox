@@ -74,6 +74,9 @@ static u32 details_operation(unsigned owner, Message *m, unsigned n) {
             return 87;
         if (!(h->rights & 4))
             return 5;
+        // FileDispositionInfo cannot cancel FILE_DELETE_ON_CLOSE.
+        if (h->cursor && h->cursor->delete_on_close)
+            return 0;
         if (f->image_owners || mapped_file(f, 0))
             return 32;
         if (f->directory || (m->a && (file_flags(f) & 1)) ||

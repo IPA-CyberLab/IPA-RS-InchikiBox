@@ -2,7 +2,7 @@
 set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki
-for suite in filehints filehandoff createedge; do
+for suite in filehints filehandoff createedge autoremove ntretire; do
     (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 work=$(mktemp -d)
@@ -14,13 +14,20 @@ for cpu in x86_64 aarch64; do
     [[ ! -s $work/err ]]
     printf %s "$(cat tests/filehandoff/runtime.txt)" | cmp - "$work/out"
     echo "CreateFile2 and same-volume move guest=$cpu passed"
+    for suite in autoremove ntretire; do
+        timeout 10 build/inchiki "tests/$suite/$cpu.exe" </dev/null >"$work/out" 2>"$work/err"
+        [[ ! -s $work/err ]]
+        printf %s "$(cat "tests/$suite/runtime.txt")" | cmp - "$work/out"
+    done
+    echo "Win32 and NT delete on close guest=$cpu passed"
     pe=tests/filehints/$cpu.exe
     timeout 10 build/inchiki "$pe" </dev/null >"$work/out" 2>"$work/err"
     [[ ! -s $work/err ]]
     printf 'hints=6' | cmp - "$work/out"
     rc=0
     timeout 10 build/inchiki --args private "$pe" </dev/null >"$work/out" 2>"$work/err" || rc=$?
-    [[ $rc == 255 && ! -s $work/out ]]
-    grep -Fq 'unsupported CreateFile flags or attributes 0x0000000004000000' "$work/err"
+    # The original probe reaches its explicit ExitProcess(80) after
+    # opening a missing path with FILE_FLAG_DELETE_ON_CLOSE.
+    [[ $rc == 80 && ! -s $work/out && ! -s $work/err ]]
     echo "CreateFile guest=$cpu regular file, read-only handle, sharing and device boundaries passed"
 done

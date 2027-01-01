@@ -96,7 +96,9 @@ static u32 native_open(int create, const u64 *a) {
         return NtBadParameter;
     if (((options & 65) == 65) || ((options & 1) && disposition > 3))
         return NtBadParameter;
-    if (!disposition || (options & ~0x61u) ||
+    if ((options & 0x1000) && !(access & 0x10000))
+        return NtBadParameter;
+    if (!disposition || (options & ~0x1061u) ||
         (create && (a[4] || ((u32)a[5] & ~0x80u) || a[9] || (u32)a[10])))
         return NtUnsupported;
     if ((options & 32) && !(access & 0xc0100000u))
@@ -107,6 +109,8 @@ static u32 native_open(int create, const u64 *a) {
     static const u8 modes[] = {0, 3, 1, 4, 5, 2};
     Message m = {.op = OpenDisk, .a = disk_access(access), .b = share, .c = modes[disposition]};
     m.c |= NativeOpen;
+    if (options & 0x1000)
+        m.c |= OpenDeleteOnClose;
     if (!(options & 32))
         m.c |= OverlappedOpen;
     if (!(options & 64))
@@ -117,7 +121,7 @@ static u32 native_open(int create, const u64 *a) {
     if (status)
         return status;
     if (m.op == NativeDeviceOpen) {
-        if (disposition != 1 || (options & 1) || !(options & 32))
+        if (disposition != 1 || (options & 0x1001) || !(options & 32))
             return NtUnsupported;
         m.c = options;
     }

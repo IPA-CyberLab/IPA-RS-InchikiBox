@@ -270,10 +270,53 @@ static void progress_suite(void) {
         remove_disk(files);
     CHECK(!volume_used);
 }
+static void retirement_suite(void) {
+    CHECK(!file_count && !deleting_cursors);
+    Message options = {
+        .op = OpenDisk, .a = 3, .b = 7, .c = 1 | OpenDeleteOnClose, .n = 2, .data = {'t'}};
+    Message attempt = options;
+    object_request(0, &attempt);
+    CHECK(attempt.error == 87 && !file_count && !deleting_cursors);
+    options.a |= FileDelete;
+    attempt = options;
+    attempt.c |= CreateReadOnly;
+    object_request(0, &attempt);
+    CHECK(attempt.error == 87 && !file_count && !deleting_cursors);
+    object_request(0, &options);
+    Handle *owner = lookup(0, options.value);
+    CHECK(owner && owner->file && delete_armed(owner->file) && deleting_cursors == 1);
+    CHECK(resize_contents(owner->file, 19));
+    Message open = {.op = OpenDisk, .a = 1, .b = 7, .c = 3, .n = 2, .data = {'t'}};
+    Message peer = open;
+    object_request(1, &peer);
+    Handle *other = lookup(1, peer.value);
+    CHECK(other && other->file == owner->file && other->cursor != owner->cursor);
+    Message map = {.op = CreateSection, .a = 2, .b = 19, .value = peer.value};
+    object_request(1, &map);
+    CHECK(map.error == 5 && !mapped_file(owner->file, 0));
+    Message copy = {.op = CopyHandle, .value = options.value, .c = CopyRights};
+    object_request(0, &copy);
+    CHECK(copy.error == 50 && owner->cursor->refs == 1);
+    copy = (Message){.op = CopyHandle, .value = options.value};
+    object_request(0, &copy);
+    CHECK(lookup(0, copy.value) && owner->cursor->refs == 2);
+    release(owner);
+    CHECK(delete_armed(other->file) && !other->file->pending && deleting_cursors == 1);
+    // A process teardown closes its remaining duplicate, keeping the
+    // peer's independent reference usable until the peer exits too.
+    release_all(0);
+    CHECK(!deleting_cursors && other->file->pending == DeleteOnClose && other->file->length == 19);
+    attempt = open;
+    object_request(0, &attempt);
+    CHECK(attempt.error == 5 && file_count == 1);
+    release_all(1);
+    CHECK(!file_count && !volume_used && !deleting_cursors);
+}
 void boot(void) {
     resize_suite();
     quota_suite();
     reservation_suite();
     progress_suite();
+    retirement_suite();
     quit(0);
 }

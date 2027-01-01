@@ -10,6 +10,7 @@ enum {
     CreateWithData = 256,
     CreateHidden = 512,
     CreateSystem = 1024,
+    OpenDeleteOnClose = 2048,
     CreationAttributes = CreateReadOnly | CreateHidden | CreateSystem
 };
 // Synchronous, non-inheritable CREATE_ALWAYS with zero sharing, the

@@ -448,7 +448,7 @@ typedef struct {
     u32 extensions;
     // Remember successful data transfers on this open. A second
     // CreateFile has independent completion and cursor state.
-    u32 cached_io;
+    u32 cached_io, delete_on_close;
     DirectoryCursor scan;
 } FileCursor;
 enum { ListProcesses = 2, ListThreads = 4 };
@@ -566,6 +566,19 @@ static int parse_name(Name *name, const Message *msg, int disk) {
 #include "contents.h"
 #include "pipes.h"
 #include "directorywatch.h"
+// All duplicates share one file object (cursor). Independent opens
+// remain usable after its last handle closes, but cannot admit new opens.
+static unsigned deleting_cursors;
+static int delete_armed(const MemoryFile *f) {
+    if (deleting_cursors)
+        for (unsigned p = 0; p < Clients; ++p)
+            for (unsigned i = 0; i < opens[p]; ++i) {
+                const Handle *h = &handles[p][i];
+                if (h->file == f && h->cursor && h->cursor->delete_on_close)
+                    return 1;
+            }
+    return 0;
+}
 #include "sections.h"
 #include "principal.h"
 #include "disk.h"
@@ -618,8 +631,16 @@ static void release(Handle *o) {
         if (used_ranges)
             range_close(o);
     }
-    if (o->cursor && !--o->cursor->refs && o->cursor->port)
-        release_port(o->cursor->port);
+    if (o->cursor && !--o->cursor->refs) {
+        if (o->cursor->port)
+            release_port(o->cursor->port);
+        if (file && o->cursor->delete_on_close) {
+            deleting_cursors--;
+            if (file->pending != DetachedStream)
+                file->pending = DeleteOnClose;
+            state_dirty = 1;
+        }
+    }
     *o = (Handle){0};
     if (file && (file->reservation || file->growth) && !open_file_handles(file))
         file->reservation = file->growth = 0;
@@ -658,12 +679,15 @@ static u32 open_disk(Handle *o, Name *name, Message *msg, FileCursor *cursor, un
     // Only data read/write and DELETE participate in file sharing.
     u32 rights = (msg->a & 3) | ((msg->a & 0x10000) ? 4 : 0), share = msg->b, mode = msg->c & 7;
     unsigned required = msg->c & RequireDirectory;
+    int retire = !!(msg->c & OpenDeleteOnClose);
     if ((msg->c & ~(7 | AcceptDirectory | RequireDirectory | NativeOpen | OverlappedOpen |
-                    CreationAttributes | CreateWithData)) ||
+                    CreationAttributes | CreateWithData | OpenDeleteOnClose)) ||
         ((msg->c & CreationAttributes) && (msg->c & (NativeOpen | RequireDirectory))) ||
         (required && !(msg->c & AcceptDirectory)))
         return 87;
     if ((msg->a & ~0x17019fu) || (msg->a & 6) == 4 || share > 7 || mode < 1 || mode > 5)
+        return 87;
+    if (retire && (!(rights & 4) || (msg->c & (CreateReadOnly | RequireDirectory))))
         return 87;
     if ((mode == 2 || mode == 5) && !(rights & 2))
         return 5;
@@ -679,7 +703,11 @@ static u32 open_disk(Handle *o, Name *name, Message *msg, FileCursor *cursor, un
         f = &files[file_count];
     } else {
         if (f->pending)
-            return 5;
+            return msg->c & NativeOpen ? DeletePending : 5;
+        if (retire && (f->directory || f->attributes & 1))
+            return msg->c & NativeOpen ? CannotDelete : 5;
+        if (retire && mapped_file(f, 0))
+            return 32;
         if (f->directory && !(msg->c & AcceptDirectory))
             return msg->c & NativeOpen ? FileIsDirectory : 5;
         if (!f->directory && required)
@@ -765,7 +793,12 @@ static u32 open_disk(Handle *o, Name *name, Message *msg, FileCursor *cursor, un
     o->share = share;
     // Windows 11's first wait also succeeds for a newly created
     // overlapped file. Later requests can reset this shared signal.
+    if (retire) {
+        deleting_cursors++;
+        state_dirty = 1;
+    }
     *cursor = (FileCursor){.refs = 1,
+                           .delete_on_close = retire,
                            .offset = initial,
                            .cached_io = !!initial,
                            .overlapped = !!(msg->c & OverlappedOpen),
