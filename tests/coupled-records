@@ -1,0 +1,50 @@
+#!/bin/bash
+# Recheck the archived offline trial matrix against the same payloads.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+commit=5c839a1233ccbe2e90b2166d2a0a55c226e83550
+file=docs/coupled-${commit:0:8}.tsv
+work=$(mktemp -d)
+trap 'find "$work" -depth -delete' EXIT
+for d in tests/{pagedimage,fullsvc}; do (cd "$d" && sha256sum --quiet --strict -c SHA256SUMS); done
+read -r stdout _ < <(printf %s 'paged 144VDRLPSX' | sha256sum)
+for guest in x86_64 aarch64; do
+    read -r program _ < <(grep "  $guest/job.exe$" tests/pagedimage/SHA256SUMS)
+    read -r service _ < <(grep "  $guest/job.exe$" tests/fullsvc/SHA256SUMS)
+    for mode in --start-program --cache-start; do
+        suite=msicoupled
+        if [[ $mode == --cache-start ]]; then suite=msicachestart; fi
+        read -r msi _ < <(grep "  $guest/Files.msi$" "tests/$suite/PACKAGES.sha256")
+        printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$guest" "$mode" "$msi" "$program" "$service" "$stdout"
+    done
+done >"$work/expected"
+awk -F '\t' -v commit="$commit" '
+function fail(msg) { print FILENAME ":" FNR ": " msg >"/dev/stderr"; bad=1; exit 1 }
+function optional(v) { return v=="" || v~/^[1-9][0-9]*$/ }
+BEGIN {
+    env["local"]="gvisor:x86_64"
+    env["164434746000"]="actions:x86_64"
+    env["164434746270"]="actions:aarch64"
+    elf["x86_64"]="9a92e566db7b89492aa367be7fdbbb18d7a5a3f65a66ed1aaf8b257f468ed009"
+    elf["aarch64"]="37bb40e134c021df05a28db957e6fffadd0b33f2943c42cec05a3eccce5b8d53"
+}
+NR==FNR { expected[$1,$2]=$3 ":" $4 ":" $5 ":" $6; next }
+FNR==1 {
+    if ($0!="commit\tenvironment\tjob\thost\tguest\tmode\tmsi_sha256\tprogram_sha256\tservice_sha256\tstdout_sha256\trc\telapsed_ns\tmaxrss_kib\tcpu_us\tbroker_cpu_ns\truntime_sha256")
+        fail("header")
+    next
+}
+{
+    if (NF!=16 || $1!=commit || env[$3]!=$2 ":" $4 || $16!=elf[$4]) fail("run or runtime")
+    if (expected[$5,$6]!=$7 ":" $8 ":" $9 ":" $10) fail("payload or output")
+    if ($11!~/^0$/ || $12!~/^[1-9][0-9]*$/ || !optional($13) ||
+        $14!~/^[0-9]+$/ || ($15!="" && $15!~/^[0-9]+$/)) fail("result")
+    if (seen[$3,$5,$6]++) fail("duplicate")
+    ++count
+}
+END {
+    if (bad) exit 1
+    if (count!=12) fail("incomplete")
+    print substr(commit,1,8), count, "coupled installation trials checked"
+}' "$work/expected" "$file"

@@ -1669,3 +1669,7 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 ### IME のスレッド・ウィンドウ寿命の試験（2027-01-01）
 
 [imlife](../tests/imlife)、[imdrop](../tests/imdrop)、更新した [imthread](../tests/imthread) は自作 MIT。既存の Ubuntu LLVM 18.1.3 と [abi-probe](../tools/abi-probe) を使用し、各設定で x64・ARM64 の試験専用 PE を各 1 回生成。実際のインポートは各 ISA とも自作 DEF の 20、10、22 項目にそれぞれ一致。CRT、SDK ライブラリ、入力辞書、参照 OS の部品を配布物に加えていない。観測ファイルは自作 PE でコールバックと API の結果を相対番号に変換した値。
+
+### 計測記録の照合（2027-01-01）
+
+[大型導入](../tests/coupled-records) と [演算](../tests/vector-records) の照合は自作 MIT の試験専用シェルと AWK。TSV は自作試験の計測と識別情報に限定。既存の検査ツールを使用し、ランタイムや OCI の依存・同梱物の追加なし。

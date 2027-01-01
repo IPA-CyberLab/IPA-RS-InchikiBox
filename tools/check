@@ -9,6 +9,7 @@ tests/console-records
 tests/application-records
 tests/device-records
 tests/vector-records
+tests/coupled-records
 tests/node-records
 tests/badge-records
 tests/badge-records --service-client

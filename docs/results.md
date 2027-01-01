@@ -5656,3 +5656,22 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - [0f6b2639 の英語版 Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53097776636/job/164423573537) と [5c839a12 の同じ参照試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53101320873/job/164434746264) で、各試験の PE のハッシュ、終了 0、観測値が一致。[imscope](../tests/imscope/observed.txt) は 1 を指定すると 2 回とも FALSE、コールバックなし、最終エラー 42 のまま。0xffffffff では別スレッドが生存中に 5 件、終了後は 3 件。[imredirect](../tests/imredirect/observed.txt) で従来欠けたのは再入後の解除通知と WM_SETFOCUS 各 1 件だった。
 - 手元の Linux x86-64 で `tools/host x86_64 && tests/ime-query`。修正後の x64・ARM64 両 PE は imenum 28 項目、imscope 45 項目、imredirect 36 イベントと件数を含めて全項目一致。異なるスレッドのコンテキストの操作は拒否。imlife の 56 項目と imdrop の 32 イベントは試作での値。日本語版 Windows 11 の結果は未検証。
 - imlife、imdrop、imredirect、imenum、imscope、imthread の各 PE を ISA ごとに 16 回反復（計 192 回）。先の結果と同じ。`tests/focus-queues`、`tests/mouse-activation`、`tests/caret-screen`、`tests/key-input`、`tests/multiline-edit`、`tests/common-dialog` も通過。共通ダイアログ経由のファイル操作は両向きの ISA の組で再起動後に UTF-16 の再読込まで検査した。
+
+### 両 Linux CI と手元の再計測（2027-01-01）
+
+実行環境は手元の x86-64 Linux（gVisor）、GitHub Actions の Ubuntu 24.04 VM。物理 Kubernetes と日本語版 Windows 11 26H2 は引き続き未検証。全 Linux セルで自作インタープリターを使用。各列の PE は同一 SHA-256。
+
+[5c839a12 の 12 行](coupled-5c839a12.tsv) は `tools/host && tools/unit` の後で `tests/install-coupled --measure` と `tests/install-coupled --measure --cache-start` を実行した値。自作 MSI と承認した実行ファイルの組を固定。各行はコマンド 1 回の経過ミリ秒と最大 RSS KiB で、同時プロセスの合計メモリや製品全体の性能ではない。全 12 回の出力は `paged 144VDRLPSX`、終了 0。
+
+| Linux 環境 | 通常 x64 | 通常 ARM64 | キャッシュあり x64 | キャッシュあり ARM64 |
+|---|---:|---:|---:|---:|
+| 手元 x86-64 | 2,101.5 / 32,328 | 2,058.2 / 32,448 | 3,205.6 / 32,680 | 3,839.1 / 32,164 |
+| [x86-64 VM、EPYC 7763](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53101320873/job/164434746000) | 514.6 / 28,284 | 515.6 / 28,144 | 958.5 / 28,288 | 1,013.9 / 28,112 |
+| [ARM64 VM、0x41 / 0xd84](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53101320873/job/164434746270) | 565.6 / 28,344 | 546.4 / 28,416 | 1,267.9 / 28,288 | 1,255.6 / 28,288 |
+
+[照合](../tests/coupled-records) は MSI、実行する遅延 EXE とサービス、出力、ランタイムの SHA-256 を突合する。コミット、ホスト、ゲスト、ジョブ、方式の誤りや重複・欠落でも拒否。ログの CPU 時間欄は CLI が µs、仲介が ns。
+
+[c714b1dd の 66 行](vectors-c714b1dd.tsv) は `tests/pixels --measure` の固定入力。11 組 × 2 ISA × 3 環境。`tests/vector-records` が PE・入力・出力と試験の組を再検査する。
+
+- [x86-64 VM、EPYC 7763](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53103001945/job/164439942414) では BMI1/2 の 106,496 操作、[ARM64 VM、0x41 / 0xd49](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53103001945/job/164439942223) では AdvSIMD 73,728 操作と FPSR.QC がゲストの結果と一致。両ホストで lanebmi と laneshift の両 PE が各 17 入力を完走した。
+- [英語版 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53103001945/job/164439942447) でも同じ 2 本の x64 PE の固定入力で 2,944 バイトが全て一致、終了 0。
