@@ -1803,3 +1803,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### 製品登録と未登録時の出力確認（2027-01-01）
 
 [msimanaged](../tests/msimanaged) は自作 MIT 試験。比較後の期待値に合わせて未登録の検査を更新し、既存 Ubuntu LLVM 18.1.3 で各 ISA を 1 回生成。KERNEL32、MSI の 10 インポートを両 PE と自作 DEF で照合し、CRT は使わない。参照用の msimanagedinit と msielevated の PE は変更していない。新規依存なし。
+
+### コピーの失敗と長さの照合（2027-01-01）
+
+[copyphaseedge](../tests/copyphaseedge) は独自 MIT 試験。既存 Ubuntu LLVM 18.1.3、CRT 不使用、各 ISA の PE を 1 回ずつ生成。KERNEL32 の 8 インポートを両 PE と自作 DEF で照合。補助 Windows の一時フォルダーでは自作のデータだけを作成・照合・削除する。copyphases の PE は変更なし。新規依存なし。

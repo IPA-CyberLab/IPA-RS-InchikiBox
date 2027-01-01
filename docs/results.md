@@ -5877,3 +5877,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - [a5be319e の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53133733764/job/164535809232)（英語版 25H2、26200.10251）と [178af750 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53136050189/job/164543014665) の同一列の SHA-256 と終了 0 を確認。両環境で msimanagedinit は 1605 の際に A/W とも管理状態の初期値を保持せず、AssignmentType の文字と長さを保持した。Server の msielevated は 3 初期値 × A/W の全 6 件で 0 を書き、両側の番兵を保持した。後者の ARM64 比較と対象の日本語版はこの時点で未検証。
 - Linux x86-64 の変更前は A/W とも元の値を保持。変更後は `tools/host x86_64 && tests/install-usage` で両 PE が空の環境と別製品を登録済みの読み取り専用環境で 0 を返し、該当する端末単位の登録では 1 を返した。戻り値、隣接するワード、個別の製品属性、再起動後の利用回数、別の保存領域のハッシュも検査した。
 - install-clients、install-selected-client、install-product、install-application、install-start、install-tenants、service-query、system-services、file-generations が通過。Linux ARM64 向けはビルドと監査まで。実製品の導入は試していない。
+
+### CopyFile2 の失敗時に判明している長さ（2027-01-01）
+
+- [a56e5769、補助 Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53142353808/job/164562753807) の copyphases は既存拒否と読み取り専用でストリーム番号 1、ストリーム長とファイル長は 9 を返した。手元の Linux x86-64 で `tools/host x86_64 && tests/copy-progress` を実行。44 項目の差は両 PE とも 6 件から 0 件に減った。Windows との SHA-256 照合は x64 列。対象の日本語版と物理 ARM64 は未検証。
+- 追加した copyphaseedge は空、1、17、1021 バイト、コピー元の共有拒否と既存のコピー先が重なる場合の計 40 項目を両 PE で照合。従来は 5 条件とも既存名エラーで長さは 0。変更後は先頭 4 条件の長さとストリーム番号が一致し、最後は共有違反で番号・長さとも 0。すべてコピー先の元の 2 バイトが変化しないことを確認。こちらの Windows 比較は未検証。
+- contents で拒否時のハンドルと長さを検査。ファイルとサービスの回帰試験、Linux 両 ISA 向けのビルドと監査が通過。コピー開始時に観測される長さ、停止時の後処理、進行通知の回数の差は別途扱う。

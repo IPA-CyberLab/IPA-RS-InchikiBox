@@ -202,7 +202,8 @@ static void progress_suite(void) {
     CHECK(writer && resize_contents(writer->file, 2 * FileBytes + 1));
     for (unsigned i = 0; i < writer->file->length; i++)
         writer->file->bytes[i] = i * 37 + 73;
-    CHECK(start_copy_test(1, 0).error == 32 && file_count == 1);
+    Message denied = start_copy_test(1, 0);
+    CHECK(denied.error == 32 && denied.c == 1 && !denied.a && !denied.b && file_count == 1);
     release(writer);
     Message start = start_copy_test(0, 0);
     CHECK(start.value && start.c == 2 * FileBytes + 1 && file_count == 2);
@@ -219,8 +220,18 @@ static void progress_suite(void) {
     object_request(0, &cancelled);
     CHECK(cancelled.error == 1235 && cancelled.c == 2 && files[1].identity == id &&
           files[1].length == FileBytes && !disk_open(files + 1));
-    CHECK(start_copy_test(0, 0).error == 80 && files[1].identity == id &&
-          files[1].length == FileBytes);
+    denied = start_copy_test(0, 0);
+    CHECK(denied.error == 80 && denied.c == 2 && denied.a == 2 * FileBytes + 1 && !denied.b);
+    CHECK(!disk_open(files) && files[1].identity == id && files[1].length == FileBytes);
+    // Source sharing wins even if the target already exists. No unissued
+    // slot, handle tag or source length may escape the denied open.
+    Message hold = {.op = OpenDisk, .a = 1, .b = 0, .c = 3, .n = 2, .data = {'s'}};
+    object_request(1, &hold);
+    CHECK(lookup(1, hold.value));
+    unsigned before = opens[0];
+    denied = start_copy_test(0, 0);
+    CHECK(denied.error == 32 && denied.c == 1 && !denied.a && !denied.b && opens[0] == before);
+    release(lookup(1, hold.value));
     start = start_copy_test(0, 1);
     CHECK(start.value && !files[1].length && files[1].identity == id);
     CHECK(send_copy_test(0, &start, CopyNext).c == FileBytes);

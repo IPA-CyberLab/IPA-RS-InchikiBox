@@ -1,36 +1,17 @@
 // Progress copies stay entirely inside the private volume. Only the
 // broker decides which stream, byte range and destination to touch next.
-static u32 start_disk_copy(unsigned owner, Message *m) {
-    Name from = {0}, to = {0};
-    // CopyFile2 retains the destination security descriptor. Record this
-    // at open time so no later step can change which rights are needed.
-    u32 keep_acl = m->c;
-    // Until both handles exist, a failure identifies which name was
-    // being prepared. Do not expose the source length on a denied open.
-    m->c = 1;
-    if (m->value || m->b > 3 || keep_acl > 1 || m->inherit)
-        return 87;
-    if (m->a >= m->n || m->n > sizeof m->data || !disk_name(&from, m->data, m->a, 0) ||
-        !disk_name(&to, m->data + m->a, m->n - m->a, 0))
-        return 123;
-    if (!disk_parent_exists(&from))
+static u32 prepare_copy_target(const MemoryFile *src, Name *to, unsigned flags, unsigned keep_acl) {
+    MemoryFile *dst = find_disk(to);
+    if (!disk_parent_exists(to))
         return 3;
-    MemoryFile *src = find_disk(&from), *dst = find_disk(&to);
-    if (!src)
-        return 2;
-    if (src->directory || src->pending || src->archive || !file_permits(src, FileRead))
-        return 5;
-    m->c = 2;
-    if (!disk_parent_exists(&to))
-        return 3;
-    if (!parent_permits(&to, 0))
+    if (!parent_permits(to, 0))
         return 5;
     if (dst) {
-        if (m->b & 2)
+        if (flags & 2)
             return 1235; // Already cancelled: never truncate an existing file.
         if (dst->directory || dst->pending || dst->archive || file_flags(dst) & 3)
             return 5;
-        if (m->b)
+        if (flags)
             return 80;
         if (src == dst || disk_open(dst))
             return 32;
@@ -43,6 +24,28 @@ static u32 start_disk_copy(unsigned owner, Message *m) {
     if (committed > volume_capacity || src->length > volume_capacity - committed ||
         (!keep_acl && !acl_room(dst, src->acl.size)))
         return 112;
+    return 0;
+}
+static u32 start_disk_copy(unsigned owner, Message *m) {
+    Name from = {0}, to = {0};
+    // CopyFile2 retains the destination security descriptor. Record this
+    // at open time so no later step can change which rights are needed.
+    u32 keep_acl = m->c, flags = m->b;
+    // Until both handles exist, a failure identifies which name was
+    // being prepared. Do not expose the source length on a denied open.
+    m->c = 1;
+    if (m->value || m->b > 3 || keep_acl > 1 || m->inherit)
+        return 87;
+    if (m->a >= m->n || m->n > sizeof m->data || !disk_name(&from, m->data, m->a, 0) ||
+        !disk_name(&to, m->data + m->a, m->n - m->a, 0))
+        return 123;
+    if (!disk_parent_exists(&from))
+        return 3;
+    MemoryFile *src = find_disk(&from);
+    if (!src)
+        return 2;
+    if (src->directory || src->pending || src->archive || !file_permits(src, FileRead))
+        return 5;
     unsigned i = free_slot(owner, OpenCount), j = free_slot(owner, i);
     if (i == OpenCount || j == OpenCount)
         return 4;
@@ -66,18 +69,26 @@ static u32 start_disk_copy(unsigned owner, Message *m) {
         m->c = 1;
         return status;
     }
+    if (used_ranges && src->length && !range_permits(owner, input, 0, src->length, 0)) {
+        m->c = 3;
+        release(input);
+        return 33;
+    }
+    status = prepare_copy_target(src, &to, flags, keep_acl);
     cursor = free_cursor();
-    if (!cursor)
+    if (!status && !cursor)
         status = 4;
-    else if (used_ranges && src->length && !range_permits(owner, input, 0, src->length, 0))
-        status = 33;
-    else {
+    if (!status) {
         m->a = FileWrite | ReadMetadata;
         m->b = 0;
         m->c = 2;
         status = open_disk(output, &to, m, cursor, 0);
     }
     if (status) {
+        // Only after opening the source and checking its byte range may
+        // a failed destination report the first stream and its length.
+        m->c = 2;
+        m->a = src->length;
         release(input);
         return status;
     }
@@ -162,6 +173,11 @@ static u32 step_disk_copy(unsigned owner, Message *m) {
 static void copy_disk_request(unsigned owner, Message *m) {
     u32 status = m->op == StartCopyDisk ? start_disk_copy(owner, m) : step_disk_copy(owner, m);
     m->value = !status;
+    if (status && m->op == StartCopyDisk) {
+        if (m->c != 2)
+            m->a = 0;
+        m->b = 0;
+    }
     m->n = 0;
     if (status)
         m->error = status;

@@ -1,6 +1,6 @@
 // Never retain an IPC buffer or a host pointer while running a callback.
 typedef struct {
-    u32 source, target, total, done, phase;
+    u32 source, target, total, done, phase, stream;
 } CopyView;
 static __attribute__((noinline)) int begin_copy(CopyView *v, const u64 *a, int wide, int keep_acl,
                                                 int cancelled) {
@@ -21,9 +21,13 @@ static __attribute__((noinline)) int begin_copy(CopyView *v, const u64 *a, int w
     }
     if (!rpc(&m)) {
         v->phase = m.c;
+        if (m.c == 2) {
+            v->stream = 1;
+            v->total = m.a;
+        }
         return 0;
     }
-    *v = (CopyView){.source = m.a, .target = m.b, .total = m.c, .phase = 4};
+    *v = (CopyView){.source = m.a, .target = m.b, .total = m.c, .phase = 4, .stream = 1};
     return 1;
 }
 static __attribute__((noinline)) int copy_step(CopyView *v, u32 action) {
@@ -94,7 +98,7 @@ static u32 copy_notify(CopyNotify *n, const CopyView *v, unsigned type) {
     encode(m, 4, type);
     if (type == CopyError) {
         encode(m + 8, 4, v->phase);
-        encode(m + 12, 4, v->source ? 1 : 0);
+        encode(m + 12, 4, v->stream);
         encode(m + 16, 4, n->status);
         encode(m + 24, 8, n->chunk);
         encode(m + 32, 8, v->total);

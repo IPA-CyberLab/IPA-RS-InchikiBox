@@ -4976,3 +4976,9 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 ### 未登録製品の管理状態を受け取る領域（2027-01-01）
 
 [Windows Installer の MsiIsProductElevatedW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiisproductelevatedw)（2023-02-09）と [A 版](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiisproductelevateda) を参照。未登録時の BOOL の具体値は、同じ自作 PE を使った補助環境での観測を根拠にした。書式が正しい製品コードの照会が 1605 のときだけ 4 バイトをゼロにする。端末単位で登録済みの製品には従来どおり 1 を書く。照会では呼出元の権限を変更しない。登録の破損、引数エラー、個人単位の配布には今回の観測を適用しない。
+
+### CopyFile2 の失敗時に通知する内容（2027-01-01）
+
+[COPYFILE2_MESSAGE の Error 共用体](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-copyfile2_message)（2021-04-02）と [COPYFILE2_COPY_PHASE](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ne-winbase-copyfile2_copy_phase) の準備・読取段階を参照。複数の失敗条件がある場合に備え、仲介側ではコピー元ファイルのアクセス権、共有、ロック範囲を先に検査する。コピー元のオープン拒否では長さもハンドルも渡さない。
+
+コピー元を開けた後、コピー先の準備に失敗した場合は仮のハンドルを閉じ、ストリーム番号 1 とコピー元の長さを返す。長さ 0 のストリームも区別する。コピー先の変更や進行中ハンドルの発行は行わない。単一の通常データストリームが対象。代替データストリームは未対応。
