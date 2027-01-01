@@ -1276,6 +1276,8 @@ static int dispatch_special(void) {
         finish_apc();
     else if (pc == CTRL_GATE)
         next_control_handler();
+    else if (pc == MIB_RETURN)
+        finish_mib_callback();
     else if (pc == ONCE_RETURN)
         finish_once_callback();
     else if (pc - COM_GATE < ComGateCount * GateStride)

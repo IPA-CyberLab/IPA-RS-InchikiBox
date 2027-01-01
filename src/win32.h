@@ -493,9 +493,14 @@ static void gateway(void) {
         reg[0] = result;
         break;
     }
-    case IpHelperCall:
-        reg[0] = iphelper_api(id, a);
+    case IpHelperCall: {
+        u64 gate = pc;
+        u64 result = iphelper_api(id, a);
+        if (pc != gate)
+            return;
+        reg[0] = result;
         break;
+    }
     case DnsCall:
         reg[0] = dnsapi_api(id, a);
         break;

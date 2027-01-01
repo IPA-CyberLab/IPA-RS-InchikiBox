@@ -5105,3 +5105,13 @@ Windows Installer 5.0 の [MsiSourceListEnumMediaDisksA](https://learn.microsoft
 Linux x86-64 と AArch64 では `src/linux.h` でリトルエンディアンをビルド時に確認している。`-Os` で 8 バイトの組み立てが 1 バイトずつのループとして残ることを確認し、2、4、8 バイトとコンパイル時に決まる場合だけ `__builtin_memcpy_inline` で指定幅を転送する。未整列ポインターを整数ポインターに変換しない。可変幅と末尾は従来どおりバイト単位で扱う。ゲストのアドレス検査とレイアウトは変えない。
 
 Clang 18 系の [組み込み関数の仕様](https://releases.llvm.org/18.1.8/tools/clang/docs/LanguageExtensions.html)、[MS-MCI 2](https://learn.microsoft.com/en-us/openspecs/exchange_server_protocols/ms-mci/3048c471-f739-4d30-bcb3-a962cfe84a69)、[RFC 1951 第 3.2 節](https://www.rfc-editor.org/rfc/rfc1951.html#section-3.2) を参照。展開器は最後の 8 バイト未満の領域を読み越さず、ビット数の確認と辞書の更新条件を維持する。
+
+### IP Helper の初回通知を登録元に返す（2027-01-01）
+
+[NotifyIpInterfaceChange](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-notifyipinterfacechange)、[NotifyRouteChange2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-notifyroutechange2)、[NotifyUnicastIpAddressChange](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-notifyunicastipaddresschange) の初回通知は登録の確認。初版は非同期の変更通知と同じスレッドを想定したが、[Windows Server 2025 x64 の実測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53175052655/job/164665650470) ではすべて登録元と同じスレッドで、両方のアドレスファミリーをまとめて指定すると 2 回だった。これを受けて登録元のゲストスレッドで、通常の命令実行ループから順に呼び出すよう変更した。引数と戻り先は Win64 の ABI 別に設定し、復帰時は発行したスレッド、スタック、入れ子、APC の深さを検査する。
+
+[解除の制約](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-cancelmibchangenotify2) に従い、別スレッドの解除は実行中のコールバックが戻るまで待機する。自分または外側の通知を同じスレッドから解除する場合はデッドロック回避のため独自に 1131 を返す。通知中の ExitThread は診断して停止。既存の 16 枠、セッション内の固定ループバックという範囲は維持した。登録途中でハンドルが見える時点は `iporder` で追加比較する。
+
+### ディスク情報で先に確認する長さの訂正（2027-01-01）
+
+前回は A と W で省略する長さが異なる 2 例を版の違いと解釈した。[追加した 8 通り](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53177145917/job/164672274421) で A と W の差がないことを確認した。表示文のバッファだけ指定して長さを省略すると両方とも先に 87。ボリューム名の長さだけを省略したときは未登録の 1605 が先だった。登録済みでは引き続き両バッファの長さを検査する。

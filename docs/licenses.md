@@ -1903,3 +1903,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### 固定幅の読み書き（2027-01-01）
 
 既存の Ubuntu Clang 18.1.3 で自作ソースをコンパイルする。既存の組み込みコピーを再利用し、動的依存と外部の圧縮ライブラリを追加していない。両ホスト用 ELF と各最適化設定の単体試験用 ELF を監査。計測入力は `tests/mszip.c` が自作のビット列から生成する。顧客データや第三者の MSI は計測に使用していない。
+
+### IP Helper 呼出元と通知順（2027-01-01）
+
+[iporder](../tests/iporder) を自作し、同期通知に合わせて自作の [ipjoin](../tests/ipjoin) と [ipqueued](../tests/ipqueued) の試験コードを更新した。MIT、Ubuntu LLVM 18.1.3、`tools/abi-probe iporder ipjoin ipqueued` で各プログラムの両 ISA を各 1 回生成。CRT なし。各 DEF と両 PE のインポート 8、12、12 件を照合。`ipnotify` と MSI の試験 PE は既存のハッシュを維持。新規依存なし。

@@ -27,6 +27,7 @@ typedef struct {
 } GuestThread;
 _Static_assert((int)ThreadLimit == (int)StackSlots, "stack slot count");
 static GuestThread threads[ThreadLimit];
+static unsigned mib_active[ThreadLimit];
 // A message wake may be only a hint. Keep the original deadline across
 // gate retries, with no saved pointers into a guest array of handles.
 typedef struct {
@@ -375,6 +376,8 @@ static void end_thread(u32 status) {
         fail("thread exit inside TLS callback", pc);
     if (threads[running].pool_thread)
         fail("thread exit inside pool callback", running);
+    if (mib_active[running])
+        fail("thread exit inside IP Helper notification", running);
     retire_fiber();
     int others = 0;
     for (unsigned i = 0; i < thread_count; i++)

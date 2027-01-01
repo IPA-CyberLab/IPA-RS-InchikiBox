@@ -78,13 +78,6 @@ static void pool_assign(unsigned slot, PoolItem item) {
     t->second = item.legacy ? item.wait_result == WaitTimedOut : item.context;
     t->third = item.work ? item.work->handle : 0;
     t->fourth = item.wait_result;
-    if (item.work && item.work->mib_token) {
-        // IP Helper callback ABI: CallerContext, optional Row, type.
-        t->parameter = item.context;
-        t->second = 0;
-        t->third = item.wait_result;
-        t->fourth = 0;
-    }
     t->next_job = t->started;
     t->state = Runnable;
     yield_thread = 1;

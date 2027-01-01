@@ -6047,3 +6047,11 @@ build/mszip-small && build/mszip-small --profile
 
 `tools/host && tools/unit`、`tools/cell x86_64 x86_64`、`tools/cell x86_64 aarch64`（各 88 件）、`tests/{install-usage,installer-pin,archive-input,bundle-record,installer-linkage,install-digest,install-product,install-large,install-cache,install-coupled}` と両ホスト ELF の検査に合格。
 さらに `tests/install-coupled --measure --cache-start` で自作の両 ISA の 164 MiB キャッシュ、サービス、製品、全 CRC、再起動を確認した。
+
+### IP 初回通知とディスク照会の追加比較（2027-01-01）
+
+Windows Server 2025 x64 の 3 記録（`0459d4cb`、`eee5717e`、`d262290b`）で `ipnotify` のハッシュと 42 項目を照合。修正前の差は 12 項目で、登録元のスレッドかどうか 9 件、両方のアドレスファミリーを指定した回数 3 件。修正後の手元の Linux x86-64 では同一 x64 PE と ARM64 PE で 42 項目が一致した。`iporder` は登録関数から戻った時点の通知件数と引数、ハンドルの状態を 54 項目に分ける。Windows での追加の照合は未了。
+
+`tools/host && tools/unit && tests/network-services` で両単体とクライアント・サービスの 4 組。`ipjoin` で登録元と別スレッドの解除完了を検証。`ipqueued` はプールの 2 スレッドを使用中に、登録元で外側 80 件、内側 160 件を処理した。`tests/native-entrypoints --pool`、`tests/{winsock,lock-pool,thread-copies,thread-stacks,service-query,runtime-values}` と両 ELF の監査に合格。
+
+`d262290b` の Windows Server 2025 x64 の `msidiskargs` は手元の旧判定と 5、7、11 番目に差があった。修正後 `tests/install-usage` で両 PE の 16 項目が一致。既存の `msidiskinit` 40 項目と `msisourceinit` 36 項目も一致。Windows 11 日本語版は未検証。

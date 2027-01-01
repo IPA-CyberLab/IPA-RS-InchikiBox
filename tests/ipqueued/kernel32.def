@@ -7,3 +7,5 @@ CreateEventW
 SetEvent
 CloseHandle
 WaitForSingleObject
+QueueUserWorkItem
+GetCurrentThreadId

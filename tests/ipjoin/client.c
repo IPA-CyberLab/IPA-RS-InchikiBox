@@ -3,7 +3,7 @@
 #include "../ipnotify/api.h"
 API Q CreateThread(Q, Q, D(__stdcall *)(Q), Q, D, D *);
 static Q entered, release, joining, watch;
-static volatile D finished, cancelled, unexpected;
+static volatile D finished, cancelled, unexpected, returned;
 static void __stdcall quiet(Q value, const void *row, D reason) {
     (void)value;
     (void)row;
@@ -12,9 +12,16 @@ static void __stdcall quiet(Q value, const void *row, D reason) {
 }
 static void __stdcall hold(Q value, const void *row, D reason) {
     CHECK(value == 0x9876543212345678ULL && !row && reason == 3, 25);
+    CHECK(!returned && watch && CancelMibChangeNotify2(watch) == 1131, 32);
     CHECK(SetEvent(entered), 26);
     CHECK(!WaitForSingleObject(release, 4000), 27);
     finished = 1;
+}
+static D __stdcall subscribe(Q arg) {
+    CHECK(!NotifyRouteChange2(2, hold, arg, 1, &watch), 30);
+    CHECK(finished, 31);
+    returned = 1;
+    return 0;
 }
 static D __stdcall cancel(Q v) {
     CHECK(v == watch && SetEvent(joining), 28);
@@ -27,12 +34,14 @@ void start(void) {
     joining = CreateEventW(0, 1, 0, 0);
     release = CreateEventW(0, 1, 0, 0);
     CHECK(entered && joining && release, 1);
-    CHECK(!NotifyRouteChange2(0, hold, 0x9876543212345678ULL, 1, &watch) && watch, 2);
+    Q caller = CreateThread(0, 0, subscribe, 0x9876543212345678ULL, 0, 0);
+    CHECK(caller, 2);
     CHECK(!WaitForSingleObject(entered, 4000), 3);
     Q helper = CreateThread(0, 0, cancel, watch, 0, 0);
     CHECK(helper && !WaitForSingleObject(joining, 4000), 4);
     CHECK(WaitForSingleObject(helper, 10) == 258 && !cancelled, 5);
     CHECK(SetEvent(release) && !WaitForSingleObject(helper, 4000) && cancelled, 6);
+    CHECK(!WaitForSingleObject(caller, 4000) && returned && CloseHandle(caller), 33);
     CHECK(CloseHandle(helper) && CloseHandle(release) && CloseHandle(entered) &&
               CloseHandle(joining),
           7);
