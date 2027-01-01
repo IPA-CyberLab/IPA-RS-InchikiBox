@@ -1923,3 +1923,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### UDP 表と共有マッピング（2027-01-01）
 
 自作 MIT の `udplist` を Ubuntu LLVM 18.1.3 の `tools/abi-probe udplist` で各 ISA 1 回生成し、18 件のインポートと自作 DEF の一致、CRT なしを確認した。既存の `udpsize` PE は変更なし。新たな依存なし。
+
+### 大きなサービスを伴う導入の試験（2027-01-01）
+
+既存の自作 MIT の Bash 起動ツールと自作テストを使用した。PE、生成環境、ランタイムの依存に変更なし。私有の Tailscale 媒体とその展開物はプロジェクトにも配布物にも含めない。私有環境での試行で第三者向けの提供・再配布権は確認していない。

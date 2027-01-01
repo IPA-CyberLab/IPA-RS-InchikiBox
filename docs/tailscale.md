@@ -6,6 +6,8 @@
 
 2026-12-30 の再照会でも、新規の試験環境で `tests/service-query` の x64 版と ARM64 版がともに `Tailscale open-error 1060` を記録した。今回の確認はサービス登録の照会まで。製品の再インストールは行っていない。
 
+2027-01-01。`5ad47157` の Linux x86-64 用本体で、1.106.6 AMD64 の私有オフライン導入を別々の新規領域で確認。初回は終了値 255、再試行は 137。両方とも製品登録 0、サービス 1060、3 ファイルの照会は各 3。再試行では先頭 256 KiB が試行前後で一致。両領域とも照会前後の全体 SHA-256 が一致した。導入は完了せず、認証と接続は試していない。上の 1603 の試行とは別に記録する。
+
 ## インストーラーを含むサービスの起動
 
 `--system-services` は次節の 4 件と、[自作の Windows Installer サービス](../guest/system/installer.h) を起動する。`msiserver` は COM とレコードの動作を確認してから状態 4 を報告し、クライアントからの設置要求を受け取る。`Tailscale` の状態照会は 1060。前提サービスの部分実装だけで、製品の起動やリモート到達を保証しない。
@@ -1133,7 +1135,7 @@ vol=$dir/fresh.state
 opts=(--package-mib 256 --state-scope isolated/amd64)
 build/inchiki "${opts[@]}" --create-state "$vol"
 rc=0
-timeout 92 build/inchiki --large-exe "${opts[@]}" --state "$vol" \
+timeout 92 tools/large-exe "${opts[@]}" --state "$vol" \
     --msi-media "$MSI_AMD64" \
     --msi-action Wix4UtilCA_X64 --dynamic --peer-dll "$UTILITY" \
     --msi-action TSCA --peer-dll "$PRODUCT" \

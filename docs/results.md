@@ -6079,3 +6079,9 @@ Windows Server 2025 x64 の 3 記録（`0459d4cb`、`eee5717e`、`d262290b`）�
 Linux x86-64、`tests/network-services`。4 セッションを同時に作り、各セッション内で 2 プロセスが共有ページに各自の Windows 用 PID を書いた。x64 と ARM64 の組み合わせ 4 通りで低いポートと高いポートの担当を交替した計 8 組で、IPv4、IPv6 の両方の行と照合できた。`tests/netloop.c` で要求内の値が所有者にならないことも確認。`tests/{winsock,service-query,system-services,isolation,state-scope,tenants}` と両ホスト用 ELF の監査にも合格。
 
 `297117f4` の Windows Server 2025 x64 で、同一ハッシュの `udpsize` 40 項目中 12 件が変更前と相違。修正後に Linux x86-64 の両ゲストで 40 項目が一致した。Windows では一覧自体の読み取りは行っていない。日本語版 Windows 11 と手元での ARM64 ホストは未検証。
+
+### 大きなサービスの起動と配布物の再確認（2027-01-01）
+
+手元の Linux x86-64。自作の `tests/install-coupled` で `5ad47157` の試験を一時的に親の既定スタック上限（8192 KiB）で実行すると、誤ったサービス名の試験が想定 12 に対して 255 で停止した。従来の 1024 KiB の条件で同一 PE の x64 と ARM64 の両方が通った。変更後は `cb189f4b` の本体で、親の 8192 KiB を保ったまま通常版、`--measure`、`--measure --cache-start` を両ゲストで確認した。サービスと製品の再照会、誤った参照でのロールバック、164 MiB のキャッシュと全 CRC の検査に合格した。
+
+別途 `5ad47157` の `tools/check` を同一の作業ツリーで区間ごとに完走。追加の RDP 試験では外側で指定した 880 秒を配布物の検査が超えたため、当該試験を最初から実行し直した。`tests/rdp-package` で全 21 プロファイル、6 個の自作 MSI、2 個の DLL、両 Linux ELF と Windows 接続設定を確認した。

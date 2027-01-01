@@ -5137,3 +5137,7 @@ MS-RDPBCGR 63.0 [2.2.11.2.1 TS_REFRESH_RECT_PDU](https://learn.microsoft.com/en-
 [GetExtendedUdpTable](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getextendedudptable) の OWNER_PID で、同じセッションの別プロセスが所有する仮想ソケットも識別する。仲介側が保持するエンドポイントの所有スロットから、デスクトップで使っている同じ Windows 用 PID を生成する。ホスト PID、ソケット識別子、ペイロードを渡さない。所有者を要求から指定する経路は設けない。基本表の内部転送にも PID を載せない。PID はソート時にアドレスとポートに追随する。
 
 [Windows Server 2025 x64 の 20 ケース](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53182193435/job/164688240162) に合わせ、無効なファミリーは DWORD 全体で判定して 87。予約値は仕様上 0。出力先が NULL で予約値 1 のサイズ照会には観測した 122 を返し、通常の出力で非ゼロなら拒否を維持する。モジュール情報は未対応。
+
+### 大きなサービスを同梱した自作 MSI の起動（2027-01-01）
+
+[tools/large-exe](../tools/large-exe) を通常の試験にも使う。初期スタックのソフト上限を子で最大 1024 KiB に絞り、既存の低い上限は上げない。アドレス空間 32 MiB と各プロセスの CPU 上限は変更しない。`tests/install-coupled --measure` の計測対象は従来通りランタイム単体の起動から終了までとし、その呼び出しだけ同じ上限をサブシェル内で設定する。親の設定が変わっていないことを呼び出しごとに確認する。
