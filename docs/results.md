@@ -5849,3 +5849,8 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 - Linux x86-64、2b05b103 で [autoremove](../tests/autoremove) は両 PE が CreateFile の 0x04000000 で終了 255、[ntretire](../tests/ntretire) は 3 件すべて 0xc00000bb。変更後 `tools/host x86_64 && tests/file-hints` で同じ PE の Win32 33 項目、NT 13 項目が各 ISA で一致。元のハンドルのクローズ、複製のクローズ、独立した読み手の最後のクローズを区別。NT の削除待ち 0xc0000056、最終解放後の 0xc0000034 を確認した。実 Windows との比較と物理 ARM64 は未検証。
 - [contents](../tests/contents.c) は削除権なし・読み取り専用指定・マッピングとの併用を拒否。初回は試験が同期オブジェクト用の権限指定をファイルに付けて複製できなかった。エラー 50 と参照数の保持を検査し、通常の複製指定で所有プロセス終了時に別の読み手が残ることを確認。handletable、objects、volumeimage、watch、mapping、systems、boundary、コピー・ファイル・サービスの回帰試験が通過。両ホスト向けランタイムをビルドし ELF を監査した。
+
+### 開いたままの一時ファイルと日誌の復元（2027-01-01）
+
+- Linux x86-64、973da211 の実行ファイルで `tools/host x86_64 && tests/file-retire` 相当を初回と追加 10 回実行。毎回、書き手と読み手の ISA 全 4 組を別スコープで並行起動し、組ごとに異なるビルド後生成の 144 バイトを渡した。各 8 回の改名と最終クローズ、保存中とプロセス終了後の 2 状態で別の検査 PE による読取専用の起動に成功。日誌 128 バイトは原本と一致し、残り 16 バイトの一時ファイルは復元されなかった。読取前後で各ボリュームの SHA-256 は不変。手元での物理 ARM64 と対象の日本語版 Windows は未検証。
+- [9b611866 の補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53139576454/job/164554034675) の copyevents は 100 項目中 11 項目に差。中止後の完了通知と転送量、残ったファイル、事前の取消指定、既存ファイルと未存在のコピー元での通知を追加確認する。copybrief の差は ef054e95 と同じ 4 項目。

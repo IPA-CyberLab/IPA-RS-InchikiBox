@@ -1783,3 +1783,7 @@ copyjournal と copyreview は自作の C、宣言、DEF とそれぞれの試�
 ### 最後のハンドルを閉じる試験（2027-01-01）
 
 [autoremove](../tests/autoremove) と [ntretire](../tests/ntretire) は自作の C、宣言、DEF と PE（MIT）。既存 Ubuntu LLVM 18.1.3 で CRT をリンクせず各 ISA 1 回生成。前者は KERNEL32 14 件、後者は KERNEL32 と ntdll 計 9 件を実インポートと照合。参照 Windows の専用一時ディレクトリ内の自作ファイルだけを使用する。第三者コード、新規依存なし。
+
+### 一時ファイルのプロセス間試験（2027-01-01）
+
+temphold、temppeer、tempcheck は自作の MIT 試験。既存の Ubuntu LLVM 18.1.3 で CRT なし、各 ISA 1 回生成。KERNEL32 の実インポート 12 件、10 件、8 件を自作 DEF と照合。ホストは既存の試験ツールでデータの作成と比較を行う。追加依存なし。試験データ・保存領域は配布しない。

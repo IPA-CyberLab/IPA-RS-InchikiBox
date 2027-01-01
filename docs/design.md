@@ -4949,3 +4949,7 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 - 日本語版 Windows 11 26H2 向けに [CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)、[FILE_DISPOSITION_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_disposition_info)（2024-02-22）、[ZwCreateFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwcreatefile)、Microsoft の[ファイルとファイルオブジェクトの寿命の説明](https://devblogs.microsoft.com/oldnewthing/20160108-00/?p=92821)（2016-01-08）を確認。
 - CreateFileA/W と CreateFile2 で FILE_FLAG_DELETE_ON_CLOSE は DELETE を要求する。NtCreateFile と NtOpenFile で FILE_DELETE_ON_CLOSE を指定する場合は呼出側の DELETE 指定も検査する。通常の共有・アクセス権の検査を通す。[仲介側](../src/session.h) は複製と継承で共有するファイルのカーソルに削除指定を保持し、その最後のハンドルを閉じた時点で削除待ちにする。別に開いてあったハンドルは有効なままで、新規のオープンは拒否。最後の参照がなくなれば容量を解放する。
 - ハンドルは再起動を越えないので、削除指定が有効なファイルを保存データ、ID、ACL の全列から除外。既存の別のファイルへの削除指定の引継ぎはしない。メモリマップと削除指定の併用、フォルダー、共有名・デバイスに対する削除指定には非対応。実 Windows でのエラー優先順位とマッピングの挙動は未確認。
+
+### 自動削除と再起動時の文書（2027-01-01）
+
+[書き手](../tests/temphold) は複製したハンドルを持つファイルを改名し、[別の読み手](../tests/temppeer) が開いたまま複製を閉じる。読み手は削除待ちと新規オープン拒否を確認し、既存のハンドルで読み出して別の文書に追記する。8 回終わると書き手が別の一時ファイルを開き FlushFileBuffers 後に合図し、標準入力を待つ。試験側はこの時点のボリュームを複製してから処理を再開する。読み手が一時ファイルを開けることを確認し、書き手はハンドルを残したまま終了する。[独立した検査用 PE](../tests/tempcheck) は保存途中の複製と終了後の原本をそれぞれ別プロセスで読み、一時ファイルが存在せず日誌が復元できることを確かめる。電源断中の媒体障害は模擬していない。

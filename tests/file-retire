@@ -1,0 +1,57 @@
+#!/bin/bash
+# Snapshot only after the guest has flushed its private file, signalled
+# completion and blocked for input. Independently verify the bytes visible
+# after a restart, both before and after the final process exits.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+for suite in temphold temppeer tempcheck; do
+    (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+read_volume() {
+    local tag=$1 volume=$2 cpu=$3 before
+    before=$(sha256sum "$volume")
+    timeout 12 build/inchiki --state-scope "editor/$tag" --inspect-state "$volume" \
+        "tests/tempcheck/$cpu.exe" </dev/null >"$work/$tag.result"
+    cmp "$work/$tag.want" "$work/$tag.result"
+    [[ $before == "$(sha256sum "$volume")" ]]
+}
+exercise() {
+    local tag=$1 writer=$2 reader=$3 path=$work/$1 child mark rc=0
+    local -a args=(--state-scope "editor/$tag")
+    timeout 8 build/inchiki "${args[@]}" --create-state "$path.live"
+    dd if=/dev/urandom bs=144 count=1 iflag=fullblock status=none >"$path.in"
+    head -c128 "$path.in" >"$path.want"
+    mkfifo "$path.req" "$path.ack"
+    exec 7<>"$path.req" 8<>"$path.ack"
+    timeout 40 build/inchiki "${args[@]}" --state "$path.live" --session \
+        "tests/temphold/$writer.exe" "tests/temppeer/$reader.exe" <&7 >&8 7>&- 8>&- &
+    child=$!
+    cat "$path.in" >&7
+    if ! IFS= read -r -t 15 -N1 mark <&8 || [[ $mark != '!' ]]; then
+        echo "Missing checkpoint for $writer / $reader" >&2
+        kill "$child" 2>/dev/null || true
+        wait "$child" || true
+        return 1
+    fi
+    cp "$path.live" "$path.checkpoint"
+    printf q >&7
+    wait "$child" || rc=$?
+    exec 7>&- 8>&-
+    [[ $rc == 0 ]]
+    read_volume "$tag" "$path.checkpoint" "$reader"
+    read_volume "$tag" "$path.live" "$writer"
+}
+pids=()
+for writer in x86_64 aarch64; do
+    for reader in x86_64 aarch64; do
+        exercise "${#pids[@]}" "$writer" "$reader" &
+        pids+=("$!")
+    done
+done
+failed=0
+for child in "${pids[@]}"; do wait "$child" || failed=1; done
+[[ $failed == 0 ]]
+echo 'Four writer/reader pairs, eight renames, deletion after last close and two checkpoints passed'

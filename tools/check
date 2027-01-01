@@ -134,6 +134,7 @@ timeout 45 tests/dirwalk
 timeout 100 tests/capacity
 timeout 35 tests/file-identity
 timeout 60 tests/file-generations
+timeout 90 tests/file-retire
 timeout 75 tests/copy-progress
 timeout 90 tests/copy-volumes
 timeout 60 tests/redirected
