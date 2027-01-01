@@ -1867,3 +1867,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### 公開名の対応を調べる試験（2027-01-01）
 
 [msiuinames](../tests/msiuinames) は既存の msimaint を基にした MIT の自作 C と DEF。Ubuntu LLVM 18.1.3 で各 ISA 1 回、CRT 不使用。KERNEL32 の 6 インポートを照合した。番号で得たアドレスは実行・出力せず、アドレスの一致から得た番号だけを出力する。配布物に外部部品の追加なし。
+
+### 改名通知の再照合（2027-01-01）
+
+既存の自作 fdcase、fecase、movewatch を同じ SHA-256 のまま使用。試験の実行範囲と互換環境の期待値を更新。新しい第三者依存はない。

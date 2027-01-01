@@ -270,7 +270,9 @@ static void advance_requests(void);
 static void watch_move(const MemoryFile *source, const Name *dest, const MemoryFile *replaced) {
     if (!watched || same_name(&source->name, dest))
         return;
-    if (replaced && replaced != source) {
+    // The removed name is reported in a separate completion even
+    // when only the spelling changes and the file ID is preserved.
+    if (replaced) {
         watch_name(replaced, ActionRemoved);
         advance_requests();
     }

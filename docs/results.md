@@ -5968,3 +5968,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 ### 外部 UI とソース一覧の名前による照合（2027-01-01）
 
 Linux x86-64 の `tools/host x86_64 && tests/installer-messages` で msiuinames の両 PE が通過した。追加実装前に 16 項目中 MsiSetExternalUIW が 137、MsiSetInternalUI が 141。ほかの 14 項目は該当なしを表す 0。数値はこの時点の互換環境の観測である。Windows 照合を `tests/reference.ps1` に加えた。実 ARM64 と対象 Windows は未検証。
+
+### 改名通知の訂正と先行比較（2027-01-01）
+
+- [929b8db8 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53168766741) で両 Linux ジョブが fdcase で失敗。手元でも `tools/host x86_64 && tests/native-entrypoints --paths` で再現した。既存の [Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53155566957/job/164604261638) と [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53155566957/job/164604261830) について、fdcase・fecase の PE ハッシュと出力各 96 項目を再照合した。
+- 修正後は Linux x86-64 で両 ISA とも既存の両観測と一致した。最初に削除、その次に旧名・新名の組が届く。ファイル自体は同じ ID を保つ。watch の単体試験でこの 2 回の完了と、表記が同一の場合に通知も保存状態の変更もないことを検査した。`tests/file-hints` でも両 ISA が通過。movewatch は最初の完了だけを読む。先の「削除だけ」「旧名と新名」はそれぞれ 1 回読み取った範囲に限る。
+- 同じ補助 Windows 11 ARM64 では moveidentity の 64 項目、movereaders の 90 項目、fpround の 48 項目が現在の互換環境と一致。[04440b96 の補助 Windows x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53167594842/job/164642073201) の fpsqrt、fpround も各 48 項目一致した。日本語版 Windows と物理ホストの判定には使わない。

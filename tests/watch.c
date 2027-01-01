@@ -279,7 +279,7 @@ static void test_move_readers(void) {
     CHECK(path(1, DeleteDisk, b.ch).value);
 }
 // A relative path with the same spelling refers to the same stream.
-// A spelling-only change is one rename, not a removal plus a rename.
+// A spelling-only change reports removal, then both names in a second completion.
 static void test_move_spelling(void) {
     Name lower = {u"app\\a"}, upper = {u"app\\A"};
     add(lower.ch);
@@ -316,6 +316,9 @@ static void test_move_spelling(void) {
     CHECK(!pipe_notice(0) && !pipe_notice(1) && same_name(&source->name, &lower));
     close_number(0, h.value);
     CHECK(run(1, move).value);
+    advance_requests();
+    check_one(0, ActionRemoved, u"a");
+    CHECK(run(0, r).error == 997);
     advance_requests();
     Message pair = collect(0);
     CHECK(pair.value && !pair.b && pair.n == 30 && decode(pair.data, 4) == 16);

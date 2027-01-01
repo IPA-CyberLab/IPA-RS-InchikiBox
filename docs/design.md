@@ -5054,8 +5054,12 @@ D9 E8〜EE の定数では、正確な 1 と 0 を除き、下側の仮数と RC
 
 [MoveFileExW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw)、[ReadDirectoryChangesW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readdirectorychangesw)、[FILE_NOTIFY_INFORMATION](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-file_notify_information)（各 ms.date 2018-12-05）と自作試験の観測に基づく。パス指定の移動では移動元へのアクセスと共有の検査後に移動先の実体を確認する。同一ファイルで表記も変わらなければ、置換フラグや読取専用属性を理由に拒否しない。時間や保存状態に触れず、通知も発行しない。コピーや別ファイルへの置換は従来の検査を通す。
 
-大文字・小文字だけを変更する場合は元と同じファイルを削除したと通知しない。フォルダーとファイルに共通の通知処理で区別し、変更前後の組を送る。ドライブ間移動、ハードリンクとジャンクションの同一性は対象外。
+大文字・小文字だけを変更するときは削除通知の後に変更前後の組を送る。詳細は後述の改名通知の訂正を参照。ドライブ間移動、ハードリンクとジャンクションの同一性は対象外。
 
 ### Windows Installer の UI とソース一覧のエクスポート（2027-01-01）
 
 [GetProcAddress](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress)（2024-02-06）と [MsiSetExternalUIRecord](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msisetexternaluirecord)（2021-10-13）を参照。疎なエクスポート表では番号から非 NULL の値が返っても関数の存在は確定しない。自作試験で公開名との一致を調べて対応する番号だけを記録する。実装と対応が未確認の項目は未登録のままにする。
+
+### 大文字・小文字だけの改名も通知を 2 回に分ける（2027-01-01）
+
+[FILE_NOTIFY_INFORMATION](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-file_notify_information)（2024-02-22）の分類と既存の Windows 参照値を照合した。63782d8d の時点で、同じ実体を指していれば削除通知が不要と判断したのは誤りだった。名前ごとの通知とファイルの実体の寿命は異なる。fdcase は初回の通知だけ、fecase は続けて受け取った結果も検査する。両方を `tests/native-entrypoints --paths` に加えた。
