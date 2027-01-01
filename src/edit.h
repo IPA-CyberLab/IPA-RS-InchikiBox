@@ -289,7 +289,8 @@ static EditArea edit_single_area(GuestWindow *c) {
     int inset = c->style & StyleBorder ? 2 : 0;
     int w = c->box.w, h = c->box.h;
     int x = inset + (int)e->left, right = w - inset - (int)e->right;
-    int y = inset < h ? inset : h, bottom = edit_clamp(y + 16, y, h - inset > y ? h - inset : y);
+    int y = inset < h ? inset : h,
+        bottom = edit_clamp(y + control_scale(c).height, y, h - inset > y ? h - inset : y);
     return (EditArea){x, y, right, bottom, right > x ? right - x : 0, bottom - y, 1};
 }
 static u64 edit_layout(GuestWindow *c, u32 m, u32 w, u32 l);

@@ -4,7 +4,7 @@ static void paint_edit_composition(GuestWindow *c, EditPosition origin) {
     const ImeState *ic = ime_for_window(c);
     const KanaPhrase *p = &ic->composition;
     unsigned n = p->to[p->count];
-    int x = origin.x, y = origin.y, height = ime_height(ic);
+    int x = origin.x, y = origin.y, height = ime_height(c, ic);
     if (ic->form.style == ImeRect) {
         if (y + height > ic->form.bottom)
             return;
@@ -38,14 +38,14 @@ static void paint_edit_choices(GuestWindow *c, EditPosition caret) {
     if (!list.count || height > h)
         return;
     for (unsigned i = 0; i < list.count; i++) {
-        int span = 10 + edit_width(list.text[i], list.length[i], 0, ~0u);
+        int span = 10 + edit_width(0, list.text[i], list.length[i], 0, ~0u);
         if (span > width)
             width = span;
     }
     if (width > w)
         return;
     int x = edit_clamp(f->style ? f->x : caret.x, 0, w - width);
-    int y = f->style ? f->y : caret.y + ime_height(ic) + 2;
+    int y = f->style ? f->y : caret.y + ime_height(c, ic) + 2;
     if (!f->style && y + height > h)
         y = caret.y - height - 1;
     y = edit_clamp(y, 0, h - height);
@@ -67,7 +67,9 @@ static void paint_edit_choices(GuestWindow *c, EditPosition caret) {
         int row = y + 1 + i * 18;
         int active = i == list.selected;
         control_fill(c, x + 1, row, width - 2, 18, active ? 0x854313 : 0xffffff);
-        edit_run(c, list.text[i], list.length[i], x + 5, row + 1, active ? 0xffffff : 0x36291f, 0);
+        // The candidate list has its own 18-pixel rows.
+        control_text_run(c, list.text[i], list.length[i], x + 5, row + 1,
+                         active ? 0xffffff : 0x36291f, 0, 0, EditText, standard_scale);
     }
 }
 static void paint_edit_ime(GuestWindow *c) {

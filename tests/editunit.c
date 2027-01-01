@@ -173,13 +173,15 @@ static unsigned cluster_width(const EditTabs *tabs, const u16 *s, unsigned count
 static void rows(void) {
     EditTabs tabs = {0};
     CHECK(edit_tab(&tabs, 1) == 63 && edit_tab(&tabs, 64) == 64);
-    tabs = (EditTabs){1, {24}};
+    tabs = (EditTabs){.count = 1, .stops = {24}};
     CHECK(edit_tab(&tabs, 42) == 6 && edit_tab(&tabs, 48) == 24);
-    tabs = (EditTabs){3, {24, 40, 104}};
+    tabs = (EditTabs){.count = 3, .stops = {24, 40, 104}};
     CHECK(edit_tab(&tabs, 24) == 16 && edit_tab(&tabs, 76) == 28 && edit_tab(&tabs, 104) == 24);
     static EditRows map;
     static const u16 sample[] = {'a', 'b', 13, 10, 'x', 13, 10, 13, 10};
+    line->tabs.cell = 39;
     edit_initialize(line, 0);
+    CHECK(!line->tabs.cell);
     edit_write(line, ESet, 0, 0, 0, sample, 9);
     EditVersion *v = edit_version(line);
     edit_rows(&map, v, 0, 0, &line->tabs);

@@ -5757,3 +5757,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - [64396f88 の補助照合](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53113108297/job/164471237996) では、Windows Server 2025 x64 と [textspace](../tests/textspace/runtime.txt) の縦横送り、クリップなど 54 項目、[textorigin](../tests/textorigin/runtime.txt) の配置 111 項目が一致。日本語版 Windows 11 は未検証。
 - `tools/host x86_64 && tests/control-font`。手元の Linux x86-64 で [rowfont](../tests/rowfont) の両 ISA は修正前 71fce302 から 48 項目中 22 項目が変化。既定行高 16 から 24 への変更、11 の明示指定、再設定と NULL 復帰を確認。[rowhit](../tests/rowhit) は選択を保った表示位置調整と、意図的に画面外へ動かした時の先頭位置、行の両端、DC 使用中の拒否、削除と破棄を検査した。
 - [rowpaint](../tests/rowpaint) は x64 と ARM64 を同時に起動。左右を入れ替えた両順で一覧、選択行、コンボボックス計 30,720 画素が一致。ctrlpaint を合わせると各順で 61,440 画素。標準コントロール、ダイアログなど既存 209 本ずつ、ime-query、font-check、dc-state、bitmaps、caret-screen、multiline-edit と単体 7 本にも合格。ARM64 ホスト用はクロスビルドと ELF 検査。物理 2 機の試験と日本語版 Windows 11 との比較、EDIT の書体切替が残る。
+
+### 入力欄の書体と確定位置（2027-01-01）
+
+- `tools/host x86_64 && tests/edit-font && tests/control-font`。Linux x86-64 で、[editfont](../tests/editfont) の 33 項目中 12 項目が 9eb3b4b8 では不一致。変更後に単一行・複数行の双方で GDI の幅、高さ、選択保持と元の書体への復帰が両 ISA で一致した。Windows の参照結果は別に収集する。
+- [editfit](../tests/editfit) が SendMessageA 経由の横移動で終了 15 を再現。EM_LINESCROLL を転送し、両方向の移動、行の折り返し、タブ、右揃え、余白、取り消しと伏せ字を確認した。[editpaint](../tests/editpaint) では同じ画面に両 ISA を起動、左右を交換し、各 30,720 画素が一致。[editcompose](../tests/editcompose) は x64 の伏せ字と ARM64 の複数行で「にほん」の変換中・確定後の字幅、下線とキャレットを検査した。
+- 既存の標準コントロールなど 209 本ずつ、ime-query、font-check、dc-state、bitmaps、caret-screen、multiline-edit、単体 7 本に合格。単体試験では従来どおり未収録文字の代替表示の診断あり。ARM64 ホスト用はクロスビルドと ELF 検査。日本語版 Windows 11 と物理 2 機は未検証。

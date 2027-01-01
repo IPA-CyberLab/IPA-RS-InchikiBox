@@ -24,6 +24,8 @@ typedef struct {
 typedef struct {
     unsigned count;
     u16 stops[EditTabLimit];
+    // Full cell width for explicit HFONT, zero for the default EDIT pitch.
+    unsigned cell;
 } EditTabs;
 typedef struct {
     unsigned first, last, anchor, caret, limit, password, current, merge;
@@ -85,7 +87,7 @@ static void edit_initialize(EditLine *e, unsigned style) {
     e->first = e->last = e->anchor = e->caret = e->origin = 0;
     e->current = e->merge = e->modified = e->history = e->dragging = 0;
     e->revision = 0;
-    e->top = e->hscroll = e->custom = e->tabs.count = 0;
+    e->top = e->hscroll = e->custom = e->tabs.count = e->tabs.cell = 0;
     memset(e->area, 0, sizeof e->area);
     e->multiline = !!(style & EMulti);
     e->word_proc = 0;

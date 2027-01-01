@@ -87,6 +87,7 @@ tests/reals
 tests/bitmaps
 timeout 60 tests/font-check
 timeout 60 tests/control-font
+timeout 60 tests/edit-font
 timeout 60 tests/dc-state
 tests/native-entrypoints
 timeout 45 tests/guest-profile

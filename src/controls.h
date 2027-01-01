@@ -306,9 +306,24 @@ static u64 control_proc(GuestWindow *w, u32 m, u64 wp, u64 lp) {
         if (w->klass->kind == ListClass || w->klass->kind == ComboClass) {
             if (!list_font_size(w, font->scale.height, (u16)lp))
                 return 0;
-        } else if (wp && w->klass->kind != ButtonClass && w->klass->kind != StaticClass)
+        } else if (wp && w->klass->kind != ButtonClass && w->klass->kind != StaticClass &&
+                   w->klass->kind != EditClass)
             return error(50);
         control_fonts[view_index(w)] = wp;
+        if (w->klass->kind == EditClass) {
+            EditLine *e = edit_line(w);
+            e->tabs.cell = wp ? font->scale.width : 0;
+            e->revision++;
+            e->origin = e->hscroll = e->margin_wrap = 0;
+            if (font_data) {
+                if (e->multiline)
+                    edit_follow(w);
+                else
+                    edit_reveal(w);
+                if (!(u16)lp)
+                    sync_edit_caret(w, 0);
+            }
+        }
         if ((u16)lp) {
             change_control(w);
             // A subclass may replace the font or destroy the window

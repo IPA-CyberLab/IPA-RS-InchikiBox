@@ -1719,3 +1719,7 @@ imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録し
 ### 一覧の書体と行位置（2027-01-01）
 
 [rowfont](../tests/rowfont)、[rowhit](../tests/rowhit)、[rowpaint](../tests/rowpaint) は自作 MIT。Ubuntu LLVM 18.1.3 で x64 と ARM64 ごとに各 1 回、CRT なしで生成し、自作 DEF と実インポート 17、14、11 件を確認した。比較には真偽値と既存の IB16 のみを使い、Windows の素材は取得しない。新規依存なし。
+
+### 編集欄と変換確定（2027-01-01）
+
+[editfont](../tests/editfont)、[editfit](../tests/editfit)、[editpaint](../tests/editpaint)、[editcompose](../tests/editcompose) は自作 MIT。Ubuntu LLVM 18.1.3 で両 ISA 各 1 回、CRT なしで生成。自作 DEF と実インポートを 17、11、11、27 件照合した。画素の検査は既存の IB16 を使用し、外部のフォント・IME 辞書・新規依存なし。

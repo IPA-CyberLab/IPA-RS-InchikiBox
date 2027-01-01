@@ -1,0 +1,33 @@
+#!/bin/bash
+# EDIT layout, selection, undo and IME commit must agree with the chosen face.
+set -euo pipefail
+export LC_ALL=C
+tools/preflight build/inchiki
+tmp=$(mktemp -d build/edit-font.XXXXXXXX)
+trap 'rm -rf -- "$tmp"' EXIT
+for suite in fonts tests/edit{font,fit,paint,compose}; do
+    (cd "$suite" && sha256sum --strict -c --quiet SHA256SUMS)
+done
+od -An -v -tu1 fonts/IB16.ibf | awk -f tests/fontpaint/expected.awk >"$tmp/map"
+[[ $(stat -c%s "$tmp/map") == 27648 ]]
+printf 'P6\n320 96\n255\n' >"$tmp/header"
+run=(timeout 14 build/inchiki --font fonts/IB16.ibf)
+for left in x86_64 aarch64; do
+    right=aarch64
+    if [[ $left == aarch64 ]]; then right=x86_64; fi
+    "${run[@]}" "tests/editfont/$left.exe" </dev/null |
+        cmp - <(printf %s "$(cat tests/editfont/runtime.txt)")
+    "${run[@]}" "tests/editfit/$left.exe" </dev/null >"$tmp/events"
+    [[ ! -s $tmp/events ]]
+    timeout 14 build/inchiki --monitor 1024x768 --font fonts/IB16.ibf \
+        "tests/editcompose/$left.exe" </dev/null >"$tmp/events"
+    [[ ! -s $tmp/events ]]
+    "${run[@]}" --desktop "tests/editpaint/$left.exe" "tests/editpaint/$right.exe" \
+        </dev/null >"$tmp/screen"
+    [[ $(stat -c%s "$tmp/screen") == $((2*92174)) ]]
+    cmp -n 14 "$tmp/header" "$tmp/screen"
+    cmp -n 14 -i 0:92174 "$tmp/header" "$tmp/screen"
+    tail -c 92160 "$tmp/screen" | od -An -w3 -v -tu1 | awk -v left="$left" \
+        -f tests/editpaint/expected.awk "$tmp/map" -
+    echo "$left + $right EDIT font, wrap, hit tests, IME and 30720 control pixels passed"
+done

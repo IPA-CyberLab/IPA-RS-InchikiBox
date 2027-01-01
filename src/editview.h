@@ -26,10 +26,19 @@ static EditGlyph edit_glyph(const u16 *s, unsigned n, unsigned mask, int proport
     g.width = proportional ? edit_pitch(p) : little16(p + 4);
     return g;
 }
-static unsigned edit_width(const u16 *s, unsigned length, unsigned mask, unsigned stop) {
+// Use the same cell advance as PaintText for a selected HFONT. An EDIT
+// without an explicit font keeps the original proportional edit pitch.
+static EditGlyph edit_cell(const u16 *s, unsigned n, unsigned mask, unsigned cell) {
+    EditGlyph g = edit_glyph(s, n, mask, !cell);
+    if (cell)
+        g.width = font_advance((FontScale){.width = cell}, g.width);
+    return g;
+}
+static unsigned edit_width(unsigned cell, const u16 *s, unsigned length, unsigned mask,
+                           unsigned stop) {
     unsigned width = 0;
     for (unsigned i = 0; i < length && width < stop;) {
-        EditGlyph g = edit_glyph(s + i, length - i, mask, 1);
+        EditGlyph g = edit_cell(s + i, length - i, mask, cell);
         width += g.width;
         i += g.count;
     }
@@ -38,20 +47,14 @@ static unsigned edit_width(const u16 *s, unsigned length, unsigned mask, unsigne
 static unsigned edit_advance(const EditTabs *tabs, const u16 *s, unsigned n, unsigned x) {
     if (*s == 9)
         return edit_tab(tabs, x);
-    unsigned span = 0;
-    for (unsigned i = 0; i < n;) {
-        EditGlyph g = edit_glyph(s + i, n - i, 0, 1);
-        span += g.width;
-        i += g.count;
-    }
-    return span;
+    return edit_width(tabs->cell, s, n, 0, ~0u);
 }
 static int edit_start_x(GuestWindow *c, EditLine *e) {
     const EditVersion *v = edit_version(e);
     EditArea a = edit_single_area(c);
     if (e->origin || !(c->style & 3))
         return a.x;
-    unsigned width = edit_width(v->value, v->length, e->password, a.width);
+    unsigned width = edit_width(e->tabs.cell, v->value, v->length, e->password, a.width);
     if (width >= a.width)
         return a.x;
     return a.x + (a.width - width) / ((c->style & 1) ? 2 : 1);
@@ -67,7 +70,8 @@ static void edit_reveal(GuestWindow *c) {
         // requires at most one screen of font lookups.
         while (left) {
             unsigned before = edit_previous(v, left);
-            span += edit_width(v->value + before, left - before, e->password, c->box.w);
+            span +=
+                edit_width(e->tabs.cell, v->value + before, left - before, e->password, c->box.w);
             if (span > width)
                 break;
             left = before;
@@ -85,7 +89,7 @@ static unsigned edit_at_x(GuestWindow *c, int x) {
         return edit_previous(v, e->origin);
     for (unsigned i = e->origin; i < v->length;) {
         unsigned next = edit_next(v, i);
-        int width = edit_width(v->value + i, next - i, e->password, c->box.w);
+        int width = edit_width(e->tabs.cell, v->value + i, next - i, e->password, c->box.w);
         // With an odd advance the lower integer half is nearer the
         // current character. An exact tie goes to the next one.
         if (x < pos + (width + 1) / 2)
@@ -102,9 +106,9 @@ static EditPosition edit_position_in_line(GuestWindow *c, unsigned at) {
     const EditVersion *v = edit_version(e);
     int x = edit_start_x(c, e);
     if (at < e->origin)
-        x -= (int)edit_width(v->value + at, e->origin - at, e->password, ~0u);
+        x -= (int)edit_width(e->tabs.cell, v->value + at, e->origin - at, e->password, ~0u);
     else
-        x += (int)edit_width(v->value + e->origin, at - e->origin, e->password, ~0u);
+        x += (int)edit_width(e->tabs.cell, v->value + e->origin, at - e->origin, e->password, ~0u);
     return (EditPosition){x, edit_single_area(c).y};
 }
 static int edit_composing(GuestWindow *c) {
@@ -116,8 +120,8 @@ static int edit_composing(GuestWindow *c) {
 static int ime_overlay(const ImeState *ic) {
     return ic->form.style || ic->font.scale.height;
 }
-static int ime_height(const ImeState *ic) {
-    return ic->font.scale.height ? ic->font.scale.height : 16;
+static int ime_height(GuestWindow *c, const ImeState *ic) {
+    return ic->font.scale.height ? ic->font.scale.height : control_scale(c).height;
 }
 // Share measurement and masking with the draw. No cleartext from a
 // masked field may be copied into the render list, even when resized.
@@ -143,7 +147,7 @@ static unsigned edit_ime_width(GuestWindow *c, unsigned n) {
         return scaled_ime(c, ic, n, 0);
     EditLine *e = edit_line(c);
     return c->style & EMulti ? edit_advance(&e->tabs, ic->composition.text, n, 0)
-                             : edit_width(ic->composition.text, n, e->password, ~0u);
+                             : edit_width(e->tabs.cell, ic->composition.text, n, e->password, ~0u);
 }
 static EditPosition edit_ime_origin(GuestWindow *c) {
     const ImeState *ic = ime_for_window(c);
@@ -155,7 +159,7 @@ static EditPosition edit_ime_origin(GuestWindow *c) {
     int width = edit_ime_width(c, ic->composition.to[ic->composition.count]);
     int w = c->box.w, h = c->box.h;
     return (EditPosition){edit_clamp(f->x, 0, w > width ? w - width : 0),
-                          edit_clamp(f->y, 0, h > ime_height(ic) ? h - ime_height(ic) : 0)};
+                          edit_clamp(f->y, 0, h > ime_height(c, ic) ? h - ime_height(c, ic) : 0)};
 }
 static unsigned edit_ime_cursor(GuestWindow *c) {
     const ImeState *ic = ime_for_window(c);
@@ -187,9 +191,8 @@ static void sync_edit_caret(GuestWindow *c, int claim) {
             p = edit_ime_origin(c);
         p.x += edit_ime_width(c, edit_ime_cursor(c));
     }
-    QueueCaret next =
-        claim ? (QueueCaret){.hwnd = c->hwnd, .width = 1, .height = 16, .control = 1} : queue_caret;
-    int height = composing ? ime_height(ic) : 16;
+    QueueCaret next = claim ? (QueueCaret){.hwnd = c->hwnd, .width = 1, .control = 1} : queue_caret;
+    int height = composing ? ime_height(c, ic) : control_scale(c).height;
     if (!claim && next.x == p.x && next.y == p.y && next.height == height)
         return;
     next.height = height;
@@ -283,8 +286,8 @@ static int control_run(GuestWindow *c, const u16 *s, unsigned n, int x, int y, u
 }
 static int edit_run(GuestWindow *c, const u16 *s, unsigned n, int x, int y, unsigned color,
                     int selected) {
-    return control_text_run(c, s, n, x, y, color, selected, edit_line(c)->password, EditText,
-                            standard_scale);
+    return control_text_run(c, s, n, x, y, color, selected, edit_line(c)->password,
+                            edit_line(c)->tabs.cell ? PaintText : EditText, control_scale(c));
 }
 #include "editrowpaint.h"
 #include "editime.h"
@@ -314,7 +317,7 @@ static void paint_edit(GuestWindow *c) {
         int left = x;
         x = edit_run(c, ic->composition.text, ic->composition.to[ic->composition.count], x, y,
                      0x865415, 0);
-        control_fill(c, left, y + 16, x - left, 1, 0x865415);
+        control_fill(c, left, y + control_scale(c).height, x - left, 1, 0x865415);
         caret = x;
     } else {
         x = edit_run(c, v->value + first, last - first, x, y, selected ? 0xffffff : color,
@@ -328,7 +331,7 @@ static void paint_edit(GuestWindow *c) {
         int cx = queue_caret.control ? queue_caret.x : caret;
         int cy = queue_caret.control ? queue_caret.y : y;
         if (cx >= 0 && cx < (int)w && cy >= 0 && cy < (int)h)
-            control_fill(c, cx, cy, 1, 16, 0x802400);
+            control_fill(c, cx, cy, 1, control_scale(c).height, 0x802400);
     }
     paint_edit_ime(c);
     if (c->style & StyleBorder)

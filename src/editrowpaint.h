@@ -2,12 +2,13 @@
 // before constructing a broker message, even on a very long logical line.
 static int edit_row_run(GuestWindow *c, const u16 *s, unsigned n, EditArea a, int origin, int x,
                         int y, u32 color, int selected) {
+    const EditTabs *tabs = &edit_line(c)->tabs;
     unsigned start = 0;
     int run = x;
     for (unsigned i = 0; i < n;) {
-        EditGlyph g = edit_glyph(s + i, n - i, 0, 1);
+        EditGlyph g = edit_cell(s + i, n - i, 0, tabs->cell);
         int tab = s[i] == 9;
-        int step = tab ? (int)edit_tab(&edit_line(c)->tabs, x - origin) : (int)g.width;
+        int step = tab ? (int)edit_tab(tabs, x - origin) : (int)g.width;
         int visible = x >= a.x && x + step <= a.right;
         if (tab || !visible) {
             if (start < i)
@@ -15,7 +16,7 @@ static int edit_row_run(GuestWindow *c, const u16 *s, unsigned n, EditArea a, in
             if (x + step > a.right)
                 return a.right + 1;
             if (tab && selected && visible)
-                control_fill(c, x, y, step, 16, 0x854313);
+                control_fill(c, x, y, step, control_scale(c).height, 0x854313);
             start = i + g.count;
             run = x + step;
         }
@@ -34,13 +35,14 @@ static void paint_edit_rows(GuestWindow *c, u32 color, int focus) {
     const EditRows *map = edit_map(c, a);
     unsigned cursor = edit_row_number(map, e->caret);
     int show = focus || (c->style & EKeepSelection);
+    int height = control_scale(c).height;
     int composing = edit_composing(c) && !ime_overlay(ic);
     for (unsigned k = e->top; k < map->count && k < e->top + a.lines; k++) {
         EditRow row = map->rows[k];
         unsigned first = edit_clamp(e->first, row.first, row.end);
         unsigned last = edit_clamp(e->last, row.first, row.end);
         int origin = a.x + edit_alignment(c, a, row) - (int)e->hscroll;
-        int y = a.y + 16 * (int)(k - e->top);
+        int y = a.y + height * (int)(k - e->top);
         int x = edit_row_run(c, v->value + row.first, first - row.first, a, origin, origin, y,
                              color, 0);
         int caret = x;
@@ -52,7 +54,7 @@ static void paint_edit_rows(GuestWindow *c, u32 color, int focus) {
                 int left = edit_clamp(start, a.x, a.right);
                 int right = edit_clamp(x, a.x, a.right);
                 if (left < right)
-                    control_fill(c, left, y + 15, right - left, 1, 0x865415);
+                    control_fill(c, left, y + height - 1, right - left, 1, 0x865415);
                 caret = x;
             }
         } else {
@@ -65,7 +67,7 @@ static void paint_edit_rows(GuestWindow *c, u32 color, int focus) {
             int cx = queue_caret.control ? queue_caret.x : caret;
             if ((queue_caret.control ? queue_caret.y == y : k == cursor) && cx >= a.x &&
                 cx < a.right)
-                control_fill(c, cx, y, 1, 16, 0x802400);
+                control_fill(c, cx, y, 1, height, 0x802400);
         }
     }
 }

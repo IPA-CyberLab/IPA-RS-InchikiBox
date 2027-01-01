@@ -26,9 +26,10 @@ static EditArea edit_area(GuestWindow *c) {
     int y = edit_clamp((long)e->area[1] + inset, 0, h);
     int right = edit_clamp(limit - inset - e->right, x, w);
     int bottom = edit_clamp((e->custom ? (long)e->area[3] : h) - inset, y, h);
-    unsigned lines = (bottom - y) / 16;
+    int height = control_scale(c).height;
+    unsigned lines = (bottom - y) / height;
     if (lines)
-        bottom = y + lines * 16;
+        bottom = y + lines * height;
     return (EditArea){x, y, right, bottom, right - x, bottom - y, lines ? lines : 1};
 }
 // Try the complete replacement before modifying history. A line break
@@ -106,7 +107,7 @@ static unsigned edit_hit(GuestWindow *c, int x, int y, unsigned *number) {
     EditLine *e = edit_line(c);
     EditArea a = edit_area(c);
     const EditRows *map = edit_map(c, a);
-    int dy = y <= a.y ? -1 : (y - a.y) / 16;
+    int dy = y <= a.y ? -1 : (y - a.y) / control_scale(c).height;
     unsigned k = edit_clamp((long)e->top + dy, 0, map->count - 1);
     if (number)
         *number = k;
@@ -163,7 +164,8 @@ static int edit_scroll_lines(GuestWindow *c, int dx, long dy) {
             if (w > widest)
                 widest = w;
         }
-        e->hscroll = edit_clamp((long)left + 8l * dx, 0, widest);
+        long step = e->tabs.cell ? (e->tabs.cell + 1) / 2 : 8;
+        e->hscroll = edit_clamp((long)left + step * dx, 0, widest);
     }
     if (e->top != top || e->hscroll != left)
         change_control(c);
@@ -174,7 +176,7 @@ static int edit_tab_stops(EditLine *e, u32 count, u64 ptr) {
         return error(87);
     // Validate all entries first. Keep the old settings on failure and
     // do not retain the application-owned pointer.
-    EditTabs t = {.count = count};
+    EditTabs t = {.count = count, .cell = e->tabs.cell};
     for (unsigned i = 0; i < count; i++) {
         u32 unit = load(ptr + 4 * i, 4);
         if (!unit || unit > 16383)
@@ -196,7 +198,7 @@ static EditPosition edit_position_in_rows(GuestWindow *c, EditArea a, const Edit
     unsigned k = edit_row_number(map, at);
     EditRow row = map->rows[k];
     int x = a.x + edit_alignment(c, a, row) + (int)edit_distance(e, row, at) - (int)e->hscroll;
-    return (EditPosition){x, a.y + ((int)k - (int)e->top) * 16};
+    return (EditPosition){x, a.y + ((int)k - (int)e->top) * control_scale(c).height};
 }
 static u64 edit_multi(GuestWindow *c, u32 m, u32 w, u64 l) {
     EditLine *e = edit_line(c);
