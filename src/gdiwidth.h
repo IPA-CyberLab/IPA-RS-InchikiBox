@@ -62,14 +62,15 @@ static void bitmap_abc(FontScale scale, const u8 *entry, unsigned advance, u8 *v
 static u64 bitmap_widths(FontScale scale, const u64 *a, unsigned id) {
     int wide = id == ApiGetCharWidthW || id == ApiGetCharWidth32W || id == ApiGetCharWidthFloatW ||
                id == ApiGetCharABCWidthsFloatW || id == ApiGetCharABCWidthsW;
-    int abc = id == ApiGetCharABCWidthsFloatW || id == ApiGetCharABCWidthsFloatA;
-    int fractional = abc || id == ApiGetCharWidthFloatW || id == ApiGetCharWidthFloatA;
+    int floating_abc = id == ApiGetCharABCWidthsFloatW || id == ApiGetCharABCWidthsFloatA;
+    int abc = floating_abc || id == ApiGetCharABCWidthsA || id == ApiGetCharABCWidthsW;
+    int fractional = floating_abc || id == ApiGetCharWidthFloatW || id == ApiGetCharWidthFloatA;
     u32 first = a[1], last = a[2];
     if (!a[3] || first > last || last > 65535)
         return error(87);
-    // The integer ABC interfaces require a TrueType face.
-    if (!font_data || last - first >= TextUnits || id == ApiGetCharABCWidthsA ||
-        id == ApiGetCharABCWidthsW)
+    // Stock raster faces can return integer ABC values on the reference
+    // system. IB16 bearings are integral without rounding or hinting.
+    if (!font_data || last - first >= TextUnits)
         return error(50);
     // Convert the entire range before touching caller memory. A missing
     // character takes the width of tmDefaultChar in this bitmap font.

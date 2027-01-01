@@ -1775,3 +1775,7 @@ copyjournal と copyreview は自作の C、宣言、DEF とそれぞれの試�
 ### ファイル作成と移動（2027-01-01）
 
 [filehandoff](../tests/filehandoff) と [createedge](../tests/createedge) は自作 MIT。既存 Ubuntu LLVM 18.1.3 で各設定を ISA ごとに 1 回ビルド。KERNEL32 の実インポート 17 件と 8 件を両 ISA で自作 DEF と照合。CRT、追加依存、第三者バイナリなし。Windows 側で動かすのは専用の一時ディレクトリ内で通常の作成と移動を行う filehandoff のみ。
+
+### 整数 ABC 幅の比較（2027-01-01）
+
+[fontabc](../tests/fontabc) の検査内容を改訂し、[fontabcstock](../tests/fontabcstock) を新設。自作 MIT。既存の Ubuntu LLVM 18.1.3 で各版を各 ISA につき 1 回だけ生成し、両試験とも GDI32 と KERNEL32 計 13 インポートを実際の PE と自作 DEF で照合した。比較用の [fontabcinit](../tests/fontabcinit) の PE と自作 IB16 データは変更なし。CRT、第三者書体、新規依存なし。

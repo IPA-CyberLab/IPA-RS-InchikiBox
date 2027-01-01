@@ -4,13 +4,13 @@ export LC_ALL=C
 tools/preflight build/inchiki
 tmp=$(mktemp -d build/font-check.XXXXXXXX)
 trap 'rm -rf -- "$tmp"' EXIT
-for p in fonts tests/text{origin,place,edge,space,gap,run} tests/font{api,abc,abcinit,map,paint,window,fit,fitjp,width,face}; do
+for p in fonts tests/text{origin,place,edge,space,gap,run} tests/font{api,abc,abcinit,abcstock,map,paint,window,fit,fitjp,width,face}; do
     (cd "$p" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 od -An -v -tu1 fonts/IB16.ibf | awk -f tests/fontpaint/expected.awk >"$tmp/want"
 [[ $(stat -c%s "$tmp/want") == 27648 ]]
 od -An -v -tu1 fonts/IB16.ibf | awk -f tests/fontabc/expected.awk >"$tmp/abc"
-[[ $(wc -l <"$tmp/abc") == 588 ]]
+[[ $(wc -l <"$tmp/abc") == 1176 ]]
 head -c 15360 "$tmp/want" >"$tmp/prefix"
 for guest in x86_64 aarch64; do
     run=(timeout 15 build/inchiki --font fonts/IB16.ibf)
@@ -30,10 +30,12 @@ for guest in x86_64 aarch64; do
         cmp - <(printf %s "$(cat tests/fontface/server.txt)")
     "${run[@]}" "tests/fontabcinit/$guest.exe" </dev/null |
         cmp - <(printf %s "$(cat tests/fontabcinit/runtime.txt)")
+    "${run[@]}" "tests/fontabcstock/$guest.exe" </dev/null |
+        cmp - <(printf %s "$(cat tests/fontabcstock/runtime.txt)")
     "${run[@]}" "tests/fontabc/$guest.exe" </dev/null >"$tmp/fields"
-    [[ $(stat -c%s "$tmp/fields") == 7056 ]]
+    [[ $(stat -c%s "$tmp/fields") == 14112 ]]
     od -An -v -w12 -tu4 "$tmp/fields" | awk '{$1=$1;print}' | cmp - "$tmp/abc"
-    echo "$guest checked 588 ABCFLOAT records against IB16"
+    echo "$guest checked 588 ABC and 588 ABCFLOAT records against IB16"
     "${run[@]}" "tests/fontwidth/$guest.exe" </dev/null >"$tmp/width"
     [[ ! -s $tmp/width ]]
     # The supplementary character occupies two UTF-16 units. Its box

@@ -5839,3 +5839,8 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - Linux x86-64 の 9b611866 で [filehandoff](../tests/filehandoff)、[createedge](../tests/createedge) の両 ISA はいずれも未対応インポート CreateFile2 で終了 255。変更後 `tools/host x86_64 && tests/file-hints`。前者は削除共有なしで 32、許可時は移動後も同じ ID・内容、既存の移動先の置換、継承、読み取り専用と隠し・システム属性、子ファイルを持つフォルダーの移動など 32 項目が両 PE で一致。後者は未対応の指定による作成・移動の副作用がないことを確認。物理 ARM64、対象 Windows との比較は未検証。
 - contents、watch、volumeimage、objects、handletable、systems、boundary と copy-progress、copy-volumes、file-identity、file-generations、file-ranges、file-positions、watch-pairs、reals が通過。ARM64 Linux 用のクロスビルドと ELF 監査を実施。
 - `tests/service-query && tests/system-services` で自作の MSI クライアントとサービスの 4 組が配置、別 ISA での再読込、ロールバック、スコープの試験を通過。新規セッションで Tailscale は x64、ARM64 からの照会がともに `open-error 1060`。製品の再導入は行っていない。
+
+### IB16 の整数幅（2027-01-01）
+
+- Linux x86-64、a73c1c56 で [fontabcstock](../tests/fontabcstock) は 7 個の標準フォントすべてで整数 ABC の A/W がエラー 50。整数と単精度を合わせた [fontabc](../tests/fontabc) 新版は両 PE が終了 8。変更後 `tools/host x86_64 && tests/font-check` で同一 PE が終了 0。標準フォント 7 種類×95 文字で A/W の一致と 3 要素の合計を検査。IB16 の 6 条件では整数 588 件、単精度 588 件、各 ISA 14,112 バイトを [独立した画素走査](../tests/fontabc/expected.awk) と照合した。既存の 6 画面も各 30,720 画素一致。systems、boundary とファイル、サービスの回帰試験が通過。ARM64 Linux はクロスビルドと監査まで。対象の日本語版 Windows と物理 ARM64 での検証は残る。
+- 補助 Windows Server 2025 の [0a0258e1](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53138604848/job/164551050526) では exerrors のファイル末尾が 2 回とも即時に返り完了通知を検証できず失敗。[ef054e95](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53138920471/job/164551993672) では同じ SHA-256 の PE で完了経路が一致した。後者の copybrief は 80 項目中 29・30（開始時 STOP で残った長さと内容）、53・54（取消変数を事前設定した場合の通知）に差がある。

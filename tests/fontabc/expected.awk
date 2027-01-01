@@ -1,7 +1,7 @@
 # Independent scan of each IBF1 glyph. Map every destination pixel to
 # its nearest source column and find the horizontal extent of the ink.
 function ieee(n,   power,exp2) {
-    if (!n) return 0
+    if (integer || !n) return n
     power=1; exp2=127
     while (2*power<=n) {power*=2;exp2++}
     return (exp2+(n-power)/power)*8388608
@@ -25,7 +25,11 @@ function measure(c,w,h,bold,italic,   advance,x,y,sx,sy,left,end,ink) {
     if(!end)left=0
     printf "%.0f %.0f %.0f\n",ieee(left),ieee(end-left),ieee(advance-end)
 }
-function group(w,h,bold,italic,   c) {
+function group(w,h,bold,italic) {
+    integer=0; run(w,h,bold,italic)
+    integer=1; run(w,h,bold,italic)
+}
+function run(w,h,bold,italic,   c) {
     for(c=32;c<=126;c++)measure(c,w,h,bold,italic)
     measure(26085,w,h,bold,italic)
     measure(26412,w,h,bold,italic)
