@@ -8,3 +8,4 @@ CreateFileW
 GetFileSizeEx
 GetLastError
 CloseHandle
+SetFilePointerEx

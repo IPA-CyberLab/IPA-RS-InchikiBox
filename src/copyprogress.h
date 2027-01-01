@@ -41,6 +41,25 @@ static __attribute__((noinline)) int copy_step(CopyView *v, u32 action) {
     }
     return 1;
 }
+// Keep the IPC credit, revision and range checks at each inline page.
+// Group the completed pages into a bounded user-visible notification.
+enum { CopyQuantum = 64 * 1024 };
+static unsigned copy_span(const CopyView *v) {
+    u32 remaining = v->total - v->done;
+    return remaining < CopyQuantum ? remaining : CopyQuantum;
+}
+static int copy_chunk(CopyView *v) {
+    u32 end = v->done + copy_span(v);
+    while (v->done < end)
+        if (!copy_step(v, CopyNext))
+            return 0;
+    return 1;
+}
+// Windows leaves a partial stream on STOP, but removes a nonempty
+// destination when the final chunk itself is rejected.
+static unsigned copy_termination(const CopyView *v, u32 action, int completed_chunk) {
+    return action == 2 && !(completed_chunk && v->done == v->total) ? CopyStop : CopyCancel;
+}
 static u64 copy_with_progress(const u64 *a, int wide) {
     if ((u32)a[5] & ~1u)
         return error(50);
@@ -69,13 +88,13 @@ static u64 copy_with_progress(const u64 *a, int wide) {
             return error(87);
         }
         if (action == 1 || action == 2 || cancelled || (cancel && load(cancel, 4))) {
-            if (!copy_step(&v, action == 2 ? CopyStop : CopyCancel))
+            if (!copy_step(&v, copy_termination(&v, action, v.done != 0)))
                 return 0;
             return error(1235);
         }
         if (v.done == v.total)
             return copy_step(&v, CopyFinish);
-        if (!copy_step(&v, CopyNext))
+        if (!copy_chunk(&v))
             return 0;
     }
 }
@@ -174,7 +193,7 @@ static u32 copy_file2(const u64 *a) {
         if (action) {
             if ((action == 1 || action == 2) && phase != StreamEnd)
                 copy_notify(&n, &v, StreamEnd);
-            if (!copy_step(&v, action == 2 ? CopyStop : CopyCancel))
+            if (!copy_step(&v, copy_termination(&v, action, phase == ChunkEnd)))
                 return notify_failure(&n, &v);
             // No restart journal. PAUSE must not imply a resumable copy.
             return action == 4 ? 0x80070032u : action > 4 ? 0x80070057u : 0x800704d3u;
@@ -182,16 +201,14 @@ static u32 copy_file2(const u64 *a) {
         if (phase == StreamEnd)
             return copy_step(&v, CopyFinish) ? 0 : notify_failure(&n, &v);
         if (phase == ChunkBegin) {
-            if (!copy_step(&v, CopyNext))
+            if (!copy_chunk(&v))
                 return notify_failure(&n, &v);
             phase = ChunkEnd;
             continue;
         }
         if (phase == ChunkEnd)
             n.chunk++;
-        n.size = v.total - v.done;
-        if (n.size > FileBytes)
-            n.size = FileBytes;
+        n.size = copy_span(&v);
         phase = n.size ? ChunkBegin : StreamEnd;
     }
 }

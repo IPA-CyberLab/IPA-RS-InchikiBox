@@ -5883,3 +5883,10 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - [a56e5769、補助 Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53142353808/job/164562753807) の copyphases は既存拒否と読み取り専用でストリーム番号 1、ストリーム長とファイル長は 9 を返した。手元の Linux x86-64 で `tools/host x86_64 && tests/copy-progress` を実行。44 項目の差は両 PE とも 6 件から 0 件に減った。Windows との SHA-256 照合は x64 列。対象の日本語版と物理 ARM64 は未検証。
 - 追加した copyphaseedge は空、1、17、1021 バイト、コピー元の共有拒否と既存のコピー先が重なる場合の計 40 項目を両 PE で照合。従来は 5 条件とも既存名エラーで長さは 0。変更後は先頭 4 条件の長さとストリーム番号が一致し、最後は共有違反で番号・長さとも 0。すべてコピー先の元の 2 バイトが変化しないことを確認。こちらの Windows 比較は未検証。
 - contents で拒否時のハンドルと長さを検査。ファイルとサービスの回帰試験、Linux 両 ISA 向けのビルドと監査が通過。コピー開始時に観測される長さ、停止時の後処理、進行通知の回数の差は別途扱う。
+
+### コピーの先行確保、停止と読戻し（2027-01-01）
+
+- [a56e5769、補助 Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53142353808/job/164562753807) の copybrief 80、copyevents 100、copystart 72、copyphases 44 項目を照合。Linux x86-64 の両 PE で計 296 項目が一致。比較用 PE の SHA-256 の一致は x64 列。copyflow は IPC 上限で停止する従来の試験を維持した。追加の copystride は 0〜400,001 バイト、2 API、72 項目が両 PE で一致。こちらの Windows 比較は未検証。
+- `tools/host x86_64 && tests/copy-progress && tests/copy-volumes`。4 保存領域を同時に作成。131,073 バイトのストリームで通常、取消、64 KiB 転送後の停止、進行通知内での再入を検査。停止と完了で先頭 8,193 バイトの未知入力、境界の直前と直後、末尾の印を確認。読み取り専用で両 ISA から再度開き、別のスコープを拒否し、原本のハッシュが不変であることを確認した。
+- contents で同じ長さの既存ファイルを置換した場合にも過去のバイトが残らないこと、コピー中に書き換えられた場合の停止、空ファイルと容量不足を検査。ファイル・サービス・インストールの回帰試験と Linux 両 ISA のビルド・監査が通過。日本語版 Windows 11 26H2 と物理 ARM64 は未検証。
+- [178af750 の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53136050189/job/164543014654)（英語版 25H2）で msielevated の 12 項目も補助 x64 と一致。fpstack は 42 項目、[63a8be8f の fpimage](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53135301041/job/164540716552) は 12 項目が同一 PE の実行結果と一致した。

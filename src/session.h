@@ -681,7 +681,8 @@ static void release_all(unsigned owner) {
     for (unsigned i = 0; i < opens[owner]; i++)
         release(&handles[owner][i]);
 }
-static u32 open_disk(Handle *o, Name *name, Message *msg, FileCursor *cursor, unsigned initial) {
+static u32 open_disk(Handle *o, Name *name, Message *msg, FileCursor *cursor, unsigned initial,
+                     unsigned zeros) {
     // Only data read/write and DELETE participate in file sharing.
     u32 rights = (msg->a & 3) | ((msg->a & 0x10000) ? 4 : 0), share = msg->b, mode = msg->c & 7;
     unsigned required = msg->c & RequireDirectory;
@@ -742,11 +743,15 @@ static u32 open_disk(Handle *o, Name *name, Message *msg, FileCursor *cursor, un
             if (other->file == f && ((rights & ~other->share) || (other->rights & ~share)))
                 return 32;
         }
-    // The complete payload is already in the broker-owned message.
+    // Only a broker-owned progress copy supplies a zero-filled extent.
+    // The inline payload and the new file position stay independent of it.
+    if (zeros && (initial || mode != 2))
+        return 87;
+    unsigned size = initial ? initial : zeros;
     // Check the volume budget before issuing an identity or truncating.
-    if (initial) {
+    if (size) {
         unsigned committed = committed_except(exists ? f : 0);
-        if (committed > volume_capacity || initial > volume_capacity - committed)
+        if (committed > volume_capacity || size > volume_capacity - committed)
             return 112;
     }
     if (!exists) {
@@ -775,17 +780,21 @@ static u32 open_disk(Handle *o, Name *name, Message *msg, FileCursor *cursor, un
         if (mapped_file(f, 0))
             return 1224;
         unsigned previous = f->length;
-        if (!resize_contents(f, initial))
+        if (!resize_contents(f, size))
             return 112;
         f->reservation = f->growth = 0;
+        // resize_contents clears the extension. A replacement must
+        // also clear every byte retained from the previous file.
+        if (zeros && previous)
+            memset(f->bytes, 0, previous < zeros ? previous : zeros);
         if (initial) {
             memcpy(f->bytes, msg->data + msg->n - initial, initial);
             f->accessed = disk_now;
         }
         f->written = f->changed = disk_now;
-        if (previous || initial) {
+        if (previous || size) {
             f->revision++;
-            watch_modified(f, WatchWrite | (previous != initial ? WatchSize : 0) |
+            watch_modified(f, WatchWrite | (previous != size ? WatchSize : 0) |
                                   (initial ? WatchAccess : 0));
         }
         state_dirty = 1;
@@ -867,7 +876,7 @@ static void object_open(unsigned owner, Message *msg) {
             FileCursor *cursor = free_cursor();
             err = cursor ? relative_file(owner, &name, backing) : 4;
             if (!err)
-                err = open_disk(o, &name, msg, cursor, initial);
+                err = open_disk(o, &name, msg, cursor, initial, 0);
         } else if (msg->op == CreateSection || msg->op == FindSection)
             err = open_section(owner, o, &name, msg, backing);
         else if (find_section(&name))

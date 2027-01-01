@@ -4982,3 +4982,10 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 [COPYFILE2_MESSAGE の Error 共用体](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-copyfile2_message)（2021-04-02）と [COPYFILE2_COPY_PHASE](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ne-winbase-copyfile2_copy_phase) の準備・読取段階を参照。複数の失敗条件がある場合に備え、仲介側ではコピー元ファイルのアクセス権、共有、ロック範囲を先に検査する。コピー元のオープン拒否では長さもハンドルも渡さない。
 
 コピー元を開けた後、コピー先の準備に失敗した場合は仮のハンドルを閉じ、ストリーム番号 1 とコピー元の長さを返す。長さ 0 のストリームも区別する。コピー先の変更や進行中ハンドルの発行は行わない。単一の通常データストリームが対象。代替データストリームは未対応。
+
+### コピー開始時のファイル長と停止時のデータ（2027-01-01）
+
+[LPPROGRESS_ROUTINE](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nc-winbase-lpprogress_routine)（2024-02-22）、[PCOPYFILE2_PROGRESS_ROUTINE](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nc-winbase-pcopyfile2_progress_routine)（2021-10-13）を参照。部分コピーを残す STOP と取り消す CANCEL を区別。開始時点での長さ、ゼロ埋め、最後の転送済みチャンクを拒否した後にファイルが消える挙動は補助 Windows の 4,111・8,193 バイトでの観測に基づく。再開情報を使う PAUSE は未対応。
+
+- ボリューム容量、権限、共有を確認した後、最初の通知までにコピー先を最終長にする。置換前に存在した範囲も含めて初期化し、書き込み位置は先頭のままにする。進行中は同じ長さでも更新番号を検査する。
+- 転送通知は 64 KiB を単位とした。この値は本実装の選択。4 KiB ごとの仲介要求、ハンドル・ロック・残量の検査、IPC 上限は維持する。転送途中の停止時は書き込み済みの先頭部分と未転送部分のゼロを保存する。より大きいファイルに対する Windows の通知単位は [copystride](../tests/copystride) で別に観測する。

@@ -1807,3 +1807,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### コピーの失敗と長さの照合（2027-01-01）
 
 [copyphaseedge](../tests/copyphaseedge) は独自 MIT 試験。既存 Ubuntu LLVM 18.1.3、CRT 不使用、各 ISA の PE を 1 回ずつ生成。KERNEL32 の 8 インポートを両 PE と自作 DEF で照合。補助 Windows の一時フォルダーでは自作のデータだけを作成・照合・削除する。copyphases の PE は変更なし。新規依存なし。
+
+### 長いコピーと通知間隔（2027-01-01）
+
+[copyjournal](../tests/copyjournal) と [copyreview](../tests/copyreview) は複数の通知単位をまたぐデータに拡張し、[copystride](../tests/copystride) を追加。各自作 MIT ソースを既存 Ubuntu LLVM 18.1.3 で各 ISA 1 回生成。CRT 不使用。KERNEL32 のインポートを両 PE と自作 DEF で照合（順に 13、9、12 件）。既存の Windows 比較用 copybrief、copyevents、copystart はデータ記録のみ更新。新規依存なし。

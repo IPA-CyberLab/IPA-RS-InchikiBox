@@ -12,3 +12,4 @@ CopyFileExA
 CopyFileExW
 GetFileInformationByHandle
 SetFileTime
+SetFilePointerEx

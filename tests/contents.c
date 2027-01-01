@@ -207,22 +207,28 @@ static void progress_suite(void) {
     release(writer);
     Message start = start_copy_test(0, 0);
     CHECK(start.value && start.c == 2 * FileBytes + 1 && file_count == 2);
-    CHECK(send_copy_test(1, &start, CopyNext).error == 6 && !files[1].length);
-    CHECK(start_copy_test(1, 1).error == 32 && !files[1].length);
+    CHECK(files[1].length == start.c && !lookup(0, start.b)->cursor->offset);
+    CHECK(send_copy_test(1, &start, CopyNext).error == 6 && files[1].length == start.c);
+    CHECK(start_copy_test(1, 1).error == 32 && files[1].length == start.c);
+    for (unsigned i = 0; i < start.c; ++i)
+        CHECK(!files[1].bytes[i]);
     CHECK(send_copy_test(0, &start, CopyNext).c == FileBytes);
     CHECK(send_copy_test(0, &start, CopyStop).value);
-    CHECK(files[1].length == FileBytes && !disk_open(&files[0]) && !disk_open(&files[1]));
+    CHECK(files[1].length == start.c && !disk_open(&files[0]) && !disk_open(&files[1]));
     for (unsigned i = 0; i < FileBytes; i++)
         CHECK(files[0].bytes[i] == files[1].bytes[i]);
+    CHECK(volume_used == 2 * start.c);
+    for (unsigned i = FileBytes; i < start.c; ++i)
+        CHECK(!files[1].bytes[i]);
     CHECK(send_copy_test(0, &start, CopyCancel).error == 6 && file_count == 2);
     u64 id = files[1].identity;
     Message cancelled = {.op = StartCopyDisk, .a = 2, .b = 2, .data = {'s', 0, 'd', 0}, .n = 4};
     object_request(0, &cancelled);
     CHECK(cancelled.error == 1235 && cancelled.c == 2 && files[1].identity == id &&
-          files[1].length == FileBytes && !disk_open(files + 1));
+          files[1].length == start.c && !disk_open(files + 1));
     denied = start_copy_test(0, 0);
     CHECK(denied.error == 80 && denied.c == 2 && denied.a == 2 * FileBytes + 1 && !denied.b);
-    CHECK(!disk_open(files) && files[1].identity == id && files[1].length == FileBytes);
+    CHECK(!disk_open(files) && files[1].identity == id && files[1].length == start.c);
     // Source sharing wins even if the target already exists. No unissued
     // slot, handle tag or source length may escape the denied open.
     Message hold = {.op = OpenDisk, .a = 1, .b = 0, .c = 3, .n = 2, .data = {'s'}};
@@ -233,13 +239,15 @@ static void progress_suite(void) {
     CHECK(denied.error == 32 && denied.c == 1 && !denied.a && !denied.b && opens[0] == before);
     release(lookup(1, hold.value));
     start = start_copy_test(0, 1);
-    CHECK(start.value && !files[1].length && files[1].identity == id);
+    CHECK(start.value && files[1].length == start.c && files[1].identity == id);
+    for (unsigned i = 0; i < start.c; ++i)
+        CHECK(!files[1].bytes[i]);
     CHECK(send_copy_test(0, &start, CopyNext).c == FileBytes);
     CHECK(send_copy_test(0, &start, CopyCancel).value && file_count == 1 &&
           volume_used == 2 * FileBytes + 1);
     start = start_copy_test(0, 0);
     CHECK(start.value && send_copy_test(0, &start, CopyFinish).error == 87);
-    CHECK(!files[1].length && !disk_open(&files[0]) && !disk_open(&files[1]));
+    CHECK(files[1].length == start.c && !disk_open(&files[0]) && !disk_open(&files[1]));
     start = start_copy_test(1, 1);
     CHECK(start.value);
     release(lookup(1, start.a));
@@ -249,7 +257,7 @@ static void progress_suite(void) {
     Message change = {.op = WriteDisk, .value = start.b, .n = 1, .data = {0x31}};
     object_request(0, &change);
     CHECK(change.value && send_copy_test(0, &start, CopyNext).error == 32);
-    CHECK(files[1].length == FileBytes + 1 && files[1].bytes[FileBytes] == 0x31);
+    CHECK(files[1].length == start.c && files[1].bytes[FileBytes] == 0x31);
     start = start_copy_test(0, 1);
     CHECK(start.value);
     CHECK(send_copy_test(0, &start, CopyNext).c == FileBytes);

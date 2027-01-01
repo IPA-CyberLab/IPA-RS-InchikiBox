@@ -11,14 +11,14 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 verify() {
     local n=$1 writer=$2 reader=$3 volume=$work/$1.vol data=$work/$1
-    local -a run=(timeout 15 build/inchiki --state-scope "office/$n")
+    local -a run=(timeout 15 build/inchiki --volume-kib 1024 --state-scope "office/$n")
     local rc=0
     dd if=/dev/urandom bs=8193 count=1 iflag=fullblock status=none >"$data.in"
     "${run[@]}" --create-state "$volume"
     "${run[@]}" --state "$volume" "tests/copyjournal/$writer.exe" <"$data.in" >"$data.out"
     [[ ! -s $data.out ]]
     sha256sum "$volume" >"$data.sum"
-    timeout 15 build/inchiki --state-scope "office/$(((n + 1) % 4))" --inspect-state "$volume" \
+    timeout 15 build/inchiki --volume-kib 1024 --state-scope "office/$(((n + 1) % 4))" --inspect-state "$volume" \
         "tests/copyreview/$reader.exe" </dev/null >"$data.out" 2>"$data.err" || rc=$?
     [[ $rc == 255 && ! -s $data.out ]]
     grep -q 'state scope mismatch' "$data.err"
@@ -39,4 +39,4 @@ done
 failed=0
 for child in "${pids[@]}"; do wait "$child" || failed=1; done
 [[ $failed == 0 ]]
-echo 'Four independent volumes, nested copies, prefix recovery and read-only reopens passed'
+echo 'Four independent volumes, nested copies, 64 KiB prefix and zero tail at read-only reopen passed'

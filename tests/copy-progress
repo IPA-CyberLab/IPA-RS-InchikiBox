@@ -5,7 +5,7 @@ source tools/workspace-env
 tools/preflight build/inchiki
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-for suite in copybrief copyflow copyevents copyphases copyphaseedge copystart; do
+for suite in copystride copybrief copyflow copyevents copyphases copyphaseedge copystart; do
     (cd "tests/$suite" && sha256sum --strict -c --quiet SHA256SUMS)
 done
 for guest in x86_64 aarch64; do
@@ -13,6 +13,8 @@ for guest in x86_64 aarch64; do
         timeout 15 build/inchiki "tests/$suite/$guest.exe" </dev/null >"$tmp/record"
         cmp "$tmp/record" <(printf %s "$(cat "tests/$suite/runtime.txt")")
     done
+    timeout 15 build/inchiki --volume-kib 1024 "tests/copystride/$guest.exe" </dev/null >"$tmp/record"
+    cmp "$tmp/record" <(printf %s "$(cat tests/copystride/runtime.txt)")
     rc=0
     timeout 15 build/inchiki "tests/copyflow/$guest.exe" </dev/null >"$tmp/record" 2>"$tmp/err" || rc=$?
     [[ $rc == 255 && ! -s $tmp/record ]]

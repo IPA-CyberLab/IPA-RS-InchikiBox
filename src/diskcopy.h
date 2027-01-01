@@ -64,7 +64,7 @@ static u32 start_disk_copy(unsigned owner, Message *m) {
     m->a = FileRead;
     m->b = 1;
     m->c = 3;
-    u32 status = open_disk(input, &from, m, cursor, 0);
+    u32 status = open_disk(input, &from, m, cursor, 0, 0);
     if (status) {
         m->c = 1;
         return status;
@@ -82,7 +82,7 @@ static u32 start_disk_copy(unsigned owner, Message *m) {
         m->a = FileWrite | ReadMetadata;
         m->b = 0;
         m->c = 2;
-        status = open_disk(output, &to, m, cursor, 0);
+        status = open_disk(output, &to, m, cursor, 0, src->length);
     }
     if (status) {
         // Only after opening the source and checking its byte range may
@@ -120,7 +120,7 @@ static u32 step_disk_copy(unsigned owner, Message *m) {
         status = 6;
     else if (src->pending || dst->pending || src->revision != job->read_revision ||
              dst->revision != job->write_revision || src->length != job->total ||
-             dst->length != job->done)
+             dst->length != job->total)
         status = 32;
     else if (action == CopyNext) {
         unsigned size = job->total - job->done;
@@ -131,17 +131,15 @@ static u32 step_disk_copy(unsigned owner, Message *m) {
         else if (used_ranges && (!range_permits(owner, input, job->done, size, 0) ||
                                  !range_permits(owner, output, job->done, size, 1)))
             status = 33;
-        else if (!resize_contents(dst, job->done + size))
-            status = 112;
         else {
-            // Resizing can move both byte arrays.
+            // Both handles were resolved again after the callback.
             memcpy(dst->bytes + job->done, src->bytes + job->done, size);
             job->done += size;
             job->write_revision = ++dst->revision;
             dst->written = dst->changed = disk_now;
             input->cursor->offset = output->cursor->offset = job->done;
             state_dirty = 1;
-            watch_modified(dst, WatchSize | WatchWrite);
+            watch_modified(dst, WatchWrite);
             m->c = job->done;
             return 0;
         }
@@ -161,7 +159,7 @@ static u32 step_disk_copy(unsigned owner, Message *m) {
         }
     } else if (action == CopyCancel)
         unlink_entry(dst);
-    // STOP keeps the data already committed, CANCEL removes the file.
+    // STOP retains the copied prefix and zero tail, CANCEL removes the file.
     if (input)
         release(input);
     if (output)

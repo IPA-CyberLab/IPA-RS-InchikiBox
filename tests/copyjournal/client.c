@@ -1,7 +1,7 @@
 // A fresh process records a full copy, a nested copy and a partial copy.
 // Verify the byte counts at our private broker's chunk boundaries.
 #include "api.h"
-static unsigned char input[Size];
+static unsigned char input[Payload];
 static const Q stamp = 133801632123456789ull;
 typedef struct {
     D action, count;
@@ -23,7 +23,7 @@ static D on_progress(Q bytes, Q copied, Q stream, Q position, D index, D why, Q 
               copied == position && copied == (s->count == 3 ? Size : Prefix * s->count) &&
               why == !s->count && from != to,
           13);
-    CHECK(GetFileSizeEx(from, &n) && n == Size && GetFileSizeEx(to, &n) && n == copied, 14);
+    CHECK(GetFileSizeEx(from, &n) && n == Size && GetFileSizeEx(to, &n) && n == Size, 14);
     if (!s->count) {
         s->source = from;
         s->target = to;
@@ -35,17 +35,22 @@ static D on_progress(Q bytes, Q copied, Q stream, Q position, D index, D why, Q 
         if (s->action)
             return s->action;
         CHECK(CopyFileExA("journal.bin", "nested.bin", on_progress, &inner, 0, 1), 17);
-        CHECK(inner.count == 4 && GetFileSizeEx(to, &n) && n == Prefix, 18);
+        CHECK(inner.count == 4 && GetFileSizeEx(to, &n) && n == Size, 18);
     }
     return 0;
 }
 void start(void) {
     Q in = GetStdHandle(-10);
     D n;
-    for (D offset = 0; offset < Size; offset += n)
-        CHECK(ReadFile(in, input + offset, Size - offset, &n, 0) && n && n <= Size - offset, 1);
+    for (D offset = 0; offset < Payload; offset += n)
+        CHECK(ReadFile(in, input + offset, Payload - offset, &n, 0) && n && n <= Payload - offset,
+              1);
     Q h = CreateFileW(L"journal.bin", 0xc0000000, 7, 0, 1, 128, 0);
-    CHECK(h != ~0ull && WriteFile(h, input, Size, &n, 0) && n == Size &&
+    // Check the last copied byte, first untransferred byte, and the tail.
+    static const unsigned char marker[] = {0x92, 0x57};
+    CHECK(h != ~0ull && WriteFile(h, input, Payload, &n, 0) && n == Payload &&
+              SetFilePointerEx(h, Prefix - 1, 0, 0) && WriteFile(h, marker, 2, &n, 0) && n == 2 &&
+              SetFilePointerEx(h, Size - 1, 0, 0) && WriteFile(h, marker, 1, &n, 0) && n == 1 &&
               SetFileTime(h, 0, 0, &stamp) && CloseHandle(h),
           2);
     h = CreateFileW(L"控え.bin", 0xc0000000, 7, 0, 1, 128, 0);
