@@ -36,15 +36,49 @@ static void x87_push(Extended x) {
     x87_write(r, x);
 }
 #include "extmath.h"
+// FXAM reads even the sign of an empty register. x87_read would raise a
+// stack exception and replace its bits with the indefinite value.
+static void x87_examine(unsigned top) {
+    Extended x = ext_read(fpu.st[top]);
+    unsigned code = 0; // unsupported encoding
+    if (!(fpu.occupied & (1u << top)))
+        code = 0x4100;
+    else if (!(x.high & ExtInf))
+        code = x.sig ? 0x4400 : 0x4000;
+    else if (!ext_unsupported(x)) {
+        if ((x.high & ExtInf) == ExtInf)
+            code = ext_nan(x) ? 0x100 : 0x500;
+        else
+            code = 0x400;
+    }
+    fpu.status = (fpu.status & ~0x4700) | code | (x.high & 0x8000 ? X87C1 : 0);
+}
+// FLD constants have their own rounding rule. For the five irrational
+// values store the lower neighbor in extended precision. Only log2(10)
+// has the lower neighbor as its nearest value. Do not set PE or C1.
+static Extended x87_constant(unsigned i) {
+    static const Extended lower[] = {
+        {EXT_INTEGER, ExtBias},
+        {0xd49a784bcd1b8afeul, ExtBias + 1}, // log2(10)
+        {0xb8aa3b295c17f0bbul, ExtBias},     // log2(e)
+        {0xc90fdaa22168c234ul, ExtBias + 1}, // pi
+        {0x9a209a84fbcff798ul, ExtBias - 2}, // log10(2)
+        {0xb17217f7d1cf79abul, ExtBias - 1}, // ln(2)
+        {0},
+    };
+    Extended value = lower[i];
+    unsigned rc = (fpu.control >> 10) & 3;
+    if (i && i < 6 && (rc == RoundUp || (rc == NearestEven && i != 1)))
+        ++value.sig;
+    return value;
+}
 static void x87_register(u64 start, unsigned op, unsigned byte) {
     unsigned top = x87_top(), r = (top + byte) & 7;
     x87_note(start, op, byte);
     if (x87_reg_math(op, byte, top, r))
         return;
-    if (op == 0xd9 && byte == 0xe8)
-        x87_push((Extended){EXT_INTEGER, ExtBias});
-    else if (op == 0xd9 && byte == 0xee)
-        x87_push((Extended){0});
+    if (op == 0xd9 && byte >= 0xe8 && byte <= 0xee)
+        x87_push(x87_constant(byte - 0xe8));
     else if (op == 0xd9 && (byte == 0xe0 || byte == 0xe1)) {
         int present = fpu.occupied & (1u << top);
         Extended value = x87_read(top);
@@ -53,6 +87,8 @@ static void x87_register(u64 start, unsigned op, unsigned byte) {
         x87_write(top, value);
     } else if (op == 0xd9 && (byte == 0xf6 || byte == 0xf7))
         x87_select(top + (byte == 0xf6 ? 7 : 1));
+    else if (op == 0xd9 && byte == 0xe5)
+        x87_examine(top);
     else if (op == 0xd9 && byte == 0xfc)
         x87_write(top, ext_round_integral(x87_read(top)));
     else if (op == 0xd9 && byte < 0xc8)

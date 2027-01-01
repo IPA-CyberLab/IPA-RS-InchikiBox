@@ -5033,3 +5033,9 @@ FSCC の指定に沿って POSIX ビットの切替として扱う。DELETE ビ�
 [Intel SDM Vol.2A 253666-093 `3-372 FRNDINT`](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf#page=490) と [Arm Neon Intrinsics Reference ad4d77f](https://arm-software.github.io/acle/neon_intrinsics/advsimd.html) を参照。D9 FC は ST(0) を丸めてその位置に残す。x87 の丸め方向を使い、精度制御や MXCSR による二重丸めを避ける。整数部分がすでに 64 ビット以上あるときは変換不要。仮数から捨てたビットと絶対値の増分で精度例外と C1 を求め、符号付きゼロを保持する。例外はマスク済みの範囲。
 
 ゲストは x64 で制御語を一時的に変更し、ARM64 では FRINTN/M/P/Z の順で同じ数列を処理する。出力は binary64 の上位 32 ビット。下位が 0 であることを毎回 PE 内で検査する。
+
+### x87 の分類と定数ロード（2027-01-01）
+
+Intel SDM Vol.2A 253666-093 の [FXAM 3-405](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf#page=523) と [Load Constant 3-354](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf#page=472) を参照。FXAM は空のレジスターでも保存されている符号を C1 に反映する。例外を起こす通常のスタック読取りを通さず、占有ビットと生の 80 ビットから C3/C2/C0 を決める。
+
+D9 E8〜EE の定数では、正確な 1 と 0 を除き、下側の仮数と RC から上側にするかを判断する。通常の演算に使う PC への丸め、精度例外と C1 の更新を避ける。値は固定小数点で ln 2 = 2 atanh(1/3)、ln 10 = 3 ln 2 + 2 atanh(1/9)、π = 16 atan(1/5) − 4 atan(1/239) を奇数次の級数で評価し、160 と 320 ビットで切捨て・最近値が一致することを確認した。最後に実命令で丸め方向ごとに照合した。

@@ -160,6 +160,7 @@ static void test_fx(void) {
     set_mxcsr(0x1f80);
 }
 #include "extended.h"
+#include "x87class.h"
 #include "extmath.h"
 static void test_arm(void) {
     arm = 1;
@@ -226,6 +227,8 @@ void boot(long *args) {
         test_x64();
     test_fx();
     test_extended();
+    test_examine();
+    test_constants();
     test_arithmetic();
     test_arm();
     quit(0);
