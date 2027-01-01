@@ -4830,3 +4830,9 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 ### 書体名の終端と初期状態（2027-01-01）
 
 [GetTextFaceA](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-gettextfacea) と [GetTextFaceW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-gettextfacew)（2024-02-22）は、出力先が NULL の照会で終端を含む必要量を返す。実コピーでは [fontface](../tests/fontface/client.c) の観測を基に、A は終端を除くバイト数、W は終端を含む UTF-16 単位数を返す。容量 1 の A は 0 を返しても 1 バイトの終端を書き込む。IB16 の名前は ASCII。任意の多バイト書体名の途中での切り詰めは未検証。
+
+### 文字を描く位置と初期ビットマップ（2027-01-01）
+
+- [MoveToEx](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-movetoex)、[GetCurrentPositionEx](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getcurrentpositionex)（2024-02-22）。論理座標は現段階で 1 単位 1 画素。ブラシ原点と現在位置を分け、POINT は 32 ビット 2 個とする。SaveDC の対象に現在位置と整列方法を追加。
+- [SetTextAlign](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-settextalign) と [GetTextAlign](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-gettextalign)（2021-10-13）、[TextOutW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-textoutw) と [A](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-textouta)（2023-02-09）。横書き IB16 の文字幅、高さとアセントを使い、左・右・中央、上・下・ベースラインを合わせてから描画列に格納する。TA_UPDATECP は引数の位置を無視し、成功後だけ現在位置を更新する。右揃えで左へ進み、中央では維持する挙動は比較待ち。右から左への組版と縦書きは未対応。
+- [CreateCompatibleDC](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createcompatibledc)（2024-02-22）。作成直後のモノクロ 1 × 1 画素に文字を描けなかったため、共通のストックハンドルに対して DC ごとに 2 バイトの行を確保。ゲストからアドレス指定できる DIB の枠を使わず、DC 再利用時に消去する。RestoreDC は選択を戻し、描いた内容を保つ。初期色と DC 間の画素共有の有無は対象版照合が必要。

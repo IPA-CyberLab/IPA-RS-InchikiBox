@@ -26,6 +26,11 @@ static u64 pooled_dc(u64 source, unsigned kind, u64 target) {
         if (dc->id)
             continue;
         init_dc(dc, kind ? ScreenWidth : 1, kind ? ScreenHeight : 1);
+        if (!kind) {
+            dc->bitmap = initial_bitmap(dc);
+            *dc->bitmap = (Surface){.id = MonoPixel, .width = 1, .height = 1, .row = 2, .bits = 1};
+            memset(stock_bits[i], 0, sizeof stock_bits[i]);
+        }
         dc->kind = kind;
         dc->target = target;
         dc->owner = source ? 0 : 1u << running;
@@ -139,8 +144,8 @@ static u64 select_gdi(ContextDC *dc, u64 id) {
     if (b && !b->dib && b->bits != 1 && b->bits != 32)
         return 0;
     u64 old = dc_bitmap(dc);
-    dc->bitmap = b;
-    dc->clip = b ? full_clip(b->width, b->height) : full_clip(1, 1);
+    dc->bitmap = b ? b : initial_bitmap(dc);
+    dc->clip = full_clip(dc->bitmap->width, dc->bitmap->height);
     return old;
 }
 static u64 remove_gdi(u64 id) {

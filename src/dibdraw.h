@@ -50,6 +50,43 @@ static u64 dc_text_run(ContextDC *dc, Message *m) {
     raster_string(m, b->width, b->height, surface_ink, b);
     return m->value;
 }
+enum { TaUpdate = 1, TaRight = 2, TaCenter = 6, TaBottom = 8, TaBaseline = 24 };
+static u32 set_text_align(ContextDC *dc, u32 flags) {
+    if ((flags & ~31u) || (flags & TaCenter) == 4 || (flags & TaBaseline) == 16) {
+        error(flags & ~31u ? 50 : 87);
+        return 0xffffffffu;
+    }
+    u32 old = dc->alignment;
+    dc->alignment = flags;
+    return old;
+}
+typedef struct {
+    long x, y, next;
+} TextOrigin;
+// Horizontal IB16 layout. Keep the drawing origin and the next reference
+// point distinct. An origin outside LONG can still be harmlessly clipped.
+static int text_origin(ContextDC *dc, int x, int y, long width, TextOrigin *out) {
+    unsigned flags = dc->alignment, horizontal = flags & TaCenter, vertical = flags & TaBaseline;
+    long ref = flags & TaUpdate ? dc->current_x : x;
+    long top = flags & TaUpdate ? dc->current_y : y;
+    long left = ref, next = dc->current_x;
+    if (horizontal == TaRight)
+        left -= width;
+    else if (horizontal == TaCenter)
+        left -= width / 2;
+    if (vertical == TaBaseline)
+        top -= font_row(dc->scale, 13);
+    else if (vertical == TaBottom)
+        top -= dc->scale.height;
+    if (flags & TaUpdate) {
+        if (horizontal != TaCenter)
+            next = horizontal == TaRight ? left : ref + width;
+        if ((int)next != next)
+            return error(534);
+    }
+    *out = (TextOrigin){left, top, next};
+    return 1;
+}
 static u64 dc_text(ContextDC *dc, const u64 *a, int wide) {
     int length = a[4];
     if (length < 0)
@@ -66,7 +103,23 @@ static u64 dc_text(ContextDC *dc, const u64 *a, int wide) {
     m.n = 2 * n;
     if (!font_data)
         fail("text needs --font IB16.ibf", m.op);
-    return dc_text_run(dc, &m);
+    if (!dc->alignment)
+        return dc_text_run(dc, &m);
+    unsigned width = 0;
+    if (dc->alignment & (TaUpdate | TaCenter))
+        layout_font_string(&m, 0, &width, dc->scale);
+    TextOrigin origin;
+    if (!text_origin(dc, a[1], a[2], width, &origin))
+        return 0;
+    if ((int)origin.x == origin.x && (int)origin.y == origin.y) {
+        m.a = origin.x;
+        m.b = origin.y;
+        if (!dc_text_run(dc, &m))
+            return 0;
+    } else if (!dc->screen && !dc->bitmap)
+        return error(50);
+    dc->current_x = origin.next;
+    return 1;
 }
 static int brush_area(ContextDC *dc, long x, long y, long w, long h, const ColorBrush *brush) {
     if (!brush)

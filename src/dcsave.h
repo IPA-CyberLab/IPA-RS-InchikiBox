@@ -6,6 +6,8 @@ typedef struct {
     u64 owner, brush, font, image;
     u32 foreground, background, mode, stretch;
     int x, y;
+    int current_x, current_y;
+    u32 alignment;
     unsigned level, prior;
 } SavedDC;
 static SavedDC saved_dcs[SavedLimit];
@@ -26,6 +28,9 @@ static unsigned save_state_dc(ContextDC *dc) {
                        .background = dc->background,
                        .mode = dc->mode,
                        .stretch = dc->stretch,
+                       .current_x = dc->current_x,
+                       .current_y = dc->current_y,
+                       .alignment = dc->alignment,
                        .x = dc->brush_x,
                        .y = dc->brush_y,
                        .level = dc_level(dc) + 1,
@@ -67,7 +72,7 @@ static int restore_state_dc(ContextDC *dc, int requested) {
     while (s->level > target)
         s = saved_dcs + s->prior - 1;
     const LogicalFont *font = font_by_id(s->font);
-    Surface *image = surface_by_id(s->image);
+    Surface *image = s->image == MonoPixel ? initial_bitmap(dc) : surface_by_id(s->image);
     if (!font || !brush_by_id(s->brush) || (s->image && !image))
         return error(InvalidHandle);
     dc->foreground = s->foreground;
@@ -75,6 +80,9 @@ static int restore_state_dc(ContextDC *dc, int requested) {
     dc->mode = s->mode;
     dc->stretch = s->stretch;
     dc->brush = s->brush;
+    dc->current_x = s->current_x;
+    dc->current_y = s->current_y;
+    dc->alignment = s->alignment;
     dc->brush_x = s->x;
     dc->brush_y = s->y;
     dc->font = s->font;

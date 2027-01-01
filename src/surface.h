@@ -21,6 +21,8 @@ typedef struct {
     u64 id, clip;
     u32 foreground, background, mode, stretch;
     int brush_x, brush_y;
+    int current_x, current_y;
+    u32 alignment;
     u64 brush, font;
     FontScale scale;
     Surface *bitmap;
@@ -46,6 +48,14 @@ static const ColorBrush system_colors[] = {
     {WhiteBrush, 0xffffff, 0},     {WhiteBrush + 1, 0xc0c0c0, 0}, {WhiteBrush + 2, 0x808080, 0},
     {WhiteBrush + 3, 0x404040, 0}, {WhiteBrush + 4, 0, 0},        {WhiteBrush + 5, 0, 1}};
 static ContextDC memory_dc[MemoryDCs];
+// The handle for the initial 1 x 1 monochrome surface is a stock
+// object. Backing bits are private to each live memory DC and are
+// never part of the guest-addressable DIB mapping.
+static Surface stock_bitmap[MemoryDCs];
+static u8 stock_bits[MemoryDCs][2];
+static Surface *initial_bitmap(const ContextDC *dc) {
+    return stock_bitmap + (dc - memory_dc);
+}
 static u32 issued_gdi[8];
 static u64 gdi_id(unsigned type) {
     if (issued_gdi[type] >= 0x100000)
@@ -175,6 +185,8 @@ static Surface *allocate_bitmap(unsigned w, unsigned h, unsigned bits, int dib, 
     return b;
 }
 static u8 *bitmap_row(const Surface *b, unsigned y) {
+    if (b->id == MonoPixel)
+        return stock_bits[b - stock_bitmap];
     return pixel_pool + b->offset + (b->top_down ? y : b->height - 1 - y) * b->row;
 }
 // Raw pixels are BGR(X) bytes. COLORREF packs red in the low byte.

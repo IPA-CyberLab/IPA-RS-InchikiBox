@@ -65,8 +65,17 @@ static void lifetime(void) {
     u64 one = compatible_dc(0), two = compatible_dc(one);
     CHECK(one && two && one != two);
     ContextDC *dc = dc_by_id(one);
+    Surface *initial = dc->bitmap, *peer = dc_by_id(two)->bitmap;
+    CHECK(initial && peer && initial != peer && initial->id == MonoPixel && peer->id == MonoPixel);
+    CHECK(!dib_address(initial) && !raw_pixel(initial, 0, 0));
+    put_raw(initial, 0, 0, 0xffffff);
+    CHECK(raw_pixel(initial, 0, 0) == 0xffffff && !raw_pixel(peer, 0, 0));
+    CHECK(save_state_dc(dc) == 1);
     u64 mono = compatible_bitmap(dc, 7, 11);
     CHECK(mono && select_gdi(dc, mono) == MonoPixel && !remove_gdi(mono));
+    CHECK(restore_state_dc(dc, -1) && dc->bitmap == initial &&
+          raw_pixel(initial, 0, 0) == 0xffffff);
+    CHECK(select_gdi(dc, mono) == MonoPixel);
     CHECK(!select_gdi(dc_by_id(two), mono));
     Surface *other = allocate_bitmap(2, 2, 24, 0, 1);
     CHECK(other && !select_gdi(dc, other->id) && dc_bitmap(dc) == mono && remove_gdi(other->id));
@@ -85,6 +94,7 @@ static void lifetime(void) {
     for (unsigned i = 1; i < MemoryDCs; i++)
         CHECK(compatible_dc(two));
     CHECK(!compatible_dc(two));
+    CHECK(dc->bitmap == initial && !raw_pixel(initial, 0, 0));
 }
 static void truth_tables(void) {
     for (unsigned code = 0; code < 256; code++) {

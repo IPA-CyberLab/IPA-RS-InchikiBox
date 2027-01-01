@@ -5731,3 +5731,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - [fontface](../tests/fontface/server.txt) は必要量と容量 0、1、2、必要量より 1 少ない、同じ、1 多い時の比較。修正前は 98 項目のうち A の 13 項目、[fontapi](../tests/fontapi/server.txt) は 76 項目中 1 項目が相違。手元の Linux x86-64 で修正後の両 ISA とも一致。[fontfit](../tests/fontfit/runtime.txt) の 74 項目も一致。
 - [imfont](../tests/imfont/server.txt) は未設定の既定コンテキストへの W と A、新規コンテキストへの W の 3 呼び出しが成功。手元ではこの 3 項目が不一致で、残り 39 項目は一致。初期値が書き込まれたかを区別するため [imfontinit](../tests/imfontinit) で両コンテキストの 50 項目を追加。実際の OS 書体名は出力しない。
 - `tools/host x86_64` の後で `tests/font-check`、`tests/ime-query`、`tests/dc-state`、bitmaps、display-modes、bitmap-paint、bitmap-rows、caret-screen を通過。Linux ARM64 用はクロスビルドと ELF 検査。追加の初期値試験の Windows 側、日本語版 Windows 11 と物理ホストは未検証。
+
+### 描画の現在位置（2027-01-01）
+
+- 7852a0bf で [textorigin](../tests/textorigin) は両 ISA とも GetCurrentPositionEx の未対応を診断して終了 255。API 接続後に初期ビットマップへの描画失敗も再現した。手元 Linux x86-64 で修正後の `tools/host x86_64 && tests/font-check` は、現在位置・描画結果と文字幅の関係など 111 項目を両 ISA で確認。[textedge](../tests/textedge) で不正な CP932、座標の両端、未対応方向、破棄後のハンドル、失敗時の位置を検査。
+- [textplace](../tests/textplace) は拡大した書体、CP932 と UTF-16、右下・中央・基線の位置合わせ、復元後に描画列を反映する操作を含む。両起動順の画面各 30,720 画素が [IB16 からの独立計算](../tests/fontpaint/expected.awk) と一致。
+- [surfaces](../tests/surfaces.c) は初期画素を変更し、他 DC の不変、復元後の保持、作成者終了後の再利用時の初期化を確認。単体 scaled、drawlist、classunit、groupdesk と bitmaps、dc-state、blitting、display-modes、bitmap-paint、bitmap-rows、caret-screen、ime-query を通過。Linux ARM64 用はクロスビルドと ELF 検査。物理ホストと Windows 上の同一 PE は未検証。

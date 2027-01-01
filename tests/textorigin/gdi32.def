@@ -1,0 +1,14 @@
+LIBRARY GDI32.dll
+EXPORTS
+CreateCompatibleDC
+DeleteDC
+SaveDC
+RestoreDC
+GetTextAlign
+SetTextAlign
+MoveToEx
+GetCurrentPositionEx
+TextOutW
+TextOutA
+GetTextExtentPoint32A
+GetTextExtentPoint32W

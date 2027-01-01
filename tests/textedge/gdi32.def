@@ -1,0 +1,14 @@
+LIBRARY GDI32.dll
+EXPORTS
+CreateCompatibleDC
+DeleteDC
+GetTextAlign
+SetTextAlign
+MoveToEx
+GetCurrentPositionEx
+TextOutW
+TextOutA
+GetPixel
+SetPixelV
+GetBrushOrgEx
+SetBrushOrgEx

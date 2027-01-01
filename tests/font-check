@@ -4,7 +4,7 @@ export LC_ALL=C
 tools/preflight build/inchiki
 tmp=$(mktemp -d build/font-check.XXXXXXXX)
 trap 'rm -rf -- "$tmp"' EXIT
-for p in fonts tests/font{api,map,paint,window,fit,fitjp,width,face}; do
+for p in fonts tests/text{origin,place,edge} tests/font{api,map,paint,window,fit,fitjp,width,face}; do
     (cd "$p" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 od -An -v -tu1 fonts/IB16.ibf | awk -f tests/fontpaint/expected.awk >"$tmp/want"
@@ -12,6 +12,10 @@ od -An -v -tu1 fonts/IB16.ibf | awk -f tests/fontpaint/expected.awk >"$tmp/want"
 head -c 15360 "$tmp/want" >"$tmp/prefix"
 for guest in x86_64 aarch64; do
     run=(timeout 15 build/inchiki --font fonts/IB16.ibf)
+    "${run[@]}" "tests/textorigin/$guest.exe" </dev/null |
+        cmp - <(printf %s "$(cat tests/textorigin/runtime.txt)")
+    "${run[@]}" "tests/textedge/$guest.exe" </dev/null >"$tmp/edge"
+    [[ ! -s $tmp/edge ]]
     "${run[@]}" "tests/fontapi/$guest.exe" </dev/null |
         cmp - <(printf %s "$(cat tests/fontapi/server.txt)")
     "${run[@]}" "tests/fontfit/$guest.exe" </dev/null |
@@ -43,24 +47,23 @@ for guest in x86_64 aarch64; do
 done
 
 printf 'P6\n320 96\n255\n' >"$tmp/header"
-for left in x86_64 aarch64; do
-    right=aarch64
-    if [[ $left == aarch64 ]]; then right=x86_64; fi
-    "${run[@]}" --desktop "tests/fontwindow/$left.exe" "tests/fontwindow/$right.exe" \
+verify_placement() {
+    local app=$1 height=$2
+    "${run[@]}" --desktop "tests/$app/$left.exe" "tests/$app/$right.exe" \
         </dev/null >"$tmp/desktop"
     [[ $(stat -c%s "$tmp/desktop") == $((2*92174)) ]]
     cmp -n 14 "$tmp/header" "$tmp/desktop"
     cmp -n 14 -i 0:92174 "$tmp/header" "$tmp/desktop"
     # The two clients need not paint in the same order. The second
     # frame contains both, with a different foreground for each ISA.
-    tail -c 92160 "$tmp/desktop" | od -An -w3 -v -tu1 | awk -v left="$left" '
+    tail -c 92160 "$tmp/desktop" | od -An -w3 -v -tu1 | awk -v left="$left" -v height="$height" '
         NR==FNR {map=$0; next}
         {
             x=(FNR-1)%320
             y=int((FNR-1)/320)
             arm=(x>=160)!=(left=="aarch64")
             x%=160
-            color=x<117 && y<80 ? substr(map,y*192+x+1,1)+0 : 0
+            color=x<117 && y<height ? substr(map,y*192+x+1,1)+0 : 0
             r=color==2 ? (arm ? 227 : 16) : color ? 154 : 0
             g=color==2 ? 50 : color ? 66 : 0
             b=color==2 ? 100 : color ? 18 : 0
@@ -70,5 +73,11 @@ for left in x86_64 aarch64; do
             }
         }
         END { if(FNR!=30720)exit 1 }' "$tmp/want" -
-    echo "$left + $right logical font screen matched 30720 pixels"
+    echo "$left + $right $app screen matched 30720 pixels"
+}
+for left in x86_64 aarch64; do
+    right=aarch64
+    if [[ $left == aarch64 ]]; then right=x86_64; fi
+    verify_placement fontwindow 80
+    verify_placement textplace 46
 done

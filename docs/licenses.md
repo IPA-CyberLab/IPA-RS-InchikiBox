@@ -1703,3 +1703,7 @@ imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録し
 ### 書体初期値の試験（2027-01-01）
 
 [imfontinit](../tests/imfontinit) は自作 MIT。既存の Ubuntu LLVM 18.1.3 で各 ISA につき 1 回生成し、CRT なし、自作 DEF の 15 項目と実インポートを照合。比較記録は自作アプリの数値のみで、OS の書体名と描画データは保存しない。依存追加なし。
+
+### 文字位置の試験（2027-01-01）
+
+[textorigin](../tests/textorigin)、[textplace](../tests/textplace)、[textedge](../tests/textedge) は自作 MIT。Ubuntu LLVM 18.1.3 と自作の宣言を使い、既存の IB16 を参照。CRT なしで各 ISA・設定ごとに 1 回生成。自作 DEF と PE の実インポートをそれぞれ 15、25、14 項目照合。依存追加なし。

@@ -130,6 +130,10 @@ static u64 graphics_api(unsigned id, const u64 *a) {
             error(InvalidHandle);
             return DefaultCharset;
         }
+        if (id == ApiSetTextAlign || id == ApiGetTextAlign) {
+            error(InvalidHandle);
+            return 0xffffffffu;
+        }
         if (id == ApiGetStretchBltMode)
             return 0;
         if (id == ApiGetBrushOrgEx)
@@ -178,6 +182,10 @@ static u64 graphics_api(unsigned id, const u64 *a) {
         case ApiPtVisible:
         case ApiGetStretchBltMode:
         case ApiSetStretchBltMode:
+        case ApiGetCurrentPositionEx:
+        case ApiMoveToEx:
+        case ApiGetTextAlign:
+        case ApiSetTextAlign:
         case ApiGetBrushOrgEx:
         case ApiSetBrushOrgEx:
             break;
@@ -191,6 +199,8 @@ static u64 graphics_api(unsigned id, const u64 *a) {
     }
     if (dc->screen && running != window.owner) {
         error(5);
+        if (id == ApiSetTextAlign || id == ApiGetTextAlign)
+            return 0xffffffffu;
         return id == ApiGetTextCharset || id == ApiGetTextCharsetInfo ? DefaultCharset : 0;
     }
     switch (id) {
@@ -211,6 +221,10 @@ static u64 graphics_api(unsigned id, const u64 *a) {
         if ((u32)a[1] == ObjBitmap && !dc->screen && !dc->kind)
             return dc_bitmap(dc);
         return error(50);
+    case ApiGetTextAlign:
+        return dc->alignment;
+    case ApiSetTextAlign:
+        return set_text_align(dc, a[1]);
     case ApiTextOutA:
     case ApiTextOutW:
         return dc_text(dc, a, id == ApiTextOutW);
@@ -296,19 +310,24 @@ static u64 graphics_api(unsigned id, const u64 *a) {
         dc->stretch = (u32)a[1];
         return old;
     }
+    case ApiGetCurrentPositionEx:
+    case ApiMoveToEx:
     case ApiGetBrushOrgEx:
     case ApiSetBrushOrgEx: {
-        int setting = id == ApiSetBrushOrgEx;
+        int brush = id == ApiGetBrushOrgEx || id == ApiSetBrushOrgEx;
+        int *x = brush ? &dc->brush_x : &dc->current_x;
+        int *y = brush ? &dc->brush_y : &dc->current_y;
+        int setting = id == ApiSetBrushOrgEx || id == ApiMoveToEx;
         u64 p = a[setting ? 3 : 1];
         if (p) {
             u8 *point = access_at(p, 8, W);
-            encode(point, 4, dc->brush_x);
-            encode(point + 4, 4, dc->brush_y);
+            encode(point, 4, *x);
+            encode(point + 4, 4, *y);
         } else if (!setting)
             return error(87);
         if (setting) {
-            dc->brush_x = a[1];
-            dc->brush_y = a[2];
+            *x = a[1];
+            *y = a[2];
         }
         return 1;
     }
