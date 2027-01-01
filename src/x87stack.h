@@ -89,6 +89,8 @@ static void x87_register(u64 start, unsigned op, unsigned byte) {
         x87_select(top + (byte == 0xf6 ? 7 : 1));
     else if (op == 0xd9 && byte == 0xe5)
         x87_examine(top);
+    else if (op == 0xd9 && byte == 0xfa)
+        x87_write(top, ext_square_root(x87_read(top)));
     else if (op == 0xd9 && byte == 0xfc)
         x87_write(top, ext_round_integral(x87_read(top)));
     else if (op == 0xd9 && byte < 0xc8)

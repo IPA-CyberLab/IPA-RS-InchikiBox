@@ -92,6 +92,32 @@ static Extended ext_round_integral(Extended x) {
         ext_inexact(x.sig, -scale, magnitude);
     return ext_normal(sign, magnitude, 0);
 }
+static Extended ext_square_root(Extended x) {
+    if (ext_unsupported(x))
+        return ext_invalid();
+    if (ext_nan(x)) {
+        if (ext_snan(x))
+            fpu.status |= FpInvalid;
+        x.sig |= EXT_QUIET;
+        return x;
+    }
+    if (!x.sig)
+        return x;
+    if (x.high >> 15)
+        return ext_invalid();
+    if (x.high == ExtInf)
+        return x;
+    ext_denormal(x, (Extended){0});
+    int top = highest(x.sig);
+    int exponent = top + ext_scale(x);
+    int odd = exponent & 1;
+    Magnitude v = (Magnitude)x.sig << (126 + odd - top), remainder;
+    Magnitude root = integer_root(v, 63, &remainder);
+    // For an integral radicand the root cannot be exactly r+0.5:
+    // (r+0.5)^2 = r^2+r+0.25. Preserve both guard and sticky bits.
+    Magnitude result = (root << 2) | ((remainder > root) << 1) | !!remainder;
+    return ext_pack(0, result, (exponent - odd) / 2 - 65);
+}
 static Extended ext_binary(unsigned op, Extended a, Extended b) {
     if (ext_unsupported(a) || ext_unsupported(b))
         return ext_invalid();

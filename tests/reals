@@ -21,6 +21,7 @@ for guest in x86_64 aarch64; do
 done
 (cd tests/fparith && sha256sum --strict --quiet -c SHA256SUMS)
 (cd tests/fpround && sha256sum --strict --quiet -c SHA256SUMS)
+(cd tests/fpsqrt && sha256sum --strict --quiet -c SHA256SUMS)
 (cd tests/fpstack && sha256sum --strict --quiet -c SHA256SUMS)
 (cd tests/fpimage && sha256sum --strict --quiet -c SHA256SUMS)
 for guest in x86_64 aarch64; do
@@ -28,6 +29,8 @@ for guest in x86_64 aarch64; do
         cmp - <(printf %s "$(cat tests/fparith/runtime.txt)")
     timeout 8 build/inchiki "tests/fpround/$guest.exe" </dev/null |
         cmp - <(printf %s "$(cat tests/fpround/runtime.txt)")
+    timeout 8 build/inchiki "tests/fpsqrt/$guest.exe" </dev/null |
+        cmp - <(printf %s "$(cat tests/fpsqrt/runtime.txt)")
     timeout 8 build/inchiki "tests/fpstack/$guest.exe" </dev/null |
         cmp - <(printf %s "$(cat tests/fpstack/runtime.txt)")
     timeout 8 build/inchiki "tests/fpimage/$guest.exe" </dev/null |

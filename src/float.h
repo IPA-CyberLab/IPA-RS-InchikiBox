@@ -231,6 +231,21 @@ static u64 fp_binary(unsigned op, unsigned width, u64 x, u64 y) {
     }
     return pack_fp(f, sign, quotient | !!r, a.scale - b.scale + la - lb - bits);
 }
+// v has its highest bit at 2*bits or 2*bits+1 (bits <= 63).
+// Retain the exact remainder for rounding at the widest precision.
+static Magnitude integer_root(Magnitude v, unsigned bits, Magnitude *remainder) {
+    Magnitude root = 0, bit = (Magnitude)1 << (2 * bits);
+    while (bit) {
+        if (v >= root + bit) {
+            v -= root + bit;
+            root = (root >> 1) + bit;
+        } else
+            root >>= 1;
+        bit >>= 2;
+    }
+    *remainder = v;
+    return root;
+}
 static u64 fp_sqrt(unsigned width, u64 x) {
     const Format *f = format(width);
     Real a = unpack_fp(f, x);
@@ -246,16 +261,9 @@ static u64 fp_sqrt(unsigned width, u64 x) {
     unsigned bits = f->fraction + 4;
     unsigned odd = exp & 1;
     Magnitude v = (Magnitude)a.significand << (2 * bits + odd - top);
-    Magnitude root = 0, bit = (Magnitude)1 << (2 * bits);
-    while (bit) {
-        if (v >= root + bit) {
-            v -= root + bit;
-            root = (root >> 1) + bit;
-        } else
-            root >>= 1;
-        bit >>= 2;
-    }
-    return pack_fp(f, 0, root | !!v, (exp - (int)odd) / 2 - (int)bits);
+    Magnitude remainder;
+    Magnitude root = integer_root(v, bits, &remainder);
+    return pack_fp(f, 0, root | !!remainder, (exp - (int)odd) / 2 - (int)bits);
 }
 static u64 fp_convert(unsigned src, unsigned dst, u64 raw) {
     const Format *from = format(src), *to = format(dst);

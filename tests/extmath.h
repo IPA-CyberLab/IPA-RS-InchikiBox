@@ -42,6 +42,65 @@ static u64 math_input(u64 *seed) {
     *seed = x;
     return x;
 }
+static void sqrt_oracle(Extended x, u16 cw) {
+    u8 source[10], result[10];
+    u16 sw, before;
+    ext_write(source, x);
+    __asm__ volatile("fnstcw %[before]\nfninit\nfldcw %[cw]\nfldt %[src]\nfsqrt\n"
+                     "fnstsw %[sw]\nfstpt %[out]\nfnclex\nfldcw %[before]"
+                     : [before] "=&m"(before), [sw] "=m"(sw), [out] "=m"(result)
+                     : [cw] "m"(cw), [src] "m"(source)
+                     : "memory");
+    fpu.status = 0;
+    fpu.control = cw;
+    Extended actual = ext_square_root(x), native = ext_read(result);
+    CHECK(actual.sig == native.sig && actual.high == native.high);
+    CHECK(fpu.status == (sw & 0x23f));
+}
+static void sqrt_samples(void) {
+    static const Extended edges[] = {{0},
+                                     {1, 0},
+                                     {2, 0},
+                                     {EXT_INTEGER - 1, 0},
+                                     {EXT_INTEGER, 0},
+                                     {1, 1},
+                                     {EXT_INTEGER, 1},
+                                     {EXT_INTEGER, ExtBias - 1},
+                                     {~0ul, ExtBias - 1},
+                                     {EXT_INTEGER, ExtBias},
+                                     {EXT_INTEGER + 1, ExtBias},
+                                     {EXT_INTEGER + 2, ExtBias},
+                                     {~0ul, ExtBias},
+                                     {EXT_INTEGER, ExtBias + 1},
+                                     {EXT_INTEGER + 1, ExtBias + 1},
+                                     {~0ul, ExtBias + 1},
+                                     {EXT_INTEGER, ExtBias + 2},
+                                     {~0ul, ExtInf - 1},
+                                     {0, ExtInf},
+                                     {EXT_INTEGER, ExtInf},
+                                     {EXT_INTEGER + 1, ExtInf},
+                                     {EXT_INTEGER | EXT_QUIET | 12, ExtInf}};
+    u64 seed = 0x814a9f31b6ul;
+    for (unsigned mode = 0; mode < 4; mode++)
+        for (unsigned pc = 0; pc < 4; pc++) {
+            if (pc == 1)
+                continue;
+            u16 cw = 0x7f | (pc << 8) | (mode << 10);
+            for (unsigned i = 0; i < sizeof edges / sizeof *edges; i++) {
+                Extended x = edges[i];
+                sqrt_oracle(x, cw);
+                x.high |= 0x8000;
+                sqrt_oracle(x, cw);
+            }
+            for (unsigned i = 0; i < 4096; i++) {
+                u64 bits = math_input(&seed);
+                u16 exponent = math_input(&seed) & ExtInf;
+                if (i % 16 == 0)
+                    exponent = 0;
+                sqrt_oracle((Extended){exponent ? bits | EXT_INTEGER : bits, exponent}, cw);
+            }
+        }
+}
 static void arithmetic_oracle(void) {
     u64 seed = 0x71003fa53ul;
     static const Extended edges[] = {{0, 0},
@@ -89,8 +148,37 @@ static void arithmetic_oracle(void) {
             }
 }
 #endif
+static void test_square_root(void) {
+    one(0xe3db, 2);
+    one(0xfad9, 2);
+    CHECK(fpu.status == (X87Stack | FpInvalid) && fpu.occupied == 1);
+    static const u64 root2[] = {0xb504f30000000000ul, 0, 0xb504f333f9de6800ul,
+                                0xb504f333f9de6484ul};
+    for (unsigned pc = 0; pc < 4; pc++) {
+        if (pc == 1)
+            continue;
+        one(0xe3db, 2);
+        fpu.control = 0x7f | (pc << 8);
+        x87_push((Extended){EXT_INTEGER, ExtBias + 1});
+        fpu.status |= X87C1;
+        one(0xfad9, 2);
+        CHECK(fpu.opcode == 0x1fa && x87_top() == 7 && fpu.occupied == 0x80);
+        CHECK(x87_read(7).high == ExtBias && x87_read(7).sig == root2[pc]);
+        CHECK((fpu.status & 0x23f) == (FpInexact | (pc == 2 ? X87C1 : 0)));
+    }
+    one(0xe3db, 2);
+    x87_push((Extended){0, 0x8000});
+    one(0xfad9, 2);
+    CHECK(x87_read(7).high == 0x8000 && !x87_read(7).sig && !(fpu.status & 0x23f));
+    x87_push((Extended){EXT_INTEGER, 0xbfff});
+    one(0xfad9, 2);
+    CHECK(x87_read(6).high == ext_indefinite.high && x87_read(6).sig == ext_indefinite.sig);
+    CHECK((fpu.status & 0x23f) == FpInvalid);
+    one(0xe3db, 2);
+}
 static void test_arithmetic(void) {
     arm = 0;
+    test_square_root();
     reg[0] = STACK;
     one(0xe3db, 2);
     set_mxcsr(0xffc1);
@@ -149,6 +237,7 @@ static void test_arithmetic(void) {
     one(0xe3db, 2);
 #ifdef __x86_64__
     arithmetic_oracle();
+    sqrt_samples();
 #endif
     CHECK(fpu.mxcsr == 0xffc1);
     one(0xe3db, 2);

@@ -5953,3 +5953,8 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - [e038fe5d の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53152336229/job/164594113578) と SHA-256 が一致する movereaders を比較。90 項目中 9 項目で移動先が開いたままの場合に 5 と 32 の差。移動元の共有違反、コールバック回数、読み手の ID と内容、移動後の名前と移動先の ID は一致。renamepolicy 72、closeflags 160、copyceiling 12、copystride 72 項目も一致。
 - 修正前に watch 単体試験で移動先を開いた場合のエラーの差を再現。修正後は Linux x86-64 の `tools/host x86_64 && tests/file-hints` で両 PE の 90 項目が補助観測値に一致した。watch、objects、dirunit も通過。別の利用プロセスが保持するハンドルと両方の名前を確認し、失敗時は通知がなく、閉じて再試行すると置換先削除、改名前後の順に届くことを検査した。
 - moveidentity の両 ISA 64 項目は変更前の値と照合する回帰試験で、Windows 上の値は別に記録する。手元の物理 ARM64、対象の日本語版 Windows は未検証。
+
+### x87 と ARM64 の平方根（2027-01-01）
+
+- Linux x86-64、5ad47157 のホストで x64 自作 PE が D9 FA（PC 0x140001034）で停止。ARM64 版は通過。実装後は `tools/host x86_64 && tests/reals` で両 PE が同じ 24 個の binary64 入力について出力 64 ビットすべて一致。x64 では 53 ビット精度と最近偶数丸めを指定した。最小の非正規数、通常数との境界、完全平方数の前後、符号付きゼロ、最大有限値と正の無限大を含む。
+- `tools/unit` 対象の floatops で 4 丸め方向 × 3 精度 ×（正負 22 組の境界値 + 4,096 件の疑似乱数）= 49,680 件の 80 ビット結果、C1 と例外を x87 実命令と照合した。空スタック、負数、各精度の √2 も命令として実行した。cpu 単体試験も通過。手元での物理 ARM64 と対象 Windows は未検証。

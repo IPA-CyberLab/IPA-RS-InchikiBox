@@ -5045,3 +5045,7 @@ D9 E8〜EE の定数では、正確な 1 と 0 を除き、下側の仮数と RC
 [MoveFileExW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw)、[MoveFileExA](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexa)、[MoveFileWithProgressW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefilewithprogressw)（各 ms.date 2018-12-05）の既存ファイルの置換を自作 PE で比較した。移動元の削除共有違反は 32 のまま。別の移動先が開かれている状態で置換を要求すると、削除を共有している場合も 5 にする。マッピングだけの場合、コピー、同じファイルを指す 2 つのパスは従来の判定を保った。失敗は名前変更、永続化と通知より先に確定する。
 
 同じファイルへの移動は別の自作 moveidentity で観測する。大文字への変更の有無、置換フラグ、読取り中の共有方法や読取専用属性を変えて、結果・ID の維持・最終パスの末尾 8 文字の先頭・内容を照合する。
+
+### 拡張精度の平方根（2027-01-01）
+
+[Intel SDM Vol.2A 253666-093 FSQRT 3-384](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf#page=502) と [Arm Neon Intrinsics Reference ad4d77f](https://arm-software.github.io/acle/neon_intrinsics/advsimd.html) を参照。x87 の D9 FA に既存の整数平方根を共用した。被開数の最上位を指数の偶奇に合わせて 126 または 127 ビット目に置く。64 ビットの整数根 r に対し、(r+0.5)² は r²+r+0.25。したがって余りが r を超えるかと 0 かを残せば、仮数の下に 2 ビット付けるだけで 24、53、64 ビットへの丸めを 1 回で行える。負のゼロは保存する。負の数、非対応の符号化、NaN、非正規数の扱いは状態語も含めて検査する。マスクされない浮動小数点例外は未対応。
