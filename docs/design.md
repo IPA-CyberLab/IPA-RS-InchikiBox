@@ -5079,3 +5079,7 @@ Windows Installer 5.0 の [MsiSourceListGetInfoW](https://learn.microsoft.com/en
 Windows Installer 5.0 の [MsiSourceListEnumMediaDisksW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msisourcelistenummediadisksw)、[Media 表](https://learn.microsoft.com/en-us/windows/win32/msi/media-table)、[DiskPrompt プロパティ](https://learn.microsoft.com/en-us/windows/win32/msi/diskprompt) に基づく。既存のインストール処理が受け入れる 1 枚構成に限定する。導入元の原本を取り外した後も、同じ領域の不変のデータベースを読み、Media の表示文と Property のテンプレートを区別する。
 
 毎回データベースを開くと反復試験で IPC の上限に達した。上限は維持し、製品コードとパッケージコードの照合を部品の検索と共通化した。両コードの一致を確認後、ワーカーにディスク情報を 4 KiB 以下で保持する。ブローカーには毎回登録を照会し、ハンドルや解放済みの文字列は保持しない。ボリューム名 32、表示文 64、テンプレート 1024 UTF-16 単位を超えるデータは未対応。複数枚、媒体交換、未確認の外部媒体は扱わない。
+
+### オフライン導入状態の照会範囲（2027-01-01）
+
+[検査コマンド](../tools/tailscale-status) で作成時と同じ `--package-mib` を指定できるようにした。容量と利用者・セッションの組み合わせを暗黙に変更しない。`--with-ui` は GUI のファイルを検査に追加する。両 ISA の読み手とすべてのファイルで製品登録数とサービスの報告が一致し、各ファイルの状態も一致したときだけ標準出力にまとめて報告する。

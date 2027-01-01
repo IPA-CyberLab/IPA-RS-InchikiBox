@@ -231,6 +231,7 @@ timeout 180 tests/inspect-paged
 timeout 200 tests/run-paged
 timeout 280 tests/install-program
 timeout 180 tests/install-product
+timeout 90 tests/tailscale-status
 timeout 180 tests/install-cache
 timeout 180 tests/install-requirements
 timeout 180 tests/install-requirements --localized

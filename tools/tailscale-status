@@ -4,17 +4,38 @@
 set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
-if [[ $# != 2 ]]; then
-    echo 'usage: tools/tailscale-status TENANT/SESSION PRIVATE_128_MIB_STATE' >&2
+usage() {
+    echo 'usage: tools/tailscale-status [--package-mib SIZE] [--with-ui] TENANT/SESSION PRIVATE_STATE' >&2
     exit 2
-fi
+}
+# Match the layout used when creating this volume. Do not retry a failed
+# open under a different size, a different scope, or writable access.
+size=
+images=(tailscaled.exe tailscale.exe)
+while [[ ${1:-} == --* ]]; do
+    case "$1" in
+        --package-mib)
+            [[ -z $size && ${2:-} =~ ^(4|8|16|32|64|128|256|512)$ ]] || usage
+            size=$2
+            shift 2
+            ;;
+        --with-ui)
+            [[ ${#images[@]} == 2 ]] || usage
+            images+=(tailscale-ipn.exe)
+            shift
+            ;;
+        *) usage ;;
+    esac
+done
+[[ $# == 2 ]] || usage
 tools/preflight build/inchiki
 (cd tests/installstate && sha256sum -c --strict --quiet SHA256SUMS)
-opts=(--package-mib 128 --state-scope "$1" --inspect-state "$2")
+opts=(--package-mib "${size:-128}" --state-scope "$1" --inspect-state "$2")
 result=()
 status=
 for arch in x86_64 aarch64; do
-    for image in tailscaled.exe tailscale.exe; do
+    for i in "${!images[@]}"; do
+        image=${images[i]}
         report=$(timeout 15 build/inchiki "${opts[@]}" --args "Tailscale Tailscale PFiles64\\Tailscale\\$image" \
             "tests/installstate/$arch.exe" </dev/null)
         if [[ ! $report =~ ^(matches=[0-9]+\ installed=[0-9]+\ service-(state=[1-7]|error=1060))\ (file-error=[23]|bytes=[0-9]+\ sha256=[0-9a-f]{64})$ ]]; then
@@ -26,11 +47,13 @@ for arch in x86_64 aarch64; do
             echo 'Product or service changed between inspections' >&2
             exit 1
         fi
-        result+=("$image ${BASH_REMATCH[3]}")
+        row="$image ${BASH_REMATCH[3]}"
+        if [[ $arch == x86_64 ]]; then
+            result+=("$row")
+        elif [[ ${result[i]} != "$row" ]]; then
+            echo 'File status differs between readers' >&2
+            exit 1
+        fi
     done
 done
-if [[ ${result[0]} != "${result[2]}" || ${result[1]} != "${result[3]}" ]]; then
-    echo 'File status differs between readers' >&2
-    exit 1
-fi
-printf '%s\n' "$status" "${result[0]}" "${result[1]}" 'offline snapshot only, connectivity untested'
+printf '%s\n' "$status" "${result[@]}" 'offline snapshot only, connectivity untested'

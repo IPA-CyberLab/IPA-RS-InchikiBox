@@ -1,0 +1,45 @@
+#!/bin/bash
+# Empty private volumes and our own readers only. No product is supplied.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+scope=offline/self
+state=$work/snapshot
+expected() {
+    printf '%s\n' 'matches=0 installed=0 service-error=1060' \
+        'tailscaled.exe file-error=3' 'tailscale.exe file-error=3'
+    if [[ $# != 0 ]]; then printf '%s\n' 'tailscale-ipn.exe file-error=3'; fi
+    printf '%s\n' 'offline snapshot only, connectivity untested'
+}
+reject() {
+    local rc=0 code=$1 why=$2
+    shift 2
+    tools/tailscale-status "$@" >"$work/out" 2>"$work/err" || rc=$?
+    [[ $rc == "$code" && ! -s "$work/out" ]]
+    grep -qF "$why" "$work/err"
+}
+reject 2 'usage:' --package-mib 255 "$scope" "$state"
+reject 2 'usage:' --package-mib 128 --package-mib 256 "$scope" "$state"
+reject 2 'usage:' --with-ui --with-ui "$scope" "$state"
+reject 2 'usage:' --package-mib
+[[ ! -e $state ]]
+for size in 128 256; do
+    build/inchiki --package-mib "$size" --state-scope "$scope" --create-state "$state"
+    initial=$(sha256sum "$state")
+    if [[ $size == 128 ]]; then
+        tools/tailscale-status "$scope" "$state" >"$work/out"
+        expected | cmp - "$work/out"
+    else
+        reject 255 'state length' "$scope" "$state"
+    fi
+    tools/tailscale-status --with-ui --package-mib "$size" "$scope" "$state" >"$work/out"
+    expected ui | cmp - "$work/out"
+    reject 255 'state scope mismatch' --package-mib "$size" offline/other "$state"
+    reject 255 'state scope mismatch' --package-mib "$size" another/self "$state"
+    [[ $(sha256sum "$state") == "$initial" ]]
+    unlink "$state"
+    echo "offline status readers, $size MiB synthetic volume, scope checks and unchanged bytes passed"
+done

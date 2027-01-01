@@ -84,6 +84,13 @@ for arch in x86_64 aarch64; do
     offset=$(stat -c%s "tests/services/$arch/job.exe")
     cmp -n "$bytes" -i "0:$((262144+offset))" "build/msiproduct/$arch/Files.msi" "$work/saved"
     sealed=$(sha256sum <"$work/saved")
+    # The volume contains a real registration and service from our synthetic
+    # package, neither of which should be attributed to the requested product.
+    tools/tailscale-status --package-mib 4 --with-ui test/owner "$work/saved" >"$work/snapshot"
+    printf '%s\n' 'matches=0 installed=0 service-error=1060' 'tailscaled.exe file-error=3' \
+        'tailscale.exe file-error=3' 'tailscale-ipn.exe file-error=3' \
+        'offline snapshot only, connectivity untested' | cmp - "$work/snapshot"
+    [[ $(sha256sum <"$work/saved") == "$sealed" ]]
     cp "$work/saved" "$work/damaged"
     printf Z | dd of="$work/damaged" bs=1 seek=262144 conv=notrunc status=none
     # Offline inspection reads one relative path. It must never run the

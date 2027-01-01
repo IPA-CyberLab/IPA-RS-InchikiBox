@@ -1883,3 +1883,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### MSI のディスク情報（2027-01-01）
 
 [msidiskinit](../tests/msidiskinit) と [msidisk](../tests/msidisk) は自作 C、DEF（MIT）。Ubuntu LLVM 18.1.3 と `tools/abi-probe msidiskinit msidisk` で両 ISA 各 1 回、CRT なし。各 DEF と両 PE のインポートが 5 件、8 件で一致した。`tools/author-msi --disk-prompt` には既存の自作サービスのみを格納する。公表物に外部 MSI や他社の実行ファイルの追加なし。
+
+### オフライン状態確認（2027-01-01）
+
+ホスト側の Bash と既存の自作 [installstate](../tests/installstate/SHA256SUMS)、自作 MSI の回帰試験のみ。第三者製品や新しい依存は導入・同梱していない。
