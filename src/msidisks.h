@@ -98,9 +98,16 @@ static u32 msi_disk_info(const u64 *a, int wide, const ProductRecord *r, int enu
     return left ? left : right;
 }
 static u32 msi_enum_disks(const u64 *a, int wide) {
-    if ((a[6] && !a[7]) || (a[8] && !a[9]))
+    // ANSI lookup errors can precede validation of the output sizes.
+    // Do not write either output or disk number on either failure path.
+    int missing = (a[6] && !a[7]) || (a[8] && !a[9]);
+    if (wide && missing)
         return 87;
     ProductRecord record;
     u32 status = msi_source_product(a, wide, 0, &record);
-    return status ? status : msi_disk_info(a, wide, &record, 1);
+    if (status)
+        return status;
+    if (missing)
+        return 87;
+    return msi_disk_info(a, wide, &record, 1);
 }

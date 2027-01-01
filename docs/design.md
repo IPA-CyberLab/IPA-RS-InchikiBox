@@ -5095,3 +5095,7 @@ Windows 11 向けの [NotifyIpInterfaceChange](https://learn.microsoft.com/en-us
 従来のパッケージ用 CRC-32 更新をセッションの状態スロットでも使う。16 バイトごとの表は合計 16 KiB。未作成時の 1024 バイト未満の断片にはビット単位の更新を残す。チェック値の欄（先頭から 20～23 バイト目、0 起点）を分割して渡したときも 0 とみなす。形式、ページ位置と通番の扱い、検査の回数は維持する。破損検出用で、利用者の認証には使わない。
 
 `tools/state-profile --compare build/before` は新旧で相互に読み書きしてから実行順を交替させて計測する。A は新規書込、B は別 ISA から再読込して縮小と複製、C は元の ISA で再度開いて削除と再拡張を検証する。状態ファイルの初期作成と検査側の出力比較は計時に含めない。
+
+### 未登録製品のディスク情報のエラー順（2027-01-01）
+
+Windows Installer 5.0 の [MsiSourceListEnumMediaDisksA](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msisourcelistenummediadisksa) と [W](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msisourcelistenummediadisksw) は出力バッファがあるときに長さの指定を要求する。未登録と引数不備が重なったときの優先順は [Windows Server 2025 x64 の実測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53173584115/job/164661000988) も参照。A は製品の照会を先に、W は長さの検査を先に行う。失敗時にディスク番号、各長さ、文字列を変更しない。登録済みでは両方とも長さを要求する。未登録の両出力について長さの有無を入れ替える追加試験で優先順を個別に記録する。

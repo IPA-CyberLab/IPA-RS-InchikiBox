@@ -6018,3 +6018,9 @@ Linux x86-64 の `tools/host x86_64 && tests/network-services && tests/native-en
 1 MiB 更新の CPU 時間の中央値は 70 → 30 ms と 60 → 35 ms、ピーク RSS の最大値は 11040 → 11060 KiB と 10320 → 9844 KiB。共有環境での短い処理で CPU 計測の粒度は 10 ms。64 KiB 初回保存の短縮と一貫した RSS 削減は確認できない。ARM64 ホストでの同条件の比較は未測定。
 
 `tools/state-profile >build/state-profile.tsv && tests/state-records` で単独版の 84 行と上記 2 回の列、ハッシュ、組合せ、終了値を検査。欠落・重複・不正終了の混入を拒否。新旧 CRC と分割位置の単体試験、`tests/{capacity,state-scope,large-files,copy-volumes,tenants,tailscale-status,install-product,install-large,install-cache}` に合格。両ホスト用 ELF の静的検査に合格。
+
+### 未登録製品からディスクを列挙する場合（2027-01-01）
+
+`37525483` の補助参照（Windows Server 2025 x64）と PE の SHA-256 を照合。`msisourceinit` は 36 項目が一致、`msidiskinit` は A のボリューム名の長さを省略した 21 番目だけ Windows 1605、従来の本体 87 だった。修正後、手元の Linux x86-64 で両 PE とも 36 項目と 40 項目が一致。Windows 11 日本語版は未検証。
+
+`tools/host && tests/install-usage` で空のセッションと別製品登録済みの領域を照会。追加した `msidiskargs` の 8 通りも両 PE で出力保持を確認。新しい 16 項目は Windows の測定と分ける。`tests/installer-inspect`、`tests/installer-messages`、`tests/install-product`、`tests/install-clients` と両ホスト用 ELF の静的検査に合格。

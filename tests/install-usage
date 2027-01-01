@@ -5,7 +5,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C TZ=JST-9
 tools/preflight build/inchiki
-for suite in guest/system tests/{msisetup,msidisk,msidiskinit,msisource,msisourceinit,msiuse,msiusage,msiuseinit,msimanagedinit,msielevated,msimanaged,msiclients}; do
+for suite in guest/system tests/{msisetup,msidisk,msidiskargs,msidiskinit,msisource,msisourceinit,msiuse,msiusage,msiuseinit,msimanagedinit,msielevated,msimanaged,msiclients}; do
     (cd "$suite" && sha256sum --strict -c --quiet SHA256SUMS)
 done
 if [[ ! -e build/msiclients/PACKAGES.sha256 ]]; then tools/author-msi --client-links; fi
@@ -37,6 +37,7 @@ for cpu in x86_64 aarch64; do
     expect 0 "$(cat tests/msimanagedinit/runtime.txt)" "tests/msimanagedinit/$cpu.exe"
     expect 0 "$(cat tests/msielevated/runtime.txt)" "tests/msielevated/$cpu.exe"
     expect 0 "$(cat tests/msisourceinit/runtime.txt)" "tests/msisourceinit/$cpu.exe"
+    expect 0 "$(cat tests/msidiskargs/runtime.txt)" "tests/msidiskargs/$cpu.exe"
     expect 0 "$(cat tests/msidiskinit/runtime.txt)" "tests/msidiskinit/$cpu.exe"
     opts=(--package-mib 4 --state-scope "customer-a/usage")
     disk=$work/$cpu.vol
@@ -54,7 +55,7 @@ for cpu in x86_64 aarch64; do
     for arch in "$cpu" "$other"; do
         # A valid registration for a different product is still a miss.
         # Neither query may expose the registered product's assignment.
-        for query in msimanagedinit msielevated msisourceinit msidiskinit; do
+        for query in msimanagedinit msielevated msisourceinit msidiskargs msidiskinit; do
             expect 0 "$(cat "tests/$query/runtime.txt")" "${readback[@]}" "tests/$query/$arch.exe"
         done
         expect 0 '4,1,1' "${readback[@]}" "tests/msimanaged/$arch.exe"

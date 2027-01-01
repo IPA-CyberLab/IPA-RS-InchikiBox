@@ -1895,3 +1895,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### 保存の計測（2027-01-01）
 
 既存の自作 CRC-32 と `tests/measure.c`、[capvol](../tests/capvol/SHA256SUMS) を再利用。計測用 Bash、検査用 awk と実測記録は本プロジェクトで作成。新規依存、外部コードの取り込み、PE 再生成なし。
+
+### ディスク情報の引数試験（2027-01-01）
+
+[msidiskargs](../tests/msidiskargs) は自作 C と DEF、MIT。Ubuntu LLVM 18.1.3 と `tools/abi-probe msidiskargs` で両 ISA 各 1 回、CRT なし。インポート 5 件を DEF と両 PE で照合した。参照先には未登録の試験用製品コードのみを渡す。新しい外部依存なし。
