@@ -234,6 +234,50 @@ static void test_signal(void) {
     close_number(0, a);
     CHECK(!watched && !find_disk(&(Name){u"empty"}));
 }
+// Caller 1 requests the move while caller 0 is listening and has a reader.
+// A failed operation must leave both names and the notification queue intact.
+static void test_move_readers(void) {
+    Name a = {u"app\\南"}, b = {u"app\\北"};
+    add(a.ch);
+    add(b.ch);
+    u64 first = find_disk(&a)->identity, second = find_disk(&b)->identity;
+    u32 dir = path(0, OpenDisk, u"app").value;
+    Message r = request(dir, WatchFile, 128);
+    CHECK(run(0, r).error == 997);
+    Message move = {.op = MoveDisk, .b = 1};
+    put(&move, a.ch);
+    move.a = move.n;
+    put(&move, b.ch);
+    for (unsigned i = 0; i < 3; ++i) {
+        Message reader = {.op = OpenDisk, .a = 1, .b = i == 2 ? 7 : 3, .c = 3};
+        put(&reader, i ? b.ch : a.ch);
+        Message h = run(0, reader);
+        CHECK(h.value != ~0ul && !h.error);
+        CHECK(run(1, move).error == (i ? 5 : 32));
+        Message copy = move;
+        copy.op = CopyDisk;
+        copy.b = 0;
+        if (i)
+            CHECK(run(1, copy).error == 32);
+        advance_requests();
+        CHECK(!pipe_notice(0) && !pipe_notice(1));
+        CHECK(find_disk(&a)->identity == first && find_disk(&b)->identity == second);
+        CHECK(lookup(0, h.value)->file == (i ? find_disk(&b) : find_disk(&a)));
+        close_number(0, h.value);
+    }
+    CHECK(run(1, move).value);
+    advance_requests();
+    check_one(0, ActionRemoved, u"北");
+    CHECK(!find_disk(&a) && find_disk(&b)->identity == first);
+    CHECK(run(0, r).error == 997);
+    advance_requests();
+    Message pair = collect(0);
+    CHECK(pair.value && !pair.b && pair.n == 30 && decode(pair.data, 4) == 16);
+    CHECK(decode(pair.data + 4, 4) == ActionBefore && decode(pair.data + 12, 2) == u'南');
+    CHECK(decode(pair.data + 20, 4) == ActionAfter && decode(pair.data + 28, 2) == u'北');
+    close_number(0, dir);
+    CHECK(path(1, DeleteDisk, b.ch).value);
+}
 static void test_replace(void) {
     add(u"app\\甲");
     add(u"app\\乙");
@@ -665,6 +709,7 @@ void boot(void) {
     test_security();
     test_overflow();
     test_signal();
+    test_move_readers();
     test_replace();
     test_detached();
     test_extended();

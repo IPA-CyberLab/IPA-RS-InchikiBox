@@ -5039,3 +5039,9 @@ FSCC の指定に沿って POSIX ビットの切替として扱う。DELETE ビ�
 Intel SDM Vol.2A 253666-093 の [FXAM 3-405](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf#page=523) と [Load Constant 3-354](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf#page=472) を参照。FXAM は空のレジスターでも保存されている符号を C1 に反映する。例外を起こす通常のスタック読取りを通さず、占有ビットと生の 80 ビットから C3/C2/C0 を決める。
 
 D9 E8〜EE の定数では、正確な 1 と 0 を除き、下側の仮数と RC から上側にするかを判断する。通常の演算に使う PC への丸め、精度例外と C1 の更新を避ける。値は固定小数点で ln 2 = 2 atanh(1/3)、ln 10 = 3 ln 2 + 2 atanh(1/9)、π = 16 atan(1/5) − 4 atan(1/239) を奇数次の級数で評価し、160 と 320 ビットで切捨て・最近値が一致することを確認した。最後に実命令で丸め方向ごとに照合した。
+
+### パスで指定した移動先を開いたままにした場合（2027-01-01）
+
+[MoveFileExW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw)、[MoveFileExA](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexa)、[MoveFileWithProgressW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefilewithprogressw)（各 ms.date 2018-12-05）の既存ファイルの置換を自作 PE で比較した。移動元の削除共有違反は 32 のまま。別の移動先が開かれている状態で置換を要求すると、削除を共有している場合も 5 にする。マッピングだけの場合、コピー、同じファイルを指す 2 つのパスは従来の判定を保った。失敗は名前変更、永続化と通知より先に確定する。
+
+同じファイルへの移動は別の自作 moveidentity で観測する。大文字への変更の有無、置換フラグ、読取り中の共有方法や読取専用属性を変えて、結果・ID の維持・最終パスの末尾 8 文字の先頭・内容を照合する。

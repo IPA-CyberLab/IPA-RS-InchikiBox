@@ -1851,3 +1851,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### FXAM と x87 定数の比較（2027-01-01）
 
 数値は独自計算、[比較コード](../tests/x87class.h) は MIT の自作 C とホスト x64 試験限定のインラインアセンブリ。ゲスト、依存、配布条件に変更なし。
+
+### 同じファイルへの移動（2027-01-01）
+
+[moveidentity](../tests/moveidentity) は MIT の自作 C・DEF と既存の自作試験ヘッダー。Ubuntu LLVM 18.1.3 で各 ISA 1 回、CRT 不使用。KERNEL32 の 12 インポートを照合した。movereaders は期待値だけを補助観測に合わせて変更。外部依存なし。

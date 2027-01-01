@@ -350,8 +350,12 @@ static u32 disk_path_operation(Message *m) {
             return 5;
         if (file_flags(target) & 1)
             return 5;
-        if (target == f || disk_open(target))
+        if (target == f)
             return 32;
+        // The source sharing check is complete. A path-based replacement
+        // cannot remove a different live destination, even with SHARE_DELETE.
+        if (disk_open(target))
+            return !copy && open_file_handles(target) ? 5 : 32;
     }
     if (copy) {
         if (!acl_room(target, f->acl.size) ||

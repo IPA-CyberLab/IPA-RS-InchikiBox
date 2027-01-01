@@ -5947,3 +5947,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 - Linux x86-64 の `tools/unit` 対象 floatops で、FXAM と FLDL2T の未対応停止をそれぞれ再現した。実装後に正負 14 組の 80 ビット列で FXAM の分類と解放後の符号を実命令と比較。NaN の種類、仮数の整数ビット、非正規・擬似非正規も区別して入力した。定数ロードは 7 命令 × 4 丸め方向 × 3 精度を照合した。スタックあふれ、命令前の例外の保持と C1 の更新も検査した。cpu 単体試験も通過。
 - ARM64 用の単体試験では同じ期待ビット列を検査し、比較用のホスト x87 命令は含めない。手元での物理 ARM64 と対象 Windows は未検証。
+
+### 同一ボリューム内の置換と監視（2027-01-01）
+
+- [e038fe5d の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53152336229/job/164594113578) と SHA-256 が一致する movereaders を比較。90 項目中 9 項目で移動先が開いたままの場合に 5 と 32 の差。移動元の共有違反、コールバック回数、読み手の ID と内容、移動後の名前と移動先の ID は一致。renamepolicy 72、closeflags 160、copyceiling 12、copystride 72 項目も一致。
+- 修正前に watch 単体試験で移動先を開いた場合のエラーの差を再現。修正後は Linux x86-64 の `tools/host x86_64 && tests/file-hints` で両 PE の 90 項目が補助観測値に一致した。watch、objects、dirunit も通過。別の利用プロセスが保持するハンドルと両方の名前を確認し、失敗時は通知がなく、閉じて再試行すると置換先削除、改名前後の順に届くことを検査した。
+- moveidentity の両 ISA 64 項目は変更前の値と照合する回帰試験で、Windows 上の値は別に記録する。手元の物理 ARM64、対象の日本語版 Windows は未検証。
