@@ -1,10 +1,13 @@
 // Never retain an IPC buffer or a host pointer while running a callback.
 typedef struct {
-    u32 source, target, total, done;
+    u32 source, target, total, done, phase;
 } CopyView;
-static __attribute__((noinline)) int begin_copy(CopyView *v, const u64 *a, int wide, int keep_acl) {
-    Message m = {.op = StartCopyDisk, .b = (u32)a[5], .c = keep_acl};
+static __attribute__((noinline)) int begin_copy(CopyView *v, const u64 *a, int wide, int keep_acl,
+                                                int cancelled) {
+    Message m = {.op = StartCopyDisk, .b = (u32)a[5] | (cancelled ? 2u : 0u), .c = keep_acl};
+    *v = (CopyView){0};
     for (unsigned i = 0; i < 2; i++) {
+        v->phase = i + 1;
         ResolvedPath path;
         if (!resolve_path(a[i], wide, 0, &path))
             return 0;
@@ -16,9 +19,11 @@ static __attribute__((noinline)) int begin_copy(CopyView *v, const u64 *a, int w
         if (!i)
             m.a = n;
     }
-    if (!rpc(&m))
+    if (!rpc(&m)) {
+        v->phase = m.c;
         return 0;
-    *v = (CopyView){m.a, m.b, m.c, 0};
+    }
+    *v = (CopyView){.source = m.a, .target = m.b, .total = m.c, .phase = 4};
     return 1;
 }
 static __attribute__((noinline)) int copy_step(CopyView *v, u32 action) {
@@ -40,10 +45,11 @@ static u64 copy_with_progress(const u64 *a, int wide) {
     u64 proc = a[2], cancel = a[4];
     if (proc && !window_callback(proc))
         return 0;
-    if (cancel && load(cancel, 4))
+    int cancelled = cancel && load(cancel, 4);
+    if (cancelled && !proc)
         return error(1235);
     CopyView v;
-    if (!begin_copy(&v, a, wide, 0))
+    if (!begin_copy(&v, a, wide, 0, cancelled))
         return 0;
     for (;;) {
         u32 action = 0;
@@ -58,7 +64,7 @@ static u64 copy_with_progress(const u64 *a, int wide) {
                 return 0;
             return error(87);
         }
-        if (action == 1 || action == 2 || (cancel && load(cancel, 4))) {
+        if (action == 1 || action == 2 || cancelled || (cancel && load(cancel, 4))) {
             if (!copy_step(&v, action == 2 ? CopyStop : CopyCancel))
                 return 0;
             return error(1235);
@@ -71,10 +77,10 @@ static u64 copy_with_progress(const u64 *a, int wide) {
 }
 // The COPYFILE2_MESSAGE union has a fixed 64-bit Windows layout. It lives
 // above the callback's own stack frame and is rebuilt on each notification.
-enum { ChunkBegin = 1, ChunkEnd, StreamBegin, StreamEnd };
+enum { ChunkBegin = 1, ChunkEnd, StreamBegin, StreamEnd, CopyError = 6 };
 typedef struct {
     u64 proc, context, cancel;
-    u32 chunk, size;
+    u32 chunk, size, status;
 } CopyNotify;
 static u32 copy_notify(CopyNotify *n, const CopyView *v, unsigned type) {
     if (!n->proc)
@@ -86,21 +92,32 @@ static u32 copy_notify(CopyNotify *n, const CopyView *v, unsigned type) {
     u8 *m = access_at(p, 80, W);
     memset(m, 0, 80);
     encode(m, 4, type);
-    encode(m + 8, 4, 1);
-    encode(m + 16, 8, v->source);
-    encode(m + 24, 8, v->target);
-    unsigned offset = 32;
-    if (type == ChunkBegin || type == ChunkEnd) {
-        encode(m + offset, 8, n->chunk);
-        encode(m + offset + 8, 8, n->size);
-        offset += 16;
-    }
-    for (unsigned i = 0; i < 2; i++) {
-        encode(m + offset, 8, v->total);
-        offset += 8;
-        if (type == ChunkEnd || type == StreamEnd) {
-            encode(m + offset, 8, v->done);
+    if (type == CopyError) {
+        encode(m + 8, 4, v->phase);
+        encode(m + 12, 4, v->source ? 1 : 0);
+        encode(m + 16, 4, n->status);
+        encode(m + 24, 8, n->chunk);
+        encode(m + 32, 8, v->total);
+        encode(m + 40, 8, v->done);
+        encode(m + 48, 8, v->total);
+        encode(m + 56, 8, v->done);
+    } else {
+        encode(m + 8, 4, 1);
+        encode(m + 16, 8, v->source);
+        encode(m + 24, 8, v->target);
+        unsigned offset = 32;
+        if (type == ChunkBegin || type == ChunkEnd) {
+            encode(m + offset, 8, n->chunk);
+            encode(m + offset + 8, 8, n->size);
+            offset += 16;
+        }
+        for (unsigned i = 0; i < 2; i++) {
+            encode(m + offset, 8, v->total);
             offset += 8;
+            if (type == ChunkEnd || type == StreamEnd) {
+                encode(m + offset, 8, v->done);
+                offset += 8;
+            }
         }
     }
     *sp = p;
@@ -114,6 +131,11 @@ static u32 copy_notify(CopyNotify *n, const CopyView *v, unsigned type) {
 }
 static u32 copy_failure(void) {
     return 0x80070000u | (last_error & 0xffff);
+}
+static u32 notify_failure(CopyNotify *n, const CopyView *v) {
+    n->status = copy_failure();
+    copy_notify(n, v, CopyError);
+    return n->status; // A nested guest API may have changed LastError.
 }
 static u32 copy_file2(const u64 *a) {
     u32 flags = 0;
@@ -132,31 +154,32 @@ static u32 copy_file2(const u64 *a) {
             return 0x80070032;
         if (n.proc && !window_callback(n.proc))
             return copy_failure();
-        if (n.cancel && load(n.cancel, 4))
-            return 0x800704d3;
     }
+    int cancelled = n.cancel && load(n.cancel, 4);
+    if (cancelled && !n.proc)
+        return 0x800704d3;
     CopyView v;
     u64 names[] = {a[0], a[1], 0, 0, 0, flags};
-    if (!begin_copy(&v, names, 1, 1))
-        return copy_failure();
+    if (!begin_copy(&v, names, 1, 1, cancelled))
+        return notify_failure(&n, &v);
     unsigned phase = StreamBegin;
     for (;;) {
         u32 action = copy_notify(&n, &v, phase);
-        if (!action && n.cancel && load(n.cancel, 4))
+        if (!action && (cancelled || (n.cancel && load(n.cancel, 4))))
             action = 1;
         if (action) {
-            if (action == 2 && phase != StreamEnd)
+            if ((action == 1 || action == 2) && phase != StreamEnd)
                 copy_notify(&n, &v, StreamEnd);
             if (!copy_step(&v, action == 2 ? CopyStop : CopyCancel))
-                return copy_failure();
+                return notify_failure(&n, &v);
             // No restart journal. PAUSE must not imply a resumable copy.
             return action == 4 ? 0x80070032u : action > 4 ? 0x80070057u : 0x800704d3u;
         }
         if (phase == StreamEnd)
-            return copy_step(&v, CopyFinish) ? 0 : copy_failure();
+            return copy_step(&v, CopyFinish) ? 0 : notify_failure(&n, &v);
         if (phase == ChunkBegin) {
             if (!copy_step(&v, CopyNext))
-                return copy_failure();
+                return notify_failure(&n, &v);
             phase = ChunkEnd;
             continue;
         }

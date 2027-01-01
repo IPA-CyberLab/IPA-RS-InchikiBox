@@ -5854,3 +5854,8 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 - Linux x86-64、973da211 の実行ファイルで `tools/host x86_64 && tests/file-retire` 相当を初回と追加 10 回実行。毎回、書き手と読み手の ISA 全 4 組を別スコープで並行起動し、組ごとに異なるビルド後生成の 144 バイトを渡した。各 8 回の改名と最終クローズ、保存中とプロセス終了後の 2 状態で別の検査 PE による読取専用の起動に成功。日誌 128 バイトは原本と一致し、残り 16 バイトの一時ファイルは復元されなかった。読取前後で各ボリュームの SHA-256 は不変。手元での物理 ARM64 と対象の日本語版 Windows は未検証。
 - [9b611866 の補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53139576454/job/164554034675) の copyevents は 100 項目中 11 項目に差。中止後の完了通知と転送量、残ったファイル、事前の取消指定、既存ファイルと未存在のコピー元での通知を追加確認する。copybrief の差は ef054e95 と同じ 4 項目。
+
+### コピー元と先の失敗の区別（2027-01-01）
+
+- Linux x86-64、e525f946 で [copyphases](../tests/copyphases) はコピー元なし、既存拒否、読み取り専用、共有違反の 4 条件で失敗通知 0 回。変更後 `tools/host x86_64 && tests/copy-progress` で同一 PE が 4 条件各 1 回通知。44 項目と [copystart](../tests/copystart) 72 項目が両 PE で一致。contents、watch、handletable、objects、systems、boundary とファイル・サービスの回帰試験が通過。ARM64 Linux 用はクロスビルドと監査まで。
+- [a73c1c56 の補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53140126701/job/164555759140) と同一 SHA-256 で filehandoff 32 項目一致。copybrief は 80 項目中の差が 4 から 2（29・30）に、copyevents は 100 項目中 11 から 5（17・27〜29・47）に減少した。後者のエラー通知を受けたことを示す値は Windows と同じく 0。通知の内訳についての比較、対象の日本語版 Windows と物理 ARM64 は未検証。

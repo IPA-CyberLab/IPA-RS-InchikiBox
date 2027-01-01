@@ -4953,3 +4953,8 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 ### 自動削除と再起動時の文書（2027-01-01）
 
 [書き手](../tests/temphold) は複製したハンドルを持つファイルを改名し、[別の読み手](../tests/temppeer) が開いたまま複製を閉じる。読み手は削除待ちと新規オープン拒否を確認し、既存のハンドルで読み出して別の文書に追記する。8 回終わると書き手が別の一時ファイルを開き FlushFileBuffers 後に合図し、標準入力を待つ。試験側はこの時点のボリュームを複製してから処理を再開する。読み手が一時ファイルを開けることを確認し、書き手はハンドルを残したまま終了する。[独立した検査用 PE](../tests/tempcheck) は保存途中の複製と終了後の原本をそれぞれ別プロセスで読み、一時ファイルが存在せず日誌が復元できることを確かめる。電源断中の媒体障害は模擬していない。
+
+### コピー失敗時の通知（2027-01-01）
+
+- 日本語版 Windows 11 26H2 向けに [COPYFILE2_COPY_PHASE](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ne-winbase-copyfile2_copy_phase)（2024-02-22）、[COPYFILE2_MESSAGE.Error](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-copyfile2_message)（2021-04-02）と補助環境の実測を参照。準備エラーでは、コピー元・先のどちらの段階かを仲介側で区別し、ゲストに HRESULT を通知する。ハンドルを取得できなかったファイルの長さは伝えない。転送開始後に失敗した場合は直前の完了量を使用。通知内で別の API が最後のエラーを変更しても元の HRESULT を返す。
+- 明示的な取消時にもストリームの完了を通知する。事前の取消指定で通知先がある場合は開始を通知し、新規のコピー先を取り除く。既存のコピー先はこの要求で切り詰めない。未転送領域の確保時期、停止後のファイル、チャンクサイズは [copystart](../tests/copystart) で比較する。割り込み可能な非同期コピーやサーバー間転送は対象外。

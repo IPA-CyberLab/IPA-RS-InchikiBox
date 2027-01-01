@@ -215,6 +215,10 @@ static void progress_suite(void) {
         CHECK(files[0].bytes[i] == files[1].bytes[i]);
     CHECK(send_copy_test(0, &start, CopyCancel).error == 6 && file_count == 2);
     u64 id = files[1].identity;
+    Message cancelled = {.op = StartCopyDisk, .a = 2, .b = 2, .data = {'s', 0, 'd', 0}, .n = 4};
+    object_request(0, &cancelled);
+    CHECK(cancelled.error == 1235 && cancelled.c == 2 && files[1].identity == id &&
+          files[1].length == FileBytes && !disk_open(files + 1));
     CHECK(start_copy_test(0, 0).error == 80 && files[1].identity == id &&
           files[1].length == FileBytes);
     start = start_copy_test(0, 1);

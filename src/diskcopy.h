@@ -5,20 +5,29 @@ static u32 start_disk_copy(unsigned owner, Message *m) {
     // CopyFile2 retains the destination security descriptor. Record this
     // at open time so no later step can change which rights are needed.
     u32 keep_acl = m->c;
-    if (m->value || m->b > 1 || keep_acl > 1 || m->inherit)
+    // Until both handles exist, a failure identifies which name was
+    // being prepared. Do not expose the source length on a denied open.
+    m->c = 1;
+    if (m->value || m->b > 3 || keep_acl > 1 || m->inherit)
         return 87;
     if (m->a >= m->n || m->n > sizeof m->data || !disk_name(&from, m->data, m->a, 0) ||
         !disk_name(&to, m->data + m->a, m->n - m->a, 0))
         return 123;
-    if (!disk_parent_exists(&from) || !disk_parent_exists(&to))
+    if (!disk_parent_exists(&from))
         return 3;
     MemoryFile *src = find_disk(&from), *dst = find_disk(&to);
     if (!src)
         return 2;
-    if (src->directory || src->pending || src->archive || !file_permits(src, FileRead) ||
-        !parent_permits(&to, 0))
+    if (src->directory || src->pending || src->archive || !file_permits(src, FileRead))
+        return 5;
+    m->c = 2;
+    if (!disk_parent_exists(&to))
+        return 3;
+    if (!parent_permits(&to, 0))
         return 5;
     if (dst) {
+        if (m->b & 2)
+            return 1235; // Already cancelled: never truncate an existing file.
         if (dst->directory || dst->pending || dst->archive || file_flags(dst) & 3)
             return 5;
         if (m->b)
@@ -53,8 +62,10 @@ static u32 start_disk_copy(unsigned owner, Message *m) {
     m->b = 1;
     m->c = 3;
     u32 status = open_disk(input, &from, m, cursor, 0);
-    if (status)
+    if (status) {
+        m->c = 1;
         return status;
+    }
     cursor = free_cursor();
     if (!cursor)
         status = 4;

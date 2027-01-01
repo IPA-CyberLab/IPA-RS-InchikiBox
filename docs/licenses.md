@@ -1787,3 +1787,7 @@ copyjournal と copyreview は自作の C、宣言、DEF とそれぞれの試�
 ### 一時ファイルのプロセス間試験（2027-01-01）
 
 temphold、temppeer、tempcheck は自作の MIT 試験。既存の Ubuntu LLVM 18.1.3 で CRT なし、各 ISA 1 回生成。KERNEL32 の実インポート 12 件、10 件、8 件を自作 DEF と照合。ホストは既存の試験ツールでデータの作成と比較を行う。追加依存なし。試験データ・保存領域は配布しない。
+
+### コピーの異常時の比較（2027-01-01）
+
+copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 ISA 1 回ビルド。KERNEL32 の実インポートは各 8 件、11 件で、両 ISA とも自作 DEF と照合した。参照環境では専用の一時ディレクトリ内の自作データのみを使用。copyevents と copybrief は既存の PE のまま、追加の外部部品なし。
