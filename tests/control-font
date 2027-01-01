@@ -5,7 +5,7 @@ export LC_ALL=C
 tools/preflight build/inchiki
 tmp=$(mktemp -d build/control-font.XXXXXXXX)
 trap 'rm -rf -- "$tmp"' EXIT
-for suite in fonts tests/ctrl{font,type,paint}; do
+for suite in fonts tests/ctrl{font,type,paint} tests/row{font,hit,paint}; do
     (cd "$suite" && sha256sum --strict -c --quiet SHA256SUMS)
 done
 od -An -v -tu1 fonts/IB16.ibf | awk -f tests/fontpaint/expected.awk >"$tmp/map"
@@ -50,5 +50,16 @@ for left in x86_64 aarch64; do
             }
         }
         END { if(FNR!=30720)exit 1 }' "$tmp/map" -
-    echo "$left + $right font selection, nested paint, lifetime and 30720 control pixels passed"
+    "${run[@]}" "tests/rowfont/$left.exe" </dev/null |
+        cmp - <(printf %s "$(cat tests/rowfont/runtime.txt)")
+    "${run[@]}" "tests/rowhit/$left.exe" </dev/null >"$tmp/events"
+    [[ ! -s $tmp/events ]]
+    "${run[@]}" --desktop "tests/rowpaint/$left.exe" "tests/rowpaint/$right.exe" \
+        </dev/null >"$tmp/screen"
+    [[ $(stat -c%s "$tmp/screen") == $((2*92174)) ]]
+    cmp -n 14 "$tmp/header" "$tmp/screen"
+    cmp -n 14 -i 0:92174 "$tmp/header" "$tmp/screen"
+    tail -c 92160 "$tmp/screen" | od -An -w3 -v -tu1 | awk -v left="$left" \
+        -f tests/rowpaint/expected.awk "$tmp/map" -
+    echo "$left + $right font selection, nested paint, row hit tests and 61440 control pixels passed"
 done

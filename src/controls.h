@@ -266,6 +266,32 @@ static u64 button_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
 #include "listbox.h"
 #include "combobox.h"
 #include "controlpaint.h"
+// Fixed-height list metrics are shared by paint, keyboard scrolling
+// and mouse hit testing. Preserve the contents and selection on a resize.
+static int list_font_size(GuestWindow *c, unsigned height, int redraw) {
+    PopupBox box = c->box;
+    int combo = c->klass->kind == ComboClass;
+    if (combo)
+        box.h = height + 2 + ComboBorder;
+    else if (!(c->style & LFreeHeight) && box.h >= height)
+        box.h -= box.h % height;
+    if (!valid_box(box))
+        return error(87);
+    if (box.h != c->box.h && (c->dc.id || suspended_child(c->hwnd)))
+        return error(170);
+    ListData *b = list_data(c);
+    int visible = b->current >= b->top && b->current - b->top < list_display_rows(c);
+    b->height = height;
+    if (combo)
+        combo_data(c)->field = height + 2;
+    if (box.h != c->box.h)
+        relocate_child(c, box, redraw && c->shown && !c->destroying);
+    int rows = list_display_rows(c);
+    list_scroll(b, rows, b->top);
+    if (visible)
+        list_reveal(b, rows, b->current);
+    return 1;
+}
 static u64 control_proc(GuestWindow *w, u32 m, u64 wp, u64 lp) {
     if ((m == WmKeyDown || m == WmSysKeyDown) && wp == 121 && window.control)
         return call_window(WmSystemCommand, SystemKeyMenu, 0);
@@ -274,9 +300,13 @@ static u64 control_proc(GuestWindow *w, u32 m, u64 wp, u64 lp) {
     if (m == WmGetFont)
         return control_fonts[view_index(w)];
     if (m == WmSetFont) {
-        if (wp && !font_by_id(wp))
+        const LogicalFont *font = wp ? font_by_id(wp) : &bitmap_stock;
+        if (!font)
             return error(InvalidHandle);
-        if (wp && w->klass->kind != ButtonClass && w->klass->kind != StaticClass)
+        if (w->klass->kind == ListClass || w->klass->kind == ComboClass) {
+            if (!list_font_size(w, font->scale.height, (u16)lp))
+                return 0;
+        } else if (wp && w->klass->kind != ButtonClass && w->klass->kind != StaticClass)
             return error(50);
         control_fonts[view_index(w)] = wp;
         if ((u16)lp) {

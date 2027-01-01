@@ -2,6 +2,7 @@
 // child controls. Keep the focus rectangle separate from selection.
 static void paint_list(GuestWindow *c) {
     ListData *b = list_data(c);
+    FontScale scale = control_scale(c);
     int w = c->box.w, h = c->box.h;
     int height = b->height;
     int focus = window.focused == c->hwnd;
@@ -16,11 +17,11 @@ static void paint_list(GuestWindow *c) {
         u32 fill = selected ? (c->disabled ? 0xb9b3af : 0x865415) : background;
         control_fill(c, 0, y, w, height, fill);
         control_run(c, list_text(b, i), b->items[i].length, 3,
-                    y + (height > 16 ? (height - 16) / 2 : 0),
+                    y + (height > scale.height ? (height - scale.height) / 2 : 0),
                     selected      ? 0xffffff
                     : c->disabled ? 0x968e85
                                   : 0x36291f,
-                    0, 0);
+                    scale);
         if (focus && b->caret == i)
             control_box(c, 0, y, w, height, selected ? 0xe5b97d : 0x865415);
     }

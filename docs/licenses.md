@@ -1715,3 +1715,7 @@ imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録し
 ### コントロールと入力コンテキストの書体（2027-01-01）
 
 [ctrlfont](../tests/ctrlfont)、[ctrltype](../tests/ctrltype)、[ctrlpaint](../tests/ctrlpaint) と変更した [imfontjp](../tests/imfontjp) は自作 MIT。Ubuntu LLVM 18.1.3 で各 ISA ごとに 1 回ずつ生成し、14、19、11、17 項目の実インポートを自作 DEF と照合。補助比較は真偽値だけを保存し、システムの字形・書体名・ハンドル値は含めない。新規依存なし。
+
+### 一覧の書体と行位置（2027-01-01）
+
+[rowfont](../tests/rowfont)、[rowhit](../tests/rowhit)、[rowpaint](../tests/rowpaint) は自作 MIT。Ubuntu LLVM 18.1.3 で x64 と ARM64 ごとに各 1 回、CRT なしで生成し、自作 DEF と実インポート 17、14、11 件を確認した。比較には真偽値と既存の IB16 のみを使い、Windows の素材は取得しない。新規依存なし。

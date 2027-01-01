@@ -241,22 +241,30 @@ static u64 edit_layout(GuestWindow *c, u32 m, u32 w, u32 l) {
     EditPosition p = edit_position_in_line(c, w);
     return pair16(p.x, 0);
 }
+static void control_span(GuestWindow *c, Message *m, FontScale scale, int selected, int width) {
+    if (selected)
+        control_fill(c, (int)m->a, (int)m->b - 1, width, scale.height + 2, 0x854313);
+    if (custom_scale(scale))
+        scale_draw(m, scale);
+    record_draw(&c->dc, m);
+}
 static int control_text_run(GuestWindow *c, const u16 *s, unsigned n, int x, int y, unsigned color,
-                            int selected, unsigned mask, unsigned op) {
+                            int selected, unsigned mask, unsigned op, FontScale scale) {
     if (!n || x >= (int)c->box.w)
         return x;
     Message m = {.op = op, .a = x, .b = y, .c = color, .value = 1ul << 32};
     int start = x;
     while (n && x < (int)c->box.w) {
         EditGlyph g = edit_glyph(s, n, mask, op == EditText);
+        if (custom_scale(scale))
+            g.width = font_advance(scale, g.width);
         s += g.count;
         n -= g.count;
         unsigned chars = mask ? 1 : g.count;
         if (m.n + chars * 2 > TextUnits * 2) {
             // Keep a UTF-16 pair in one message even on a wide display.
-            if (selected)
-                control_fill(c, start, y - 1, x - start, 18, 0x854313);
-            record_draw(&c->dc, &m);
+            control_span(c, &m, scale, selected, x - start);
+            m.op = op;
             m.a = start = x;
             m.n = 0;
         }
@@ -266,18 +274,17 @@ static int control_text_run(GuestWindow *c, const u16 *s, unsigned n, int x, int
         }
         x += g.width;
     }
-    if (selected)
-        control_fill(c, start, y - 1, x - start, 18, 0x854313);
-    record_draw(&c->dc, &m);
+    control_span(c, &m, scale, selected, x - start);
     return x;
 }
 static int control_run(GuestWindow *c, const u16 *s, unsigned n, int x, int y, unsigned color,
-                       int selected, unsigned mask) {
-    return control_text_run(c, s, n, x, y, color, selected, mask, PaintText);
+                       FontScale scale) {
+    return control_text_run(c, s, n, x, y, color, 0, 0, PaintText, scale);
 }
 static int edit_run(GuestWindow *c, const u16 *s, unsigned n, int x, int y, unsigned color,
                     int selected) {
-    return control_text_run(c, s, n, x, y, color, selected, edit_line(c)->password, EditText);
+    return control_text_run(c, s, n, x, y, color, selected, edit_line(c)->password, EditText,
+                            standard_scale);
 }
 #include "editrowpaint.h"
 #include "editime.h"

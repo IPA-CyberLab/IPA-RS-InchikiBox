@@ -4848,3 +4848,9 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 - [WM_SETFONT](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-setfont)・[WM_GETFONT](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-getfont)（2025-07-14）に従い、BUTTON と STATIC に対して A/W 両経路から HFONT を指定できる。既定値は NULL。コントロールの大きさを変えずに字形、配置と基準高さを再計算する。再描画を求めるのは lParam 下位 16 ビットが非 0 の時。描画中のサブクラスは再設定や自身の破棄が可能なので、復帰後には元スロットを再使用しない。
 - ペイント DC と独立に各コントロールが借りている HFONT を保存。アプリが書体を差し替えるか、WM_NCDESTROY が完了するまで削除を拒否する。制御側からは自動削除しない。Windows 側の寿命違反時の挙動は未検証。
 - [ImmGetCompositionFontW](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immgetcompositionfontw)・[A](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immgetcompositionfonta)（2024-11-20）。既定・新規どちらの HIMC にも未設定時の取得に成功した補助比較から、従来の「未設定なら 0」を修正。既定は自作 IB16 の高さ 16、半角幅 8、ウェイト 400、SHIFTJIS_CHARSET とした。取得だけで明示設定、HFONT 消費、通知、表示変更は行わない。日本語版固有の値は要照合。
+
+### 一覧とコンボボックスの行高（2027-01-01）
+
+- [LB_GETITEMHEIGHT](https://learn.microsoft.com/en-us/windows/win32/controls/lb-getitemheight)・[CB_GETITEMHEIGHT](https://learn.microsoft.com/en-us/windows/win32/controls/cb-getitemheight)（2020-12-11）に合わせ、一覧の項目と選択欄の高さを区別する。固定行高の LISTBOX と CBS_DROPDOWNLIST は WM_SETFONT で書体を借り、通常行と選択行、開いたメニューも同じ書体で描く。描画用に一時作成する領域には元のコントロールで確定した寸法を値渡しする。
+- [リストのスタイル](https://learn.microsoft.com/en-us/windows/win32/controls/list-box-styles)（2021-03-22）・[LB_GETITEMRECT](https://learn.microsoft.com/en-us/windows/win32/controls/lb-getitemrect)（2022-11-19）・[LB_ITEMFROMPOINT](https://learn.microsoft.com/en-us/windows/win32/controls/lb-itemfrompoint)（2020-12-11）。LBS_NOINTEGRALHEIGHT は外寸を保持し、それ以外は現在の高さに収まる行数に切り下げる。選択が画面内にあった場合に限って再度見える位置へ調整する。寸法変更時に使用中の DC や退避中の画面と競合する場合は、状態を変える前にエラー 170 で拒否する。
+- [CB_GETDROPPEDCONTROLRECT](https://learn.microsoft.com/en-us/windows/win32/controls/cb-getdroppedcontrolrect)（2022-11-19）。選択欄は行高に 2 画素を加え、既存の枠 6 画素、下のリスト高さを維持する。寸法調整、明示的な行高の再設定順、選択位置は自作画面での方針。Windows 参照では同じ PE が返す相対寸法を別に記録する。可変行高とオーナー描画は対象外。

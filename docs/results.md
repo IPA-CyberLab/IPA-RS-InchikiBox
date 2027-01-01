@@ -5751,3 +5751,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - [c5ff11b7 の補助比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53112309944/job/164468762979) で [textorigin](../tests/textorigin/runtime.txt) の 111 項目が一致。TA_UPDATECP と右揃え、中央揃え、座標復元を含む。日本語版 Windows 11 と物理ホストでの結果は未検証。
 - `tools/host x86_64 && tests/control-font`。手元の [ctrlfont](../tests/ctrlfont) は BUTTON と STATIC で A/W 間のハンドルの引き継ぎ、切替、NULL 復帰を確認。EDIT、LISTBOX、COMBOBOX の非 NULL 指定は後続課題。[ctrltype](../tests/ctrltype) は 64 回の再割当、削除拒否、破棄と入れ子の再描画を検査。[ctrlpaint](../tests/ctrlpaint) は標準と拡大を左右上下で交換し、両起動順で 30,720 画素が一致。
 - tests/native-entrypoints のうち標準コントロール、ダイアログ、A/W の転送など 209 本を両 ISA で照合。ime-query、font-check、dc-state、bitmaps、caret-screen、multiline-edit と単体 surfaces、scaled、drawlist、classunit、listunit、editunit、groupdesk に合格。ARM64 ホスト用はクロスビルドと ELF 検査。
+
+### 一覧と選択欄の書体（2027-01-01）
+
+- [64396f88 の補助照合](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53113108297/job/164471237996) では、Windows Server 2025 x64 と [textspace](../tests/textspace/runtime.txt) の縦横送り、クリップなど 54 項目、[textorigin](../tests/textorigin/runtime.txt) の配置 111 項目が一致。日本語版 Windows 11 は未検証。
+- `tools/host x86_64 && tests/control-font`。手元の Linux x86-64 で [rowfont](../tests/rowfont) の両 ISA は修正前 71fce302 から 48 項目中 22 項目が変化。既定行高 16 から 24 への変更、11 の明示指定、再設定と NULL 復帰を確認。[rowhit](../tests/rowhit) は選択を保った表示位置調整と、意図的に画面外へ動かした時の先頭位置、行の両端、DC 使用中の拒否、削除と破棄を検査した。
+- [rowpaint](../tests/rowpaint) は x64 と ARM64 を同時に起動。左右を入れ替えた両順で一覧、選択行、コンボボックス計 30,720 画素が一致。ctrlpaint を合わせると各順で 61,440 画素。標準コントロール、ダイアログなど既存 209 本ずつ、ime-query、font-check、dc-state、bitmaps、caret-screen、multiline-edit と単体 7 本にも合格。ARM64 ホスト用はクロスビルドと ELF 検査。物理 2 機の試験と日本語版 Windows 11 との比較、EDIT の書体切替が残る。
