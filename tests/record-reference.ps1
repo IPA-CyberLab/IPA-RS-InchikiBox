@@ -610,13 +610,15 @@ function Invoke-RecordProbe {
                 }
                 if ($report -cne $expectedRecord) {
                     # A Server NTFS read at EOF may fail immediately instead
-                    # of returning IO_PENDING. Record both attempts, including
+                    # of returning IO_PENDING. ReadFileEx can also report
+                    # EOF before queuing an APC. Record both attempts, including
                     # whether we actually exercised the asynchronous branch.
                     if ($Auxiliary -and $serverSystem -and $Guest -eq 'x86_64' -and
-                        $volume.DriveFormat -eq 'NTFS' -and $Opt -in 'qdeofbatch','qceof','ioeof','ioend','iosend' -and
+                        $volume.DriveFormat -eq 'NTFS' -and
+                        $Opt -in 'qdeofbatch','qceof','ioeof','ioend','iosend','exerrors' -and
                         $basis -eq 'observed' -and $report -ceq (Get-Content "$Folder/immediate.txt")) {
                         if ($Attempt -eq 2) {
-                            # The four single-read probes still require the full
+                            # The single-read probes still require the full
                             # completion record. Do not accept a missing notification.
                             if ($Opt -ne 'qdeofbatch') {
                                 Write-Warning "$Guest $Opt $Hash completion unverified after two immediate EOF returns"

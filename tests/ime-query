@@ -9,10 +9,8 @@ done
 # Switch to katakana, commit A, then cancel an incomplete reading.
 for first in x86_64 aarch64; do
     for p in imlinks imenum imactive imscope imredirect imlife imdrop; do
-        record=observed
-        if [[ $p == imlife || $p == imdrop ]]; then record=runtime; fi
         timeout 10 build/inchiki "tests/$p/$first.exe" </dev/null |
-            cmp - <(printf '%s' "$(cat "tests/$p/$record.txt")")
+            cmp - <(printf '%s' "$(cat "tests/$p/observed.txt")")
     done
     timeout 12 build/inchiki "tests/imthread/$first.exe" </dev/null
     # Explicit thread, current thread, whole process, busy, NCCREATE, CREATE.

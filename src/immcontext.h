@@ -223,6 +223,10 @@ static u64 ime_enumerate(u32 tid, u64 proc, u64 param) {
     if (!mask || !window_callback(proc))
         return 0;
     mask &= thread_memory & ~ime_disabled;
+    // A first enumeration can see the caller's default HIMC before
+    // either CreateWindow or ImmCreateContext. Never start another thread.
+    if (mask & (1u << running))
+        ime_slot(running, 0);
     // The fixed arrays never move. Pair each slot with its original
     // identity so a callback cannot substitute a newly allocated HIMC.
     enum { Slots = ThreadLimit + ImeLimit };

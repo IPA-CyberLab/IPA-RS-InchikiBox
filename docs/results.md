@@ -5675,3 +5675,10 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 - [x86-64 VM、EPYC 7763](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53103001945/job/164439942414) では BMI1/2 の 106,496 操作、[ARM64 VM、0x41 / 0xd49](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53103001945/job/164439942223) では AdvSIMD 73,728 操作と FPSR.QC がゲストの結果と一致。両ホストで lanebmi と laneshift の両 PE が各 17 入力を完走した。
 - [英語版 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53103001945/job/164439942447) でも同じ 2 本の x64 PE の固定入力で 2,944 バイトが全て一致、終了 0。
+
+### IME と非同期読み取りの比較（2027-01-01）
+
+[444a7bc2 の補助試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53103962648/job/164442905525) は Server 2025 x64 26100.34034 en-US、NTFS。ジョブ全体は exerrors の差で失敗。ここから個別に PE ハッシュと生の値を確認した。
+
+- [imlife](../tests/imlife/observed.txt) では主スレッドの最初の 3 回と別スレッドの最初の 1 回にも既定の入力コンテキストがあった。[imdrop](../tests/imdrop/observed.txt) では以前の子窓が閉じたときの第 16 語が 2003。手元 Linux x86-64 の修正後、両 ISA で各 8 回、imlife・imdrop・imenum・imscope・imredirect の計 80 回が一致。
+- [同じ x64 PE の完了通知](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53103001945/job/164439942447) は 25 語、上記ジョブの [即時エラー](../tests/exerrors/immediate.txt) は 18 語。後者ではコールバックを経ず 38 を返し、宛先の 85、位置 0、長さ 3 は維持。どちらも 96 語全体で照合する。手元では両 ISA で各 4 回、完了通知の記録に一致。日本語版 Windows 11 の実測は未検証。

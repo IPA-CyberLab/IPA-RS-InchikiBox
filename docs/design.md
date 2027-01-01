@@ -4791,3 +4791,9 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 
 - [ImmCreateContext](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immcreatecontext)、[ImmEnumInputContext](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immenuminputcontext)（2024-02-22 版）。既定の入力コンテキストは、まだ窓のないスレッドが最初に独自のものを作成するときにも用意する。プロセス全体では新しいスレッドから、各スレッドの既定、作成の新しい順に列挙。0 は現在、0xffffffff は全体、他は生存中のスレッド ID と照合する。一致しない場合はエラー値を変えず FALSE。これは参照環境での 1 と 0xffffffff の挙動を優先した暫定判断。終了直後の ID、コンテキストなしの場合は [imlife](../tests/imlife/client.c) で追加比較する。
 - [WM_KILLFOCUS](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-killfocus)、[WM_SETFOCUS](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-setfocus)（2025-07-14 版）、[WM_IME_SETCONTEXT](https://learn.microsoft.com/en-us/windows/win32/intl/wm-ime-setcontext)（2021-01-07 版）。[imredirect](../tests/imredirect/client.c) の実測を使った。WM_KILLFOCUS 中の再入後も元の窓の解除を行う。有効化通知中の再入後もその窓に WM_SETFOCUS を届ける。再入で決まった入力先は上書きせず、再入後には対象 HWND の存続を再確認する。[imdrop](../tests/imdrop/client.c) はこの 4 種類の通知からそれぞれ子窓を破棄する。
+
+### 最初の入力コンテキストと破棄中のフォーカス（2027-01-01）
+
+- [ImmEnumInputContext](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immenuminputcontext) と [SetFocus](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setfocus) の Win32 公開仕様を参照。呼出元を含む有効な列挙では、最初の HWND や独自 HIMC の作成前から既定の HIMC を 1 個見せる。無効化済みのスレッドや、他スレッドだけの照会では新規作成しない。
+- 切替先を通知する間に WM_KILLFOCUS で以前のウィンドウが消える場合、SetFocus の復帰直前にも同じ HWND の存続を確かめる。閉じた HWND は返さない。モーダル所有者の退避中のツリーは通常の子窓の探索対象外。これらの境界は自作 PE で観測した Server 2025 の動作で、日本語版の確定仕様にはしていない。
+- [ReadFileEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfileex) と [非同期読み取りの EOF](https://learn.microsoft.com/en-us/windows/win32/fileio/testing-for-the-end-of-a-file) を参照。エラー 38 を受け取る時点も記録する。補助 Server x64 の NTFS 限定で [exerrors](../tests/exerrors) の即時エラー記録が完全一致した場合に 1 回だけ新しい一時ディレクトリで再実行。完了ルーチン側の全記録が得られなければ失敗する。対象 OS とローカルの比較条件に変更なし。

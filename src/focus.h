@@ -161,8 +161,14 @@ static u64 focus_api(unsigned id, u64 hwnd) {
         // DefWindowProc(WM_ACTIVATE) can already have focused the root
         // during SetFocus. Complete the original request as a second
         // transition. A later SetFocus on the focused window is silent.
-        if (focus && (!hwnd || (w->hwnd == hwnd && input_enabled(w))))
+        if (focus && (!hwnd || (w->hwnd == hwnd && input_enabled(w)))) {
+            int previous_local = local_window(previous) != 0;
             assign_focus(hwnd, activating && hwnd == window.hwnd);
+            // WM_KILLFOCUS can synchronously destroy the old window.
+            // The suspended owner of a modal dialog has its own tree.
+            if (previous_local && !local_window(previous))
+                return 0;
+        }
     }
     return previous;
 }
