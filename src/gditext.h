@@ -38,6 +38,7 @@ static int text_units(u64 address, int count, int wide, u8 *dst, unsigned *n, u1
     *n = out;
     return 1;
 }
+#include "gdiwidth.h"
 // The IBF1 raster samples in tools/font.c cross the baseline between
 // rows 12 and 13. Text metrics describe this selected bitmap font.
 static u64 bitmap_metrics(FontScale scale, u64 address, int wide) {
@@ -74,6 +75,6 @@ static u64 bitmap_metrics(FontScale scale, u64 address, int wide) {
     p[4 * unit + 1] = !!(scale.style & FontUnderline);
     p[4 * unit + 2] = !!(scale.style & FontStrike);
     p[4 * unit + 3] = 1;   // TMPF_FIXED_PITCH set = varying advances
-    p[4 * unit + 4] = 128; // SHIFTJIS_CHARSET
+    p[4 * unit + 4] = BitmapCharset; // SHIFTJIS_CHARSET
     return 1;
 }

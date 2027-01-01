@@ -50,30 +50,23 @@ static u64 dc_text_run(ContextDC *dc, Message *m) {
     raster_string(m, b->width, b->height, surface_ink, b);
     return m->value;
 }
-static u64 dc_text(ContextDC *dc, const u64 *a, int output, int wide) {
-    int length = a[output ? 4 : 2];
-    if (length < 0 || (!output && !a[3]))
+static u64 dc_text(ContextDC *dc, const u64 *a, int wide) {
+    int length = a[4];
+    if (length < 0)
         return error(87);
-    Message m = {.op = output ? PaintText : MeasureText,
+    Message m = {.op = PaintText,
                  .a = a[1],
                  .b = a[2],
                  .c = dc->foreground,
                  .value = dc->background | ((u64)dc->mode << 32),
                  .n = 0};
     unsigned n;
-    if (!text_units(a[output ? 3 : 1], length, wide, m.data, &n, 0))
+    if (!text_units(a[3], length, wide, m.data, &n, 0))
         return 0;
     m.n = 2 * n;
     if (!font_data)
         fail("text needs --font IB16.ibf", m.op);
-    if (output)
-        return dc_text_run(dc, &m);
-    unsigned advance;
-    layout_font_string(&m, 0, &advance, dc->scale);
-    if (n)
-        last_error = 0;
-    save(a[3], 8, advance | (n ? ((u64)dc->scale.height << 32) : 0));
-    return 1;
+    return dc_text_run(dc, &m);
 }
 static int brush_area(ContextDC *dc, long x, long y, long w, long h, const ColorBrush *brush) {
     if (!brush)

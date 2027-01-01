@@ -126,6 +126,10 @@ static u64 graphics_api(unsigned id, const u64 *a) {
         return remove_gdi(a[0]);
     }
     if (!dc) {
+        if (id == ApiGetTextCharset || id == ApiGetTextCharsetInfo) {
+            error(InvalidHandle);
+            return DefaultCharset;
+        }
         if (id == ApiGetStretchBltMode)
             return 0;
         if (id == ApiGetBrushOrgEx)
@@ -146,6 +150,18 @@ static u64 graphics_api(unsigned id, const u64 *a) {
         case ApiGetTextFaceA:
         case ApiGetTextFaceW:
         case ApiGetCurrentObject:
+        case ApiGetCharWidthA:
+        case ApiGetCharWidthW:
+        case ApiGetCharWidth32A:
+        case ApiGetCharWidth32W:
+        case ApiGetCharWidthFloatA:
+        case ApiGetCharWidthFloatW:
+        case ApiGetTextExtentPointA:
+        case ApiGetTextExtentPointW:
+        case ApiGetTextExtentExPointA:
+        case ApiGetTextExtentExPointW:
+        case ApiGetTextCharset:
+        case ApiGetTextCharsetInfo:
         case ApiGetTextExtentPoint32A:
         case ApiGetTextExtentPoint32W:
         case ApiGetTextMetricsA:
@@ -171,8 +187,10 @@ static u64 graphics_api(unsigned id, const u64 *a) {
             return error(5);
         }
     }
-    if (dc->screen && running != window.owner)
-        return error(5);
+    if (dc->screen && running != window.owner) {
+        error(5);
+        return id == ApiGetTextCharset || id == ApiGetTextCharsetInfo ? DefaultCharset : 0;
+    }
     switch (id) {
     case ApiDrawIcon:
     case ApiDrawIconEx:
@@ -189,10 +207,30 @@ static u64 graphics_api(unsigned id, const u64 *a) {
         return error(50);
     case ApiTextOutA:
     case ApiTextOutW:
+        return dc_text(dc, a, id == ApiTextOutW);
+    case ApiGetTextExtentPointA:
+    case ApiGetTextExtentPointW:
     case ApiGetTextExtentPoint32A:
     case ApiGetTextExtentPoint32W:
-        return dc_text(dc, a, id == ApiTextOutW || id == ApiTextOutA,
-                       id == ApiTextOutW || id == ApiGetTextExtentPoint32W);
+        return bitmap_extent(dc->scale, a,
+                             id == ApiGetTextExtentPoint32W || id == ApiGetTextExtentPointW, 0);
+    case ApiGetTextExtentExPointA:
+    case ApiGetTextExtentExPointW:
+        return bitmap_extent(dc->scale, a, id == ApiGetTextExtentExPointW, 1);
+    case ApiGetCharWidthA:
+    case ApiGetCharWidthW:
+    case ApiGetCharWidth32A:
+    case ApiGetCharWidth32W:
+    case ApiGetCharWidthFloatA:
+    case ApiGetCharWidthFloatW:
+        return bitmap_widths(dc->scale, a,
+                             id == ApiGetCharWidthW || id == ApiGetCharWidth32W ||
+                                 id == ApiGetCharWidthFloatW,
+                             id == ApiGetCharWidthFloatW || id == ApiGetCharWidthFloatA);
+    case ApiGetTextCharset:
+        return bitmap_charset(0, 0);
+    case ApiGetTextCharsetInfo:
+        return bitmap_charset(a[1], a[2]);
     case ApiGetTextMetricsA:
     case ApiGetTextMetricsW:
         return bitmap_metrics(dc->scale, a[1], id == ApiGetTextMetricsW);

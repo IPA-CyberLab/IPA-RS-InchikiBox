@@ -1,0 +1,11 @@
+LIBRARY GDI32.dll
+EXPORTS
+CreateCompatibleDC
+DeleteDC
+GetTextExtentPointA
+GetTextExtentPointW
+GetTextExtentExPointA
+GetTextExtentExPointW
+CreateFontW
+SelectObject
+DeleteObject

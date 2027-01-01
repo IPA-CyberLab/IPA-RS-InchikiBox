@@ -1685,3 +1685,9 @@ imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録し
 ### 変換中のフォントの検査（2027-01-01）
 
 [imfont](../tests/imfont)、[imfontjp](../tests/imfontjp)、[imfontedit](../tests/imfontedit) は自作 MIT。各設定で各 ISA の PE を 1 回生成、既存の Ubuntu LLVM 18.1.3 のツールでインポート各 19、17、27 件と自作 DEF を照合。ARM64 の imfontjp の構造体代入が参照する memcpy は既存の [自作のコピー処理](../tests/msipaper/copy.c) を静的に結合。CRT、SDK ヘッダー、参照環境のフォント情報、外部 IME や辞書の追加なし。
+
+### テキストの計測（2027-01-01）
+
+[fontfit](../tests/fontfit)、[fontfitjp](../tests/fontfitjp)、[fontwidth](../tests/fontwidth) は自作の MIT 試験。既存の Ubuntu LLVM 18.1.3 で各 ISA の PE を各設定 1 回だけ生成。宣言と実インポートはそれぞれ 13、11、15 件。取得したシステム書体やメトリック表を同梱しない。参照用には試験文字列の収容数と API 間の整合性を数値化した結果を使う。外部依存と配布条件は変更なし。
+
+[fontface](../tests/fontface) も同じ条件の試験専用 PE。各 ISA とも 7 インポートを照合し、出力は長さの比較、NUL の有無、バッファーの番兵の検査に限定した。

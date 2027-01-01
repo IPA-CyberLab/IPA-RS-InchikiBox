@@ -4,7 +4,7 @@ export LC_ALL=C
 tools/preflight build/inchiki
 tmp=$(mktemp -d build/font-check.XXXXXXXX)
 trap 'rm -rf -- "$tmp"' EXIT
-for p in fonts tests/font{api,map,paint,window}; do
+for p in fonts tests/font{api,map,paint,window,fit,fitjp,width,face}; do
     (cd "$p" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 od -An -v -tu1 fonts/IB16.ibf | awk -f tests/fontpaint/expected.awk >"$tmp/want"
@@ -14,6 +14,18 @@ for guest in x86_64 aarch64; do
     run=(timeout 15 build/inchiki --font fonts/IB16.ibf)
     "${run[@]}" "tests/fontapi/$guest.exe" </dev/null |
         cmp - <(printf %s "$(cat tests/fontapi/runtime.txt)")
+    "${run[@]}" "tests/fontfit/$guest.exe" </dev/null |
+        cmp - <(printf %s "$(cat tests/fontfit/runtime.txt)")
+    "${run[@]}" "tests/fontface/$guest.exe" </dev/null |
+        cmp - <(printf %s "$(cat tests/fontface/runtime.txt)")
+    "${run[@]}" "tests/fontwidth/$guest.exe" </dev/null >"$tmp/width"
+    [[ ! -s $tmp/width ]]
+    # The supplementary character occupies two UTF-16 units. Its box
+    # has one advance, even when it is the final character that fits.
+    "${run[@]}" "tests/fontfitjp/$guest.exe" </dev/null >"$tmp/fit" 2>"$tmp/log"
+    [[ ! -s $tmp/fit ]]
+    cmp "$tmp/log" <(echo 'inchiki: missing IBF1 glyph, drawing box')
+    echo "$guest text widths, partial fits and paired source units passed"
     "${run[@]}" "tests/fontmap/$guest.exe" </dev/null | cmp - "$tmp/want"
     # The raw 192x144 image cannot fit in the normal IPC budget. Check
     # the byte-exact cutoff, including every pixel already delivered.

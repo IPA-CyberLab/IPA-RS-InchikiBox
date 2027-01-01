@@ -35,7 +35,7 @@ static void validate_font(void) {
         last = cp;
     }
 }
-static const u8 *glyph(unsigned cp) {
+static const u8 *find_glyph(unsigned cp) {
     unsigned first = 0, end = little32(font_data + 4);
     while (first < end) {
         unsigned i = (end + first) / 2;
@@ -48,6 +48,12 @@ static const u8 *glyph(unsigned cp) {
         else
             return p;
     }
+    return 0;
+}
+static const u8 *glyph(unsigned cp) {
+    const u8 *found = find_glyph(cp);
+    if (found)
+        return found;
     // A visible missing-glyph box, independent of font coverage. Keep the
     // original Unicode value in the guest's text and on disk.
     static u8 box[FontRecord] = {[4] = 16};
