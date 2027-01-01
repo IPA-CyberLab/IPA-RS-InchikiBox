@@ -133,12 +133,15 @@ static void state_sync(void) {
 }
 // Detect accidental damage including torn writes. This is not an authenticator.
 static u32 state_crc_part(u32 crc, const u8 *p, unsigned n, unsigned offset) {
-    for (unsigned i = 0; i < n; i++) {
-        crc ^= (offset + i >= 20 && offset + i < 24) ? 0 : p[i];
-        for (unsigned k = 0; k < 8; k++)
-            crc = (crc >> 1) ^ ((0u - (crc & 1)) & 0xedb88320u);
+    // Bytes 20..23 hold the checksum itself. Handle fragments that
+    // start or stop within this field without modifying the input.
+    while (offset < 24 && n) {
+        crc = volume_crc_byte(crc, offset < 20 ? *p : 0);
+        ++p;
+        ++offset;
+        --n;
     }
-    return crc;
+    return volume_crc_update(crc, p, n);
 }
 static u32 state_crc(const u8 *p, unsigned n) {
     return ~state_crc_part(~0u, p, n, 0);

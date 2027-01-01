@@ -1,0 +1,33 @@
+#!/bin/bash
+# Check complete runs, not absolute thresholds: timings are host dependent.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+(cd tests/capvol && sha256sum -c --quiet --strict SHA256SUMS)
+read -r x64 _ < <(sha256sum <tests/capvol/x86_64.exe)
+read -r arm _ < <(sha256sum <tests/capvol/aarch64.exe)
+check() {
+    local file=$1 host=$2 first=$3 other=$4
+    awk -F '\t' -v host="$host" -v before="$first" -v after="$other" -v x64="$x64" -v arm="$arm" '
+    NR==1 {
+        if ($0!="host\truntime_sha256\tkib\tsample\tphase\tguest\tpe_sha256\telapsed_ns\tpeak_kib\tcpu_us\texit")
+            exit 1
+        next
+    }
+    {
+        if (NF!=11 || $1!=host || ($2!=before && (!after || $2!=after)) ||
+            $3!~/^(64|1024)$/ || $4!~/^[1-7]$/ || $5!~/^[ABC]$/ ||
+            ($6!="x86_64" && $6!="aarch64") || $7!=($6=="x86_64"?x64:arm) ||
+            $8!~/^[1-9][0-9]*$/ || $9!~/^[0-9]+$/ || $10!~/^[0-9]+$/ ||
+            $11!~/^0$/ || seen[$2,$3,$4,$5,$6]++) exit 1
+    }
+    END { if (NR!=1+(after?168:84)) exit 1 }
+    ' "$file"
+}
+for record in docs/state-f59099d8-27025e33-{1,2}.tsv; do
+    check "$record" x86_64 f59099d8374e73a895ca7ad912b2f8165db4c4e9f45d96cb9f0c14c3e2676b70 \
+        27025e33012dd6f5532ae601ea54fec3732d109df201a6221b3efb30233c695f
+done
+read -r current _ < <(sha256sum <build/inchiki)
+check build/state-profile.tsv "$(uname -m)" "$current" ''
+echo 'Volume timing records, both PE hashes, sample counts and runtime identities verified'

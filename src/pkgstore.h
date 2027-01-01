@@ -49,27 +49,37 @@ static unsigned media_window(unsigned pos, unsigned total) {
 static unsigned archive_size(void) {
     return archive_capacity / ArchivePage * ArchiveRow;
 }
-// Per-page CRC-32 for torn writes, flips and index mix-ups, not authentication.
-// Include the volume serial and position. A table is generated locally once.
+// Shared CRC-32 for volume slots and archive pages. Use only the bitwise
+// update for a small standalone record, so it never needs the 16 KiB table.
+// Used to detect accidental damage including torn writes.
+static u32 volume_crc_byte(u32 crc, u8 value) {
+    crc ^= value;
+    for (unsigned i = 0; i < 8; ++i)
+        crc = (crc >> 1) ^ ((0u - (crc & 1)) & 0xedb88320u);
+    return crc;
+}
 // In each 16-byte group the first four bytes include the previous
 // accumulator. Table k advances a byte by k further zero bytes.
-_Static_assert(ArchivePage % 16 == 0, "whole checksum groups");
-static u32 archive_crc(unsigned index, const u8 *p) {
+static u32 volume_crc_update(u32 x, const u8 *p, unsigned length) {
     static u32 table[16][256];
     if (!table[0][1]) {
+        if (length < 1024) {
+            for (unsigned i = 0; i < length; ++i)
+                x = volume_crc_byte(x, p[i]);
+            return x;
+        }
         for (unsigned i = 0; i < 256; i++) {
-            u32 x = i;
+            u32 entry = i;
             for (unsigned row = 0; row < 16; row++) {
-                for (unsigned bit = 0; bit < 8; bit++)
-                    x = (x >> 1) ^ ((0u - (x & 1)) & 0xedb88320u);
-                table[row][i] = x;
+                entry = volume_crc_byte(entry, 0);
+                table[row][i] = entry;
             }
         }
     }
-    u32 x = ~(index ^ (u32)volume_serial ^ (u32)(volume_serial >> 32));
-    for (unsigned i = 0; i < ArchivePage; i += 16) {
+    unsigned i = 0;
+    for (; length - i >= 16; i += 16) {
         // Both supported Linux hosts are little-endian. Load the
-        // unaligned word without aliasing the archive's byte array.
+        // unaligned word without aliasing the input byte array.
         u32 first;
         __builtin_memcpy_inline(&first, p + i, sizeof first);
         x ^= first;
@@ -79,7 +89,14 @@ static u32 archive_crc(unsigned index, const u8 *p) {
             table[7][p[i + 8]] ^ table[6][p[i + 9]] ^ table[5][p[i + 10]] ^ table[4][p[i + 11]] ^
             table[3][p[i + 12]] ^ table[2][p[i + 13]] ^ table[1][p[i + 14]] ^ table[0][p[i + 15]];
     }
-    return ~x;
+    for (; i < length; ++i)
+        x = (x >> 8) ^ table[0][(x ^ p[i]) & 255];
+    return x;
+}
+// A page also binds the volume serial and position to its checksum.
+static u32 archive_crc(unsigned index, const u8 *p) {
+    u32 seed = ~(index ^ (u32)volume_serial ^ (u32)(volume_serial >> 32));
+    return ~volume_crc_update(seed, p, ArchivePage);
 }
 static int archive_transfer(unsigned op, unsigned page, unsigned rows, u8 *data) {
     if (state_fd < 0 || page >= archive_capacity / ArchivePage || !rows ||

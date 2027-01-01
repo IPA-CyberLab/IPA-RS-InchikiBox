@@ -5999,3 +5999,22 @@ Linux x86-64 で `tools/host x86_64 && tests/install-usage && tests/installer-me
 ### 非同期の IP 初回通知（2027-01-01）
 
 Linux x86-64 の `tools/host x86_64 && tests/network-services && tests/native-entrypoints --pool && tests/native-entrypoints --timers` に合格。変更前の 2ef70490 では両 ISA で CancelMibChangeNotify2 が未実装、終了 255。更新後は [ipnotify](../tests/ipnotify/SHA256SUMS) が 3 種の通知で IPv4・IPv6・両方と無効値を照合した。初回の引数、別スレッド、呼出回数を含む 42 項目。ipjoin は実行中の解除、16 スロットの不足と再利用、古いハンドルを検査。ipqueued は 2 スレッド占有中の登録と解除を 80 回繰り返して意図しない通知が 0 件。各 PE を ISA ごとに単独で 20 回反復し、別途クライアントとネットワークサービスの ISA を入れ替えた 4 組でも通過した。物理 ARM64 と対象日本語 Windows、稼働中の経路変更は未検証。
+
+### 異種 ISA での保存と再読込（2027-01-01）
+
+手元の Linux x86-64、両 PE ともインタープリター。`0459d4cb` の `tools/host` 出力を `build/before` に保存し、変更後に `tools/host && tools/unit && tools/state-profile --compare build/before`。各回、新旧で読み書きする 4 組と、2 容量・2 開始 ISA・新旧・各 7 試行の 3 段階（168 回）が終了 0、標準出力なし。[1 回目](state-f59099d8-27025e33-1.tsv) と [2 回目](state-f59099d8-27025e33-2.tsv) に両 ELF と各 PE の SHA-256 を記録した。
+
+各欄は開始 ISA を合わせた 14 回の経過時間の中央値（ms）。左が旧版、右が変更後。
+
+| 容量と操作 | 1 回目 | 2 回目 |
+|---|---:|---:|
+| 64 KiB 初回保存 | 59.17 → 62.80 | 74.73 → 75.39 |
+| 64 KiB 別 ISA で更新 | 61.86 → 58.64 | 69.99 → 51.41 |
+| 64 KiB 再読込と再拡張 | 85.25 → 78.74 | 77.07 → 67.40 |
+| 1 MiB 初回保存 | 100.55 → 81.44 | 99.04 → 57.16 |
+| 1 MiB 別 ISA で更新 | 133.04 → 79.72 | 123.70 → 74.64 |
+| 1 MiB 再読込と再拡張 | 167.57 → 85.37 | 172.27 → 91.83 |
+
+1 MiB 更新の CPU 時間の中央値は 70 → 30 ms と 60 → 35 ms、ピーク RSS の最大値は 11040 → 11060 KiB と 10320 → 9844 KiB。共有環境での短い処理で CPU 計測の粒度は 10 ms。64 KiB 初回保存の短縮と一貫した RSS 削減は確認できない。ARM64 ホストでの同条件の比較は未測定。
+
+`tools/state-profile >build/state-profile.tsv && tests/state-records` で単独版の 84 行と上記 2 回の列、ハッシュ、組合せ、終了値を検査。欠落・重複・不正終了の混入を拒否。新旧 CRC と分割位置の単体試験、`tests/{capacity,state-scope,large-files,copy-volumes,tenants,tailscale-status,install-product,install-large,install-cache}` に合格。両ホスト用 ELF の静的検査に合格。

@@ -538,6 +538,35 @@ static void service_registration(Message good) {
     install_service = 0;
     unchanged();
 }
+static void check_slot_crc(void) {
+    // Independent bitwise definition, including fragments on either side
+    // of (or inside) the checksum field. Exercise cold and warm tables.
+    u8 data[2096];
+    for (unsigned i = 0; i < sizeof data; ++i)
+        data[i] = (u8)((i * 113u) ^ (i >> 4));
+    for (unsigned pass = 0; pass < 2; ++pass) {
+        for (unsigned shift = 0; shift < 16; ++shift) {
+            u8 *p = data + shift;
+            unsigned sizes[] = {0,  1,  20, 21,   22,   23,   24,          25,
+                                39, 40, 41, 1047, 1048, 1049, 2048 + shift};
+            for (unsigned j = 0; j < sizeof sizes / sizeof sizes[0]; ++j) {
+                unsigned n = sizes[j];
+                u32 ref = ~0u;
+                for (unsigned i = 0; i < n; ++i) {
+                    if (i < 20 || i >= 24)
+                        ref ^= p[i];
+                    for (unsigned bit = 0; bit < 8; ++bit)
+                        ref = (ref >> 1) ^ (ref & 1 ? 0xedb88320u : 0);
+                }
+                CHECK(state_crc(p, n) == ~ref);
+                for (unsigned k = 0; k <= n && k <= 40; ++k) {
+                    u32 crc = state_crc_part(~0u, p, k, 0);
+                    CHECK(state_crc_part(crc, p + k, n - k, k) == ref);
+                }
+            }
+        }
+    }
+}
 // The on-disk CRC must agree with the bitwise definition regardless
 // of the slot alignment, page index or both halves of the serial.
 static void check_archive_crc(void) {
@@ -598,6 +627,7 @@ static void media_sequence(void) {
 }
 static void archive_transactions(void) {
     media_sequence();
+    check_slot_crc();
     check_archive_crc();
     CHECK(archive_option("4") == 4 * 1024 * 1024 && archive_option("256") == 256 * 1024 * 1024);
     CHECK(archive_option("512") == 512u * 1024 * 1024);

@@ -132,6 +132,8 @@ timeout 45 tests/varmatrix
 timeout 45 tests/workdirs
 timeout 45 tests/dirwalk
 timeout 100 tests/capacity
+timeout 120 tools/state-profile | tee build/state-profile.tsv
+tests/state-records
 timeout 35 tests/file-identity
 timeout 120 tests/file-generations
 timeout 90 tests/file-retire

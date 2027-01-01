@@ -1,0 +1,83 @@
+#!/bin/bash
+# Same self-authored PE files for every host. Measure only the CLI, not
+# the creation of the private directory or the checking of the output.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+if [[ $# == 0 ]]; then
+    versions=(build/inchiki)
+elif [[ $# == 2 && $1 == --compare ]]; then
+    versions=("$2" build/inchiki)
+else
+    echo 'usage: tools/state-profile [--compare PREVIOUS_RUNTIME]' >&2
+    exit 2
+fi
+tools/preflight build/measure "${versions[@]}"
+(cd tests/capvol && sha256sum --strict --quiet -c SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+host=$(uname -m)
+declare -A pe
+declare -a hashes
+for i in "${!versions[@]}"; do
+    read -r digest _ < <(sha256sum <"${versions[i]}")
+    hashes[i]=$digest
+done
+for guest in x86_64 aarch64; do
+    read -r digest _ < <(sha256sum <"tests/capvol/$guest.exe")
+    pe[$guest]=$digest
+done
+# Before collecting any comparison data, require the two runtimes to
+# read one another's writes in both orders. This is outside the timer.
+if (( ${#versions[@]} == 2 )); then
+    for i in 0 1; do
+        state=$work/cross
+        opts=(--volume-kib 1024 --state-scope private/cross)
+        for first in x86_64 aarch64; do
+            other=x86_64
+            if [[ $first == x86_64 ]]; then other=aarch64; fi
+            timeout 12 "${versions[i]}" "${opts[@]}" --create-state "$state"
+            for phase in A B C; do
+                guest=$first
+                runtime=${versions[i]}
+                if [[ $phase == B ]]; then guest=$other; runtime=${versions[1-i]}; fi
+                timeout 12 "$runtime" "${opts[@]}" --state "$state" --args "4$phase" \
+                    "tests/capvol/$guest.exe" </dev/null >"$work/out"
+                [[ ! -s $work/out ]]
+            done
+            unlink "$state"
+        done
+    done
+fi
+printf 'host\truntime_sha256\tkib\tsample\tphase\tguest\tpe_sha256\telapsed_ns\tpeak_kib\tcpu_us\texit\n'
+for sample in {1..7}; do
+    for power in 0 4; do
+        kib=$((64 << power))
+        for first in x86_64 aarch64; do
+            other=x86_64
+            if [[ $first == x86_64 ]]; then other=aarch64; fi
+            for j in "${!versions[@]}"; do
+                i=$(((sample+j) % ${#versions[@]}))
+                runtime=${versions[i]}
+                state=$work/disk
+                opts=(--volume-kib "$kib" --state-scope private/profile)
+                timeout 12 "$runtime" "${opts[@]}" --create-state "$state" </dev/null
+                for phase in A B C; do
+                    guest=$first
+                    if [[ $phase == B ]]; then guest=$other; fi
+                    if ! timeout 12 build/measure "$runtime" "${opts[@]}" --state "$state" \
+                        --args "$power$phase" "tests/capvol/$guest.exe" </dev/null >"$work/out" 2>"$work/stats"; then
+                        cat "$work/stats" >&2
+                        exit 1
+                    fi
+                    [[ ! -s $work/out && $(wc -l <"$work/stats") == 1 ]]
+                    read -r elapsed peak cpu extra <"$work/stats"
+                    [[ $elapsed =~ ^[1-9][0-9]*$ && $peak =~ ^[0-9]+$ && $cpu =~ ^[0-9]+$ && -z $extra ]]
+                    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t0\n' "$host" "${hashes[i]}" \
+                        "$kib" "$sample" "$phase" "$guest" "${pe[$guest]}" "$elapsed" "$peak" "$cpu"
+                done
+                unlink "$state"
+            done
+        done
+    done
+done

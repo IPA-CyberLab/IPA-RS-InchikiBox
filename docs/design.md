@@ -5089,3 +5089,9 @@ Windows Installer 5.0 の [MsiSourceListEnumMediaDisksW](https://learn.microsoft
 Windows 11 向けの [NotifyIpInterfaceChange](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-notifyipinterfacechange)、[NotifyRouteChange2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-notifyroutechange2)、[NotifyUnicastIpAddressChange](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-notifyunicastipaddresschange)、[MIB_NOTIFICATION_TYPE](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/ne-netioapi-mib_notification_type)、[CancelMibChangeNotify2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-cancelmibchangenotify2) の公開仕様を参照。種類、アドレスファミリー、64 ビットの呼出元情報とゲストの関数を登録する。初回通知は依頼された場合だけゲストの既存スレッドプールで実行し、行は NULL、種類は 3。仮想ループバックは固定で、稼働中の構成変更や外部インターフェースは対象外。
 
 解除時には未割当の通知を取り除き、実行中なら完了まで待つ。同じ通知内からの自己待機は 1131。古いハンドルで次の登録を取り消さないようにプロセス別の連番を使う。スロットは既存のプール 16 件の範囲を共有し、番号が一巡する前に新規登録を拒否する。
+
+### ボリュームの保存と再読込（2027-01-01）
+
+従来のパッケージ用 CRC-32 更新をセッションの状態スロットでも使う。16 バイトごとの表は合計 16 KiB。未作成時の 1024 バイト未満の断片にはビット単位の更新を残す。チェック値の欄（先頭から 20～23 バイト目、0 起点）を分割して渡したときも 0 とみなす。形式、ページ位置と通番の扱い、検査の回数は維持する。破損検出用で、利用者の認証には使わない。
+
+`tools/state-profile --compare build/before` は新旧で相互に読み書きしてから実行順を交替させて計測する。A は新規書込、B は別 ISA から再読込して縮小と複製、C は元の ISA で再度開いて削除と再拡張を検証する。状態ファイルの初期作成と検査側の出力比較は計時に含めない。
