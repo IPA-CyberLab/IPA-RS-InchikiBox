@@ -5919,3 +5919,8 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - 変更前 6e1571aa の Linux x86-64 で自作 scdacl を実行し、両 ISA とも QueryServiceObjectSecurity の未対応インポートで停止した。同一 PE を実装後に `tools/host x86_64 && tests/install-permissions` で検証。`--package-tree`、`--listed-product`、`--inherited-product` もそれぞれ両 CPU の MSI に対し x64、ARM64 の検査アプリで実行した。
 - 返された記述子は 92 バイト。DACL 72 バイト内の 3 個の許可 ACE について順序、SID、マスクを照合。出力先 91 バイトで書込みなし、余分な領域への書込みなし、閉じたハンドル、権限不足、監査情報、検査専用モードの拒否と照会前後のボリューム SHA-256 を確認した。実行中レコードと保存済みレコードの境界は scm 単体試験で検査。
 - サービスの設定・列挙・通知・一時停止・再開、MSI、セキュリティ、負の PE 試験が通過。手元の両ホスト向け ELF はビルドと監査。実 ARM64、対象 Windows、外部製品は未検証。既存のサービス照会で Tailscale は引き続き 1060。
+
+### 通常置換と POSIX 置換のエラーの区別（2027-01-01）
+
+- [8355d56e の補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53148108260/job/164580874031) で x64 PE の SHA-256 を照合。renameopen は 100 項目、disposefile は 60 項目が一致。renamepolicy は通常置換の拒否時に共有モード 3 と 0 で計 8 項目が異なった。POSIX 指定の拒否は共有違反のまま一致した。
+- 手元の Linux x86-64 で `tools/host x86_64 && tests/file-hints && tests/file-generations`。既存の renamepolicy の 72 項目は変更後に両 ISA で上記観測と一致。追加の movereaders は MoveFileExW / A と MoveFileWithProgressW、元と先のどちらを開くか、3 種の共有条件を分け、結果・通知回数・旧ハンドルのデータ・移動元と移動先の状態を計 90 項目検査した。パス指定の参照結果、対象の日本語版、実 ARM64 ホストは未検証。

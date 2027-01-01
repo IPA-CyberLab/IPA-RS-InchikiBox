@@ -1831,3 +1831,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### サービスの記述子を検査する PE（2027-01-01）
 
 [scdacl](../tests/scdacl) は MIT の自作 C・自作 DEF、既存の試験用ヘッダーを使用。検査する SID とアクセスマスクは自作 MSI のテストデータに由来。Ubuntu LLVM 18.1.3 で各 ISA 1 回、CRT 不使用。KERNEL32 / ADVAPI32 の 16 インポートを照合した。試験は独自 SCM 内に限定。外部依存、同梱物ともに変更なし。
+
+### ファイル移動の共有モードを記録する PE（2027-01-01）
+
+[movereaders](../tests/movereaders) は MIT の独自 C、DEF と既存の自作ヘッダー。Ubuntu LLVM 18.1.3 で両 ISA に各 1 回、CRT を含めず生成。KERNEL32 の 13 インポートを照合。参照側では専用の作業ディレクトリに試験用のファイル 2 個を作って削除する。既存の renamepolicy の PE、第三者依存、配布物に変更なし。

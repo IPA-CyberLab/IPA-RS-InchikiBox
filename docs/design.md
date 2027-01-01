@@ -5013,3 +5013,7 @@ FSCC の指定に沿って POSIX ビットの切替として扱う。DELETE ビ�
 [QueryServiceObjectSecurity](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryserviceobjectsecurity)（2021-10-13）と [MS-SCMR RQueryServiceObjectSecurity](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-scmr/7f339950-ce73-4782-9e10-4e1c5924594e)（2020-10-30）を参照。独自 MSI が明示的に設定した DACL を対象とする。管理側のアプリが READ_CONTROL で開くときにそのサービスの ACL を評価する。照会時にも仲介側でハンドルの種類、所有プロセス、世代、権限と要求長を検証する。返すのは自己相対形式のヘッダーと DACL の複製だけ。サイズ不足では必要バイト数と 122 を返し、出力領域は変更しない。
 
 監査情報の取得、書換え、所有者・グループ・整合性ラベル、SCM 自体や既定のアクセス許可の合成は対象外。インストーラーの照会権限と `--inspect-state` の許可操作は拡大しない。
+
+### 開いたままの置換先の共有モード（2027-01-01）
+
+[FILE_RENAME_INFORMATION](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information)（2022-09-01）と追加の補助 Windows 観測を反映。ハンドルで通常の置換を要求した場合、既存ファイルに開いたハンドルがあれば共有モードにかかわらずアクセス拒否。POSIX 指定の置換時だけ、削除の共有を別途検査し許されない場合は共有違反とする。いずれの失敗でも既存の名前、参照先、ハンドルの状態を保持する。パスによる MoveFileEx は別の試験で観測する。
