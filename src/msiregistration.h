@@ -162,6 +162,20 @@ static u32 msi_query_registration(unsigned id, const u64 *a) {
 }
 // Only the validated identifiers cross the process boundary. A reader
 // cannot update a feature through the read-only maintenance profile.
+static u32 msi_use_registration(const Name *product, const ProductLink *feature, int use,
+                                u32 *count, u16 *when) {
+    if (use && (inspect_state || removal_package[0] || borrowed_package))
+        return 5;
+    Message m = {.op = ProductFeatureUse, .a = use, .n = 38 + units(&feature->name)};
+    for (unsigned i = 0; i < m.n; i++)
+        m.data[i] = i < 38 ? product->ch[i] : feature->name.ch[i - 38];
+    u32 status = rpc(&m);
+    if (!status && !use) {
+        *count = m.b;
+        *when = m.c;
+    }
+    return status;
+}
 static u32 msi_feature_usage(unsigned id, const u64 *a) {
     int query = id == ApiMsiGetFeatureUsageW || id == ApiMsiGetFeatureUsageA;
     int wide = id == ApiMsiGetFeatureUsageW || id == ApiMsiUseFeatureW || id == ApiMsiUseFeatureExW;
@@ -174,19 +188,14 @@ static u32 msi_feature_usage(unsigned id, const u64 *a) {
     ProductLink feature;
     if (!msi_read_product_guid(a[0], wide, &product) || !msi_link_key(&feature, 1, a[1], wide))
         return query ? 1603 : (u32)-2;
-    if (!query && (inspect_state || removal_package[0] || borrowed_package)) {
-        error(5);
-        return (u32)-1;
-    }
-    // The profile supports only machine-local and absent features.
-    // Feature identifiers and product GUIDs have a unique ASCII spelling.
-    Message m = {.op = ProductFeatureUse, .a = !query, .n = 38 + units(&feature.name)};
-    for (unsigned i = 0; i < m.n; i++)
-        m.data[i] = i < 38 ? product.ch[i] : feature.name.ch[i - 38];
-    u32 status = rpc(&m);
+    u32 calls = 0;
+    u16 when = 0;
+    u32 status = msi_use_registration(&product, &feature, !query, &calls, &when);
     if (!query) {
         if (!status)
             return 3;
+        if (status == 5)
+            error(5);
         if (status == 1603)
             return 2;
         return status == 1610 ? (u32)-6 : (u32)-1;
@@ -194,7 +203,7 @@ static u32 msi_feature_usage(unsigned id, const u64 *a) {
     if (status)
         return status == 1605 || status == 1606 ? 1603 : status;
     u8 *count = access_at(a[2], 4, W), *date = access_at(a[3], 2, W);
-    encode(count, 4, m.b);
-    encode(date, 2, m.c);
+    encode(count, 4, calls);
+    encode(date, 2, when);
     return 0;
 }

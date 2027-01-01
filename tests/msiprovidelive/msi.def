@@ -1,0 +1,5 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiEnumProductsW
+MsiProvideComponentW
+MsiGetFeatureUsageW

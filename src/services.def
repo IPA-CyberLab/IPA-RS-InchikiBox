@@ -1937,4 +1937,6 @@ SERVICE(MsiUseFeatureA, Msi, 2, InstallerCall)
 SERVICE(MsiUseFeatureW, Msi, 2, InstallerCall)
 SERVICE(MsiUseFeatureExA, Msi, 4, InstallerCall)
 SERVICE(MsiUseFeatureExW, Msi, 4, InstallerCall)
+SERVICE(MsiProvideComponentA, Msi, 6, InstallerCall)
+SERVICE(MsiProvideComponentW, Msi, 6, InstallerCall)
 #undef SERVICE

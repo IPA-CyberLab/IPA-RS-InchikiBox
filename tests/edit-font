@@ -5,7 +5,7 @@ export LC_ALL=C
 tools/preflight build/inchiki
 tmp=$(mktemp -d build/edit-font.XXXXXXXX)
 trap 'rm -rf -- "$tmp"' EXIT
-for suite in fonts tests/edit{font,fit,paint,compose}; do
+for suite in fonts tests/edit{font,fit,paint,compose,reset}; do
     (cd "$suite" && sha256sum --strict -c --quiet SHA256SUMS)
 done
 od -An -v -tu1 fonts/IB16.ibf | awk -f tests/fontpaint/expected.awk >"$tmp/map"
@@ -17,6 +17,8 @@ for left in x86_64 aarch64; do
     if [[ $left == aarch64 ]]; then right=x86_64; fi
     "${run[@]}" "tests/editfont/$left.exe" </dev/null |
         cmp - <(printf %s "$(cat tests/editfont/runtime.txt)")
+    "${run[@]}" "tests/editreset/$left.exe" </dev/null |
+        cmp - <(printf %s "$(cat tests/editreset/runtime.txt)")
     "${run[@]}" "tests/editfit/$left.exe" </dev/null >"$tmp/events"
     [[ ! -s $tmp/events ]]
     timeout 14 build/inchiki --monitor 1024x768 --font fonts/IB16.ibf \

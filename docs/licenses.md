@@ -1727,3 +1727,7 @@ imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録し
 ### インストール済み機能の利用履歴（2027-01-01）
 
 [msiuse](../tests/msiuse)、[msiusage](../tests/msiusage)、[msiuseinit](../tests/msiuseinit) は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 ISA 1 回生成。実インポートは自作 DEF と 7、7、5 件一致。msiuseinit だけが補助比較対象で、自作の未登録 ID を照会する。公開 SDK 宣言は引数・定数の確認に限り、ヘッダーや実装は取り込んでいない。既存の自作 msiclients 媒体を再使用し、新規依存なし。
+
+### MSI の機能と構成要素、書体の解除試験（2027-01-01）
+
+[msiprovide](../tests/msiprovide)、[msiprovidelive](../tests/msiprovidelive)、[editreset](../tests/editreset) は自作 MIT。Ubuntu LLVM 18.1.3 で各 ISA の最終ソースから 1 回ずつ生成、CRT なし。実インポートはそれぞれ自作 DEF の 9、6、17 件と一致。公開仕様と既存の自作 PE が取得した番号のみを利用する。Windows の DLL、書体、外部の実装は取り込んでいない。既存の自作 MSI を再使用し、追加依存なし。

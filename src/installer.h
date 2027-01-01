@@ -9,6 +9,7 @@
 #include "msifeatureinfo.h"
 #include "msilink.h"
 #include "msiicons.h"
+#include "msiprovide.h"
 static u32 msi_file_version(const u64 *a, int wide);
 static u64 installer_api(unsigned id, const u64 *a) {
     if ((action_caller && action_caller != running + 1) ||
@@ -65,6 +66,9 @@ static u64 installer_api(unsigned id, const u64 *a) {
     switch (id) {
     case ApiMsiGetLastErrorRecord:
         return msi_last_record();
+    case ApiMsiProvideComponentA:
+    case ApiMsiProvideComponentW:
+        return msi_provide_component(a, id == ApiMsiProvideComponentW);
     case ApiMsiGetFeatureUsageA:
     case ApiMsiGetFeatureUsageW:
     case ApiMsiUseFeatureA:

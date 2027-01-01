@@ -5,7 +5,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-for d in tests/{msisetup,msioption,scquery,services,msiclients,msilinks,msipublished,msiopenid,msiselectclient,msisize,installstate} guest/system guest/option; do
+for d in tests/{msisetup,msioption,scquery,services,msiclients,msilinks,msipublished,msiopenid,msiprovidelive,msiprovide,msiselectclient,msisize,installstate} guest/system guest/option; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 if [[ ! -e build/msiselectclient/PACKAGES.sha256 ]]; then tools/author-msi --selected-client; fi
@@ -96,11 +96,22 @@ for cpu in x86_64 aarch64; do
                 expect 11 '' "${opts[@]}" --state "$vol" --args 'GuestApp\Note.txt' "tests/msisize/$arch.exe"
             fi
         done
+        # A successful lookup can increment usage. Inspection must be
+        # strictly read-only even when the requested key is present.
+        cp "$vol" "$vol.live"
+        expect 0 '' "${opts[@]}" --state "$vol.live" "tests/msiprovidelive/$other.exe"
+        saved=$(sha256sum "$vol")
+        expect 5 '' "${inspect[@]}" "tests/msiprovide/$cpu.exe"
+        [[ "$saved" == "$(sha256sum "$vol")" ]]
+        expect 0 "5,$((2*(extras-2)))" "${opts[@]}" --state "$vol" "tests/msiprovide/$other.exe"
         expect 0 "extras=$extras key=3 removed" "${opts[@]}" --state "$vol" --args private "tests/msiselectclient/$cpu.exe"
+        # EXISTING observes the removed folder. NODETECTION still
+        # supplies the registered path. DEFAULT cannot repair a parent.
+        expect 0 "8,$((3*(extras-2)))" "${opts[@]}" --state "$vol" "tests/msiprovide/$cpu.exe"
         expect 0 "extras=$extras key=2" "${inspect[@]}" "tests/msiselectclient/$other.exe"
         expect 0 "$links + missing" "${inspect[@]}" "tests/msilinks/$other.exe"
         expect 0 "$extras" "${inspect[@]}" "tests/msipublished/$other.exe"
         expect 0 "$opened" "${inspect[@]}" "tests/msiopenid/$other.exe"
     done
-    echo "MSI $cpu same package, approved option, default subset and exact cache verified"
+    echo "MSI $cpu same package, approved option, default subset, provision modes, usage and exact cache verified"
 done
