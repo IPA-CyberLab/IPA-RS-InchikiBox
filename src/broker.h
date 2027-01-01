@@ -250,6 +250,7 @@ static int packet(int op, int fd, Message *m, int reply) {
                  m->op == ScReport ||
                  (m->op >= CreateKey && m->op <= FlushKey) ||
                  (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == ReplaceDisk ||
+                 m->op == StartCopyDisk ||
                  m->op == PaintText ||
                  m->op == RenderList || m->op == MeasureText || m->op == ClipPut ||
                  m->op == WriteDisk || m->op == WriteAtDisk || m->op == OpenDisk ||
@@ -912,7 +913,8 @@ static void handle_request(unsigned i) {
     }
     if (m->op == AcquireView)
         return;
-    if (m->op == OpenDisk || m->op == WriteDisk || m->op == EndDisk || m->op == CreateFolder ||
+    if (m->op == StartCopyDisk || m->op == StepCopyDisk ||
+        m->op == OpenDisk || m->op == WriteDisk || m->op == EndDisk || m->op == CreateFolder ||
         m->op == WriteAtDisk || m->op == WriteLarge || m->op == ResizeDisk ||
         m->op == AllocateDisk || m->op == CopyDisk || m->op == ReplaceDisk || m->op == CreateKey ||
         m->op == CreateRelativeKey || m->op == DeleteKey || m->op == DeleteOpenKey ||
@@ -1265,13 +1267,15 @@ static void handle_request(unsigned i) {
             return;
         }
     }
-    if (m->op > Present && m->op != ReplaceDisk)
+    if (m->op > Present && m->op != ReplaceDisk && m->op != StartCopyDisk &&
+        m->op != StepCopyDisk)
         fail("unrouted IPC request", m->op);
     if (m->op >= OpenDisk) {
         object_request(i, m);
         if (m->op == ClipClose || m->op == ClipWindowGone)
             announce_clipboard();
         if (((m->op == CloseObject || m->op == FlushDisk || m->op == CommitDisk) && m->value) ||
+            (m->op == StepCopyDisk && m->b) ||
             (m->op == FlushSection && m->value && m->c) ||
             (((m->op >= DeleteDisk && m->op <= RemoveFolder) || m->op == SetTimes ||
               (m->op >= ChangeDetails && m->op <= SetDiskAttributes) || m->op == RenameDisk ||

@@ -1759,3 +1759,7 @@ imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録し
 ### GDI の字形幅（2027-01-01）
 
 [fontabc](../tests/fontabc) と [fontabcinit](../tests/fontabcinit) は自作 MIT。Ubuntu LLVM 18.1.3 で各 ISA 向けの CRT なし PE を一度ずつ生成。実インポートはそれぞれ 13、16 件で自作 DEF と一致。検査には既存の IB16 とビルド機の既存の awkを使用する。新たな書体、第三者ソース、配布依存なし。Windows からは比較用に数値だけを取得する。
+
+### コピー進捗の通知（2027-01-01）
+
+[copyflow](../tests/copyflow) と [copybrief](../tests/copybrief) は同じ自作 MIT の C ソースを 12,289 と 8,193 バイトの 2 設定で各 ISA につき 1 回ビルド。Ubuntu LLVM 18.1.3、CRT なし、どちらの設定でも KERNEL32 実インポート 11 件を両 ISA で自作 DEF と照合した。参照 Windows では空の一時ディレクトリ内で自作データだけを扱う。第三者コード、追加依存、Windows 資材の同梱なし。

@@ -40,7 +40,10 @@ enum {
 #include "textwork.h"
 static void instruction(void);
 static void thread_boundary(void);
-static u64 call_guest5(u64 target, u64 first, u64 second, u64 third, u64 fourth, u64 fifth) {
+// Optional arguments 6..9 are integers, guest addresses or handles. The
+// reserved scratch area also holds ARM64's ninth argument and x64 home space.
+static u64 call_guest_args(u64 target, u64 first, u64 second, u64 third, u64 fourth, u64 fifth,
+                           const u64 *tail) {
     if (++nesting > 8)
         fail("callback recursion", target);
     u64 saved[32], saved_pc = pc, saved_fault = fault_pc;
@@ -55,6 +58,11 @@ static u64 call_guest5(u64 target, u64 first, u64 second, u64 third, u64 fourth,
         reg[2] = third;
         reg[3] = fourth;
         reg[4] = fifth;
+        if (tail) {
+            for (unsigned i = 0; i < 3; i++)
+                reg[5 + i] = tail[i];
+            save(sp, 8, tail[3]);
+        }
         reg[30] = WINDOW_RETURN;
         reg[31] = sp;
     } else {
@@ -65,6 +73,9 @@ static u64 call_guest5(u64 target, u64 first, u64 second, u64 third, u64 fourth,
         reg[4] = sp - 40;
         save(reg[4], 8, WINDOW_RETURN);
         save(reg[4] + 40, 8, fifth);
+        if (tail)
+            for (unsigned i = 0; i < 4; i++)
+                save(reg[4] + 48 + 8 * i, 8, tail[i]);
     }
     pc = target;
     unsigned origin = running;
@@ -94,6 +105,9 @@ static u64 call_guest5(u64 target, u64 first, u64 second, u64 third, u64 fourth,
     fault_pc = saved_fault;
     nesting--;
     return result;
+}
+static u64 call_guest5(u64 target, u64 first, u64 second, u64 third, u64 fourth, u64 fifth) {
+    return call_guest_args(target, first, second, third, fourth, fifth, 0);
 }
 // An application callback may make an import call, which reads the
 // interrupted thread's LastErrorValue directly from its TEB.

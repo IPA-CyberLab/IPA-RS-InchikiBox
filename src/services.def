@@ -1947,4 +1947,6 @@ SERVICE(GetCharABCWidthsA, Gdi32, 4, GraphicsCall)
 SERVICE(GetCharABCWidthsW, Gdi32, 4, GraphicsCall)
 SERVICE(GetCharABCWidthsFloatA, Gdi32, 4, GraphicsCall)
 SERVICE(GetCharABCWidthsFloatW, Gdi32, 4, GraphicsCall)
+SERVICE(CopyFileExA, Kernel32, 6, DiskCall)
+SERVICE(CopyFileExW, Kernel32, 6, DiskCall)
 #undef SERVICE

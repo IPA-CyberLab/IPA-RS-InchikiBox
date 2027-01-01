@@ -1,3 +1,4 @@
+#include "copyprogress.h"
 #include "searchpath.h"
 #include "shellpath.h"
 #include "pathcch.h"
@@ -434,7 +435,9 @@ static void gateway(void) {
         reg[0] = console_dispatch(id, a);
         break;
     case DiskCall:
-        if (id == ApiGetFileType && screen_range(a[0]))
+        if (id == ApiCopyFileExA || id == ApiCopyFileExW)
+            reg[0] = copy_with_progress(a, id == ApiCopyFileExW);
+        else if (id == ApiGetFileType && screen_range(a[0]))
             reg[0] = lookup_screen(a[0], 0) ? 2 : 0;
         else
             reg[0] = disk_api(id, a);

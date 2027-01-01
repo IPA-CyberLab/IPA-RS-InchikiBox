@@ -10,9 +10,9 @@ enum {
     // Only an authorized synchronous MSI program can use the last
     // channel. The public launch and desktop limits remain unchanged.
     Clients = ClientLimit + 1,
-    FileCount = 16, // ordinary volumes and bounded MSI database arrays
+    FileCount = 16,      // ordinary volumes and bounded MSI database arrays
     PackageEntries = 22, // scoped volumes with an explicit package area
-    FileBytes = 4096, // inline wire capacity
+    FileBytes = 4096,    // inline wire capacity
     DeployAbsent = 0xfffd,
     DeployArchive = 0xfffe,
     DeployInline = 0xffff, // an impossible UTF-16 byte length
@@ -326,7 +326,9 @@ enum {
     ReadImageFrame,
     ProductFeatureUse,
     ReplaceDisk,
-    LastRequest = ReplaceDisk,
+    StartCopyDisk,
+    StepCopyDisk,
+    LastRequest = StepCopyDisk,
     Chunk = 256
 };
 enum {
@@ -624,7 +626,17 @@ static void release(Handle *o) {
     if (file && file->pending && !disk_open(file))
         remove_disk(file);
 }
+// Live progress notifications use normal tagged file handles. A callback
+// can trigger compaction of the file table, so never retain file pointers.
+enum { CopyDepth = 8, CopyNext = 1, CopyCancel, CopyStop, CopyFinish };
+typedef struct {
+    u32 source, target, total, done, read_revision, write_revision;
+} CopyTrack;
+#pragma clang section bss = "ib_station"
+static CopyTrack copy_tracks[Clients][CopyDepth];
+#pragma clang section bss = ""
 static void release_all(unsigned owner) {
+    memset(copy_tracks[owner], 0, sizeof copy_tracks[owner]);
     clear_pool_watches(owner);
     working[owner] = (Name){0};
     for (unsigned i = 0; i < file_count; i++)
@@ -759,6 +771,7 @@ static u32 open_disk(Handle *o, Name *name, Message *msg, FileCursor *cursor, un
     o->cursor = cursor;
     return 0;
 }
+#include "diskcopy.h"
 // Win32 events, mutexes, semaphores and sections share a session-local,
 // case-sensitive namespace. These names never enter a path parser. The
 // worker has already interpreted Local\\; validate each component again.
@@ -1144,6 +1157,10 @@ static void object_request(unsigned owner, Message *msg) {
     }
     if (msg->op >= FileDetails && msg->op <= SetDiskAttributes) {
         file_details(owner, msg);
+        return;
+    }
+    if (msg->op == StartCopyDisk || msg->op == StepCopyDisk) {
+        copy_disk_request(owner, msg);
         return;
     }
     if ((msg->op >= AttributesDisk && msg->op <= CopyDisk) || msg->op == ReplaceDisk) {

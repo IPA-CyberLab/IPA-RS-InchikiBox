@@ -5815,3 +5815,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 - dbca85e2 の Linux x86-64 で [fontabc](../tests/fontabc) の AMD64 版は GetCharABCWidthsA の未対応インポートで 255。変更後 `tools/host x86_64 && tests/font-check`。半角 95 文字、「日」「本」と欠落時の既定文字の 98 件×6 条件、588 組の幅を [別の検査処理](../tests/fontabc/expected.awk) が IB16 から算出。x64 と ARM64 は各 7,056 バイトが一致。高さ 1〜64、太字、斜体、下線・取消線、CP932、バッファ前後と不正範囲での出力保持を確認した。描画の既存 6 画面も各 30,720 画素一致。
 - [fontabcinit](../tests/fontabcinit) は既定の書体と高さ 24 の指定で 34 項目を観測。両 PE の出力は一致。Windows での結果と対象ビルドでの入力欄の余白は未検証。systems、boundary が通過した。
+
+### コピー進捗の通知（2027-01-01）
+
+- Linux x86-64 の 715434d3 で [copyflow](../tests/copyflow) 両 PE は CopyFileExA の未対応インポートで終了 255。変更後は 12,289 バイト×8 条件が既存の IPC 予算に達し、読み出し（0x34）で診断終了。上限は維持し、[copybrief](../tests/copybrief) の 8,193 バイト設定で A/W 通常終了、取消、途中保存、通知停止、取消変数の事前・事後指定、既存ファイルの計 8 条件×10 項目が両 ISA で一致した。再現は `tools/host x86_64 && tests/copy-progress`。Windows での比較と物理 ARM64 での実行は未検証。
+- [contents](../tests/contents.c) で先頭 4 KiB 後の中止と削除、完了前の確定拒否、別クライアントによる継続拒否を検査。file-identity、file-generations、file-ranges、file-positions、watch-pairs、reals を再実行し通過。Linux ARM64 向けランタイムはクロスビルドと監査まで。
+- 補助 Windows Server 2025 の [63a8be8f](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53135301041) で fpimage 12 項目、[178af750](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53136050189/job/164543014665) で fpstack 42 項目が一致した。msielevated は未登録製品について A/W とも 3 初期値すべてでエラー 1605、出力は 0。ARM64 の照合を待つ。

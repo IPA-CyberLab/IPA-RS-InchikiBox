@@ -4917,3 +4917,9 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 [文字幅の取得](../src/gdiwidth.h) では選択した書体の字形を描画時と同じ倍率・太さ・傾斜で走査し、左右の余白と字形の幅を 3 個の binary32 に変換する。空白は字形幅ゼロとして後ろに送り幅を置く。下線と取消線は字形に含めない。欠落文字は既存の幅 API と同様に既定文字を使う。全範囲を変換した後で一度だけ出力を検証する。対象は等倍の論理座標、CP932 と BMP、最大 256 文字。負のはみ出しを含むアウトライン書体と座標変換は対象外。
 
 [補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53133733764/job/164535809097) の editfontmargins では、24 ピクセル指定の書体が TrueType で、変更直後の左・右余白は単一行 2・3、複数行 6・3。システム書体は TrueType でなく双方 0・0。IB16 の余白と異なる。観測値を他の書体に転用せず、字形と入力欄の位置を別々に比較する。
+
+### コピーの途中経過と中止（2027-01-01）
+
+- 日本語版 Windows 11 26H2 を対象に [CopyFileExW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-copyfileexw)、[A 版](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-copyfileexa)、[LPPROGRESS_ROUTINE](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nc-winbase-lpprogress_routine)（2024-02-22）を確認。コールバックは全体の大きさ・転送量、現ストリームの大きさ・転送量、ストリーム番号、通知理由、元・先のハンドル、呼出側のデータを受け取る。Windows x64 は第 5〜9 引数をホーム領域の後、ARM64 は第 9 引数だけを SP 位置に置く。
+- [実行側](../src/copyprogress.h) はデータ本体に触れず、A/W のパスを解決して [仲介側](../src/diskcopy.h) に送る。仲介側は通常のファイルだけを扱い、共有・アクセス権、削除権、容量、バイト範囲ロックを検査。プロセスごとに最大 8 組の世代付きハンドルと位置を保持する。名前の再解決や通知前のアドレスに頼らず、各回の実ファイル、変更番号、長さを再検査し、1 回最大 4 KiB を転送する。変更は同一の私有ボリューム内に限定した。
+- PROGRESS_QUIET でも取消変数を確認する。CANCEL なら削除し、STOP なら転送済みの部分を残す。いずれも ERROR_REQUEST_ABORTED（1235）。単一ストリームと COPY_FILE_FAIL_IF_EXISTS が対象。代替ストリーム、再開フラグ、ネットワーク共有、パッケージの読み取り専用アーカイブ、通知内のブロッキング待機は対象外。同期通知の回数、共有マスク、取消時の挙動は実 Windows との比較を続ける。

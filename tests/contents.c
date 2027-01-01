@@ -184,9 +184,82 @@ static void reservation_suite(void) {
         remove_disk(files);
     CHECK(!volume_used);
 }
+static Message start_copy_test(unsigned owner, int replace) {
+    Message m = {.op = StartCopyDisk, .a = 2, .b = !replace, .data = {'s', 0, 'd', 0}, .n = 4};
+    object_request(owner, &m);
+    return m;
+}
+static Message send_copy_test(unsigned owner, const Message *start, unsigned command) {
+    Message m = {.op = StepCopyDisk, .value = start->a, .a = start->b, .b = command};
+    object_request(owner, &m);
+    return m;
+}
+static void progress_suite(void) {
+    CHECK(!file_count && !volume_used);
+    Message create = {.op = OpenDisk, .a = 3, .b = 7, .c = 1, .n = 2, .data = {'s'}};
+    object_request(0, &create);
+    Handle *writer = lookup(0, create.value);
+    CHECK(writer && resize_contents(writer->file, 2 * FileBytes + 1));
+    for (unsigned i = 0; i < writer->file->length; i++)
+        writer->file->bytes[i] = i * 37 + 73;
+    CHECK(start_copy_test(1, 0).error == 32 && file_count == 1);
+    release(writer);
+    Message start = start_copy_test(0, 0);
+    CHECK(start.value && start.c == 2 * FileBytes + 1 && file_count == 2);
+    CHECK(send_copy_test(1, &start, CopyNext).error == 6 && !files[1].length);
+    CHECK(start_copy_test(1, 1).error == 32 && !files[1].length);
+    CHECK(send_copy_test(0, &start, CopyNext).c == FileBytes);
+    CHECK(send_copy_test(0, &start, CopyStop).value);
+    CHECK(files[1].length == FileBytes && !disk_open(&files[0]) && !disk_open(&files[1]));
+    for (unsigned i = 0; i < FileBytes; i++)
+        CHECK(files[0].bytes[i] == files[1].bytes[i]);
+    CHECK(send_copy_test(0, &start, CopyCancel).error == 6 && file_count == 2);
+    u64 id = files[1].identity;
+    CHECK(start_copy_test(0, 0).error == 80 && files[1].identity == id &&
+          files[1].length == FileBytes);
+    start = start_copy_test(0, 1);
+    CHECK(start.value && !files[1].length && files[1].identity == id);
+    CHECK(send_copy_test(0, &start, CopyNext).c == FileBytes);
+    CHECK(send_copy_test(0, &start, CopyCancel).value && file_count == 1 &&
+          volume_used == 2 * FileBytes + 1);
+    start = start_copy_test(0, 0);
+    CHECK(start.value && send_copy_test(0, &start, CopyFinish).error == 87);
+    CHECK(!files[1].length && !disk_open(&files[0]) && !disk_open(&files[1]));
+    start = start_copy_test(1, 1);
+    CHECK(start.value);
+    release(lookup(1, start.a));
+    CHECK(send_copy_test(1, &start, CopyNext).error == 6 && !disk_open(&files[1]));
+    start = start_copy_test(0, 1);
+    CHECK(start.value && send_copy_test(0, &start, CopyNext).c == FileBytes);
+    Message change = {.op = WriteDisk, .value = start.b, .n = 1, .data = {0x31}};
+    object_request(0, &change);
+    CHECK(change.value && send_copy_test(0, &start, CopyNext).error == 32);
+    CHECK(files[1].length == FileBytes + 1 && files[1].bytes[FileBytes] == 0x31);
+    start = start_copy_test(0, 1);
+    CHECK(start.value);
+    CHECK(send_copy_test(0, &start, CopyNext).c == FileBytes);
+    CHECK(send_copy_test(0, &start, CopyNext).c == 2 * FileBytes);
+    CHECK(send_copy_test(0, &start, CopyNext).c == 2 * FileBytes + 1);
+    CHECK(send_copy_test(0, &start, CopyFinish).value);
+    CHECK(files[1].length == files[0].length);
+    for (unsigned i = 0; i < files[0].length; i++)
+        CHECK(files[0].bytes[i] == files[1].bytes[i]);
+    CHECK(resize_contents(&files[0], 0));
+    start = start_copy_test(0, 1);
+    CHECK(start.value && start.c == 0 && send_copy_test(0, &start, CopyFinish).value);
+    CHECK(!files[1].length && !volume_used);
+    CHECK(resize_contents(&files[0], VolumeBytes / 2 + 1));
+    CHECK(start_copy_test(0, 1).error == 112 && !files[1].length);
+    release_all(0);
+    release_all(1);
+    while (file_count)
+        remove_disk(files);
+    CHECK(!volume_used);
+}
 void boot(void) {
     resize_suite();
     quota_suite();
     reservation_suite();
+    progress_suite();
     quit(0);
 }
