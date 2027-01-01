@@ -13,11 +13,11 @@ head -c 15360 "$tmp/want" >"$tmp/prefix"
 for guest in x86_64 aarch64; do
     run=(timeout 15 build/inchiki --font fonts/IB16.ibf)
     "${run[@]}" "tests/fontapi/$guest.exe" </dev/null |
-        cmp - <(printf %s "$(cat tests/fontapi/runtime.txt)")
+        cmp - <(printf %s "$(cat tests/fontapi/server.txt)")
     "${run[@]}" "tests/fontfit/$guest.exe" </dev/null |
         cmp - <(printf %s "$(cat tests/fontfit/runtime.txt)")
     "${run[@]}" "tests/fontface/$guest.exe" </dev/null |
-        cmp - <(printf %s "$(cat tests/fontface/runtime.txt)")
+        cmp - <(printf %s "$(cat tests/fontface/server.txt)")
     "${run[@]}" "tests/fontwidth/$guest.exe" </dev/null >"$tmp/width"
     [[ ! -s $tmp/width ]]
     # The supplementary character occupies two UTF-16 units. Its box

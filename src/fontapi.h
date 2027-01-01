@@ -23,5 +23,7 @@ static unsigned current_face(int capacity, u64 out, int wide) {
     u8 *dst = access_at(out, n << wide, W);
     for (unsigned i = 0; i < n; i++)
         encode(dst + (i << wide), 1u << wide, i + 1 == n ? 0 : face[i]);
-    return n;
+    // Both queries include the terminator. On copy the ANSI call counts
+    // only the bytes preceding it, including when the only byte is NUL.
+    return wide ? n : n - 1;
 }

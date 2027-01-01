@@ -4826,3 +4826,7 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 ### 作業日誌の計測と照合（2027-01-01）
 
 [収集](../tools/collect) で `tools/profile --worklog` の手元 10 行と CI 20 行もまとめる。両方に同じコミットと作業日誌 PE の組を要求し、既存の単独試験 `worklog-ci.tsv` とは区別する。各セッションの起動、接続待機、操作、切断待機、再接続をこの順で確認する。操作回数は 1 セッション 32 回。RDP のプロセス数・画像量を含む計測は列が異なり、別に集計する。
+
+### 書体名の終端と初期状態（2027-01-01）
+
+[GetTextFaceA](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-gettextfacea) と [GetTextFaceW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-gettextfacew)（2024-02-22）は、出力先が NULL の照会で終端を含む必要量を返す。実コピーでは [fontface](../tests/fontface/client.c) の観測を基に、A は終端を除くバイト数、W は終端を含む UTF-16 単位数を返す。容量 1 の A は 0 を返しても 1 バイトの終端を書き込む。IB16 の名前は ASCII。任意の多バイト書体名の途中での切り詰めは未検証。

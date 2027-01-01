@@ -2,7 +2,7 @@
 set -euo pipefail
 tools/preflight build/inchiki
 (cd fonts && sha256sum --strict --quiet -c SHA256SUMS)
-for p in imfont imfontjp imfontedit imenum imscope imlife imthread imdisable imactive imredirect imdrop imlinks imcontexts imroutes reading imwrite imappend imlimit imcharacter imansi imclause imfull imform impaint; do
+for p in imfontinit imfont imfontjp imfontedit imenum imscope imlife imthread imdisable imactive imredirect imdrop imlinks imcontexts imroutes reading imwrite imappend imlimit imcharacter imansi imclause imfull imform impaint; do
     (cd tests/"$p" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 # Type the same romaji phrase, change the first and last clauses, commit.
@@ -12,6 +12,8 @@ for first in x86_64 aarch64; do
         timeout 10 build/inchiki "tests/$p/$first.exe" </dev/null |
             cmp - <(printf '%s' "$(cat "tests/$p/observed.txt")")
     done
+    timeout 12 build/inchiki "tests/imfontinit/$first.exe" </dev/null |
+        cmp - <(printf '%s' "$(cat tests/imfontinit/runtime.txt)")
     timeout 12 build/inchiki "tests/imfont/$first.exe" </dev/null |
         cmp - <(printf '%s' "$(cat tests/imfont/runtime.txt)")
     timeout 12 build/inchiki "tests/imfontjp/$first.exe" </dev/null

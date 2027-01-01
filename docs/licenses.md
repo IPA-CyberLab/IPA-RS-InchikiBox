@@ -1699,3 +1699,7 @@ imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録し
 ### 作業日誌の集計（2027-01-01）
 
 [抽出](../tools/profile-log)、[検証](../tools/verify-records)、[試験](../tests/profile-records) の変更は自作 MIT。既存の試験用シェルと awk のみで、依存と配布バイナリの追加なし。
+
+### 書体初期値の試験（2027-01-01）
+
+[imfontinit](../tests/imfontinit) は自作 MIT。既存の Ubuntu LLVM 18.1.3 で各 ISA につき 1 回生成し、CRT なし、自作 DEF の 15 項目と実インポートを照合。比較記録は自作アプリの数値のみで、OS の書体名と描画データは保存しない。依存追加なし。

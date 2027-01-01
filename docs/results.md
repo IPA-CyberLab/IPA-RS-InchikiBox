@@ -5723,3 +5723,11 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 | CI ARM64 | 2 | 10.169 | 23808 /  | 2.833 / 3.675 | 0.894 |
 
 `tests/profile-records` は履歴の読み取り、再接続より前の順序の入れ替え、混在したコミットやジョブ、片側と両側の表の欠落、列やハッシュの欠落を検査。合成した負例は試験ディレクトリ内だけに置く。
+
+### 書体名の返却長と変換中の書体の初期値（2027-01-01）
+
+[2c208295 の Windows Server 2025 x64 26100.34034 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53109243950/job/164459243083) は補助比較。x64 版 PE の SHA-256 と終了 0 を照合した。
+
+- [fontface](../tests/fontface/server.txt) は必要量と容量 0、1、2、必要量より 1 少ない、同じ、1 多い時の比較。修正前は 98 項目のうち A の 13 項目、[fontapi](../tests/fontapi/server.txt) は 76 項目中 1 項目が相違。手元の Linux x86-64 で修正後の両 ISA とも一致。[fontfit](../tests/fontfit/runtime.txt) の 74 項目も一致。
+- [imfont](../tests/imfont/server.txt) は未設定の既定コンテキストへの W と A、新規コンテキストへの W の 3 呼び出しが成功。手元ではこの 3 項目が不一致で、残り 39 項目は一致。初期値が書き込まれたかを区別するため [imfontinit](../tests/imfontinit) で両コンテキストの 50 項目を追加。実際の OS 書体名は出力しない。
+- `tools/host x86_64` の後で `tests/font-check`、`tests/ime-query`、`tests/dc-state`、bitmaps、display-modes、bitmap-paint、bitmap-rows、caret-screen を通過。Linux ARM64 用はクロスビルドと ELF 検査。追加の初期値試験の Windows 側、日本語版 Windows 11 と物理ホストは未検証。
