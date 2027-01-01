@@ -325,7 +325,8 @@ enum {
     UpdateCaret,
     ReadImageFrame,
     ProductFeatureUse,
-    LastRequest = ProductFeatureUse,
+    ReplaceDisk,
+    LastRequest = ReplaceDisk,
     Chunk = 256
 };
 enum {
@@ -1142,7 +1143,7 @@ static void object_request(unsigned owner, Message *msg) {
         file_details(owner, msg);
         return;
     }
-    if (msg->op >= AttributesDisk && msg->op <= CopyDisk) {
+    if ((msg->op >= AttributesDisk && msg->op <= CopyDisk) || msg->op == ReplaceDisk) {
         disk_names(msg);
         return;
     }

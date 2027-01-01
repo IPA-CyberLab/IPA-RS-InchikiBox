@@ -1731,3 +1731,7 @@ imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録し
 ### MSI の機能と構成要素、書体の解除試験（2027-01-01）
 
 [msiprovide](../tests/msiprovide)、[msiprovidelive](../tests/msiprovidelive)、[editreset](../tests/editreset) は自作 MIT。Ubuntu LLVM 18.1.3 で各 ISA の最終ソースから 1 回ずつ生成、CRT なし。実インポートはそれぞれ自作 DEF の 9、6、17 件と一致。公開仕様と既存の自作 PE が取得した番号のみを利用する。Windows の DLL、書体、外部の実装は取り込んでいない。既存の自作 MSI を再使用し、追加依存なし。
+
+### 文書の上書きと復元（2027-01-01）
+
+[filechange](../tests/filechange) と [filevisit](../tests/filevisit) は公開仕様から書いた自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 ISA 1 回生成。両方とも KERNEL32 の実インポート 12 件が各自作 DEF と一致。比較側は自作のテストファイルだけを使い、外部からのフォント、DLL、文書の同梱はない。追加依存なし。

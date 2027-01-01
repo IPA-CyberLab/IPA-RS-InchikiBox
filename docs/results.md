@@ -5775,3 +5775,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - [f35673a3 の Linux CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53117640960) は x64 と ARM64 の両方で systems が終了 254。名前での利用試験だけでは検出できなかった msi.dll の番号登録漏れを修正。新しい 2 関数と合わせて [systems](../tests/systems.c) で 147 件、最大番号 294、8 件の名前・番号対応と空き 105 を検査した。
 - Linux x86-64 で `tools/host x86_64 && tests/installer-inspect && tests/remove-application && tests/install-selected-client && tests/install-usage`。自作 MSI 2 種の各 3 設定で [取得](../tests/msiprovide) と [同一プロセス内のフォルダー削除・再作成](../tests/msiprovidelive) を x64・ARM64 で検査。読取専用では不変。書込可能な領域では別 ISA の起動をまたいで Main の利用回数が 5、8 と推移。自動修復、登録済みの実製品、物理ホスト 2 台は未検証。
 - [c99f77e8 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53116208287/job/164480958465) と editfont の差は 33 件中 2 件。単一行と複数行で WM_SETFONT に NULL を渡した後の 3 文字目の位置が、Windows では初期値と異なる。初期値、独自書体、SYSTEM_FONT、明示余白と解除を分ける [editreset](../tests/editreset) を追加。`tests/edit-font` で手元の両 ISA の 168 項目が一致した。差の解消と日本語版 Windows 11 での照合は未確認。
+
+### 文書の上書き、バックアップ、別 ISA からの復元（2027-01-01）
+
+- 手元の Linux x86-64 で `tools/host x86_64 && tests/file-identity && tests/watch-pairs`。初回は ReplaceDisk のデータを受信した後に仲介要求の振り分けで停止。明示的に通常のファイル操作と保存に接続し、[filechange](../tests/filechange) が A/W、既存バックアップの置換、共有違反、ファイル不在など 9 ケース各 5 項目で両 ISA 一致。各組はエラー、既存ハンドル、結果、一時ファイル、バックアップ。後ろ 4 欄の 4 桁は内容、ID、作成、書込の由来で、1 が元の文書、2 が一時、3 が旧バックアップ。短い値は未取得またはエラー。開いたままバックアップを省略したケースは 50。
+- [filevisit](../tests/filevisit) は読取専用、共有違反、同名、未対応フラグで 3 ファイルを維持し、成功後に別プロセスで再読込。保存側と復元側それぞれ 2 ISA の全 4 通りで往復した。[watch](../tests/watch.c) では仲介側の不正長、ACL、使用中のイメージ、保護対象の拒否と 2 回の名前変更通知を検査。通常の通知ペアは起動順ごとに 4 セッション、各 12 周合格。
+- file-positions、file-ranges、file-hints、large-files、dirunit、systems、contents、objects、boundary、volumeimage に合格。ARM64 ホスト用はクロスビルドと ELF 検査。物理 2 機、日本語版 Windows 11、クラスタ上の永続領域を使った復旧は未検証。

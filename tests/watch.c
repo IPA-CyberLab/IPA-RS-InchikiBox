@@ -234,6 +234,78 @@ static void test_signal(void) {
     close_number(0, a);
     CHECK(!watched && !find_disk(&(Name){u"empty"}));
 }
+static void test_replace(void) {
+    add(u"app\\甲");
+    add(u"app\\乙");
+    MemoryFile *old = find_disk(&(Name){u"app\\甲"});
+    MemoryFile *next = find_disk(&(Name){u"app\\乙"});
+    u64 ids[] = {old->identity, next->identity};
+    CHECK(ids[0] && ids[1] && ids[0] != ids[1]);
+    old->created = 71;
+    next->created = 83;
+    old->acl.control = FileDaclPresent | FileDaclProtected;
+    u32 dir = path(0, OpenDisk, u"app").value;
+    Message r = request(dir, WatchFile | WatchExtended, 512);
+    CHECK(run(0, r).error == 997);
+    Message replace = {.op = ReplaceDisk};
+    put(&replace, u"app\\甲");
+    replace.a = replace.n;
+    put(&replace, u"app\\乙");
+    replace.b = replace.n - replace.a;
+    put(&replace, u"app\\丙");
+    Message bad = replace;
+    bad.a = ~0u;
+    CHECK(run(1, bad).error == 123);
+    bad = replace;
+    bad.b = ~0u;
+    CHECK(run(1, bad).error == 123);
+    bad = replace;
+    --bad.n;
+    CHECK(run(1, bad).error == 123);
+    bad = replace;
+    bad.n = sizeof bad.data + 1;
+    CHECK(run(1, bad).error == 123);
+    bad = replace;
+    bad.c = 1;
+    CHECK(run(1, bad).error == 50);
+    bad = replace;
+    encode(bad.data + bad.n - 2, 2, u'甲');
+    CHECK(run(1, bad).error == 87);
+    old->image_owners = 1;
+    CHECK(run(1, replace).error == 32);
+    old->image_owners = 0;
+    next->archive = 1;
+    CHECK(run(1, replace).error == 5);
+    next->archive = 0;
+    next->acl.control = FileSystemOwner;
+    CHECK(run(1, replace).error == 5);
+    next->acl.control = 0;
+    old->acl.size = 8;
+    encode(old->acl.data, 8, 0x80002); // Empty DACL.
+    CHECK(run(1, replace).error == 5);
+    old->acl.size = 0;
+    CHECK(!next->acl.control && next->created == 83 && old->created == 71);
+    CHECK(!find_disk(&(Name){u"app\\丙"}));
+    CHECK(run(1, replace).value);
+    advance_requests();
+    Message first = collect(0);
+    CHECK(first.value && !first.b && first.n == 174);
+    CHECK(run(0, r).error == 997);
+    advance_requests();
+    Message second = collect(0);
+    CHECK(second.value && !second.b && second.n == 174);
+    const u16 names[] = {u'甲', u'丙', u'乙', u'甲'};
+    for (unsigned i = 0; i < 4; i++) {
+        const u8 *p = (i < 2 ? first.data : second.data) + 88 * (i & 1);
+        CHECK(decode(p + 4, 4) == ActionBefore + (i & 1));
+        CHECK(decode(p + 64, 8) == ids[i / 2] && decode(p + 84, 2) == names[i]);
+    }
+    CHECK(find_disk(&(Name){u"app\\甲"}) == next && find_disk(&(Name){u"app\\丙"}) == old);
+    CHECK(!find_disk(&(Name){u"app\\乙"}) && old->acl.control == next->acl.control &&
+          next->created == 71);
+    close_number(0, dir);
+    CHECK(path(1, DeleteDisk, u"app\\甲").value && path(1, DeleteDisk, u"app\\丙").value);
+}
 static void test_extended(void) {
     u32 dir = path(0, OpenDisk, u"app").value;
     CHECK(run(0, request(dir, WatchFile | WatchFormat, 256)).error == 87);
@@ -553,6 +625,7 @@ void boot(void) {
     test_security();
     test_overflow();
     test_signal();
+    test_replace();
     test_extended();
     test_capacity();
     test_waitable();

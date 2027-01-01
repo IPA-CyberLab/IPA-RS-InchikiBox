@@ -4873,3 +4873,9 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 - [FeatureComponents](https://learn.microsoft.com/en-us/windows/win32/msi/featurecomponents-table)、[Feature](https://learn.microsoft.com/en-us/windows/win32/msi/feature-table)、[Component](https://learn.microsoft.com/en-us/windows/win32/msi/component-table) の対応を導入済み媒体から検証する。呼出しごとの再読込では仲介通信の上限に達したため、製品・パッケージ ID と対応表だけをワーカーに最大 4096 バイトで保持。ファイルやディレクトリの実在と登録情報は毎回仲介側で取り直す。条件により導入されなかった構成要素は 1634、別の機能のみの構成要素は 1607 とする。
 - パス変換を MsiGetComponentPath と共有し、成功時は前節の利用履歴に反映する。長さのみ・出力なしは加算、短い領域（234）と読取専用（5）は加算しない。エラーの優先順を含め自作媒体での暫定仕様。インストール済み製品を使った対象 Windows での比較が必要。
 - msi.dll の番号は自作 [msiidentity](../tests/msiidentity/observed.txt) と [msimaint](../tests/msimaint/server.txt) の比較記録を根拠に追加。A/W の順で GetFeatureUsage は 59/60、ProvideComponent は 104/107、UseFeature は 154/155、UseFeatureEx は 192/193。空き番号 105 は未解決のままにした。
+
+### 文書保存時の ReplaceFile（2027-01-01）
+
+- Microsoft [ReplaceFileW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-replacefilew)・[ReplaceFileA](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-replacefilea)（2023-06-01）を参照。対象はセッション内の同一ボリュームの通常ファイル。旧文書の作成時刻と DACL を残し、新しいファイルの内容、ID、最終書込時刻を採用する。指定時は旧文書をバックアップへ移動する。別ファイルシステムへの名前解決は行わない。
+- ワーカーで正規化した最大 3 個の UTF-16 名をまとめて送り、仲介側でも長さ、文字、親、別名の衝突、削除・作成権、元の読み書き、共有、読取専用、マッピングと ACL 容量を検査してから動かす。バックアップの上書きで配列を詰めた場合は、新しいファイルを名前から引き直す。削除共有付きのハンドルがある場合はバックアップに移った内容を引き続き読める。成功時だけ既存の保存処理へ渡す。
+- 未対応は WRITE_THROUGH、別ストリーム、暗号化、圧縮、8.3 名、開いたまま残す名前のない旧ファイル、処理途中の障害に伴う個別エラー。保存媒体・システム所有ファイルは変更しない。失敗時のコードと監視通知の順序は対象 Windows と追加照合する。今回の試験ではクラッシュ後の復旧やファイルシステム全体の原子性は評価していない。

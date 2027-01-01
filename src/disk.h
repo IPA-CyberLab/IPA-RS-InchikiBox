@@ -279,7 +279,10 @@ static void move_entry(MemoryFile *file, const Name *name, MemoryFile *existing)
 }
 #include "dirmove.h"
 #include "byname.h"
+#include "replacefile.h"
 static u32 disk_path_operation(Message *m) {
+    if (m->op == ReplaceDisk)
+        return replace_disk(m);
     Name from = {0}, to = {0};
     int pair = m->op == MoveDisk || m->op == CopyDisk;
     if (m->op == AttributesDisk && !m->n) {

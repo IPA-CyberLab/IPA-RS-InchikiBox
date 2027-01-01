@@ -98,7 +98,32 @@ static int request_byte_range(u64 handle, u32 action, u64 pos, u64 length) {
     return rpc(&m);
 }
 static int change_bytes(unsigned id, const u64 *a);
+static u64 replace_file(const u64 *a, int wide) {
+    if (!a[0] || !a[1] || a[4] || a[5])
+        return error(87);
+    if ((u32)a[3] & ~6u)
+        return error(50);
+    Message m = {.op = ReplaceDisk, .c = a[3]};
+    _Static_assert(3 * sizeof(Name) <= sizeof m.data, "three local file names");
+    for (unsigned i = 0; i < (a[2] ? 3u : 2u); ++i) {
+        ResolvedPath path;
+        if (!resolve_path(a[i], wide, 0, &path))
+            return 0;
+        if (!path.relative.ch[0] || path.trailing)
+            return error(3);
+        unsigned n = units(&path.relative) * 2;
+        memcpy(m.data + m.n, path.relative.ch, n);
+        if (!i)
+            m.a = n;
+        if (i == 1)
+            m.b = n;
+        m.n += n;
+    }
+    return rpc(&m);
+}
 static u64 disk_api(unsigned id, const u64 *a) {
+    if (id == ApiReplaceFileA || id == ApiReplaceFileW)
+        return replace_file(a, id == ApiReplaceFileW);
     if (id == ApiLockFile || id == ApiUnlockFile || id == ApiLockFileEx || id == ApiUnlockFileEx)
         return change_bytes(id, a);
     if (id == ApiGetFileInformationByHandle || id == ApiGetFileInformationByHandleEx ||

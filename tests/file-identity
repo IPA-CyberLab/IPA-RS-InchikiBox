@@ -4,15 +4,23 @@
 set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki
-(cd tests/infoheld && sha256sum -c SHA256SUMS)
+for suite in infoheld filechange filevisit; do
+    (cd "tests/$suite" && sha256sum -c --strict --quiet SHA256SUMS)
+done
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+replace() {
+    timeout 8 build/inchiki --state "$volume" "tests/filevisit/$1.exe" </dev/null >"$tmp/out"
+    printf '%s' "$2" | cmp - "$tmp/out"
+}
 visit() {
     local cpu=$1 wanted=$2
     timeout 8 build/inchiki --state "$volume" "tests/infoheld/$cpu.exe" >"$tmp/out"
     printf '%s' "$wanted" | cmp - "$tmp/out"
 }
 for first in x86_64 aarch64;do
+    timeout 8 build/inchiki "tests/filechange/$first.exe" </dev/null >"$tmp/out"
+    printf '%s' "$(cat tests/filechange/runtime.txt)" | cmp - "$tmp/out"
     for second in x86_64 aarch64;do
         volume=$tmp/$first-$second
         build/inchiki --create-state "$volume"
@@ -20,6 +28,10 @@ for first in x86_64 aarch64;do
         visit "$second" 2
         visit "$second" 1
         visit "$first" 2
-        echo "volume and file IDs $first to $second and back passed"
+        replace "$first" 'saved 2'
+        replace "$second" 'restored 1'
+        replace "$second" 'saved 2'
+        replace "$first" 'restored 1'
+        echo "volume, replacement and file IDs $first to $second and back passed"
     done
 done

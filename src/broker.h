@@ -249,7 +249,8 @@ static int packet(int op, int fd, Message *m, int reply) {
                  m->op == ScCreate || m->op == ScOpen || m->op == ScStart || m->op == ScRegister ||
                  m->op == ScReport ||
                  (m->op >= CreateKey && m->op <= FlushKey) ||
-                 (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
+                 (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == ReplaceDisk ||
+                 m->op == PaintText ||
                  m->op == RenderList || m->op == MeasureText || m->op == ClipPut ||
                  m->op == WriteDisk || m->op == WriteAtDisk || m->op == OpenDisk ||
                  (m->op >= OpenEvent && m->op <= FindSemaphore) || m->op == CreateSection ||
@@ -913,7 +914,7 @@ static void handle_request(unsigned i) {
         return;
     if (m->op == OpenDisk || m->op == WriteDisk || m->op == EndDisk || m->op == CreateFolder ||
         m->op == WriteAtDisk || m->op == WriteLarge || m->op == ResizeDisk ||
-        m->op == AllocateDisk || m->op == CopyDisk || m->op == CreateKey ||
+        m->op == AllocateDisk || m->op == CopyDisk || m->op == ReplaceDisk || m->op == CreateKey ||
         m->op == CreateRelativeKey || m->op == DeleteKey || m->op == DeleteOpenKey ||
         m->op == SetValue || m->op == DeleteValue || m->op == MoveDisk || m->op == SetTimes ||
         m->op == ChangeDetails || m->op == SetDiskAttributes || m->op == MarkDeletion ||
@@ -1264,7 +1265,7 @@ static void handle_request(unsigned i) {
             return;
         }
     }
-    if (m->op > Present)
+    if (m->op > Present && m->op != ReplaceDisk)
         fail("unrouted IPC request", m->op);
     if (m->op >= OpenDisk) {
         object_request(i, m);
@@ -1274,7 +1275,7 @@ static void handle_request(unsigned i) {
             (m->op == FlushSection && m->value && m->c) ||
             (((m->op >= DeleteDisk && m->op <= RemoveFolder) || m->op == SetTimes ||
               (m->op >= ChangeDetails && m->op <= SetDiskAttributes) || m->op == RenameDisk ||
-              m->op == UnlinkDisk) &&
+              m->op == UnlinkDisk || m->op == ReplaceDisk) &&
              m->value) ||
             ((m->op == CloseKey || m->op == FlushKey) && !m->value))
             state_save();
