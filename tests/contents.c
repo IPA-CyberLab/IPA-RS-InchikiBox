@@ -372,6 +372,34 @@ static void close_mode_suite(void) {
     remove_disk(files);
     CHECK(!file_count && !deleting_cursors);
 }
+static void cancel_close_suite(void) {
+    Message base = {.op = OpenDisk,
+                    .a = FileDelete | 3,
+                    .b = 7,
+                    .c = 1 | OpenDeleteOnClose,
+                    .n = 2,
+                    .data = {'k'}};
+    Message first = base, second = base;
+    second.c = 3 | OpenDeleteOnClose;
+    object_request(0, &first);
+    object_request(1, &second);
+    Handle *a = lookup(0, first.value), *b = lookup(1, second.value);
+    CHECK(a && b && deleting_cursors == 2 && a->cursor != b->cursor);
+    Message copy = {.op = CopyHandle, .value = first.value};
+    object_request(0, &copy);
+    CHECK(lookup(0, copy.value) && !disposition(0, first.value, 11));
+    CHECK(!disposition(0, copy.value, 8) && !a->cursor->delete_on_close);
+    CHECK(deleting_cursors == 1 && delete_armed(a->file));
+    CHECK(!disposition(0, first.value, 8) && deleting_cursors == 1);
+    release_all(0);
+    CHECK(b->cursor->delete_on_close == RetireOnClose && !b->file->pending);
+    state_dirty = 0;
+    CHECK(!disposition(1, second.value, 10) && state_dirty && !deleting_cursors);
+    CHECK(!delete_armed(b->file) && !b->file->pending);
+    release_all(1);
+    CHECK(file_count == 1 && !deleting_cursors);
+    remove_disk(files);
+}
 static void unlink_suite(void) {
     Message base = {.op = OpenDisk, .a = FileDelete | 3, .b = 7, .c = 1, .n = 2, .data = {'x'}};
     Message opened = base;
@@ -380,7 +408,8 @@ static void unlink_suite(void) {
     Handle *a = lookup(0, opened.value);
     CHECK(a && a->file && file_flags(a->file) == 33);
     CHECK(disposition(0, opened.value, 17) == CannotDelete && !a->file->pending);
-    CHECK(disposition(0, opened.value, 8) == 50 && disposition(0, opened.value, 32) == 50);
+    CHECK(!disposition(0, opened.value, 8) && !deleting_cursors);
+    CHECK(disposition(0, opened.value, 9) == 50 && disposition(0, opened.value, 32) == 50);
     CHECK(!a->file->pending && !a->file->unlink_cursor);
     release(a);
     remove_disk(files);
@@ -418,6 +447,7 @@ void boot(void) {
     progress_suite();
     retirement_suite();
     close_mode_suite();
+    cancel_close_suite();
     unlink_suite();
     quit(0);
 }

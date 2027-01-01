@@ -5017,3 +5017,7 @@ FSCC の指定に沿って POSIX ビットの切替として扱う。DELETE ビ�
 ### 開いたままの置換先の共有モード（2027-01-01）
 
 [FILE_RENAME_INFORMATION](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information)（2022-09-01）と追加の補助 Windows 観測を反映。ハンドルで通常の置換を要求した場合、既存ファイルに開いたハンドルがあれば共有モードにかかわらずアクセス拒否。POSIX 指定の置換時だけ、削除の共有を別途検査し許されない場合は共有違反とする。いずれの失敗でも既存の名前、参照先、ハンドルの状態を保持する。パスによる MoveFileEx は別の試験で観測する。
+
+### 自動削除の解除（2027-01-01）
+
+[WDK の FILE_DISPOSITION_ON_CLOSE](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddk/ns-ntddk-_file_disposition_information_ex)（2024-02-22）と補助 Windows の観測で前の扱いを訂正した。DELETE を付けない 8 と 10 は自動削除を解除する。POSIX を選んでいた場合にも残る。既に解除済みなら参照数を再び減らさない。削除権限を確認し、複製間で共有する指定と保存対象を同時に更新する。独立に開いた別の自動削除はそのまま残す。DELETE を付けて 9 や 11 を指定できるのは対象が自動削除付きの場合である。別途削除保留中のファイルや切離し済みの名前は復元しない。

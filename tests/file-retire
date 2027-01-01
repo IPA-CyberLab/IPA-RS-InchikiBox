@@ -5,7 +5,7 @@
 set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki
-for suite in temphold temppeer tempcheck; do
+for suite in temphold temppeer tempcheck closekeep; do
     (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 work=$(mktemp -d)
@@ -17,6 +17,43 @@ read_volume() {
         "tests/tempcheck/$cpu.exe" </dev/null >"$work/$tag.result"
     cmp "$work/$tag.want" "$work/$tag.result"
     [[ $before == "$(sha256sum "$volume")" ]]
+}
+verify_keep() {
+    local prefix=$1 cpu=$2 phase=$3 snapshot=$4 before
+    before=$(sha256sum "$snapshot")
+    timeout 12 build/inchiki --state-scope "recovery/${prefix##*/}" --inspect-state "$snapshot" \
+        --args "$phase" "tests/closekeep/$cpu.exe" </dev/null >"$prefix.out"
+    [[ $before == "$(sha256sum "$snapshot")" ]]
+    if [[ $phase == A ]]; then
+        [[ ! -s $prefix.out ]]
+    else
+        cmp "$prefix.want" "$prefix.out"
+    fi
+}
+keep() {
+    local path=$1 writer=$2 reader=$3 child phase mark
+    local -a scope=(--state-scope "recovery/${path##*/}")
+    timeout 8 build/inchiki "${scope[@]}" --create-state "$path.keep"
+    exec 7<>"$path.req" 8<>"$path.ack"
+    timeout 40 build/inchiki "${scope[@]}" --state "$path.keep" --args W \
+        "tests/closekeep/$writer.exe" <&7 >&8 7>&- 8>&- &
+    child=$!
+    cat "$path.want" >&7
+    for phase in A R; do
+        if ! IFS= read -r -t 12 -N1 mark <&8 || [[ $mark != "$phase" ]]; then
+            echo "Missing automatic delete checkpoint $phase $writer/$reader" >&2
+            kill "$child" 2>/dev/null || true
+            wait "$child" || true
+            return 1
+        fi
+        cp "$path.keep" "$path.$phase"
+        printf %s "$phase" >&7
+    done
+    wait "$child"
+    exec 7>&- 8>&-
+    verify_keep "$path" "$reader" A "$path.A"
+    verify_keep "$path" "$reader" R "$path.R"
+    verify_keep "$path" "$reader" R "$path.keep"
 }
 exercise() {
     local tag=$1 writer=$2 reader=$3 path=$work/$1 child mark rc=0
@@ -43,6 +80,7 @@ exercise() {
     [[ $rc == 0 ]]
     read_volume "$tag" "$path.checkpoint" "$reader"
     read_volume "$tag" "$path.live" "$writer"
+    keep "$path" "$writer" "$reader"
 }
 pids=()
 for writer in x86_64 aarch64; do
@@ -54,4 +92,4 @@ done
 failed=0
 for child in "${pids[@]}"; do wait "$child" || failed=1; done
 [[ $failed == 0 ]]
-echo 'Four writer/reader pairs, eight renames, deletion after last close and two checkpoints passed'
+echo 'Four writer/reader pairs, eight renames, deletion, cancellation via duplicate and checkpoint recovery passed'

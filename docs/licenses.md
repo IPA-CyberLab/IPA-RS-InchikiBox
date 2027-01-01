@@ -1835,3 +1835,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### ファイル移動の共有モードを記録する PE（2027-01-01）
 
 [movereaders](../tests/movereaders) は MIT の独自 C、DEF と既存の自作ヘッダー。Ubuntu LLVM 18.1.3 で両 ISA に各 1 回、CRT を含めず生成。KERNEL32 の 13 インポートを照合。参照側では専用の作業ディレクトリに試験用のファイル 2 個を作って削除する。既存の renamepolicy の PE、第三者依存、配布物に変更なし。
+
+### 自動削除解除時の復元試験（2027-01-01）
+
+[closekeep](../tests/closekeep) は MIT の自作 C・DEF と既存の自作宣言を使用。Ubuntu LLVM 18.1.3 で各 CPU に対し 1 度だけ生成し、CRT 不使用。KERNEL32 の 12 インポートを照合。独自のボリューム上で生成時点では未知の 128 バイトを受け渡す。外部依存なし。既存 closeflags は同じハッシュのまま使用。

@@ -180,14 +180,17 @@ static void name_cases(void) {
     // live image reference, even when a worker bypasses the Win32 checks.
     Handle *reader = lookup(0, second);
     CHECK(reader->share == 7);
-    reader->share = 3;
-    m = change;
-    object_request(0, &m);
-    CHECK(!m.value && m.error == 32 && !target->pending);
-    m = change;
-    m.a = 3;
-    object_request(0, &m);
-    CHECK(!m.value && m.error == 32 && !target->pending);
+    for (unsigned i = 0; i < 2; ++i) {
+        reader->share = i ? 3 : 0;
+        m = change;
+        object_request(0, &m);
+        CHECK(!m.value && m.error == 5 && !target->pending);
+        m = change;
+        m.a = 3;
+        object_request(0, &m);
+        CHECK(!m.value && m.error == 32 && !target->pending);
+        CHECK(reader->file == target && lookup(0, first)->file->identity == identity);
+    }
     reader->share = 7;
     target->image_owners = 1;
     m = change;

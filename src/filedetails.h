@@ -79,13 +79,21 @@ static u32 details_operation(unsigned owner, Message *m, unsigned n) {
             return 6;
         if (!(h->rights & 4))
             return 5;
-        // ON_CLOSE applies to a file object originally opened for automatic
-        // deletion. Duplicates share it, independent opens do not.
+        // ON_CLOSE changes the shared file object, not every open of
+        // the same name. Clearing without DELETE also works when idle.
         if (m->a & OnClose) {
-            if (!h->cursor->delete_on_close)
-                return 50;
             if (f->directory || f->pending)
                 return 5;
+            if (!(m->a & RequestDelete)) {
+                if (h->cursor->delete_on_close) {
+                    h->cursor->delete_on_close = 0;
+                    deleting_cursors--;
+                    state_dirty = 1;
+                }
+                return 0;
+            }
+            if (!h->cursor->delete_on_close)
+                return 50;
             if ((file_flags(f) & 1) && (!(m->a & IgnoreReadOnly) || !(h->granted & WriteMetadata)))
                 return CannotDelete;
             if (f->image_owners || mapped_file(f, 0))

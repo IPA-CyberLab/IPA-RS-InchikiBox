@@ -5924,3 +5924,10 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 - [8355d56e の補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53148108260/job/164580874031) で x64 PE の SHA-256 を照合。renameopen は 100 項目、disposefile は 60 項目が一致。renamepolicy は通常置換の拒否時に共有モード 3 と 0 で計 8 項目が異なった。POSIX 指定の拒否は共有違反のまま一致した。
 - 手元の Linux x86-64 で `tools/host x86_64 && tests/file-hints && tests/file-generations`。既存の renamepolicy の 72 項目は変更後に両 ISA で上記観測と一致。追加の movereaders は MoveFileExW / A と MoveFileWithProgressW、元と先のどちらを開くか、3 種の共有条件を分け、結果・通知回数・旧ハンドルのデータ・移動元と移動先の状態を計 90 項目検査した。パス指定の参照結果、対象の日本語版、実 ARM64 ホストは未検証。
+
+### 複製で自動削除を解除した場合の再読込（2027-01-01）
+
+- [6e1571aa の補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53149521137/job/164585304568) と同一 SHA-256 の x64 PE で比較。copystride 72 項目、copyceiling 12 項目は一致。closeflags は 160 項目中 24 項目で異なった。DELETE なしの ON_CLOSE 後にファイルが残ることと、通常のファイルでの解除結果の違いである。
+- 手元の Linux x86-64 で `tools/host x86_64 && tests/file-hints && tests/file-retire`。修正後は closeflags の両 ISA で 160 項目が上記補助の値と一致。自作 closekeep の変更前ホストでは復元試験が失敗。変更後は書き手と読み手各 2 ISA の 4 組を同時に実行し、解除前は存在せず、解除後とプロセス終了後は同じ 128 バイトを復元できた。読取専用の検査で保存データのハッシュも不変だった。
+- contents と watch の単体試験が通過。別々に自動削除付きで開いてから複製を通して片方だけを解除し、二重解除と別のオープンの寿命も検査した。物理 ARM64 と対象の日本語版 Windows 11 は未検証。
+- dirunit に以前の通常置換の期待値 32 が残っていた。上記の補助 Windows と renamepolicy の結果を基に通常の拒否を 5、POSIX の共有違反を 32 と区別する。共有モード 0 と 3、置換失敗後の両ファイルの参照先を検査した。
