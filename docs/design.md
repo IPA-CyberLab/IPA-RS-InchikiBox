@@ -4909,3 +4909,11 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 [Intel SDM Vol. 2A 253666-093](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf) の FADD、FSUB、FMUL、FDIV、FCOM、FUCOM、FCOMI、FTST、FCMOVcc と各逆順・整数入力・ポップ形式を確認した。[extmath.h](../src/extmath.h) は 24、53、64 ビットの演算精度と 15 ビット指数を独立に扱う。加減算で最上位ビットを 126 に合わせ、乗算は 128 ビットの積を残し、除算は固定回数で商と余りの有無を求める。演算順、格納先レジスター、比較結果が入るフラグとポップ回数を復号してから適用する。
 
 最小正規化数の近くでは仮数を丸めたときの桁上がりにより、同じ結果でもアンダーフローの有無が変わった。x64 CPU との比較に従い、指数範囲を制限する前に指定精度の丸めで境界に達するかを 1 ビット余分に調べる。単精度・倍精度への格納も同じ判定を使う。x87 の全命令、非マスク例外、ホスト CPU の実装差を網羅したとは扱わない。
+
+### 文字の送り幅を構成する距離（2027-01-01）
+
+日本語版 Windows 11 26H2 の GDI。Microsoft Learn の [GetCharABCWidthsFloatW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getcharabcwidthsfloatw)、[A 版](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getcharabcwidthsfloata)、[ABCFLOAT](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-abcfloat)、[GetCharABCWidthsW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getcharabcwidthsw)（2023-02-09 の関数資料）を確認した。浮動小数点版はビットマップ書体にも適用できる。整数版は TrueType 専用のため、IB16 では未対応エラー 50 とし、出力を変更しない。失敗時の最終エラーは Windows との比較前の暫定値。
+
+[文字幅の取得](../src/gdiwidth.h) では選択した書体の字形を描画時と同じ倍率・太さ・傾斜で走査し、左右の余白と字形の幅を 3 個の binary32 に変換する。空白は字形幅ゼロとして後ろに送り幅を置く。下線と取消線は字形に含めない。欠落文字は既存の幅 API と同様に既定文字を使う。全範囲を変換した後で一度だけ出力を検証する。対象は等倍の論理座標、CP932 と BMP、最大 256 文字。負のはみ出しを含むアウトライン書体と座標変換は対象外。
+
+[補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53133733764/job/164535809097) の editfontmargins では、24 ピクセル指定の書体が TrueType で、変更直後の左・右余白は単一行 2・3、複数行 6・3。システム書体は TrueType でなく双方 0・0。IB16 の余白と異なる。観測値を他の書体に転用せず、字形と入力欄の位置を別々に比較する。

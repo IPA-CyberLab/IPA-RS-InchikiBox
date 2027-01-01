@@ -36,21 +36,44 @@ static u64 bitmap_extent(FontScale scale, const u64 *a, int wide, int extended) 
         last_error = 0;
     return 1;
 }
-// The raster has integral advances in 1..64. Every one is exactly
+// The raster has integral distances in 0..64. Every one is exactly
 // representable as binary32. Write the guest bits without changing FP state.
 static u32 float_width(unsigned step) {
+    if (!step)
+        return 0;
     unsigned shift = 31u - __builtin_clz(step);
     return ((127u + shift) << 23) | ((step - (1u << shift)) << (23 - shift));
 }
-static u64 bitmap_widths(FontScale scale, const u64 *a, int wide, int fractional) {
+// Measure the actual columns covered by the selected glyph. Underline and
+// strikeout decorate a run, independently of the shape of each character.
+static void bitmap_abc(FontScale scale, const u8 *entry, unsigned advance, u8 *values) {
+    scale.style &= FontBold | FontItalic;
+    u64 columns = 0;
+    if (entry)
+        for (unsigned row = 0; row < scale.height; row++)
+            columns |= font_ink(scale, entry, little16(entry + 4), advance, row);
+    columns &= ~0ul >> (64 - advance);
+    unsigned left = columns ? __builtin_ctzll(columns) : 0;
+    unsigned end = columns ? 64u - __builtin_clzll(columns) : 0;
+    values[0] = left;
+    values[1] = end - left;
+    values[2] = advance - end;
+}
+static u64 bitmap_widths(FontScale scale, const u64 *a, unsigned id) {
+    int wide = id == ApiGetCharWidthW || id == ApiGetCharWidth32W || id == ApiGetCharWidthFloatW ||
+               id == ApiGetCharABCWidthsFloatW || id == ApiGetCharABCWidthsW;
+    int abc = id == ApiGetCharABCWidthsFloatW || id == ApiGetCharABCWidthsFloatA;
+    int fractional = abc || id == ApiGetCharWidthFloatW || id == ApiGetCharWidthFloatA;
     u32 first = a[1], last = a[2];
     if (!a[3] || first > last || last > 65535)
         return error(87);
-    if (!font_data || last - first >= TextUnits)
+    // The integer ABC interfaces require a TrueType face.
+    if (!font_data || last - first >= TextUnits || id == ApiGetCharABCWidthsA ||
+        id == ApiGetCharABCWidthsW)
         return error(50);
     // Convert the entire range before touching caller memory. A missing
     // character takes the width of tmDefaultChar in this bitmap font.
-    u32 widths[TextUnits];
+    u8 widths[TextUnits][3];
     const u8 *fallback = find_glyph('?');
     for (unsigned k = first; k <= last; k++) {
         u32 cp = k;
@@ -65,11 +88,18 @@ static u64 bitmap_widths(FontScale scale, const u64 *a, int wide, int fractional
         if (!entry)
             entry = fallback;
         unsigned value = font_advance(scale, entry ? little16(entry + 4) : 16);
-        widths[k - first] = fractional ? float_width(value) : value;
+        if (abc)
+            bitmap_abc(scale, entry, value, widths[k - first]);
+        else
+            widths[k - first][0] = value;
     }
-    u8 *out = access_at(a[3], 4 * (last - first + 1), W);
+    unsigned fields = abc ? 3 : 1;
+    u8 *out = access_at(a[3], fields * 4 * (last - first + 1), W);
     for (unsigned k = 0; k <= last - first; k++)
-        encode(out + 4 * k, 4, widths[k]);
+        for (unsigned j = 0; j < fields; j++) {
+            unsigned value = widths[k][j];
+            encode(out + 4 * (k * fields + j), 4, fractional ? float_width(value) : value);
+        }
     return 1;
 }
 enum { BitmapCharset = 128, DefaultCharset = 1 };

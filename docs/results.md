@@ -5810,3 +5810,8 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 - Linux x86-64、[fparith](../tests/fparith) は 178af750 で AMD64 版が FIADD（RVA 0x102e）で終了 255、ARM64 版は 48 項目一致。変更後 `tools/host x86_64 && tests/reals` で両 PE が 8 組×6 項目で一致、終了 0。演算はゲスト内で行う。対象の日本語版 Windows と物理 ARM64 は未検証。
 - [演算の単体試験](../tests/extmath.h) は 3 精度×4 丸め方向の各組で 4 演算×（12×12 境界組＋2048 生成組）、さらに最小正規化数付近を各 16 組。修正前は最初の 105,216 件で 8 件のフラグ差があり、境界を増やした。修正後 105,408 件で 80 ビット値、例外と C1 が手元の x64 CPU と一致。単精度への格納で同様の差を再現し、変換試験も 49,368 件に拡大して一致。ARM64 向けの floatops のクロスビルドを確認。実 x87 との比較は x64 ホストの単体試験だけで行う。
+
+### 日本語を含む字形の幅（2027-01-01）
+
+- dbca85e2 の Linux x86-64 で [fontabc](../tests/fontabc) の AMD64 版は GetCharABCWidthsA の未対応インポートで 255。変更後 `tools/host x86_64 && tests/font-check`。半角 95 文字、「日」「本」と欠落時の既定文字の 98 件×6 条件、588 組の幅を [別の検査処理](../tests/fontabc/expected.awk) が IB16 から算出。x64 と ARM64 は各 7,056 バイトが一致。高さ 1〜64、太字、斜体、下線・取消線、CP932、バッファ前後と不正範囲での出力保持を確認した。描画の既存 6 画面も各 30,720 画素一致。
+- [fontabcinit](../tests/fontabcinit) は既定の書体と高さ 24 の指定で 34 項目を観測。両 PE の出力は一致。Windows での結果と対象ビルドでの入力欄の余白は未検証。systems、boundary が通過した。

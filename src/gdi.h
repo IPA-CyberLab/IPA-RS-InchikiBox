@@ -163,6 +163,10 @@ static u64 graphics_api(unsigned id, const u64 *a) {
         case ApiGetCharWidth32W:
         case ApiGetCharWidthFloatA:
         case ApiGetCharWidthFloatW:
+        case ApiGetCharABCWidthsA:
+        case ApiGetCharABCWidthsW:
+        case ApiGetCharABCWidthsFloatA:
+        case ApiGetCharABCWidthsFloatW:
         case ApiGetTextExtentPointA:
         case ApiGetTextExtentPointW:
         case ApiGetTextExtentExPointA:
@@ -247,10 +251,11 @@ static u64 graphics_api(unsigned id, const u64 *a) {
     case ApiGetCharWidth32W:
     case ApiGetCharWidthFloatA:
     case ApiGetCharWidthFloatW:
-        return bitmap_widths(dc->scale, a,
-                             id == ApiGetCharWidthW || id == ApiGetCharWidth32W ||
-                                 id == ApiGetCharWidthFloatW,
-                             id == ApiGetCharWidthFloatW || id == ApiGetCharWidthFloatA);
+    case ApiGetCharABCWidthsA:
+    case ApiGetCharABCWidthsW:
+    case ApiGetCharABCWidthsFloatA:
+    case ApiGetCharABCWidthsFloatW:
+        return bitmap_widths(dc->scale, a, id);
     case ApiGetTextCharset:
         return bitmap_charset(0, 0);
     case ApiGetTextCharsetInfo:

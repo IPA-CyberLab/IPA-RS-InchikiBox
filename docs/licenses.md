@@ -1755,3 +1755,7 @@ imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録し
 ### ゲストの四則演算（2027-01-01）
 
 [fparith](../tests/fparith) は自作 MIT。Ubuntu LLVM 18.1.3 による各 ISA の CRT なし PE で、自作 DEF と実際の KERNEL32 インポート 3 件が一致した。演算、比較用命令列、試験入力も独自に記述。第三者コードと外部の算術ライブラリの追加なし。
+
+### GDI の字形幅（2027-01-01）
+
+[fontabc](../tests/fontabc) と [fontabcinit](../tests/fontabcinit) は自作 MIT。Ubuntu LLVM 18.1.3 で各 ISA 向けの CRT なし PE を一度ずつ生成。実インポートはそれぞれ 13、16 件で自作 DEF と一致。検査には既存の IB16 とビルド機の既存の awkを使用する。新たな書体、第三者ソース、配布依存なし。Windows からは比較用に数値だけを取得する。

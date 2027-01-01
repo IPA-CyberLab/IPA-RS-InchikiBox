@@ -1,0 +1,11 @@
+LIBRARY GDI32.dll
+EXPORTS
+CreateCompatibleDC
+CreateFontW
+DeleteDC
+DeleteObject
+GetCharABCWidthsA
+GetCharABCWidthsW
+GetCharABCWidthsFloatA
+GetCharABCWidthsFloatW
+SelectObject
