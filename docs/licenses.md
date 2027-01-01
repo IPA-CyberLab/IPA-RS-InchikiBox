@@ -1839,3 +1839,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### 自動削除解除時の復元試験（2027-01-01）
 
 [closekeep](../tests/closekeep) は MIT の自作 C・DEF と既存の自作宣言を使用。Ubuntu LLVM 18.1.3 で各 CPU に対し 1 度だけ生成し、CRT 不使用。KERNEL32 の 12 インポートを照合。独自のボリューム上で生成時点では未知の 128 バイトを受け渡す。外部依存なし。既存 closeflags は同じハッシュのまま使用。
+
+### サービス照会経路の比較（2027-01-01）
+
+[scsecinfo](../tests/scsecinfo) は MIT の自作 C と DEF、既存の自作試験ヘッダーを使用。Ubuntu LLVM 18.1.3 で x64 と ARM64 を各 1 回生成。CRT 不使用で KERNEL32 / ADVAPI32 の 15 インポートを照合。自作 MSI のみで使用し、配布範囲と依存に変更なし。

@@ -165,6 +165,22 @@ static u64 create_service(const u64 *a, int wide) {
     }
     return rpc(&msg);
 }
+static u32 service_read_info(u32 info) {
+    if (!info || (info & ~31u))
+        return 87;
+    if (info & 8) // SACL requires ACCESS_SYSTEM_SECURITY, never granted here.
+        return 5;
+    // Owner, group and integrity label are not provisioned.
+    return info == 4 ? 0 : 50;
+}
+static u32 query_service_dacl(Message *m, u64 handle, u32 capacity) {
+    *m = (Message){.op = ScConfig, .value = handle, .view = ReadServiceDacl, .a = capacity};
+    if (!rpc(m))
+        return m->error;
+    if (m->n > capacity || m->n < ScRelativeHeader + 8 || m->n > ScRelativeHeader + ScAclBytes)
+        fail("invalid service descriptor length", m->n);
+    return 0;
+}
 static u64 service_api(unsigned id, const u64 *a) {
     Message m = {.value = a[0]};
     // Only the installing ServiceMain thread can issue these queries.
@@ -261,25 +277,19 @@ static u64 service_api(unsigned id, const u64 *a) {
         return rpc(&m);
     }
     case ApiQueryServiceObjectSecurity: {
-        u32 info = a[1], capacity = a[3];
-        if (!a[4] || (!a[2] && capacity) || capacity > ScMaxDescriptor || !info || (info & ~31u))
+        u32 capacity = a[3];
+        if (!a[4] || (!a[2] && capacity) || capacity > ScMaxDescriptor)
             return error(87);
-        if (info & 8) // SACL requires ACCESS_SYSTEM_SECURITY, never granted here.
-            return error(5);
-        if (info != 4)
-            return error(50); // Owner, group and integrity label are not provisioned.
+        u32 status = service_read_info(a[1]);
+        if (status)
+            return error(status);
         access_at(a[4], 4, W);
-        m.op = ScConfig;
-        m.view = ReadServiceDacl;
-        m.a = capacity;
-        if (!rpc(&m)) {
-            if (m.error == 122)
+        status = query_service_dacl(&m, a[0], capacity);
+        if (status) {
+            if (status == 122)
                 save(a[4], 4, m.b);
-            return 0;
+            return error(status);
         }
-        if (!a[2] || m.n > capacity || m.n < ScRelativeHeader + 8 ||
-            m.n > ScRelativeHeader + ScAclBytes)
-            fail("invalid service descriptor length", m.n);
         memcpy(access_at(a[2], m.n, W), m.data, m.n);
         save(a[4], 4, m.n);
         return 1;

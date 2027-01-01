@@ -29,7 +29,7 @@ elif [[ $# == 1 && $1 == --inherited-product ]]; then
 elif [[ $# != 0 ]]; then
     exit 2
 fi
-for d in tests/{msisetup,scquery,services,scdacl,msiguards,msiregwrite,msishortcut,installstate,msiarp,applist} guest/system; do
+for d in tests/{msisetup,scquery,services,scdacl,scsecinfo,msiguards,msiregwrite,msishortcut,installstate,msiarp,applist} guest/system; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 if [[ ! -e build/$suite/PACKAGES.sha256 ]]; then tools/author-msi "$kind"; fi
@@ -96,6 +96,7 @@ for cpu in x86_64 aarch64; do
         expect 255 '' "${opts[@]}" --inspect-state "$disk" "tests/scdacl/$probe.exe"
         grep -q 'operation outside read-only inspection' "$work/log"
         expect 0 'relative=92 dacl=72 allow=3' "${state[@]}" "tests/scdacl/$probe.exe"
+        expect 0 'bytes=92 named=65 local=1' "${state[@]}" "tests/scsecinfo/$probe.exe"
         [[ "$before" == "$(sha256sum "$disk")" ]]
         expect 0 "system=1 protected=1 set=5 create=5 status=1 config=5 stop=5 control=$control" \
             "${state[@]}" "tests/msiguards/$probe.exe"

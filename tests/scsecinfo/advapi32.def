@@ -1,0 +1,13 @@
+LIBRARY ADVAPI32.dll
+EXPORTS
+OpenSCManagerW
+OpenServiceW
+CloseServiceHandle
+QueryServiceObjectSecurity
+GetSecurityInfo
+SetSecurityInfo
+GetNamedSecurityInfoW
+GetNamedSecurityInfoA
+GetSecurityDescriptorLength
+IsValidSecurityDescriptor
+IsValidAcl

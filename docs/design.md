@@ -5021,3 +5021,9 @@ FSCC の指定に沿って POSIX ビットの切替として扱う。DELETE ビ�
 ### 自動削除の解除（2027-01-01）
 
 [WDK の FILE_DISPOSITION_ON_CLOSE](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddk/ns-ntddk-_file_disposition_information_ex)（2024-02-22）と補助 Windows の観測で前の扱いを訂正した。DELETE を付けない 8 と 10 は自動削除を解除する。POSIX を選んでいた場合にも残る。既に解除済みなら参照数を再び減らさない。削除権限を確認し、複製間で共有する指定と保存対象を同時に更新する。独立に開いた別の自動削除はそのまま残す。DELETE を付けて 9 や 11 を指定できるのは対象が自動削除付きの場合である。別途削除保留中のファイルや切離し済みの名前は復元しない。
+
+### サービス名とハンドルで同じ DACL を読む（2027-01-01）
+
+[SE_OBJECT_TYPE](https://learn.microsoft.com/en-us/windows/win32/api/accctrl/ne-accctrl-se_object_type)（2021-06-02）、[GetSecurityInfo](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-getsecurityinfo)（2021-10-13）、[GetNamedSecurityInfoW](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-getnamedsecurityinfow) と [A](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-getnamedsecurityinfoa)（2023-02-09）を参照。SE_SERVICE の名前から同一セッションの SCM に接続し、READ_CONTROL で対象を開く。仲介側で名前の一致を確認してからそのレコードの DACL を評価する。手元のハンドルを使う場合も QueryServiceObjectSecurity と同じ照会を通す。内部で取得したハンドルは照会の成否にかかわらず解放する。
+
+結果は LocalFree で解放する記述子の複製。DACL のポインターはその中を指す。サービスは明示された DACL の読取りに限定する。書換え、監査情報、リモート SCM は扱わない。A 版の SE_FILE_OBJECT は既存のパス変換と同じ処理を通す。

@@ -390,16 +390,11 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
         memcpy(nm.data, m->data, m->b);
         if (!parse_name(&name, &nm, 0))
             return 123;
-        int stored = m->op == ScOpen && sc_readonly(&name);
-        if ((m->a & ScReadControl) &&
-            !(stored ? saved_service.protection.dacl
-                     : (!service_group.count && scm.installed &&
-                        name_equal_folded(&name, &scm.name) && live_config.protection.dacl)))
-            return 5;
-        if (stored) {
+        if (m->op == ScOpen && sc_readonly(&name)) {
             if (owner && system_services)
                 return 1060;
-            if (!sc_permits(&saved_service.protection, owner, m->a) ||
+            if (((m->a & ScReadControl) && !saved_service.protection.dacl) ||
+                !sc_permits(&saved_service.protection, owner, m->a) ||
                 (m->a & ~(ScQueryAccess | ScQueryStatus | ScDependentAccess | ScReadControl)))
                 return 5;
             m->value = sc_assign(owner, slot, ScStored, m->a);
@@ -427,7 +422,8 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
             return 1060;
         else if (scm.deleted)
             return 1072;
-        if (m->op == ScOpen && !sc_permits(&live_config.protection, owner, m->a))
+        if (m->op == ScOpen && (((m->a & ScReadControl) && !live_config.protection.dacl) ||
+                                !sc_permits(&live_config.protection, owner, m->a)))
             return 5;
         m->value = sc_assign(owner, slot, 2, m->a);
         return 0;

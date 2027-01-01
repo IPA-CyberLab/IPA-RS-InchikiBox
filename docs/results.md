@@ -5931,3 +5931,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - 手元の Linux x86-64 で `tools/host x86_64 && tests/file-hints && tests/file-retire`。修正後は closeflags の両 ISA で 160 項目が上記補助の値と一致。自作 closekeep の変更前ホストでは復元試験が失敗。変更後は書き手と読み手各 2 ISA の 4 組を同時に実行し、解除前は存在せず、解除後とプロセス終了後は同じ 128 バイトを復元できた。読取専用の検査で保存データのハッシュも不変だった。
 - contents と watch の単体試験が通過。別々に自動削除付きで開いてから複製を通して片方だけを解除し、二重解除と別のオープンの寿命も検査した。物理 ARM64 と対象の日本語版 Windows 11 は未検証。
 - dirunit に以前の通常置換の期待値 32 が残っていた。上記の補助 Windows と renamepolicy の結果を基に通常の拒否を 5、POSIX の共有違反を 32 と区別する。共有モード 0 と 3、置換失敗後の両ファイルの参照先を検査した。
+
+### サービス名とハンドルによるアクセス許可の照合（2027-01-01）
+
+- Linux x86-64 で e038fe5d は自作 scsecinfo の両 PE とも GetNamedSecurityInfoA の未対応インポートで停止。最初の実装で未登録名に 5 を返したため、名前を確定してから権限を判定し、再現試験に 1060 を残した。
+- `tools/host x86_64 && tests/install-permissions` と追加の 3 形式（`--package-tree`、`--listed-product`、`--inherited-product`）で各 MSI と検査 PE の両 ISA を組み合わせた。92 バイトの記述子の一致、複製変更後の独立性、名前を使った 65 回の照会と未登録名 9 回、閉じたハンドル、権限不足、監査・書込みの拒否、ASCII ファイル名の A/W 一致を確認した。
+- scm・peinventory 単体、サービス照会・永続化・列挙・設定・通知・セッション、セキュリティ、universal、negative を実行。両ホスト向け ELF をビルド・監査。物理 ARM64、対象 Windows、外部製品は未検証。
