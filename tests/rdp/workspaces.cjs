@@ -186,6 +186,10 @@ async function exercise(profile, expect, connect, ctrl) {
         const next = alt(...stroke(15));
         await expect('first', ...text('便せんと切手'), ...stroke(28), ...text('青い封筒'), ...ctrl(31));
         await expect('stacked', ...ctrl(49));
+        // Undo the layout change before editing a different process.
+        // All four original windows must be visible again.
+        await expect('first', ...ctrl(49));
+        await expect('stacked', ...ctrl(49));
         await expect('hidden', ...next, ...ctrl(32), ...text('明日１０時に電話'));
         await connect('hidden');
         await expect('second', ...ctrl(31));

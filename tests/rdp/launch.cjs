@@ -86,6 +86,7 @@ async function station(phase) {
     const server = spawn(launcher, args, {stdio: ['pipe', 'pipe', 'inherit']});
     const done = once(server, 'exit');
     let session, secret, socket, pin, stream, screen;
+    let step = 0, last;
     async function disconnect() {
         const closing = once(stream, 'close');
         stream.end();
@@ -114,6 +115,7 @@ async function station(phase) {
         stream.setTimeout(12000, () => stream.destroy());
         const rows = tall ? 768 : 432, fast = tall && !previous, flags = fast ? 0x401 : 0;
         await handshake(stream, 24, false, 1, rows, 1024, flags, rows - 48);
+        last = 'login';
         screen = new Display(stream, 24, rows, fast, flags);
         await screen.full();
         await screen.expectStrip(false);
@@ -163,6 +165,8 @@ async function station(phase) {
     }
     async function expect(name, ...input) {
         assert.ok(frames[name], 'missing frame ' + name);
+        const before = screen.packets;
+        step++;
         if (input.length) screen.input(...input);
         // An unchanged scene produces no bitmap delta.
         if (profile === 'notebook' && name === 'f5') {
@@ -170,15 +174,30 @@ async function station(phase) {
             stream.write(request(data(33, Buffer.from([1, 0, 0, 0, 0, 0, 0, 0, 255, 3, 175, 1]))));
             await screen.full();
             assert.equal(createHash('sha256').update(screen.frame).digest('hex'), frames.f5);
+            last = name;
             return;
         }
-        try { await screen.expect(frames[name]); }
-        catch (error) {
+        let refreshing = false;
+        try {
+            await screen.expect(frames[name]);
+            if (profile === 'sticky' && name === 'stacked') {
+                // A complete redraw must agree with the accumulated deltas
+                // before we send any more input to an overlapping window.
+                refreshing = true;
+                stream.write(request(data(33, Buffer.from([1, 0, 0, 0, 0, 0, 0, 0, 255, 3, 175, 1]))));
+                await screen.full();
+                assert.equal(createHash('sha256').update(screen.frame).digest('hex'), frames[name]);
+                await screen.expectStrip(true);
+            }
+            last = name;
+        } catch (error) {
             // Only this private test fixture is hashed. Never log any
             // client data, raster bytes or session identifiers.
             const digest = createHash('sha256').update(screen.frame).digest('hex');
             const seen = Object.keys(frames).filter(key => frames[key] === digest);
             console.error('Waiting for ' + suite + ' frame ' + name +
+                ', phase ' + phase + ', step ' + step + ', after ' + last +
+                ', redraw ' + refreshing + ', packets ' + (screen.packets - before) +
                 ', last fixture ' + (seen.join(',') || 'unmatched') + ' sha256 ' + digest);
             throw error;
         }

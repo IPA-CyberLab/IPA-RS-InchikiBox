@@ -6061,3 +6061,9 @@ Windows Server 2025 x64 の 3 記録（`0459d4cb`、`eee5717e`、`d262290b`）�
 手元の Linux x86-64、`tools/host && tools/unit && tests/network-services`。自作 `udplist` の単体とネットワークサービス併用 4 組で IPv4 / IPv6 の基本行と PID つき行、ソート、件数の変化、短いバッファ、末尾、未バインドと TCP の除外、クローズ後の空表を検査した。同時 4 セッションが同じイベント名とポートを使用し、各 2 プロセスで低いポートと高いポートの担当を交替。8 組とも一致。自分のゲスト PID だけを返し、仲介の `netloop` 単体試験でも別のチャネルの識別子を要求側から指定できないことを確認した。
 
 `tests/{winsock,system-services,service-query,isolation,state-scope,tenants}` と両ホスト用 ELF の監査に合格。`udpsize` の 20 通りは結果コードとサイズ変更の有無だけを記録し、Windows 参照結果と分ける。ARM64 ホストの新しい一覧 API は未検証。
+
+### 付箋を重ねて元に戻す試験（2027-01-01）
+
+[Linux ARM64 の実行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53177145917/job/164672274837) で、最初の重ね表示を待つ間に画面が一致せず接続終了。手元の Linux x86-64 で `tests/sticky-ui` の両配置、RDP の既存の手順を計 22 回（うち 10 回は重ね表示 3 か所の更新数を記録）実行したが、この失敗を再現できなかった。
+
+変更後は `tests/rdp-check` 内の `tests/rdp/launch.cjs --src sticky` を同じホストで 12 回実行。最初の重ね表示を一度解除して戻す操作、切断復帰、4 枚の個別編集と再起動に合格。1 回あたり 4 か所、計 48 回で差分と全画面再送が同一の期待値に一致した。ARM64 での再発有無と発生原因は未確定。

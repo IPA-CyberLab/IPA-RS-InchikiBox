@@ -5121,3 +5121,7 @@ Clang 18 系の [組み込み関数の仕様](https://releases.llvm.org/18.1.8/t
 Windows 11 向け [GetExtendedUdpTable](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getextendedudptable)、[IPv4 の所有者つき行](https://learn.microsoft.com/en-us/windows/win32/api/udpmib/ns-udpmib-mib_udprow_owner_pid)、[IPv6 の所有者つき行](https://learn.microsoft.com/en-us/windows/win32/api/udpmib/ns-udpmib-mib_udp6row_owner_pid) を参照。従来の UDP 統計と同じセッション内の表から BASIC と OWNER_PID を生成する。アドレス、スコープ、ポートの数値順を維持し、ポートをネットワークバイト順に変換する。短い出力では必要量だけを書き直し、次の呼び出しで表が増えていれば再び不足を返す。
 
 ブローカーは要求元のチャネルから所有を判断し、行に自分のものかどうかの 1 ビットだけを加える。ワーカーは自プロセスの行でのみ自分の固定ゲスト PID を記入する。同じセッションでも他のプロセスの所有者は情報なしの 0 とする。所有者を取得できる Windows とは差がある。モジュール情報の表はエラー 50。ホストの PID、ソケットや外部ネットワークの照会経路を追加していない。
+
+### 重なった付箋の再描画（2027-01-01）
+
+MS-RDPBCGR 63.0 [2.2.11.2.1 TS_REFRESH_RECT_PDU](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/fe04a39d-dc10-489f-bea7-08dad5538547)。付箋を重ねた直後の差分画面を検証してから、1024 × 432 全体を再要求する。ビットマップの全行、同じゲスト画面のハッシュと接続中の操作帯を照合するまで次の入力は送らない。失敗時には接続段階、試験の手順番号、直前の一致画面、再描画中かどうか、受信した更新パケット数を残す。キー、画像、接続先や接続コードは記録しない。待機条件と制限時間は従来通り。

@@ -1911,3 +1911,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### UDP 一覧の試験（2027-01-01）
 
 [udplist](../tests/udplist) と [udpsize](../tests/udpsize) は独自の C と DEF、MIT。Ubuntu LLVM 18.1.3 と `tools/abi-probe udplist udpsize`、両 ISA 各 1 回、CRT なし。DEF と PE のインポートはそれぞれ 15 件、4 件で一致。Windows 比較用は出力先を NULL にした `udpsize` だけで、一覧のデータを取得しない。外部依存と素材の追加なし。
+
+### 付箋の表示試験（2027-01-01）
+
+既存の自作 RDP クライアント試験（MIT）を変更。既存の PE、表示見本、承認済みの試験用 Node.js を使用し、第三者コード、素材、追加の配布物なし。
