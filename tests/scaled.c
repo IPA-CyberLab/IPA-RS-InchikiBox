@@ -258,6 +258,7 @@ static void guards(void) {
     CHECK(reused && reused->offset == 2 * Page && !load(dib_address(reused), 8));
 }
 static void meshes(void) {
+    memset(stack, 0, 80); // Initialize the complete vertex and mesh inputs.
     u64 a[6] = {to->id, STACK, 3, STACK + 64, 2, 0};
     save(STACK + 8, 2, 0xf000);
     save(STACK + 16, 4, 4);
@@ -396,6 +397,7 @@ static void scale_bounds(void) {
             }
         }
 }
+#include "fontunit.h"
 void boot(void) {
     pixel_pool = pixels;
     frames = &screen;
@@ -405,6 +407,7 @@ void boot(void) {
     to = dc_by_id(compatible_dc(0));
     Surface *a = allocate_bitmap(3, 2, 32, 1, 1), *b = allocate_bitmap(4, 4, 32, 1, 0);
     CHECK(from && to && a && b);
+    font_objects();
     // The stock 1x1 bitmap and a selected 3x2 bitmap describe neither
     // the colour depth nor the resolution of their backing device.
     CHECK(dc_bitmap(from) == MonoPixel && display_caps(from, 12) == 32);

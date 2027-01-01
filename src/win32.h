@@ -205,7 +205,7 @@ static void gateway(void) {
     lookup_issues[running].current = id + 1;
     if (attach_issue.active)
         attach_issue.current = id + 1;
-    u64 a[13] = {0}, sp = windows_arguments(services[id].arity, a);
+    u64 a[WinArgumentCount] = {0}, sp = windows_arguments(services[id].arity, a);
     if (id == ApiExitProcess) {
         exit_process(a[0]);
         return;

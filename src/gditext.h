@@ -40,7 +40,7 @@ static int text_units(u64 address, int count, int wide, u8 *dst, unsigned *n, u1
 }
 // The IBF1 raster samples in tools/font.c cross the baseline between
 // rows 12 and 13. Text metrics describe this selected bitmap font.
-static u64 bitmap_metrics(u64 address, int wide) {
+static u64 bitmap_metrics(FontScale scale, u64 address, int wide) {
     if (!address)
         return error(87);
     if (!font_data)
@@ -49,8 +49,19 @@ static u64 bitmap_metrics(u64 address, int wide) {
     memset(p, 0, wide ? 60 : 56);
     unsigned first = little32(font_data + 8);
     unsigned last = little32(font_data + font_length - FontRecord);
-    unsigned ave = little16(glyph('x') + 4);
-    unsigned values[] = {16, 13, 3, 0, 0, ave, 16, 400, 0, 96, 96};
+    unsigned ave = font_advance(scale, little16(glyph('x') + 4));
+    unsigned ascent = font_row(scale, 13);
+    unsigned values[] = {scale.height,
+                         ascent,
+                         scale.height - ascent,
+                         0,
+                         0,
+                         ave,
+                         scale.width,
+                         scale.style & FontBold ? 700u : 400u,
+                         0,
+                         96,
+                         96};
     for (unsigned i = 0; i < 11; i++)
         encode(p + 4 * i, 4, values[i]);
     p += 44;
@@ -59,6 +70,9 @@ static u64 bitmap_metrics(u64 address, int wide) {
     encode(p + unit, unit, wide ? (last > 65535 ? 65535 : last) : 255);
     encode(p + 2 * unit, unit, '?');
     encode(p + 3 * unit, unit, ' ');
+    p[4 * unit] = !!(scale.style & FontItalic);
+    p[4 * unit + 1] = !!(scale.style & FontUnderline);
+    p[4 * unit + 2] = !!(scale.style & FontStrike);
     p[4 * unit + 3] = 1;   // TMPF_FIXED_PITCH set = varying advances
     p[4 * unit + 4] = 128; // SHIFTJIS_CHARSET
     return 1;

@@ -147,6 +147,56 @@ static void bounded(unsigned owner) {
             CHECK(!decode(pixel_at(frames->painted, (owner ^ 1) * Width + x, y), 3));
         }
 }
+// A 64-pixel cell costs 16 times the text work. Clipping and styles
+// are decoded by the broker without consulting the worker's font table.
+static void scaled_text(unsigned owner) {
+    clear_frames();
+    PaintArea *area = &frames->views[owner][0];
+    area->painting = 1;
+    area->w = Width;
+    area->h = Height;
+    change_region(&area->clip, 0, 0, 21, 59, 1);
+    area->bounds = describe_region(&area->clip);
+    item = (Message){.op = ScaledText,
+                     .a = 2,
+                     .b = 1,
+                     .c = 0x542819,
+                     .value = (2ul << 32) | 0x111111,
+                     .n = 2 + ScaledTail,
+                     .data = {'A', 0, 3, 0, 1, 0, 32, 0, 59, 0, 64, 64, FontUnderline, 0}};
+    list = (Message){0};
+    CHECK(append_draw(&list, &item));
+    CHECK(draw_cost(&list) == 1 + ScaledTail + 2 * 16);
+    u8 *params = list.data + DrawHeader + 2;
+    for (unsigned i = 0; i < ScaledTail; i++) {
+        unsigned old = params[i];
+        params[i] = 255;
+        CHECK(!draw_cost(&list));
+        params[i] = old;
+    }
+    for (unsigned i = 0; i < 2; ++i) {
+        params[8 + i] = 0;
+        CHECK(!draw_cost(&list));
+        params[8 + i] = 64;
+    }
+    for (unsigned i = 0; i <= ScaledTail; ++i) {
+        list.n = DrawHeader + i;
+        encode(list.data + 2, 2, i);
+        CHECK(!draw_cost(&list));
+    }
+    list.n = DrawHeader + item.n;
+    encode(list.data + 2, 2, item.n);
+    CHECK(draw_cost(&list) == 1 + ScaledTail + 32);
+    replay(owner, &list);
+    for (unsigned y = 0; y < 64; ++y)
+        for (unsigned x = 0; x < 36; ++x) {
+            int covered = x >= 5 && x < 21 && y >= 2 && y < 59;
+            int ink = (y <= 4 && x < 10) || y == 57;
+            u32 value = !covered ? 0 : ink ? 0x542819 : 0x111111;
+            CHECK(decode(pixel_at(frames->painted, owner * Width + x, y), 3) == value);
+            CHECK(!decode(pixel_at(frames->painted, (owner ^ 1) * Width + x, y), 3));
+        }
+}
 // The same test font exercises narrow, wide and unchanged cells. A
 // normal PaintText record must keep the original bitmap advance.
 static void proportional(unsigned owner) {
@@ -350,6 +400,8 @@ void boot(void) {
         exercise(1);
         bounded(0);
         bounded(1);
+        scaled_text(0);
+        scaled_text(1);
         proportional(0);
         proportional(1);
         raster(0);

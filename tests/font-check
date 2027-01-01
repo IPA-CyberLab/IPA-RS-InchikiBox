@@ -1,0 +1,62 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+tools/preflight build/inchiki
+tmp=$(mktemp -d build/font-check.XXXXXXXX)
+trap 'rm -rf -- "$tmp"' EXIT
+for p in fonts tests/font{api,map,paint,window}; do
+    (cd "$p" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+od -An -v -tu1 fonts/IB16.ibf | awk -f tests/fontpaint/expected.awk >"$tmp/want"
+[[ $(stat -c%s "$tmp/want") == 27648 ]]
+head -c 15360 "$tmp/want" >"$tmp/prefix"
+for guest in x86_64 aarch64; do
+    run=(timeout 15 build/inchiki --font fonts/IB16.ibf)
+    "${run[@]}" "tests/fontapi/$guest.exe" </dev/null |
+        cmp - <(printf %s "$(cat tests/fontapi/runtime.txt)")
+    "${run[@]}" "tests/fontmap/$guest.exe" </dev/null | cmp - "$tmp/want"
+    # The raw 192x144 image cannot fit in the normal IPC budget. Check
+    # the byte-exact cutoff, including every pixel already delivered.
+    rc=0
+    "${run[@]}" "tests/fontpaint/$guest.exe" </dev/null >"$tmp/raw" 2>"$tmp/err" || rc=$?
+    [[ $rc == 255 && $(stat -c%s "$tmp/raw") == 61440 ]]
+    cmp "$tmp/err" <(echo 'inchiki: IPC request budget exhausted for operation 0x0000000000000002')
+    od -An -v -tu1 -w4 "$tmp/raw" | awk '
+        NF!=4 || $4!=0 { exit 1 }
+        $1==0 && $2==0 && $3==0 {printf "0"; next}
+        $1==18 && $2==66 && $3==154 {printf "1"; next}
+        $1==100 && $2==50 && $3==16 {printf "2"; next}
+        {exit 1}' | cmp - "$tmp/prefix"
+    echo "$guest logical fonts, 27648 DIB pixels and 61440-byte IPC cutoff passed"
+done
+
+printf 'P6\n320 96\n255\n' >"$tmp/header"
+for left in x86_64 aarch64; do
+    right=aarch64
+    if [[ $left == aarch64 ]]; then right=x86_64; fi
+    "${run[@]}" --desktop "tests/fontwindow/$left.exe" "tests/fontwindow/$right.exe" \
+        </dev/null >"$tmp/desktop"
+    [[ $(stat -c%s "$tmp/desktop") == $((2*92174)) ]]
+    cmp -n 14 "$tmp/header" "$tmp/desktop"
+    cmp -n 14 -i 0:92174 "$tmp/header" "$tmp/desktop"
+    # The two clients need not paint in the same order. The second
+    # frame contains both, with a different foreground for each ISA.
+    tail -c 92160 "$tmp/desktop" | od -An -w3 -v -tu1 | awk -v left="$left" '
+        NR==FNR {map=$0; next}
+        {
+            x=(FNR-1)%320
+            y=int((FNR-1)/320)
+            arm=(x>=160)!=(left=="aarch64")
+            x%=160
+            color=x<117 && y<80 ? substr(map,y*192+x+1,1)+0 : 0
+            r=color==2 ? (arm ? 227 : 16) : color ? 154 : 0
+            g=color==2 ? 50 : color ? 66 : 0
+            b=color==2 ? 100 : color ? 18 : 0
+            if(NF!=3 || $1!=r || $2!=g || $3!=b) {
+                print "screen mismatch",x,y,arm,$0,r,g,b
+                exit 1
+            }
+        }
+        END { if(FNR!=30720)exit 1 }' "$tmp/want" -
+    echo "$left + $right logical font screen matched 30720 pixels"
+done

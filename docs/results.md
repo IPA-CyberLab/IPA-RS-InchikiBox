@@ -5682,3 +5682,10 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 - [imlife](../tests/imlife/observed.txt) では主スレッドの最初の 3 回と別スレッドの最初の 1 回にも既定の入力コンテキストがあった。[imdrop](../tests/imdrop/observed.txt) では以前の子窓が閉じたときの第 16 語が 2003。手元 Linux x86-64 の修正後、両 ISA で各 8 回、imlife・imdrop・imenum・imscope・imredirect の計 80 回が一致。
 - [同じ x64 PE の完了通知](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53103001945/job/164439942447) は 25 語、上記ジョブの [即時エラー](../tests/exerrors/immediate.txt) は 18 語。後者ではコールバックを経ず 38 を返し、宛先の 85、位置 0、長さ 3 は維持。どちらも 96 語全体で照合する。手元では両 ISA で各 4 回、完了通知の記録に一致。日本語版 Windows 11 の実測は未検証。
+
+### 論理フォント（2027-01-01）
+
+- 手元 Linux x86-64 で `tools/host x86_64 && tests/font-check` を実行。両 ISA の [fontapi](../tests/fontapi) で直接・間接、ANSI・Unicode、選択、削除、メトリックの 76 項目が同じ。補助 Windows では、この数値列だけを採取する。日本語版 Windows 11 の値は未検証。
+- [fontmap](../tests/fontmap) が全画素の色を検査してから返した 192 × 144 の画像を [独立の計算](../tests/fontpaint/expected.awk) と比較。27,648 画素すべて一致。色番号列の SHA-256 は `421ffe1d4f59b48ae5e2a2a2bea3d9e9767343a7769dcb5665307ed4d429d655`。[fontpaint](../tests/fontpaint) では生出力が 61,440 バイトで止まり、先頭 15,360 画素の一致、IPC 上限の診断と終了 255 を確認。
+- [fontwindow](../tests/fontwindow) を x64 と ARM64 で同時に描画。左右を入れ替えて 6 回ずつ、12 画面で各 30,720 画素の RGB が一致。実機、リモート経由の表示、性能、他顧客からの隔離はこの試験の判定対象外。
+- `tests/bitmaps`、`tests/bitmap-paint`、`tests/bitmap-rows`、`tests/caret-screen`、`tests/ime-query` と scaled、surfaces、drawlist、classunit の単体試験を通過。ARM64 用ランタイムはクロスビルドと ELF 検査まで実施。

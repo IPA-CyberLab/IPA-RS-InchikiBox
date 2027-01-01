@@ -1,7 +1,7 @@
 // Private serialization of an ordered list of immutable drawing commands.
 // No handles, addresses, pointers into guest memory or per-packet owner.
 enum { DrawHeader = 24, DrawCount = 96 };
-_Static_assert(DrawHeader + TextUnits * 2 + TextClipBytes <= FileBytes, "one string fits");
+_Static_assert(DrawHeader + TextUnits * 2 + ScaledTail <= FileBytes, "one string fits");
 static int append_draw(Message *list, const Message *m) {
     if (list->n > FileBytes - DrawHeader || list->a >= DrawCount ||
         m->n > FileBytes - DrawHeader - list->n)
@@ -25,7 +25,7 @@ static int append_draw(Message *list, const Message *m) {
 static unsigned draw_cost(const Message *list) {
     if (!list->a || list->a > DrawCount || list->n > FileBytes)
         return 0;
-    unsigned index = 0;
+    unsigned index = 0, extra = 0;
     for (unsigned i = 0; i < list->a; i++) {
         if (list->n - index < DrawHeader)
             return 0;
@@ -36,17 +36,27 @@ static unsigned draw_cost(const Message *list) {
         if (op == Rectangle) {
             if (n || p[19])
                 return 0;
-        } else if (op == PaintText || op == BoundedText || op == EditText) {
+        } else if (op == PaintText || op == BoundedText || op == EditText || op == ScaledText) {
             u32 mode = little32(p + 20);
-            unsigned tail = op == BoundedText ? TextClipBytes : 0;
+            unsigned tail = op == BoundedText ? TextClipBytes : op == ScaledText ? ScaledTail : 0;
             if ((tail && n <= tail) || n > 2 * TextUnits + tail || n % 2 || p[15] || p[19] ||
-                (mode != 1 && mode != 2) || (tail && !valid_text_clip(p + DrawHeader + n - tail)))
+                (mode != 1 && mode != 2))
+                return 0;
+            const u8 *clip = p + DrawHeader + n - tail;
+            if (op == ScaledText) {
+                if (!valid_scaled_text(clip, (n - tail) / 2))
+                    return 0;
+                // Charge for worst-case full-width pixels before replay.
+                // The factor is bounded by 16 and total n by FileBytes.
+                unsigned pixels = clip[8] * clip[9];
+                extra += ((pixels - 1) / 256) * (n - tail);
+            } else if (tail && !valid_text_clip(clip))
                 return 0;
         } else
             return 0;
         index += DrawHeader + n;
     }
-    return index == list->n ? list->a + list->n - DrawHeader * list->a : 0;
+    return index == list->n ? list->a + list->n - DrawHeader * list->a + extra : 0;
 }
 static unsigned unpack_draw(Message *m, const u8 *p) {
     m->op = little16(p);

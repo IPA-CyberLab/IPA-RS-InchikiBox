@@ -13,6 +13,7 @@ enum {
     MonoPixel = 0x13800008,
     ObjBrush = 2,
     ObjDC = 3,
+    ObjFont = 6,
     ObjBitmap = 7,
     ObjMemory = 10
 };
@@ -20,7 +21,8 @@ typedef struct {
     u64 id, clip;
     u32 foreground, background, mode, stretch;
     int brush_x, brush_y;
-    u64 brush;
+    u64 brush, font;
+    FontScale scale;
     Surface *bitmap;
     unsigned owner, screen, width, height, restricted, kind;
     u64 target;
@@ -57,6 +59,7 @@ static u32 issued_type(u64 id) {
     unsigned type = (id >> 20) & 7;
     return (id & 0xfffff) < issued_gdi[type] ? type : 0;
 }
+#include "fontobjects.h"
 static u64 full_clip(unsigned w, unsigned h) {
     return (2ul << 48) | ((u64)w << 24) | ((u64)h << 36);
 }
@@ -66,7 +69,9 @@ static void init_dc(ContextDC *dc, unsigned w, unsigned h) {
                       .background = 0xffffff,
                       .mode = 2,
                       .stretch = 1,
-                      .brush = WhiteBrush};
+                      .brush = WhiteBrush,
+                      .font = SystemFont,
+                      .scale = standard_scale};
 }
 static const ColorBrush *brush_by_id(u64 id) {
     const ColorBrush *paint = system_paint(id - PaletteBase);

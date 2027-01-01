@@ -40,6 +40,24 @@ static void surface_ink(void *arg, unsigned x, unsigned y, u32 rgb) {
     put_raw(arg, x, y, reverse_rgb(rgb));
 }
 static u64 dc_text_run(ContextDC *dc, Message *m) {
+    // Materialize the selected scale while recording. The caller may
+    // replace or release this font before a deferred draw list is replayed.
+    if (m->n && custom_scale(dc->scale)) {
+        if (m->op == PaintText) {
+            u8 *clip = m->data + m->n;
+            encode(clip, 4, 0);
+            encode(clip + 4, 2, dc->scale.width * (m->n / 2));
+            encode(clip + 6, 2, dc->scale.height);
+            m->n += TextClipBytes;
+        }
+        u8 *params = m->data + m->n;
+        params[0] = dc->scale.width;
+        params[1] = dc->scale.height;
+        params[2] = dc->scale.style;
+        params[3] = 0;
+        m->op = ScaledText;
+        m->n += ScaledTail - TextClipBytes;
+    }
     if (dc->screen)
         return record_draw(dc, m);
     Surface *b = dc->bitmap;
@@ -67,10 +85,10 @@ static u64 dc_text(ContextDC *dc, const u64 *a, int output, int wide) {
     if (output)
         return dc_text_run(dc, &m);
     unsigned advance;
-    layout_string(&m, 0, &advance);
+    layout_font_string(&m, 0, &advance, dc->scale);
     if (n)
         last_error = 0;
-    save(a[3], 8, advance | (n ? (16ul << 32) : 0));
+    save(a[3], 8, advance | (n ? ((u64)dc->scale.height << 32) : 0));
     return 1;
 }
 static int brush_area(ContextDC *dc, long x, long y, long w, long h, const ColorBrush *brush) {

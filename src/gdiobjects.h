@@ -117,6 +117,13 @@ static u64 dc_bitmap(const ContextDC *dc) {
     return dc->bitmap ? dc->bitmap->id : MonoPixel;
 }
 static u64 select_gdi(ContextDC *dc, u64 id) {
+    const LogicalFont *font = font_by_id(id);
+    if (font) {
+        u64 old = dc->font;
+        dc->font = id;
+        dc->scale = font->scale;
+        return old;
+    }
     if (brush_by_id(id)) {
         u64 old = dc->brush;
         dc->brush = id;
@@ -137,6 +144,9 @@ static u64 select_gdi(ContextDC *dc, u64 id) {
 static u64 remove_gdi(u64 id) {
     if (!id)
         return 0;
+    const LogicalFont *font = font_by_id(id);
+    if (font)
+        return release_font(id, font);
     if (system_paint(id - PaletteBase) || id == MonoPixel ||
         (id >= WhiteBrush && id <= WhiteBrush + 5))
         return 1;

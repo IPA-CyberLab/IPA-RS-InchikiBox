@@ -111,7 +111,7 @@ static const struct {
 };
 // Keep interpreter return tokens outside the entire import address range.
 // Neither range has a host-backed executable mapping.
-enum { GateStride = 16, GateSlots = 65536 };
+enum { GateStride = 16, GateSlots = 65536, WinArgumentCount = 14 };
 #define TLS_RETURN (GATE + GateSlots * GateStride)
 #define WINDOW_RETURN (TLS_RETURN + GateStride)
 #define THREAD_RETURN (WINDOW_RETURN + GateStride)
@@ -122,6 +122,6 @@ enum { GateStride = 16, GateSlots = 65536 };
 #define CTRL_GATE (APC_RETURN + GateStride)
 _Static_assert((unsigned)ApiCount <= GateSlots, "service and callback ranges overlap");
 #define SERVICE_AS(id, name, module, count, group)                                                 \
-    _Static_assert(count <= 13, "too many arguments");
+    _Static_assert(count <= WinArgumentCount, "too many arguments");
 #include "services.def"
 #undef SERVICE_AS

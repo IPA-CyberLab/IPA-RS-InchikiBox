@@ -1,4 +1,5 @@
 #include "gdiobjects.h"
+#include "fontapi.h"
 #include "gditext.h"
 #include "dibdraw.h"
 #include "drawtext.h"
@@ -42,6 +43,12 @@ static u64 graphics_api(unsigned id, const u64 *a) {
     exclusive_bytes = 0;
     ContextDC *dc = dc_by_id(a[0]);
     switch (id) {
+    case ApiCreateFontIndirectA:
+    case ApiCreateFontIndirectW:
+        return create_font(a, 1, id == ApiCreateFontIndirectW);
+    case ApiCreateFontA:
+    case ApiCreateFontW:
+        return create_font(a, 0, id == ApiCreateFontW);
     case ApiCreateICA:
     case ApiCreateICW:
     case ApiCreateDCA:
@@ -93,18 +100,25 @@ static u64 graphics_api(unsigned id, const u64 *a) {
             return dc->screen || dc->kind ? ObjDC : ObjMemory;
         if (a[0] == MonoPixel)
             return ObjBitmap;
+        if (font_by_id(a[0]))
+            return ObjFont;
         if (brush_by_id(a[0]))
             return ObjBrush;
         return issued_type(a[0]);
     case ApiGetObjectA:
-    case ApiGetObjectW:
-        return describe_gdi(a[0], (int)a[1], a[2]);
+    case ApiGetObjectW: {
+        const LogicalFont *font = font_by_id(a[0]);
+        return font ? describe_font(font, (int)a[1], a[2], id == ApiGetObjectW)
+                    : describe_gdi(a[0], (int)a[1], a[2]);
+    }
     case ApiGetSysColor:
     case ApiGetSysColorBrush: {
         const ColorBrush *bg = system_paint((u32)a[0]);
         return !bg ? 0 : id == ApiGetSysColor ? bg->value : bg->id;
     }
     case ApiGetStockObject:
+        if (stock_font((u32)a[0]))
+            return StockFontBase + (u32)a[0];
         return (u32)a[0] <= 5 ? WhiteBrush + (u32)a[0] : error(50);
     case ApiCreateSolidBrush:
         return new_brush(a[0]);
@@ -125,6 +139,12 @@ static u64 graphics_api(unsigned id, const u64 *a) {
     // operations explicit, including when new drawing APIs are added.
     if (dc->kind) {
         switch (id) {
+        case ApiSelectObject:
+            if (!font_by_id(a[1]))
+                return error(5);
+            break;
+        case ApiGetTextFaceA:
+        case ApiGetTextFaceW:
         case ApiGetCurrentObject:
         case ApiGetTextExtentPoint32A:
         case ApiGetTextExtentPoint32W:
@@ -160,6 +180,8 @@ static u64 graphics_api(unsigned id, const u64 *a) {
     case ApiSelectObject:
         return select_gdi(dc, a[1]);
     case ApiGetCurrentObject:
+        if ((u32)a[1] == ObjFont)
+            return dc->font;
         if ((u32)a[1] == ObjBrush)
             return dc->brush;
         if ((u32)a[1] == ObjBitmap && !dc->screen && !dc->kind)
@@ -173,7 +195,10 @@ static u64 graphics_api(unsigned id, const u64 *a) {
                        id == ApiTextOutW || id == ApiGetTextExtentPoint32W);
     case ApiGetTextMetricsA:
     case ApiGetTextMetricsW:
-        return bitmap_metrics(a[1], id == ApiGetTextMetricsW);
+        return bitmap_metrics(dc->scale, a[1], id == ApiGetTextMetricsW);
+    case ApiGetTextFaceA:
+    case ApiGetTextFaceW:
+        return current_face((int)a[1], a[2], id == ApiGetTextFaceW);
     case ApiDrawTextA:
     case ApiDrawTextW:
     case ApiDrawTextExA:

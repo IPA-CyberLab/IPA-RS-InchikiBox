@@ -1,4 +1,4 @@
-// Fixed IBF1 line metrics. Work in signed 64-bit coordinates until
+// Realized IBF1 line metrics. Work in signed 64-bit coordinates until
 // clipping, even for rectangles spanning the whole signed LONG range.
 enum {
     DtCenter = 1,
@@ -26,6 +26,7 @@ typedef struct {
 typedef struct {
     TextCell cells[TextUnits];
     unsigned count, flags, tab;
+    FontScale scale;
     long left, top, right, bottom;
 } TextBlock;
 
@@ -58,7 +59,8 @@ static void parse_lines(TextBlock *block, const u8 *raw, unsigned n, const u16 *
     }
 }
 static unsigned cell_step(const TextBlock *b, unsigned i, unsigned x) {
-    return b->cells[i].scalar == '\t' ? b->tab - x % b->tab : b->cells[i].width;
+    return b->cells[i].scalar == '\t' ? b->tab - x % b->tab
+                                      : font_advance(b->scale, b->cells[i].width);
 }
 typedef struct {
     unsigned first, end, next, width;
@@ -97,9 +99,10 @@ static TextLine break_line(const TextBlock *b, unsigned start) {
 // self-contained copy of the text, colors and any smaller clipping box.
 static int line_span(ContextDC *dc, const TextBlock *b, unsigned start, unsigned end, long x,
                      long y, unsigned width) {
-    if (!width || x >= 0x7fffffff || y >= 0x7fffffff || x + width <= 0 || y + 16 <= 0)
+    unsigned height = b->scale.height;
+    if (!width || x >= 0x7fffffff || y >= 0x7fffffff || x + width <= 0 || y + height <= 0)
         return 1;
-    long l = 0, t = 0, r = width, d = 16;
+    long l = 0, t = 0, r = width, d = height;
     if (!(b->flags & DtUnclipped)) {
         if (b->left > x)
             l = b->left - x;
@@ -107,7 +110,7 @@ static int line_span(ContextDC *dc, const TextBlock *b, unsigned start, unsigned
             t = b->top - y;
         if (b->right < x + width)
             r = b->right - x;
-        if (b->bottom < y + 16)
+        if (b->bottom < y + height)
             d = b->bottom - y;
         if (r <= l || d <= t)
             return 1;
@@ -129,7 +132,7 @@ static int line_span(ContextDC *dc, const TextBlock *b, unsigned start, unsigned
             encode(m.data + m.n, 2, cp);
             m.n += 2;
         }
-        if (l || t || r != width || d != 16) {
+        if (l || t || r != width || d != height) {
             m.op = BoundedText;
             encode(m.data + m.n, 2, l);
             encode(m.data + m.n + 2, 2, t);
@@ -140,13 +143,14 @@ static int line_span(ContextDC *dc, const TextBlock *b, unsigned start, unsigned
         if (!dc_text_run(dc, &m))
             return 0;
     }
-    if (t <= 14 && d > 14) {
+    unsigned underline = font_underline(b->scale);
+    if (t <= underline && d > underline) {
         ColorBrush pen = {.value = dc->foreground};
         long p = 0;
         for (unsigned i = start; i < end; i++) {
-            long q = p + b->cells[i].width;
+            long q = p + font_advance(b->scale, b->cells[i].width);
             long a = p < l ? l : p, z = q > r ? r : q;
-            if (b->cells[i].mark && z > a && !brush_area(dc, x + a, y + 14, z - a, 1, &pen))
+            if (b->cells[i].mark && z > a && !brush_area(dc, x + a, y + underline, z - a, 1, &pen))
                 return 0;
             p = q;
         }
@@ -169,7 +173,7 @@ static int paint_line(ContextDC *dc, const TextBlock *b, TextLine line, long y) 
             left = pos;
             first = i + 1;
         } else
-            pos += b->cells[i].width;
+            pos += font_advance(b->scale, b->cells[i].width);
     }
     return line_span(dc, b, first, line.end, x + left, y, pos - left);
 }
@@ -206,7 +210,8 @@ static u64 formatted_text(ContextDC *dc, const u64 *a, int wide, int extended) {
                    .top = y,
                    .bottom = (int)little32(r + 12),
                    .flags = flags,
-                   .tab = (tabs ? tabs : 8) * little16(glyph('x') + 4)};
+                   .scale = dc->scale,
+                   .tab = (tabs ? tabs : 8) * font_advance(dc->scale, little16(glyph('x') + 4))};
     u8 raw[2 * TextUnits];
     u16 offsets[TextUnits + 1];
     unsigned n;
@@ -216,11 +221,12 @@ static u64 formatted_text(ContextDC *dc, const u64 *a, int wide, int extended) {
     if (!(int)a[2])
         return wide;
     parse_lines(&b, raw, n, offsets);
+    unsigned height = b.scale.height;
     if (flags & DtSingle) {
         if (flags & DtMiddle)
-            y += (b.bottom - y - 16) / 2;
+            y += (b.bottom - y - height) / 2;
         else if (flags & DtBottom)
-            y = b.bottom - 16;
+            y = b.bottom - height;
     }
     unsigned limit = 0, drawn = 0;
     // CR/LF pairs are already folded. The last hard break starts
@@ -228,10 +234,10 @@ static u64 formatted_text(ContextDC *dc, const u64 *a, int wide, int extended) {
     int empty = b.count ? b.cells[b.count - 1].scalar == '\n' : !!(flags & DtSingle);
     for (unsigned at = 0; at < b.count || empty;) {
         if (!(flags & (DtMeasure | DtUnclipped)) &&
-            (y > b.bottom || ((flags & DtEdit) && y + 16 > b.bottom)))
+            (y > b.bottom || ((flags & DtEdit) && y + height > b.bottom)))
             break;
         if (at == b.count) {
-            y += 16;
+            y += height;
             break;
         }
         TextLine line = break_line(&b, at);
@@ -240,7 +246,7 @@ static u64 formatted_text(ContextDC *dc, const u64 *a, int wide, int extended) {
         if (!(flags & DtMeasure) && !paint_line(dc, &b, line, y))
             return 0;
         at = line.next;
-        y += 16;
+        y += height;
         drawn = at == b.count ? offsets[n] : b.cells[at - 1].after;
     }
     if (flags & DtMeasure) {

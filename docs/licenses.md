@@ -1677,3 +1677,7 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 ### 入力と読み取りの追加観測（2027-01-01）
 
 imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録した相対識別子、件数、戻り値等。PE の再生成、依存の変更、参照環境の部品の取り込みはない。
+
+### 論理フォント（2027-01-01）
+
+[fontapi](../tests/fontapi)、[fontpaint](../tests/fontpaint)、[fontmap](../tests/fontmap)、[fontwindow](../tests/fontwindow) は自作 MIT 試験。既存の Ubuntu LLVM 18.1.3 と `tools/abi-probe` で各設定から各 ISA の PE を 1 回ずつ生成、各 22、27、27、21 インポートを自作 DEF と照合。CRT と SDK 由来のライブラリなし。IB16 とその既存の表示・配布条件は変更なし。参照環境から書体、字形、描画画像を持ち込んでいない。ランタイムの外部依存追加なし。
