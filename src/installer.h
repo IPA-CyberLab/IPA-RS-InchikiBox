@@ -23,6 +23,8 @@ static u64 installer_api(unsigned id, const u64 *a) {
         case ApiMsiGetMode:
         case ApiMsiProcessMessage:
             break;
+        case ApiMsiSetExternalUIRecord:
+            return 120;
         case ApiMsiGetLastErrorRecord:
             return borrowed_package ? msi_last_record() : 0;
         case ApiMsiGetActiveDatabase:
@@ -119,8 +121,11 @@ static u64 installer_api(unsigned id, const u64 *a) {
         return msi_link_inventory(a[0], a[1], a[2], a[3]);
     case ApiMsiSetInternalUI:
         return msi_set_internal(a[0], a[1]);
+    case ApiMsiSetExternalUIA:
     case ApiMsiSetExternalUIW:
-        return msi_set_external(a[0], a[1], a[2]);
+        return msi_set_external(a[0], a[1], a[2], id == ApiMsiSetExternalUIW);
+    case ApiMsiSetExternalUIRecord:
+        return msi_set_record_ui(a[0], a[1], a[2], a[3]);
     case ApiMsiProcessMessage:
         return msi_notify(a[0], a[1], a[2]);
     case ApiMsiEnumProductsExA:
@@ -233,8 +238,8 @@ static u64 installer_api(unsigned id, const u64 *a) {
         unsigned n = 0;
         for (unsigned i = 0; i < MsiHandles; i++) {
             o = msi.handles + i;
-            if (o->token && o->token != borrowed_package && o->thread == running &&
-                msi_lookup(o->token) == o) {
+            if (o->token && o->token != borrowed_package && o->token != msi_ui.borrowed &&
+                o->thread == running && msi_lookup(o->token) == o) {
                 msi_close_handle(o);
                 n++;
             }
@@ -243,7 +248,8 @@ static u64 installer_api(unsigned id, const u64 *a) {
     }
     o = msi_lookup(handle);
     if (id == ApiMsiCloseHandle) {
-        if (!o || o->token == borrowed_package || o->thread != running)
+        if (!o || o->token == borrowed_package || o->token == msi_ui.borrowed ||
+            o->thread != running)
             return 6;
         msi_close_handle(o);
         return 0;

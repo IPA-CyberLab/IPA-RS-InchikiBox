@@ -5974,3 +5974,9 @@ Linux x86-64 の `tools/host x86_64 && tests/installer-messages` で msiuinames 
 - [929b8db8 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53168766741) で両 Linux ジョブが fdcase で失敗。手元でも `tools/host x86_64 && tests/native-entrypoints --paths` で再現した。既存の [Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53155566957/job/164604261638) と [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53155566957/job/164604261830) について、fdcase・fecase の PE ハッシュと出力各 96 項目を再照合した。
 - 修正後は Linux x86-64 で両 ISA とも既存の両観測と一致した。最初に削除、その次に旧名・新名の組が届く。ファイル自体は同じ ID を保つ。watch の単体試験でこの 2 回の完了と、表記が同一の場合に通知も保存状態の変更もないことを検査した。`tests/file-hints` でも両 ISA が通過。movewatch は最初の完了だけを読む。先の「削除だけ」「旧名と新名」はそれぞれ 1 回読み取った範囲に限る。
 - 同じ補助 Windows 11 ARM64 では moveidentity の 64 項目、movereaders の 90 項目、fpround の 48 項目が現在の互換環境と一致。[04440b96 の補助 Windows x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53167594842/job/164642073201) の fpsqrt、fpround も各 48 項目一致した。日本語版 Windows と物理ホストの判定には使わない。
+
+### MSI の外部 UI とサービス照会（2027-01-01）
+
+- [929b8db8 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53168766741/job/164645794913) で同じ msiuinames の名前と番号を照合。MsiSetExternalUIA は 136、MsiSetExternalUIRecord は 281。movewatch の 24 項目、moveidentity の 64 項目も訂正後の期待値と一致した。
+- Linux x86-64 の `tools/host x86_64 && tests/installer-messages` で両 ISA の [msiuirec](../tests/msiuirec/SHA256SUMS) が 37 項目を通過。受信順、返値、フィルター、元データの維持、「あ」の CP932 表現、72 回の繰り返しを含む。compound 単体試験でストリームの独立性、反復、容量不足時の解放も確認。`tests/install-quiet`、`tests/install-scheduled`、`tests/system-services` と通常・分割の MSI 計測記録の検査も通過した。新しい受信動作の Windows 比較と物理 ARM64 は未検証。
+- 別の確認として f20d41a2 の同じ Linux で `build/inchiki --args Tailscale --system-services tests/scquery/$g.exe guest/system/$h.exe </dev/null` を実行。g と h をそれぞれ x86_64、aarch64 にした全 4 組で `Tailscale open-error 1060`、終了 1。確認範囲は当該セッションのサービス未登録。製品の再導入は行っていない。

@@ -2,25 +2,32 @@
 set -euo pipefail
 source tools/workspace-env
 tools/toolchain
-mkdir -p build/msiui
+suite=msiui
+if [[ $# == 1 && $1 == --record ]]; then
+    suite=msiuirec
+elif [[ $# != 0 ]]; then
+    echo "usage: tools/msiui-probe [--record]" >&2
+    exit 2
+fi
+mkdir -p build/$suite
 if [[ ! -e build/msipkg/PACKAGES.sha256 ]]; then tools/author-msi; fi
 cmp tests/msipkg/PACKAGES.sha256 build/msipkg/PACKAGES.sha256
 (cd build/msipkg && sha256sum -c --strict --quiet PACKAGES.sha256)
 for arch in x86_64 aarch64; do
-    out=build/msiui/$arch
+    out=build/$suite/$arch
     [[ ! -e $out.exe ]]
     m=i386:x86-64
     if [[ $arch == aarch64 ]]; then m=arm64; fi
     for lib in kernel32 msi ole32; do
         source=tests/msipkg
-        if [[ $lib == msi ]]; then source=tests/msiui; fi
+        if [[ $lib == msi ]]; then source=tests/$suite; fi
         if [[ $lib == kernel32 ]]; then source=tests/msiver; fi
         llvm-dlltool -m "$m" -d "$source/$lib.def" -l "$out-$lib.lib"
     done
     clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
-        -I"build/msipkg/$arch" -c tests/msiui/client.c -o "$out.obj"
+        -I"build/msipkg/$arch" -Wall -Wextra -Werror -Wno-unused-function -c tests/$suite/client.c -o "$out.obj"
     lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
         "$out.obj" "$out-kernel32.lib" "$out-msi.lib" "$out-ole32.lib"
 done
-(cd build/msiui && sha256sum *.exe >SHA256SUMS)
-cmp tests/msiui/SHA256SUMS build/msiui/SHA256SUMS
+(cd build/$suite && sha256sum *.exe >SHA256SUMS)
+cmp tests/$suite/SHA256SUMS build/$suite/SHA256SUMS

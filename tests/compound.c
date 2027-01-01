@@ -10,6 +10,7 @@ static _Noreturn void fail(const char *s, u64 x) {
 #include "../src/apis.h"
 #include "../src/nls.h"
 #include "../src/msirecord.h"
+#include "../src/msifields.h"
 #include "../src/msistorage.h"
 #include "../src/msisummary.h"
 #include "../src/msiselect.h"
@@ -439,7 +440,78 @@ static void localized_record(void) {
     CHECK(!msi_copy_field(value.s, value.n, count, 1, 0, STACK) && load(STACK, 4) == 6);
     thread_memory = saved;
 }
+static void callback_fields(void) {
+    MsiObject *source = msi_create(MsiRecord, 65535);
+    CHECK(source && !msi_put(source, 0, MsiNull, u"項目[1]", 5));
+    CHECK(!msi_put(source, 1, 42, 0, 0));
+    CHECK(!msi_put(source, 65535, MsiNull, u"末尾", 2));
+    msi_cell(source->token, 65535)->size = 4;
+    const u8 bytes[] = {9, 4, 7};
+    CHECK(!msi_snapshot(source, 4, bytes, 3));
+    MsiCell *original = msi_cell(source->token, 4);
+    original->position = 1;
+    CHECK(!msi_attach_stream(source, 5, MsiLocalStreams + 1, 512));
+    MsiCell *media = msi_cell(source->token, 5);
+    media->position = 32;
+    u32 stale = 0;
+    for (unsigned i = 0; i < 2 * MsiHandles; i++) {
+        MsiObject *temp = msi_message_copy(source);
+        CHECK(temp && temp != source && temp->count == 65535 && temp->token != stale);
+        CHECK(!msi_cell(temp->token, 2) && msi_integer(msi_cell(temp->token, 1)) == 42);
+        MsiCell *last = msi_cell(temp->token, 65535);
+        CHECK(last && last->length == 2 && last->size == 4 && msi.pool[last->offset] == u'末');
+        MsiCell *local = msi_cell(temp->token, 4);
+        CHECK(local && local->stream != original->stream && local->position == 1 &&
+              local->size == 3);
+        CHECK(msi.files[local->stream - 1][1] == 4);
+        msi.files[local->stream - 1][1] = 0;
+        local->position++;
+        MsiCell *shared = msi_cell(temp->token, 5);
+        CHECK(shared && shared->stream == media->stream && shared->position == 32);
+        shared->position = 511;
+        CHECK(!msi_put(temp, 1, 77, 0, 0) && !msi_put(temp, 0, MsiNull, u"x", 1));
+        stale = temp->token;
+        msi_release(temp);
+        CHECK(!msi_lookup(stale) && msi.used == 7 && msi_integer(msi_cell(source->token, 1)) == 42);
+        CHECK(msi.files[original->stream - 1][1] == 4 && original->position == 1 &&
+              media->position == 32);
+    }
+    // No available local slot. Drop the partially copied text and object.
+    MsiObject *holder = msi_create(MsiRecord, MsiLocalStreams);
+    CHECK(holder);
+    for (unsigned i = 1; i < MsiLocalStreams; i++)
+        CHECK(!msi_snapshot(holder, i, bytes, 3));
+    CHECK(!msi_message_copy(source) && msi.used == 7);
+    msi_release(holder);
+    // Force partial failure in each bounded arena, then repeat successfully.
+    holder = msi_create(MsiRecord, MsiCells);
+    CHECK(holder);
+    for (unsigned i = 0; i < MsiCells - 7; i++)
+        CHECK(!msi_put(holder, i, 17, 0, 0));
+    CHECK(!msi_message_copy(source) && msi.used == 7);
+    msi_clear(holder);
+    for (unsigned i = 0; i < 8; i++)
+        CHECK(!msi_put(holder, i, MsiNull, msi.scratch, MsiStringMax - (i == 7 ? 13 : 0)));
+    CHECK(!msi_message_copy(source) && msi.used == MsiChars - 6);
+    msi_release(holder);
+    MsiObject *outside[MsiHandles - 1];
+    for (unsigned i = 0; i < MsiHandles - 1; i++) {
+        outside[i] = msi_create(MsiRecord, 0);
+        CHECK(outside[i]);
+    }
+    CHECK(!msi_message_copy(source) && msi.used == 7);
+    for (unsigned i = 0; i < MsiHandles - 1; i++)
+        msi_release(outside[i]);
+    MsiObject *copy = msi_message_copy(source);
+    CHECK(copy);
+    msi_release(copy);
+    msi_release(source);
+    CHECK(!msi.used);
+    for (unsigned i = 0; i < MsiLocalStreams; i++)
+        CHECK(!msi.in_use[i]);
+}
 void boot(void) {
+    callback_fields();
     error_scopes();
     localized_record();
     catalog();

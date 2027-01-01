@@ -7,7 +7,8 @@ static u32 msi_configure(unsigned id, const u64 *a) {
     Name key = {0};
     if (!msi_read_product_guid(a[0], wide, &key) || state < 1 || state > 5)
         return 87;
-    if (state != 2 || borrowed_package || msi_ui.handler || msi_ui_level != 2)
+    if (state != 2 || borrowed_package || msi_ui.text.handler || msi_ui.record.handler ||
+        msi_ui_level != 2)
         return 50;
     if (extended && a[3]) {
         unsigned n;

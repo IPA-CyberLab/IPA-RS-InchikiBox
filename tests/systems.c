@@ -82,7 +82,7 @@ static void check_table(unsigned index) {
     CHECK(count && count == expected && (sparse_exports(index) ? span > count : span == count));
     if (index == Msi) {
         CHECK(load(dir + 16, 4) == 1);
-        CHECK(count == 149 && span == 294);
+        CHECK(count == 151 && span == 294);
         CHECK(numbered_service(Msi, 15) == ApiMsiConfigureProductA);
         CHECK(numbered_service(Msi, 16) == ApiMsiConfigureProductW);
         CHECK(numbered_service(Msi, 189) == ApiMsiConfigureProductExA);
@@ -127,6 +127,10 @@ static void check_table(unsigned index) {
         CHECK(numbered_service(Msi, 207) == ApiMsiSetFeatureAttributesW);
         CHECK(numbered_service(Msi, 134) == ApiMsiSetComponentStateA);
         CHECK(numbered_service(Msi, 135) == ApiMsiSetComponentStateW);
+        CHECK(numbered_service(Msi, 136) == ApiMsiSetExternalUIA);
+        CHECK(numbered_service(Msi, 137) == ApiMsiSetExternalUIW);
+        CHECK(numbered_service(Msi, 281) == ApiMsiSetExternalUIRecord);
+        CHECK(API(GetProcAddress, base, 281) == bind_service(Msi, ApiMsiSetExternalUIRecord));
         CHECK(numbered_service(Msi, 138) == ApiMsiSetFeatureStateA);
         CHECK(numbered_service(Msi, 139) == ApiMsiSetFeatureStateW);
         CHECK(numbered_service(Msi, 140) == ApiMsiSetInstallLevel);

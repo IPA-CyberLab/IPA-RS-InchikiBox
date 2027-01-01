@@ -1,0 +1,16 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiOpenPackageExW
+MsiCloseHandle
+MsiSetInternalUI
+MsiSetExternalUIRecord
+MsiSetExternalUIA
+MsiSetExternalUIW
+MsiProcessMessage
+MsiCreateRecord
+MsiRecordGetFieldCount
+MsiRecordIsNull
+MsiRecordGetInteger
+MsiRecordGetStringW
+MsiRecordSetInteger
+MsiRecordSetStringW

@@ -1871,3 +1871,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### 改名通知の再照合（2027-01-01）
 
 既存の自作 fdcase、fecase、movewatch を同じ SHA-256 のまま使用。試験の実行範囲と互換環境の期待値を更新。新しい第三者依存はない。
+
+### 外部 UI のレコード試験（2027-01-01）
+
+[msiuirec](../tests/msiuirec) は MIT の自作 C、DEF と既存の自作 msipkg 試験媒体のみ。`tools/msiui-probe --record` で Ubuntu LLVM 18.1.3 を使い両 ISA 各 1 回ビルドし、CRT なしで KERNEL32 7 件、MSI 14 件、OLE32 2 件のインポートを照合した。製品の導入や外部コードの実行なし。既存の変換表を再利用し、配布部品に追加なし。

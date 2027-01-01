@@ -5063,3 +5063,9 @@ D9 E8〜EE の定数では、正確な 1 と 0 を除き、下側の仮数と RC
 ### 大文字・小文字だけの改名も通知を 2 回に分ける（2027-01-01）
 
 [FILE_NOTIFY_INFORMATION](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-file_notify_information)（2024-02-22）の分類と既存の Windows 参照値を照合した。63782d8d の時点で、同じ実体を指していれば削除通知が不要と判断したのは誤りだった。名前ごとの通知とファイルの実体の寿命は異なる。fdcase は初回の通知だけ、fecase は続けて受け取った結果も検査する。両方を `tests/native-entrypoints --paths` に加えた。
+
+### Windows Installer の外部 UI（2027-01-01）
+
+Windows Installer 5.0 の [MsiSetExternalUIRecord](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msisetexternaluirecord)、[レコード受信関数](https://learn.microsoft.com/en-us/windows/win32/api/msi/nc-msi-installui_handler_record)、[MsiSetExternalUIA](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msisetexternaluia)、[MsiProcessMessage](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiprocessmessage) を参照。レコードと文字列のフィルターを分け、前者が 0 を返したときだけ後者に進む。日本語 ANSI には既存の CP932 変換を使う。現在はエラー、警告、ユーザー、情報の 4 種に限定する。
+
+受信側が項目を変更しても、元のレコードやその後の文字列を壊さないよう、一時ハンドルにコピーする。ローカルのバイト列は別に確保し、読み取り専用の媒体はカーソルを分ける。受信中の再入と一時ハンドルの解放を制限し、受信後は元のハンドルとセッションを再確認する。カスタムアクションからのレコード受信登録は未対応。外部 UI の有効時に実行を制限していた構成操作には同じ制限を適用する。

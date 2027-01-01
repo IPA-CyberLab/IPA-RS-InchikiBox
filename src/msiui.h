@@ -1,10 +1,14 @@
 // Only a process-local external handler can consume messages. No text,
 // action arguments or user data leave the interpreter. A zero result
 // indicates that the message has not been handled by an external UI.
-static struct {
+typedef struct {
     u64 handler, context;
     u32 filter;
-    unsigned dispatching;
+} MsiHandler;
+static struct {
+    MsiHandler text, record;
+    unsigned dispatching, wide;
+    u32 borrowed;
 } msi_ui;
 
 static u32 msi_set_internal(u32 level, u64 parent) {
@@ -15,16 +19,40 @@ static u32 msi_set_internal(u32 level, u64 parent) {
         msi_ui_level = level;
     return old;
 }
-static u64 msi_set_external(u64 proc, u32 mask, u64 context) {
+static u64 msi_set_external(u64 proc, u32 mask, u64 context, int wide) {
     if (msi_ui.dispatching || borrowed_package)
         return 0;
     if (proc)
         access_at(proc, arm ? 4 : 1, X);
-    u64 old = msi_ui.handler;
-    msi_ui.handler = proc;
-    msi_ui.filter = proc ? mask : 0;
-    msi_ui.context = proc ? context : 0;
+    u64 old = msi_ui.text.handler;
+    msi_ui.text = proc ? (MsiHandler){proc, context, mask} : (MsiHandler){0};
+    msi_ui.wide = wide;
     return old;
+}
+static u32 msi_set_record_ui(u64 proc, u32 mask, u64 context, u64 previous) {
+    if (borrowed_package || action_caller)
+        return 120;
+    if (msi_ui.dispatching)
+        return 50;
+    if (proc)
+        access_at(proc, arm ? 4 : 1, X);
+    if (previous)
+        save(previous, 8, msi_ui.record.handler);
+    msi_ui.record = proc ? (MsiHandler){proc, context, mask} : (MsiHandler){0};
+    return 0;
+}
+static u32 msi_notify_record(MsiObject *original, u32 type) {
+    MsiObject *copy = msi_message_copy(original);
+    if (!copy)
+        return ~0u;
+    msi_ui.dispatching = 1;
+    msi_ui.borrowed = copy->token;
+    u32 answer = call_guest4(msi_ui.record.handler, msi_ui.record.context, type, copy->token, 0);
+    if (copy->token != msi_ui.borrowed)
+        fail("installer callback record", msi_ui.borrowed);
+    msi_ui.borrowed = msi_ui.dispatching = 0;
+    msi_release(copy);
+    return answer;
 }
 // For an authored field zero the positive number in field one may
 // select a localized header. Prefer the package's own Error table.
@@ -83,7 +111,16 @@ static u32 msi_notify(u32 session, u32 type, u32 record) {
         if (msi_put(o, 0, MsiNull, msi.scratch, prefix.n + format->length))
             return ~0u;
     }
-    if (!msi_ui.handler || !(msi_ui.filter & (1u << category)))
+    // A zero reply passes this message to the independently filtered
+    // string handler. The guest may have called other MSI APIs meanwhile.
+    if (msi_ui.record.handler && (msi_ui.record.filter & (1u << category))) {
+        u32 answer = msi_notify_record(o, type);
+        if (answer)
+            return answer;
+        if (msi_lookup(record) != o || msi_session(session) != s)
+            return ~0u;
+    }
+    if (!msi_ui.text.handler || !(msi_ui.text.filter & (1u << category)))
         return category == 4 || msi_ui_level == 2 ? 0 : ~0u;
     unsigned n;
     if (msi_render(s, o, &n))
@@ -92,9 +129,23 @@ static u32 msi_notify(u32 session, u32 type, u32 record) {
     if (!block)
         return ~0u;
     u64 text = address_of(block);
-    memcpy(pool + block->offset, msi.scratch, 2 * n);
+    u8 *dst = pool + block->offset;
+    if (msi_ui.wide) {
+        memcpy(dst, msi.scratch, 2 * n);
+        encode(dst + 2 * n, 2, 0);
+    } else {
+        // The Japanese process code page needs at most two bytes per unit.
+        for (unsigned i = 0; i < n; ++i) {
+            unsigned used = encode_sjis(msi.scratch[i], dst);
+            if (!used)
+                *dst++ = '?';
+            else
+                dst += used;
+        }
+        *dst = 0;
+    }
     msi_ui.dispatching = 1;
-    u32 result = call_guest4(msi_ui.handler, msi_ui.context, type, text, 0);
+    u32 result = call_guest4(msi_ui.text.handler, msi_ui.text.context, type, text, 0);
     msi_ui.dispatching = 0;
     // A nested API may have moved the heap's metadata array.
     block = by_handle(text);
