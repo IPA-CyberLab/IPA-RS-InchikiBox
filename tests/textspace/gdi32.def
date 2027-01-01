@@ -1,0 +1,16 @@
+LIBRARY GDI32.dll
+EXPORTS
+CreateCompatibleDC
+DeleteDC
+CreateDIBSection
+DeleteObject
+SelectObject
+SetBkColor
+SetBkMode
+ExtTextOutA
+ExtTextOutW
+GetTextExtentPoint32W
+GetPixel
+SetTextAlign
+GetCurrentPositionEx
+MoveToEx

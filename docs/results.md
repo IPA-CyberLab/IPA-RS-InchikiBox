@@ -5737,3 +5737,10 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - 7852a0bf で [textorigin](../tests/textorigin) は両 ISA とも GetCurrentPositionEx の未対応を診断して終了 255。API 接続後に初期ビットマップへの描画失敗も再現した。手元 Linux x86-64 で修正後の `tools/host x86_64 && tests/font-check` は、現在位置・描画結果と文字幅の関係など 111 項目を両 ISA で確認。[textedge](../tests/textedge) で不正な CP932、座標の両端、未対応方向、破棄後のハンドル、失敗時の位置を検査。
 - [textplace](../tests/textplace) は拡大した書体、CP932 と UTF-16、右下・中央・基線の位置合わせ、復元後に描画列を反映する操作を含む。両起動順の画面各 30,720 画素が [IB16 からの独立計算](../tests/fontpaint/expected.awk) と一致。
 - [surfaces](../tests/surfaces.c) は初期画素を変更し、他 DC の不変、復元後の保持、作成者終了後の再利用時の初期化を確認。単体 scaled、drawlist、classunit、groupdesk と bitmaps、dc-state、blitting、display-modes、bitmap-paint、bitmap-rows、caret-screen、ime-query を通過。Linux ARM64 用はクロスビルドと ELF 検査。物理ホストと Windows 上の同一 PE は未検証。
+
+### 文字間隔と矩形の描画（2027-01-01）
+
+- c5ff11b7 は [textspace](../tests/textspace) の両 ISA で ExtTextOutA の未対応を診断し終了 255。手元 Linux x86-64 の `tools/host x86_64 && tests/font-check` で修正後の 54 項目が両 ISA で一致。
+- [textgap](../tests/textgap) は CP932 と UTF-16 の「A日本B」を 2 軸の指定で配置し、個別に描いた 96 × 72 画素と比較。入力が描画先と重なる時の読み取り順序、文字列不正・桁溢れなどで画素と現在位置が不変なことも検査。[textrun](../tests/textrun) は負の字間と別々の矩形を使い、x64 と ARM64 の同時起動を両順で検査。各 30,720 画素が一致。
+- [f49db4a6 の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53110228928/job/164462286998) で [dcsave](../tests/dcsave/runtime.txt) の 37 項目が Windows Server 2025 x64 26100.34034 en-US と一致。手元の [5c839a12](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/commit/5c839a1233ccbe2e90b2166d2a0a55c226e83550) は `tools/check` と RDP 検査 8 本を完走。`tests/rdp-package` は 21 種類の設定、6 MSI、2 DLL と両 Linux ELF、接続設定、起動と再開を検査した。
+- bitmaps、dc-state、blitting、display-modes、bitmap-paint、bitmap-rows、caret-screen、ime-query を通過。Linux ARM64 用はクロスビルドと ELF 検査。ExtTextOut の Windows 比較、物理ホスト上の動作は未検証。

@@ -1707,3 +1707,7 @@ imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録し
 ### 文字位置の試験（2027-01-01）
 
 [textorigin](../tests/textorigin)、[textplace](../tests/textplace)、[textedge](../tests/textedge) は自作 MIT。Ubuntu LLVM 18.1.3 と自作の宣言を使い、既存の IB16 を参照。CRT なしで各 ISA・設定ごとに 1 回生成。自作 DEF と PE の実インポートをそれぞれ 15、25、14 項目照合。依存追加なし。
+
+### 移動量配列と文字描画の試験（2027-01-01）
+
+[textspace](../tests/textspace)、[textgap](../tests/textgap)、[textrun](../tests/textrun) は自作 MIT。CRT なし、Ubuntu LLVM 18.1.3、両 ISA につき各 1 回生成、自作 DEF と実インポート 17、16、20 件を照合。背景色、アプリ自身が指定した座標との差を比較し、OS の字形は持ち出さない。依存追加なし。

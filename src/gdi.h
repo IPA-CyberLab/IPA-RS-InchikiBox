@@ -3,6 +3,7 @@
 #include "gditext.h"
 #include "dibdraw.h"
 #include "drawtext.h"
+#include "exttext.h"
 #include "scale.h"
 #include "dibrows.h"
 #include "dibpaint.h"
@@ -225,6 +226,9 @@ static u64 graphics_api(unsigned id, const u64 *a) {
         return dc->alignment;
     case ApiSetTextAlign:
         return set_text_align(dc, a[1]);
+    case ApiExtTextOutA:
+    case ApiExtTextOutW:
+        return extended_text(dc, a, id == ApiExtTextOutW);
     case ApiTextOutA:
     case ApiTextOutW:
         return dc_text(dc, a, id == ApiTextOutW);

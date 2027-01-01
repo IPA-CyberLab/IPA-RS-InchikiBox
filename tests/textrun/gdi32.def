@@ -1,0 +1,11 @@
+LIBRARY GDI32.dll
+EXPORTS
+CreateSolidBrush
+SetTextColor
+SetBkColor
+SetBkMode
+ExtTextOutA
+ExtTextOutW
+CreateFontW
+SelectObject
+DeleteObject
