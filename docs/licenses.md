@@ -1743,3 +1743,7 @@ imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録し
 ### 文書の世代と余白の計測（2027-01-01）
 
 [streamsave](../tests/streamsave)、[streamview](../tests/streamview)、[editfontmargins](../tests/editfontmargins) は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし。各 ISA で 1 回生成し、各自作 DEF と実インポートの一致を 14、10、17 件で確認した。既存の filechange は同じ PE を使用し、戻り値の記録だけを更新した。試験用の乱数は実行時にホスト側で用意。Windows の書体やファイルを取り込む処理と追加依存なし。
+
+### ゲストの浮動小数点状態（2027-01-01）
+
+[fpimage](../tests/fpimage) は自作 MIT。既存の Ubuntu LLVM 18.1.3 と自作 DEF、CRT なし。実インポートは両 PE とも KERNEL32 の 7 件で、宣言と照合済み。ゲスト用インラインアセンブリも自作で、公開仕様の表、SDK、外部の CPU エンジンは同梱しない。Linux 配布ランタイムへの外部リンク、第三者の生成コード、依存の追加なし。

@@ -2,8 +2,14 @@
 // Keep guest status and controls independent of the physical host's FPU.
 typedef struct {
     u32 mxcsr, fpcr, fpsr;
+    u16 control, status, opcode;
+    u8 occupied;
+    u64 ip, data;
+    u8 st[8][10]; // Raw guest extended values in physical x87 register order.
 } FloatState;
-static FloatState fpu = {.mxcsr = 0x1f80};
+#define INITIAL_FLOAT_STATE                                                                        \
+    { .mxcsr = 0x1f80, .control = 0x27f }
+static FloatState fpu = INITIAL_FLOAT_STATE;
 enum {
     FpInvalid = 1,
     FpDenormal = 2,
@@ -27,8 +33,11 @@ static void fp_status(unsigned flags) {
     } else
         fpu.mxcsr |= flags;
 }
+static int valid_mxcsr(u32 value) {
+    return !(value >> 16) && (value & 0x1f80) == 0x1f80;
+}
 static void set_mxcsr(u32 value) {
-    if (value >> 16 || (value & 0x1f80) != 0x1f80)
+    if (!valid_mxcsr(value))
         fail("unsupported MXCSR control or unmasked FP trap", value);
     fpu.mxcsr = value;
 }

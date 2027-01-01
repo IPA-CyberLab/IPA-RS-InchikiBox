@@ -103,7 +103,8 @@ static void continue_guest(const u8 *ctx) {
         unsigned bits = decode(ctx + 68, 4);
         if ((bits & ~X64Changeable) != 0x202 || decode(ctx + 52, 4) != decode(ctx + 280, 4))
             fail("unsupported x64 exception flags or MXCSR", bits);
-        set_mxcsr(decode(ctx + 52, 4));
+        if (!restore_fx_header(&fpu, ctx + 256, 0))
+            fail("unsupported x64 exception floating-point state", decode(ctx + 256, 4));
         set_x64_status(bits);
     }
     exclusive_bytes = 0;

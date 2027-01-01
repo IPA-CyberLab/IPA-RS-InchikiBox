@@ -145,7 +145,7 @@ static void sse_float(const X64Fetch *view, unsigned op, unsigned prefix, unsign
 }
 static void sse_control(const X64Fetch *view, unsigned byte, unsigned rex) {
     unsigned ext = (byte >> 3) & 7;
-    if (byte >= 0xc0 || (ext != 2 && ext != 3))
+    if (byte >= 0xc0 || ext > 3)
         fail("unsupported x64 fence or state operation", byte);
     Operand other = {0};
     modrm(view, byte, rex, &other);
@@ -153,6 +153,10 @@ static void sse_control(const X64Fetch *view, unsigned byte, unsigned rex) {
         return;
     if (other.rip)
         other.addr += pc;
+    if (ext < 2) {
+        fx_image(other.addr, ext, rex & 8);
+        return;
+    }
     u8 *p = cpu_access(other.addr, 4, ext == 2 ? R : W);
     if (!p)
         return;

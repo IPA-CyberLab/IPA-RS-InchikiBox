@@ -41,7 +41,13 @@ static void apc_stack(void) {
         u64 top = STACK + StackSize;
         reg[arm ? 31 : 4] = top;
         pc = exe.va + 100;
-        fpu = (FloatState){0x1f80, 0x800000, 0x8000000};
+        fpu = (FloatState){.mxcsr = 0x1f80,
+                           .fpcr = 0x800000,
+                           .fpsr = 0x8000000,
+                           .control = 0x67f,
+                           .status = 0x2831,
+                           .occupied = 0x20};
+        fpu.st[5][9] = 0x81;
         reg[0] = WaitIoCompletion;
         reg[10] = 42;
         vectors[2][6] = 99;
@@ -87,6 +93,8 @@ static void apc_stack(void) {
         CHECK(!q->depth && !q->deliver && pc == exe.va + 100 && reg[arm ? 31 : 4] == top);
         CHECK(reg[0] == WaitIoCompletion && reg[10] == 42 && vectors[2][6] == 99);
         CHECK(fpu.mxcsr == 0x1f80 && fpu.fpcr == 0x800000 && fpu.fpsr == 0x8000000);
+        CHECK(fpu.control == 0x67f && fpu.status == 0x2831 && fpu.occupied == 0x20 &&
+              fpu.st[5][9] == 0x81);
         CHECK(negative && zero && carry && overflow && auxiliary && parity);
         for (unsigned i = 0; i < ApcLimit; i++)
             CHECK(queue_apc(exe.va, ~1ul, i));

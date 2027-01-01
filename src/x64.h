@@ -308,6 +308,7 @@ static void x64_divide(unsigned w, int sign, u64 divisor) {
 fault:
     pending_trap = GuestDivide;
 }
+#include "x87.h"
 #include "sse.h"
 #include "bmi.h"
 static void x64_nop(const X64Fetch *view, unsigned rex) {
@@ -677,6 +678,13 @@ static void step_x64(void) {
     }
     if (op == 0x0f)
         op = 256 + FETCH(1);
+    if (op == 0x9b) // FWAIT. All accepted x87 states mask traps and have no pending exception.
+        return;
+    if (op >= 0xd8 && op <= 0xdf) {
+        unsigned byte = FETCH(1);
+        x87_control(view, op, byte, rex);
+        return;
+    }
     if (op == 0x10b) { // UD2 has no ModR/M or immediate operand.
         pending_trap = GuestIllegal;
         return;

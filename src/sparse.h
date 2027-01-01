@@ -223,18 +223,19 @@ static int resident_fits(u64 addr, u64 n) {
     return want <= available;
 }
 // Host-contiguous pointers are an implementation detail. An instruction
-// may use two guest operands (e.g. MOVS), each at most 32 bytes. Only
-// split CPU operands use scratch space, never API or loader buffers.
+// can use two ordinary operands (MOVS) or one 512-byte x64 FP image.
+// Only split CPU operands use scratch space, never API or loader buffers.
+enum { FxImageBytes = 512 };
 typedef struct {
     u8 *first, *second;
     unsigned head, tail, write;
-    u8 bytes[32];
+    u8 bytes[FxImageBytes];
 } SplitOperand;
 static SplitOperand split_operands[2];
 static unsigned split_count;
 static u8 *split_operand(u64 addr, unsigned n, int mode) {
     unsigned head = Page - addr % Page;
-    if (n <= head || n > sizeof split_operands[0].bytes || (mode & X) ||
+    if (n <= head || (n > 32 && (n != FxImageBytes || (addr & 15))) || (mode & X) ||
         !resident_fits(addr, n))
         return 0;
     if (split_count == 2)

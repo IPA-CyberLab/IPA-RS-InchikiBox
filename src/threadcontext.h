@@ -71,8 +71,7 @@ static int thread_float(GuestThread *t, u8 *p, int set) {
         } else {
             encode(p + 52, 4, t->floating.mxcsr);
             memset(p + 256, 0, 512);
-            encode(p + 256, 2, 0x27f);
-            encode(p + 280, 4, t->floating.mxcsr);
+            save_fx_header(p + 256, &t->floating, 0);
         }
         memcpy(p + ctx_vec(0), t->simd, vectors);
         return 1;
@@ -84,14 +83,8 @@ static int thread_float(GuestThread *t, u8 *p, int set) {
         t->floating.fpcr = fpcr;
         t->floating.fpsr = fpsr;
     } else {
-        u32 mxcsr = decode(p + 52, 4);
-        if (mxcsr != decode(p + 280, 4) || mxcsr >> 16 || (mxcsr & 0x1f80) != 0x1f80 ||
-            decode(p + 256, 2) != 0x27f)
+        if (decode(p + 52, 4) != decode(p + 280, 4) || !restore_fx_header(&t->floating, p + 256, 0))
             return error(50);
-        for (unsigned i = 258; i < 416; i++)
-            if ((i < 280 || i >= 284) && p[i])
-                return error(50); // x87 state is not implemented
-        t->floating.mxcsr = mxcsr;
     }
     memcpy(t->simd, p + ctx_vec(0), vectors);
     return 1;

@@ -19,3 +19,9 @@ for guest in x86_64 aarch64; do
     printf '%s rounds record=[%s]\n' "$guest" "$fields"
     grep -Fqx "$guest"$'\t'"$fields" tests/rounds/records.tsv
 done
+(cd tests/fpimage && sha256sum --strict --quiet -c SHA256SUMS)
+for guest in x86_64 aarch64; do
+    timeout 8 build/inchiki "tests/fpimage/$guest.exe" </dev/null |
+        cmp - <(printf %s "$(cat tests/fpimage/runtime.txt)")
+    echo "$guest restored floating-point controls and vector lanes on two threads"
+done

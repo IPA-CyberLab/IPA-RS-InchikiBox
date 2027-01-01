@@ -4891,3 +4891,9 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 - 上記の [ReplaceFileW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-replacefilew)（2023-06-01）と dd62916d の両比較環境で、旧ファイルが読取・削除を共有する場合を確認した。バックアップ名を省略しても古いハンドルから旧データと旧 ID を読める。ディレクトリの同名エントリは新しいデータと ID を指す。
 - 仲介側で旧ファイルを名前の検索、列挙、親の移動・削除、保存対象から外す。通常の削除保留とは別に扱い、ハンドルから削除を取り消して古い名前を復活させる操作を拒否する。旧ファイルの消費領域と ACL 枠は最後のハンドルを閉じるまで保持する。旧ファイルを変更、解放しても置換先に再度通知しない。既存の共有違反、使用中のイメージ、マッピング、読取専用の拒否を維持する。
 - [WM_SETFONT](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-setfont)（2025-07-14）、[EM_SETMARGINS](https://learn.microsoft.com/en-us/windows/win32/controls/em-setmargins)（2020-12-11）と [TEXTMETRICW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-textmetricw) を参照。書体切替時の余白の計測を、描画や文字送りから分けた。EC_USEFONTINFO と NULL での解除は別の操作として記録する。
+
+### 浮動小数点状態の退避と復帰（2027-01-01）
+
+- 日本語版 Windows 11 26H2 向けに、[Intel SDM Vol. 2A 253666-093](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf) の FXSAVE / FXRSTOR、表 3-48、3-49、FLDCW、FNSTCW、FNINIT、FNCLEX、FNSTSW と、MSVC 17.0 の [x64 呼出規約](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention?view=msvc-170) と [ARM64 呼出規約](https://learn.microsoft.com/en-us/cpp/build/arm64-windows-abi-conventions?view=msvc-170)、Win32 の [x64 CONTEXT](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-context) を確認。ホストの浮動小数点状態を読み書きせず、明示的なゲスト幅で変換する。
+- [fxarea.h](../src/fxarea.h) で x87 の物理タグと TOP から始まる 80 ビットの保存順を対応付け、[x87.h](../src/x87.h) で XMM0〜15 と MXCSR を含めて転送する。REX.W で命令・データのオフセット幅が変わる。Windows の初期制御語は 0x027f、FNINIT は 0x037f。どちらも例外はマスクする。未対応の制御やトラップを拒否し、MXCSR_MASK の値で検査が緩くなることはない。
+- 16 バイト境界と全 512 バイトの権限を先に確認し、末尾の予約域とアプリ用領域は書き換えない。2 ページの実際の配置が離れている場合は [sparse.h](../src/sparse.h) で命令の完了まで書戻しを保留する。通常の命令の上限は 32 バイトのまま。x87 算術、非マスク例外、XSAVE、AVX は未対応。CPUID の広告は広げていない。

@@ -5794,3 +5794,8 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - Linux x86-64 で `tools/host x86_64 && tests/file-generations && tests/file-identity && tests/watch-pairs`。書き手・読み手の 4 通りを同時に実行し、起動順を交換して保存領域を再利用した。各試行では実行直前の 384 バイトを 3 世代×8 回に分け、読み手が旧ファイルを保持したまま 2 回置換。現行文書と親を移動・削除後に旧ハンドルからも内容と ID を確認した。計 8 組すべてで入力と出力が一致。スコープ間の完全な隔離と実機 2 台での動作は未検証。
 - [watch](../tests/watch.c) で 2 プロセスの旧ハンドル、旧世代への書込み、削除取消の拒否、最終クローズでの容量解放、置換後のファイルへの誤通知がないことを検査した。objects、contents、boundary、volumeimage、removeunit、deploy と dirunit にも合格。
 - 同じ補助比較で [editreset](../tests/editreset) は 168 項目中 16 件が Linux 側と異なった。書体変更後の原点と左右の余白に関係するため、[editfontmargins](../tests/editfontmargins) に単一行・複数行で 4 書体の 120 項目を追加。`tests/edit-font` で両 PE の結果が一致。Windows との数値照合は次段階。
+
+### 2 スレッドの丸めモードとベクトル（2027-01-01）
+
+- [fpimage](../tests/fpimage) を a5be319e の Linux x86-64 で実行すると、AMD64 は FXSAVE64（RVA 0x112c）で 255、ARM64 は全 12 項目で 1、終了値 0。変更後 `tools/host x86_64 && tests/reals` で両 PE が 12 項目で 1、終了値 0。親と子で異なる丸めモードを設定し、状態フラグ、ベクトル前後半のパターン、待機後と復帰後の制御を検査した。比較用 Windows での初回照合は未検証。
+- [floatops](../tests/floatops.c) で REX.W の有無、TOP の巡回、例外フラグ消去、AX 以外の保持、未対応の制御値、非整列と後半ページの権限違反を確認。arena で実際の配置順が逆の 2 ページをまたぐ保存・取消・再読込、localwait で入れ子の APC を試験。cpu、ieee、numberbox、boundary、parallel も通過。物理 ARM64 では未検証。

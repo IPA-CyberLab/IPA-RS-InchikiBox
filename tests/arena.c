@@ -724,6 +724,28 @@ static void startup_storage(void) {
     target[1] = 9;
     retire_operands(1);
     CHECK(!split_count && load(crossing, 1) == 0x62 && load(crossing + 1, 1) == 9);
+    // The two consecutive virtual pages are backed in reverse order.
+    // A split FXSAVE is written only when the instruction retires.
+    u64 fp = crossing + 1 - 256;
+    fpu = (FloatState)INITIAL_FLOAT_STATE;
+    fpu.control = 0x67f;
+    vectors[5][15] = 0x62;
+    vectors[15][15] = 0xa7;
+    save(fp + 464, 1, 0x59);
+    CHECK(!split_operand(fp, 511, W) && !split_operand(fp + 1, 512, W) && !split_count);
+    fx_image(fp, 0, 1);
+    CHECK(split_count == 1 && !load(fp, 2));
+    retire_operands(0);
+    CHECK(!load(fp, 2) && !load(fp + 415, 1));
+    fx_image(fp, 0, 1);
+    retire_operands(1);
+    CHECK(load(fp, 2) == 0x67f && load(fp + 415, 1) == 0xa7 && load(fp + 464, 1) == 0x59);
+    fpu.control = 0x37f;
+    vectors[15][15] = 0;
+    fx_image(fp, 1, 1);
+    CHECK(split_count == 1 && fpu.control == 0x67f && vectors[15][15] == 0xa7);
+    retire_operands(1);
+    CHECK(!split_count && load(fp + 464, 1) == 0x59);
     save(crossing + 1, 1, 0);
     CHECK(resident_data(a + 2 * VirtualBytes, HeapBytes));
     CHECK(sparse_count == BackingPages && !dense_limit());

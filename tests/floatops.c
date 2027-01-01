@@ -63,6 +63,102 @@ static void test_x64(void) {
     CHECK(decode(vectors[2], 8) == ~0ul && decode(vectors[2] + 8, 8) == ~0ul);
     set_mxcsr(0x1f80);
 }
+static void test_fx(void) {
+    arm = 0;
+    reg[0] = STACK;
+    u8 *p = access_at(STACK, 512, W);
+    for (unsigned i = 0; i < 512; i++)
+        p[i] = 0xa5;
+    for (unsigned i = 0; i < 16; i++)
+        for (unsigned j = 0; j < 16; j++)
+            vectors[i][j] = i * 16 + j;
+    set_mxcsr(0xffc1);
+    one(0x00ae0f48, 4); // FXSAVE64 (%rax)
+    CHECK(load(STACK, 2) == 0x27f && !p[4] && load(STACK + 24, 4) == 0xffc1);
+    CHECK(load(STACK + 28, 4) == 0xffff && p[160] == 0 && p[415] == 255);
+    for (unsigned i = 464; i < 512; i++)
+        CHECK(p[i] == 0xa5);
+    encode(p, 2, 0xb7f);
+    encode(p + 2, 2, 0x693d); // TOP=5
+    p[4] = 0xa4;
+    encode(p + 6, 2, 0x32a);
+    encode(p + 8, 8, 0x1122334455667788ul);
+    encode(p + 16, 8, 0x5577889933441122ul);
+    encode(p + 24, 4, 0x3f80);
+    encode(p + 28, 4, 0);
+    for (unsigned i = 0; i < 8; i++)
+        p[32 + i * 16 + 9] = 0x90 + i;
+    for (unsigned i = 0; i < 16; i++)
+        for (unsigned j = 0; j < 16; j++)
+            vectors[i][j] = 0;
+    one(0x08ae0f48, 4); // FXRSTOR64 (%rax)
+    CHECK(fpu.mxcsr == 0x3f80 && fpu.control == 0xb7f && fpu.status == 0x693d &&
+          fpu.occupied == 0xa4);
+    CHECK(fpu.opcode == 0x32a && fpu.ip == 0x1122334455667788ul &&
+          fpu.data == 0x5577889933441122ul);
+    for (unsigned i = 0; i < 8; i++)
+        CHECK(fpu.st[(5 + i) & 7][9] == 0x90 + i);
+    for (unsigned i = 0; i < 16; i++)
+        for (unsigned j = 0; j < 16; j++)
+            CHECK(vectors[i][j] == i * 16 + j);
+    one(0xe2db, 2); // FNCLEX
+    one(0x9b, 1);
+    one(0x00ae0f, 3); // FXSAVE uses 32-bit guest offsets
+    CHECK(load(STACK + 8, 8) == 0x55667788 && load(STACK + 16, 8) == 0x33441122 &&
+          load(STACK + 2, 2) == 0x6900);
+    encode(p + 8, 8, ~0ul);
+    one(0x08ae0f, 3);
+    CHECK(fpu.ip == 0xffffffff && fpu.data == 0x33441122);
+    encode(p, 2, 0x27f);
+    one(0x28d9, 2); // FLDCW
+    CHECK(fpu.control == 0x27f);
+    one(0x38dd, 2);
+    CHECK(load(STACK, 2) == 0x6900);
+    one(0xe0df, 2);
+    CHECK(reg[0] == STACK + 0x6900);
+    reg[0] = STACK;
+    one(0xe3db, 2); // FNINIT leaves MXCSR and physical data intact
+    one(0x38d9, 2);
+    CHECK(load(STACK, 2) == 0x37f && !fpu.status && !fpu.occupied && !fpu.ip && !fpu.data);
+    CHECK(fpu.st[5][9] == 0x90 && fpu.mxcsr == 0x3f80 && vectors[15][15] == 255);
+    // Invalid control images cannot change even the fields preceding the error.
+    encode(p, 2, 0x27f);
+    encode(p + 28, 4, 0xffffffffu);
+    encode(p + 24, 4, 0x11f80);
+    CHECK(!restore_fx_header(&fpu, p, 1) && fpu.control == 0x37f);
+    encode(p + 24, 4, 0x1f00);
+    CHECK(!restore_fx_header(&fpu, p, 1) && fpu.mxcsr == 0x3f80);
+    encode(p + 24, 4, 0x1f80);
+    encode(p, 2, 0x27e);
+    CHECK(!restore_fx_header(&fpu, p, 1) && fpu.control == 0x37f);
+    CHECK(!valid_x87_control(0x17f) && !valid_x87_control(0x827f));
+    handler_count = 1;
+    reg[0] = STACK + 8;
+    one(0x00ae0f, 3);
+    CHECK(pending_trap == GuestAccess && access_parameters[0] == 1 &&
+          access_parameters[1] == reg[0]);
+    pending_trap = 0;
+    reg[0] = exe.va + Page * 2 - 256;
+    exe.modes[1] = R | W;
+    exe.modes[2] = R;
+    p = exe.bytes + Page * 2 - 256;
+    for (unsigned i = 0; i < 512; i++)
+        p[i] = 0xcc;
+    one(0x00ae0f, 3);
+    CHECK(pending_trap == GuestAccess && access_parameters[1] == exe.va + Page * 2);
+    for (unsigned i = 0; i < 512; i++)
+        CHECK(p[i] == 0xcc);
+    pending_trap = 0;
+    exe.modes[2] = 0;
+    one(0x08ae0f48, 4);
+    CHECK(pending_trap == GuestAccess && !access_parameters[0] && fpu.control == 0x37f);
+    pending_trap = 0;
+    exe.modes[2] = R | W;
+    one(0x00ae0f, 3);
+    CHECK(!pending_trap && p[415] == 255 && p[464] == 0xcc);
+    handler_count = 0;
+    set_mxcsr(0x1f80);
+}
 static void test_arm(void) {
     arm = 1;
     reg[0] = 0xabcd0000fffffff9ul;
@@ -120,12 +216,13 @@ static void test_arm(void) {
           decode(vectors[0] + 8, 8) == 0x4028000000000000ul);
 }
 void boot(long *args) {
-    static u8 code[Page];
+    static u8 code[Page * 3];
     exe.bytes = code;
     exe.va = 0x10000;
     exe.modes[0] = R | X;
     if (args[0] == 1)
         test_x64();
+    test_fx();
     test_arm();
     quit(0);
 }

@@ -55,7 +55,7 @@ static u32 pv_number(unsigned type, unsigned want, const u8 *src, u8 *dst) {
         // Do not let flags from earlier guest instructions affect conversion
         // errors. Keep the guest's saved FP state independent of this helper.
         FloatState saved = fpu;
-        fpu = (FloatState){.mxcsr = 0x1f80};
+        fpu = (FloatState)INITIAL_FLOAT_STATE;
         u64 original = value;
         if (type < PvSingle)
             value = fp_from_integer(to, from, pv_unsigned(type), value);

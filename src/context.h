@@ -36,8 +36,7 @@ static void capture_context(u8 *out, u64 ip, u64 sp) {
         for (unsigned i = 58; i < 68; i += 2)
             encode(out + i, 2, i == 62 ? 0x53 : 0x2b);
         encode(out + 68, 4, x64_status());
-        encode(out + 256, 2, 0x27f);
-        encode(out + 280, 4, fpu.mxcsr);
+        save_fx_header(out + 256, &fpu, 0);
     }
     for (unsigned r = 0; r < (arm ? 31u : 16u); r++)
         encode(out + ctx_gpr(r), 8, reg[r]);

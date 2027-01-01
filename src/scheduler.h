@@ -249,7 +249,7 @@ static void switch_out(GuestThread *t) {
 static void switch_in(GuestThread *t) {
     memcpy(reg, t->regs, sizeof reg);
     memcpy(vectors, t->simd, sizeof vectors);
-    fpu = t->started ? t->floating : (FloatState){.mxcsr = 0x1f80};
+    fpu = t->started ? t->floating : (FloatState)INITIAL_FLOAT_STATE;
     pc = t->ip;
     zero = t->z;
     carry = t->c;

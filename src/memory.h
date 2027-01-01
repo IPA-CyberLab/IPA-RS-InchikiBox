@@ -135,6 +135,7 @@ static u8 vectors[32][16];
 static u64 reservation;
 static unsigned exclusive_bytes;
 #include "encoding.h"
+#include "fxarea.h"
 #include "threadstack.h"
 #include "gueststack.h"
 // A KSYSTEM_TIME holds LowPart, High1Time and High2Time. Read the
@@ -304,7 +305,7 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
         if (protect == ~0u) {
             // sparse_backing has checked the complete committed span
             // and each page's protection before attempting residency.
-            if (cpu == 1 && n <= 32 && (p = split_operand(addr, n, mode)))
+            if (cpu == 1 && (n <= 32 || n == FxImageBytes) && (p = split_operand(addr, n, mode)))
                 return p;
             return address_fault(resident_failure(addr, n), fault, mode, cpu);
         }
