@@ -38,3 +38,21 @@ static void write_rect(u64 ptr, u64 box) {
     for (unsigned i = 0; i < 4; i++)
         encode(out + i * 4, 4, (box >> (12 * i)) & 4095);
 }
+// Materialize the selected scale while recording. The caller may
+// replace or release this font before a deferred draw list is replayed.
+static void scale_draw(Message *m, FontScale scale) {
+    if (m->op == PaintText) {
+        u8 *clip = m->data + m->n;
+        encode(clip, 4, 0);
+        encode(clip + 4, 2, scale.width * (m->n / 2));
+        encode(clip + 6, 2, scale.height);
+        m->n += TextClipBytes;
+    }
+    u8 *params = m->data + m->n;
+    params[0] = scale.width;
+    params[1] = scale.height;
+    params[2] = scale.style;
+    params[3] = 0;
+    m->op = ScaledText;
+    m->n += ScaledTail - TextClipBytes;
+}

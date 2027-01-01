@@ -87,3 +87,20 @@ static u32 ime_form(ImeState *ic, unsigned id, const u64 *a) {
     u64 hwnd = ime_window(ic);
     return !hwnd || post(hwnd, ImeNotify, candidate ? 9 : 11, candidate);
 }
+// Store a private copy in the HIMC. A composition font never consumes
+// an HFONT or changes what an application's DC has selected.
+static u32 ime_font(ImeState *ic, unsigned id, u64 address) {
+    int wide = id == ApiImmGetCompositionFontW || id == ApiImmSetCompositionFontW;
+    if (!address)
+        return error(87);
+    if (id == ApiImmGetCompositionFontW || id == ApiImmGetCompositionFontA)
+        return ic->font.scale.height && describe_font(&ic->font, 92, address, wide);
+    if (!parse_font(&ic->font, &address, 1, wide))
+        return 0;
+    // A notification can query or replace this very font. Do not keep
+    // a reference to either the HIMC or the target across a guest call.
+    GuestWindow *target = local_window(window.focused);
+    if (target && target->owner == running && ime_for_window(target) == ic)
+        call_target(target, ImeNotify, ChangedFont, 0);
+    return 1;
+}

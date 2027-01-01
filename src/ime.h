@@ -1,4 +1,5 @@
 #include "kana.h"
+#include "logfont.h"
 enum {
     ImeStart = 0x10d,
     ImeEnd = 0x10e,
@@ -29,6 +30,7 @@ enum {
     OpenedChoices = 5,
     ChangedMode = 6,
     ChangedOpen = 8,
+    ChangedFont = 10,
     ModeHiragana = 0x19,
     ModeKatakana = 0x1b
 };
@@ -40,6 +42,7 @@ typedef struct {
     unsigned owner, slot, attached, enumerating;
     u32 handle;
     ImeForm form, candidate;
+    LogicalFont font;
     unsigned refs, key, raw, prefix, variant, delta, mode;
     u64 target, key_window, result_window;
     int open, visible;
@@ -271,6 +274,11 @@ static u64 ime_api(unsigned id, const u64 *a) {
                                                                                       : 0;
     }
     switch (id) {
+    case ApiImmGetCompositionFontA:
+    case ApiImmGetCompositionFontW:
+    case ApiImmSetCompositionFontA:
+    case ApiImmSetCompositionFontW:
+        return ime_font(ic, id, a[1]);
     case ApiImmGetCompositionWindow:
     case ApiImmSetCompositionWindow:
     case ApiImmGetCandidateWindow:

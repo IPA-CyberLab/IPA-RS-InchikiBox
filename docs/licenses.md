@@ -1681,3 +1681,7 @@ imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録し
 ### 論理フォント（2027-01-01）
 
 [fontapi](../tests/fontapi)、[fontpaint](../tests/fontpaint)、[fontmap](../tests/fontmap)、[fontwindow](../tests/fontwindow) は自作 MIT 試験。既存の Ubuntu LLVM 18.1.3 と `tools/abi-probe` で各設定から各 ISA の PE を 1 回ずつ生成、各 22、27、27、21 インポートを自作 DEF と照合。CRT と SDK 由来のライブラリなし。IB16 とその既存の表示・配布条件は変更なし。参照環境から書体、字形、描画画像を持ち込んでいない。ランタイムの外部依存追加なし。
+
+### 変換中のフォントの検査（2027-01-01）
+
+[imfont](../tests/imfont)、[imfontjp](../tests/imfontjp)、[imfontedit](../tests/imfontedit) は自作 MIT。各設定で各 ISA の PE を 1 回生成、既存の Ubuntu LLVM 18.1.3 のツールでインポート各 19、17、27 件と自作 DEF を照合。ARM64 の imfontjp の構造体代入が参照する memcpy は既存の [自作のコピー処理](../tests/msipaper/copy.c) を静的に結合。CRT、SDK ヘッダー、参照環境のフォント情報、外部 IME や辞書の追加なし。

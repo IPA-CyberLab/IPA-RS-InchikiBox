@@ -536,6 +536,8 @@ tools/class-probe windirs winprofile winphysical winlabels tempdir tempnames tem
 
 ### 日本語入力と変換の境界
 
+`tools/host && tests/font-check && tests/ime-query` で、x64 と ARM64 で並べたウィンドウの文字、変換中の書体とキャレットの大きさを試せます。対応範囲は [GDI の論理フォント](docs/design.md#gdi-の論理フォントと画面への転送2027-01-01) と [入力コンテキストの書体](docs/design.md#入力コンテキストごとの変換中の書体2027-01-01) を参照。指定された名称をもとにホストの書体を開くことはありません。
+
 `tools/host && tests/native-entrypoints` は、[文字コード](tests/pageinfo)、[文字移動](tests/charstep)、[短い出力](tests/defchars) など 12 組の共通 PE を両 ISA で照合します。CP932 と UTF-8 に対応し、既定の ANSI と OEM は 932 です。[近似変換、未対応文字、対象範囲](docs/design.md#日本語コードページとカーソル移動) を確認してください。
 
 ### UTF-16 の正規化

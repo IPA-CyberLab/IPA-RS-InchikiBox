@@ -1,0 +1,10 @@
+LIBRARY IMM32.dll
+EXPORTS
+ImmGetContext
+ImmReleaseContext
+ImmCreateContext
+ImmDestroyContext
+ImmGetCompositionFontA
+ImmGetCompositionFontW
+ImmSetCompositionFontA
+ImmSetCompositionFontW

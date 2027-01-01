@@ -5689,3 +5689,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - [fontmap](../tests/fontmap) が全画素の色を検査してから返した 192 × 144 の画像を [独立の計算](../tests/fontpaint/expected.awk) と比較。27,648 画素すべて一致。色番号列の SHA-256 は `421ffe1d4f59b48ae5e2a2a2bea3d9e9767343a7769dcb5665307ed4d429d655`。[fontpaint](../tests/fontpaint) では生出力が 61,440 バイトで止まり、先頭 15,360 画素の一致、IPC 上限の診断と終了 255 を確認。
 - [fontwindow](../tests/fontwindow) を x64 と ARM64 で同時に描画。左右を入れ替えて 6 回ずつ、12 画面で各 30,720 画素の RGB が一致。実機、リモート経由の表示、性能、他顧客からの隔離はこの試験の判定対象外。
 - `tests/bitmaps`、`tests/bitmap-paint`、`tests/bitmap-rows`、`tests/caret-screen`、`tests/ime-query` と scaled、surfaces、drawlist、classunit の単体試験を通過。ARM64 用ランタイムはクロスビルドと ELF 検査まで実施。
+
+### 変換中の書体と確定後の編集（2027-01-01）
+
+- 854ce5d6 は [imfont](../tests/imfont) の両 ISA で ImmGetCompositionFontA が未対応と診断し終了 255。修正後は手元の Linux x86-64 で同じ PE が終了 0。設定前、同値の再設定、送信時点、通知内の再取得、別 HIMC の値を含む [42 項目](../tests/imfont/runtime.txt) は両者で一致。補助 Windows と日本語版 Windows 11 の比較は未検証。
+- [imfontjp](../tests/imfontjp) で日本語の CP932 と UTF-16、短い不正列、設定元の変更、入れ子の通知、HIMC の差し替えと再使用を検査。[imfontedit](../tests/imfontedit) は単一行、複数行、伏せ字で、設定中の 24 → 18 画素と確定後の 16 画素、送り幅、強制位置、領域の端と表示色を照合。`tests/ime-query` の後にも両 ISA と混在画面の両順を 4 回ずつ反復して一致。
+- `tests/font-check`、`tests/focus-queues`、`tests/caret-screen`、`tests/multiline-edit`、`tests/key-input`、単体試験 scaled、surfaces、drawlist、classunit も通過。Linux ARM64 用はクロスビルドと静的 ELF 検査。物理ホストの測定には含めない。

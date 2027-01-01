@@ -111,8 +111,36 @@ static int edit_composing(GuestWindow *c) {
     const ImeState *ic = ime_for_window(c);
     return window.focused == c->hwnd && ic && ic->raw && ime_window(ic) == c->hwnd;
 }
+// An explicit composition font applies only to the transient text,
+// never to the stored document or the surrounding EDIT's font.
+static int ime_overlay(const ImeState *ic) {
+    return ic->form.style || ic->font.scale.height;
+}
+static int ime_height(const ImeState *ic) {
+    return ic->font.scale.height ? ic->font.scale.height : 16;
+}
+// Share measurement and masking with the draw. No cleartext from a
+// masked field may be copied into the render list, even when resized.
+static unsigned scaled_ime(GuestWindow *c, const ImeState *ic, unsigned n, Message *m) {
+    _Static_assert((unsigned)KanaLimit <= TextUnits, "one composition per record");
+    unsigned mask = edit_line(c)->password, width = 0;
+    for (unsigned i = 0; i < n;) {
+        EditGlyph g = edit_glyph(ic->composition.text + i, n - i, mask, 0);
+        i += g.count;
+        width += font_advance(ic->font.scale, g.width);
+        if (m) {
+            for (unsigned j = 0; j < (mask ? 1u : g.count); j++) {
+                encode(m->data + m->n, 2, g.pair[j]);
+                m->n += 2;
+            }
+        }
+    }
+    return width;
+}
 static unsigned edit_ime_width(GuestWindow *c, unsigned n) {
     const ImeState *ic = ime_for_window(c);
+    if (ic->font.scale.height)
+        return scaled_ime(c, ic, n, 0);
     EditLine *e = edit_line(c);
     return c->style & EMulti ? edit_advance(&e->tabs, ic->composition.text, n, 0)
                              : edit_width(ic->composition.text, n, e->password, ~0u);
@@ -127,7 +155,7 @@ static EditPosition edit_ime_origin(GuestWindow *c) {
     int width = edit_ime_width(c, ic->composition.to[ic->composition.count]);
     int w = c->box.w, h = c->box.h;
     return (EditPosition){edit_clamp(f->x, 0, w > width ? w - width : 0),
-                          edit_clamp(f->y, 0, h > 16 ? h - 16 : 0)};
+                          edit_clamp(f->y, 0, h > ime_height(ic) ? h - ime_height(ic) : 0)};
 }
 static unsigned edit_ime_cursor(GuestWindow *c) {
     const ImeState *ic = ime_for_window(c);
@@ -161,8 +189,10 @@ static void sync_edit_caret(GuestWindow *c, int claim) {
     }
     QueueCaret next =
         claim ? (QueueCaret){.hwnd = c->hwnd, .width = 1, .height = 16, .control = 1} : queue_caret;
-    if (!claim && next.x == p.x && next.y == p.y)
+    int height = composing ? ime_height(ic) : 16;
+    if (!claim && next.x == p.x && next.y == p.y && next.height == height)
         return;
+    next.height = height;
     next.x = p.x;
     next.y = p.y;
     if (!publish_caret(next))
@@ -273,7 +303,7 @@ static void paint_edit(GuestWindow *c) {
     x = edit_run(c, v->value + e->origin, first - e->origin, x, y, color, 0);
     int caret = x;
     int selected = focus || (c->style & EKeepSelection);
-    if (edit_composing(c) && !ic->form.style) {
+    if (edit_composing(c) && !ime_overlay(ic)) {
         int left = x;
         x = edit_run(c, ic->composition.text, ic->composition.to[ic->composition.count], x, y,
                      0x865415, 0);
@@ -287,7 +317,7 @@ static void paint_edit(GuestWindow *c) {
     }
     edit_run(c, v->value + last, v->length - last, x, y, color, 0);
     if (focus && e->first == e->last && draw_edit_caret(c) &&
-        !(edit_composing(c) && ic->form.style)) {
+        !(edit_composing(c) && ime_overlay(ic))) {
         int cx = queue_caret.control ? queue_caret.x : caret;
         int cy = queue_caret.control ? queue_caret.y : y;
         if (cx >= 0 && cx < (int)w && cy >= 0 && cy < (int)h)
