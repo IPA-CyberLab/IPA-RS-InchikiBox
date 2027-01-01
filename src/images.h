@@ -106,6 +106,20 @@ static void receive_volume_image(Blob *blob, unsigned index) {
     // The operator copy is only a reference. In this private worker reuse
     // its storage for the complete file received from the session broker.
     unsigned pos = 0;
+    if (receiver && receiver_size == ArchiveChunk) {
+        if (index || blob->used != service_cache.bytes || !start_installed)
+            fail("unexpected service image frame", index);
+        while (pos < blob->used) {
+            Message m = {.op = ReadImageFrame, .b = pos};
+            if (rpc(&m) != blob->used || m.error || m.a || m.b != pos || m.n || !m.c ||
+                m.c > receiver_size || m.c > blob->used - pos)
+                fail("installed PE unavailable or not approved", m.error);
+            __atomic_thread_fence(__ATOMIC_ACQUIRE);
+            memcpy(blob->data + pos, receiver, m.c);
+            pos += m.c;
+        }
+        return;
+    }
     do {
         unsigned offer = image_offer(blob->used, pos);
         Message m = {.op = ReadImage, .a = index, .b = pos, .n = offer};

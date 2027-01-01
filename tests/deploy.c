@@ -731,9 +731,13 @@ static void archive_transactions(void) {
     CHECK(archive_packet(72, &m));
     {
         u8 *original = archive_pending;
+        unsigned saved_rows = archive_rows;
+        archive_rows = ArchiveBurst;
         submission = reserve(SubmitSize);
+        m.n = 2 * ArchivePage;
         CHECK(!archive_packet(72, &m));
-        m.n = SubmitPages * ArchivePage;
+        m.n = ArchiveChunk;
+        CHECK(archive_packet(72, &m));
         archive_pending = reserve(CacheFrame);
         submission_size = SubmitSize;
         memset(submission, 0x75, SubmitSize);
@@ -743,12 +747,20 @@ static void archive_transactions(void) {
         ++submission_size;
         CHECK(archive_wire(Read, 72, &m));
         memset(submission, 0x9c, SubmitSize);
-        staged = m.b = m.n;
+        for (unsigned j = 0; j < CacheFrame; ++j)
+            CHECK(archive_pending[j] == (j >= CacheFrame - 4 ? 0 : 0x75));
+        // Reuse the frame for exactly the thirteen remaining bytes.
+        // Check the old cursor and the full-size replay before advancing.
+        staged = ArchiveChunk;
+        CHECK(!archive_wire(Read, 72, &m));
+        m.b = staged;
+        CHECK(!archive_wire(Read, 72, &m));
+        m.n = 13;
         CHECK(archive_wire(Read, 72, &m));
         memset(submission, 0xb1, SubmitSize);
         for (unsigned j = 0; j < CacheFrame; ++j)
-            CHECK(archive_pending[j] == (j % SubmitSize >= SubmitSize - 4 ? 0 :
-                                         j < SubmitSize ? 0x75 : 0x9c));
+            CHECK(archive_pending[j] == (j < 13 ? 0x9c : j >= CacheFrame - 4 ? 0 : 0x75));
+        archive_rows = saved_rows;
         staged = m.b = 0;
         m.n = ArchiveChunk;
         // A bystander cannot keep the input mapping even if the frame
@@ -812,6 +824,78 @@ static void check_inspection_reader(void) {
     inspect_program_name = (Name){0};
     file_count = inspect_program_limit = inspect_cursor = inspect_closed = inspect_state = 0;
 }
+// The loader may request a frame only on its own channel after the
+// approved service has been restored. Check both ends of a misaligned
+// file and reject any cursor jump, including a replay after completion.
+static void check_service_frames(void) {
+    const unsigned bytes = FullExeLimit + 29;
+    u8 *cache = reserve(bytes);
+    u8 *page = reserve(ArchiveChunk);
+    for (unsigned i = 0; i < bytes; i++)
+        cache[i] = (u8)(i * 37 + (i >> 16));
+    service_cache.data = cache;
+    service_cache.filled = service_cache.bytes = bytes;
+    service_cache.sealed = 1;
+    approved[2] = (Approval){.name = {{'J'}}, .bytes = bytes, .reference = cache};
+    install_candidate = (MemoryFile){.archive = 4, .length = bytes, .name = approved[2].name};
+    clients = 5;
+    start_installed = prepared.a = 1;
+    job_phase = JobStarting;
+    prepared.value = staged = archive_capacity = bytes + 3;
+    delivery[2] = page;
+    delivery_size[2] = ArchiveChunk;
+    verifier.step = ReviewFinal;
+    CHECK(valid_candidate() && captured_service());
+    CHECK(install_request_allowed(ReadImageFrame) && !install_request_allowed(ReadImage));
+    memset(page, 0x5e, ArchiveChunk);
+    for (unsigned i = 0; i < 15; ++i) {
+        unsigned owner = i == 0 ? Clients : i == 1 ? 1 : i == 2 ? 4 : 2;
+        Message m = {.op = i == 3 ? ReadImage : ReadImageFrame,
+                     .a = i == 4,
+                     .b = i == 5,
+                     .c = i == 6,
+                     .n = i == 7,
+                     .value = i == 8};
+        delivery_size[2] = i == 9 ? VolumeBytes : ArchiveChunk;
+        service_cache.sealed = i != 10;
+        service_cache.borrowed = i == 11;
+        verifier.failed = i == 12;
+        verifier.step = i == 13 ? ReviewPrefix : ReviewFinal;
+        job_phase = i == 14 ? JobReady : JobStarting;
+        read_service_frame(owner, &m);
+        CHECK(m.error == 5 && !m.n && !m.value && !m.c && !approved[2].cursor &&
+              !approved[2].consumed);
+    }
+    for (unsigned i = 0; i < ArchiveChunk; ++i)
+        CHECK(page[i] == 0x5e);
+    job_phase = JobStarting;
+    unsigned pos = 0;
+    while (pos < bytes) {
+        unsigned n = !pos                         ? ArchiveChunk - 3
+                     : bytes - pos < ArchiveChunk ? bytes - pos
+                                                  : ArchiveChunk;
+        Message m = {.op = ReadImageFrame, .b = pos};
+        read_service_frame(2, &m);
+        CHECK(!m.error && m.value == bytes && !m.n && m.c == n);
+        for (unsigned i = 0; i < n; ++i)
+            CHECK(page[i] == cache[pos + i]);
+        Message replay = {.op = ReadImageFrame, .b = pos};
+        read_service_frame(2, &replay);
+        pos += n;
+        CHECK(replay.error == 5 && !replay.c && !replay.value && approved[2].cursor == pos);
+        CHECK(approved[2].consumed == (pos == bytes));
+    }
+    CHECK(!call(UnmapHost, page, ArchiveChunk, 0));
+    CHECK(!call(UnmapHost, cache, bytes, 0));
+    delivery[2] = 0;
+    delivery_size[2] = 0;
+    approved[2] = (Approval){0};
+    install_candidate = (MemoryFile){0};
+    verifier.step = clients = start_installed = 0;
+    job_phase = JobReady;
+    prepared.a = prepared.value = staged = archive_capacity = 0;
+    memset(&service_cache, 0, sizeof service_cache);
+}
 static void check_deferred_program(void) {
     CHECK(!program_permitted(ReadImage) && !program_permitted(ReadCodePage));
     CHECK(!program_permitted(ProcessFinished) && !program_permitted(Output));
@@ -828,9 +912,64 @@ static void check_deferred_program(void) {
     CHECK(!valid_program_source());
     program_phase = ProgramLoading;
     CHECK(program_permitted(ReadImage) && !program_permitted(ReadCodePage));
+    CHECK(!program_permitted(ReadImageFrame));
+    u8 stamp[32];
+    memset(stamp, 0x5e, sizeof stamp);
+    // Supply a valid private plan without a live verifier. Every invalid
+    // request must fail at the broker, before attempting any verification.
+    system_services = 1;
+    net_host.phase = NetServing;
+    net_host.number = prepared.a = 52;
+    net_host.active = InstallerPort + 1;
+    net_host.claimed = 1;
+    service_group.entries[InstallerPort].status[1] = ServiceRunning;
+    assigned_package[0] = 'P';
+    channels[3].pid = 1;
+    prepared.value = staged = archive_capacity = deferred.bytes + 2;
+    code_copy = stamp;
+    CHECK(valid_program_source());
+    service_cache.data = stamp;
+    service_cache.sealed = service_cache.borrowed = 1;
+    delivery[3] = stamp;
+    delivery_size[3] = ArchiveChunk;
+    CHECK(!program_permitted(ReadImage) && program_permitted(ReadImageFrame));
     CHECK(!program_permitted(CommitArchive) && !program_permitted(ProcessFinished));
+    for (unsigned i = 0; i < 12; ++i) {
+        Message m = {.op = i == 11 ? ReadImage : ReadImageFrame};
+        unsigned owner = i == 0 ? 1 : i == 1 ? Clients : 3;
+        m.a = i == 2;
+        m.b = i == 3;
+        m.c = i == 4;
+        m.n = i == 5;
+        m.value = i == 6;
+        service_cache.borrowed = i != 7;
+        service_cache.sealed = i != 8;
+        delivery_size[3] = i == 9 ? VolumeBytes : ArchiveChunk;
+        delivery[3] = i == 10 ? 0 : stamp;
+        read_program_frame(owner, &m);
+        CHECK(m.error == 5 && !m.n && !m.c && !m.value && !program_cursor && !verifier.pos);
+        CHECK(program_phase == ProgramLoading);
+    }
+    // A valid request cannot publish a frame when review is unavailable.
+    Message valid = {.op = ReadImageFrame};
+    read_program_frame(3, &valid);
+    CHECK(valid.error == 193 && !valid.value && !valid.c && !program_cursor && !verifier.pos);
+    CHECK(program_phase == ProgramRejected && !program_permitted(ReadImageFrame));
+    for (unsigned i = 0; i < sizeof stamp; ++i)
+        CHECK(stamp[i] == 0x5e);
+    code_copy = 0;
+    assigned_package[0] = channels[3].pid = 0;
+    prepared.value = staged = archive_capacity = 0;
+    net_host.number = prepared.a = net_host.active = net_host.claimed = 0;
+    service_group.entries[InstallerPort].status[1] = 0;
+    net_host.phase = system_services = 0;
+    delivery[3] = 0;
+    delivery_size[3] = 0;
+    service_cache.data = 0;
+    service_cache.borrowed = service_cache.sealed = 0;
     program_phase = ProgramRunning;
     CHECK(!program_permitted(ReadImage) && program_permitted(ReadCodePage));
+    CHECK(!program_permitted(ReadImageFrame));
     CHECK(program_permitted(ProcessFinished) && program_permitted(Output));
     CHECK(!program_permitted(RunInstallProgram) && !program_permitted(CommitArchive));
     CHECK(!program_permitted(StageArchive) && !program_permitted(PrepareArchive));
@@ -1077,6 +1216,7 @@ void boot(u64 *args) {
     wide_directory();
     protect_deployment();
     check_image_review();
+    check_service_frames();
     check_deferred_program();
     check_inspection_reader();
     check_staged_service();

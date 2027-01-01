@@ -9,7 +9,7 @@ static int program_permitted(unsigned op) {
     if (op == Diagnostic)
         return 1;
     if (program_phase == ProgramLoading)
-        return op == ReadImage;
+        return op == (service_cache.data ? ReadImageFrame : ReadImage);
     if (program_phase != ProgramRunning)
         return 0;
     return op == ReadCodePage || op == NextProgramSlice || op == ProcessFinished || op == Output || op == ErrorOutput ||
@@ -41,12 +41,43 @@ static int launch_program(unsigned owner, Message *m) {
         fail("deferred program barrier", deferred.slot);
     return 1;
 }
+// One private reply header publishes one checked, read-only delivery
+// frame. No guest controls the address, row count or verifier cursor.
+static void read_program_frame(unsigned owner, Message *m) {
+    unsigned pos = program_cursor;
+    int empty = !m->a && !m->c && !m->n && !m->value;
+    m->n = m->value = m->c = 0;
+    m->error = 5;
+    if (!empty || m->b != pos || owner >= clients || !program_worker(owner) ||
+        m->op != ReadImageFrame || program_phase != ProgramLoading || !service_cache.data ||
+        !service_cache.sealed || !service_cache.borrowed || !delivery[owner] ||
+        delivery_size[owner] != ArchiveChunk || !valid_program_source() || pos >= deferred.bytes)
+        return;
+    unsigned n = review_packet(program_candidate.archive, deferred.bytes, pos);
+    if (!n || n > ArchiveChunk || !review_program(pos, delivery[owner], n)) {
+        program_phase = ProgramRejected;
+        m->error = 193;
+        return;
+    }
+    // The helper can only reuse this private window after the next
+    // request. Do not read code back from a worker-facing mapping.
+    collect_code(pos, service_cache.window, n);
+    program_cursor += n;
+    if (program_cursor == deferred.bytes) {
+        code_source.data = code_copy;
+        program_phase = ProgramRunning;
+    }
+    m->error = 0;
+    m->value = deferred.bytes;
+    m->c = n;
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+}
 static void read_program(Message *m) {
     unsigned capacity = m->n, pos = program_cursor;
     m->n = m->value = 0;
     m->error = 5;
-    if (program_phase != ProgramLoading || capacity != VolumeBytes || m->b != pos || m->a || m->c ||
-        !valid_program_source() || pos >= deferred.bytes)
+    if (service_cache.data || program_phase != ProgramLoading || capacity != VolumeBytes ||
+        m->b != pos || m->a || m->c || !valid_program_source() || pos >= deferred.bytes)
         return;
     unsigned room = ArchivePage - (program_candidate.archive - 1 + pos) % ArchivePage;
     unsigned n = deferred.bytes - pos;
@@ -54,30 +85,19 @@ static void read_program(Message *m) {
         n = room;
     if (n > capacity)
         n = capacity;
-    if (service_cache.data) {
-        if (!review_program(pos, transfer_bytes, n)) {
+    m->error = read_staged_image(&program_candidate, pos, transfer_bytes, n);
+    if (m->error)
+        return;
+    sha256_feed(&program_hash, transfer_bytes, n);
+    collect_code(pos, transfer_bytes, n);
+    program_cursor += n;
+    if (program_cursor == deferred.bytes) {
+        u8 digest[32];
+        sha256_end(&program_hash, digest);
+        if (!same_digest(digest, deferred.digest)) {
             program_phase = ProgramRejected;
             m->error = 193;
             return;
-        }
-        m->error = 0;
-    } else {
-        m->error = read_staged_image(&program_candidate, pos, transfer_bytes, n);
-        if (m->error)
-            return;
-        sha256_feed(&program_hash, transfer_bytes, n);
-    }
-    collect_code(pos, n);
-    program_cursor += n;
-    if (program_cursor == deferred.bytes) {
-        if (!service_cache.data) {
-            u8 digest[32];
-            sha256_end(&program_hash, digest);
-            if (!same_digest(digest, deferred.digest)) {
-                program_phase = ProgramRejected;
-                m->error = 193;
-                return;
-            }
         }
         code_source.data = code_copy;
         program_phase = ProgramRunning;

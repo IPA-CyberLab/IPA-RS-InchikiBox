@@ -1,8 +1,10 @@
 // Only large verified installations use delivery slots. A receiver gets
-// one volume page, read-only, initialized to zero. The broker writes exactly
-// the same approved bytes it would send on the pipe. The pipe header is
+// a read-only region initialized to zero. The deferred program and
+// the service each get a verifier frame. The installer gets a volume page. The broker
+// supplies only data approved for that receiver. The pipe header is
 // still the publication barrier. No worker ever supplies input this way.
 static u8 *delivery[Clients], *receiver;
+static unsigned delivery_size[Clients], receiver_size;
 enum { ProtectDelivery = Audit == 0xc000003e ? 10 : 226 };
 static int delivery_op(unsigned op) {
     return op == ReadPackage || op == ReadImage || op == ReadMedia;
@@ -36,10 +38,12 @@ static void own_delivery(unsigned slot) {
             continue;
         if (i == slot) {
             receiver = delivery[i];
-            if (call(ProtectDelivery, receiver, VolumeBytes, 1))
+            receiver_size = delivery_size[i];
+            if (call(ProtectDelivery, receiver, receiver_size, 1))
                 quit(255);
-        } else if (call(UnmapHost, delivery[i], VolumeBytes, 0))
+        } else if (call(UnmapHost, delivery[i], delivery_size[i], 0))
             quit(255);
         delivery[i] = 0;
+        delivery_size[i] = 0;
     }
 }

@@ -4773,3 +4773,10 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 - [SetFocus](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setfocus)（2024-02-22 版）と [WM_ACTIVATE](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-activate)（2025-07-14 版）に従い、既定処理から生じるフォーカス取得と明示要求を分ける。初回に非表示のルートを SetFocus でアクティブにした場合は二段の通知を観測した。既に入力先の同じ窓を指定し直しても通知しない。
 - [WM_IME_SETCONTEXT](https://learn.microsoft.com/en-us/windows/win32/intl/wm-ime-setcontext)（2021-01-07 版）の送信を実装。新しい論理上の入力先を公開し、旧窓に WM_KILLFOCUS、旧窓に解除、新窓に有効化、新窓に WM_SETFOCUS の順で送る。解除と有効化のフラグは補助環境の観測値 `0xc000000f`。HIMC を切り離した窓でも通知し、スレッドで IME が無効の場合は省く。処理途中にさらに入力先が変わったら古い遷移の通知を打ち切る。アプリが既定処理へ渡す表示フラグを描画に反映する処理、IME 専用のシステムウィンドウは未実装。
 - [ImmEnumInputContext](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immenuminputcontext)（2024-02-22 版）で同一スレッドの既定コンテキストを最初に置き、独自作成分を新しい順に渡す。枠の再利用後も発行順で決める。識別子 1 は資料では現在のプロセス、英語の補助環境ではコールバック 0 回、戻り値 FALSE だった。試作ではこの指定に限り公開仕様を維持し、[別スレッドと枠の再利用を含む試験](../tests/imscope/client.c) で差を切り分ける。
+
+### 大型サービスと遅延実行ファイルの受け渡し（2027-01-01）
+
+- ホストの freestanding 版 memcpy、memset、memmove は 32 バイトずつ処理し、末尾は残った分だけ処理する。重なる領域では方向を選び、1 ブロックを一時退避する。Clang 18.1.3 の固定長組み込みを使用し、[Clang 18.1.8 拡張仕様](https://releases.llvm.org/18.1.8/tools/clang/docs/LanguageExtensions.html) のインライン保証を参照。外部ライブラリ呼び出しの有無は生成した ELF でも検査する。
+- 自作 MSI 中の大型サービスと遅延 EXE を同時に承認した場合、展開担当の提出領域を 64 KiB × 4 行と検査語用の 16 バイトにした。仲介側は各行の CRC を自分で生成する。共有内容の一度限りの私有コピー、容量、位置、要求元、期限、128 KiB ごとの通信量の課金を保つ。未公開の領域は引き続き仲介側と限定した検査担当しか読み出せない。
+- 仲介から当該 EXE とサービスへは別々の読み取り専用領域を各 256 KiB 確保する。既存の検査単位ごとに行境界に合わせて最大 4 行を渡し、毎回 4 回分の通信枠を消費する。パイプには位置、実データ長、総長を含むヘッダーだけを流す。受信元を担当プロセスの専用チャネルから判断し、単調に進む位置と現在の段階を照合。異なるプロセスではマッピング全体を外し、仲介側以外で再度書き込み可能にできないよう制限を保つ。Linux man-pages 6.20 の [mmap(2)](https://man7.org/linux/man-pages/man2/mmap.2.html) と [mprotect(2)](https://man7.org/linux/man-pages/man2/mprotect.2.html) を参照。
+- サービスの受信は元の参照領域の復元と照合の後に限る。各行の比較が済んでからカーソルを確定し、公開前に保管した全内容を再照合する。遅延 EXE も承認済みハッシュと全長の照合を終えるまで実行状態へ移らない。他の通常ファイルや検査用読み出しは以前の 64 KiB 制限のまま。CPU とアドレス空間の上限は各プロセス 1 秒と 32 MiB に据え置いた。

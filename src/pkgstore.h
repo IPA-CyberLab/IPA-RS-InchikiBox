@@ -5,16 +5,14 @@ enum {
     ArchivePage = VolumeBytes,
     ArchiveBatch = 16,
     ArchiveBurst = 4,
-    SubmitPages = 2,
     ArchiveChunk = ArchiveBurst * ArchivePage,
     ArchiveRow = ArchivePage + 4,
-    SubmitSize = SubmitPages * ArchiveRow,
+    SubmitSize = ArchiveBurst * ArchiveRow,
     ArchiveReads = (64 * 1024 * 1024) / ArchivePage
 };
 static unsigned archive_used, archive_visits;
 _Static_assert(ArchiveBatch % ArchiveBurst == 0, "whole archive frames");
 static u8 *archive_pending, *install_page;
-_Static_assert(ArchiveBurst % SubmitPages == 0, "complete submissions in a storage frame");
 // Each allocation receives whole wire packets. Keep the deadline credit
 // interval fixed at ArchiveBatch even if the broker flushes more often.
 static unsigned archive_rows = ArchiveBatch;
@@ -70,7 +68,11 @@ static u32 archive_crc(unsigned index, const u8 *p) {
     }
     u32 x = ~(index ^ (u32)volume_serial ^ (u32)(volume_serial >> 32));
     for (unsigned i = 0; i < ArchivePage; i += 16) {
-        x ^= decode(p + i, 4);
+        // Both supported Linux hosts are little-endian. Load the
+        // unaligned word without aliasing the archive's byte array.
+        u32 first;
+        __builtin_memcpy_inline(&first, p + i, sizeof first);
+        x ^= first;
         x = table[15][x & 255] ^ table[14][(x >> 8) & 255] ^
             table[13][(x >> 16) & 255] ^ table[12][x >> 24] ^
             table[11][p[i + 4]] ^ table[10][p[i + 5]] ^ table[9][p[i + 6]] ^ table[8][p[i + 7]] ^

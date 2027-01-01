@@ -5,6 +5,16 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
+measure=0
+sample=0
+if [[ ${1:-} == --measure ]]; then
+    shift
+    tools/preflight build/measure
+    measure=1
+    commit=$(git rev-parse HEAD)
+    arch=$(uname -m)
+    read -r runtime_hash _ < <(sha256sum build/inchiki)
+fi
 suite=msicoupled
 kind=--start-program
 capacity=64
@@ -36,7 +46,9 @@ trap cleanup EXIT
 expect() {
     local want=$1 output=$2 rc=0
     shift 2
-    timeout 40 build/inchiki "$@" </dev/null >"$work/out" 2>"$work/log" || rc=$?
+    local -a command=(build/inchiki)
+    if ((sample && measure)); then command=(build/measure build/inchiki); fi
+    timeout 40 "${command[@]}" "$@" </dev/null >"$work/out" 2>"$work/log" || rc=$?
     printf %s "$output" >"$work/expected"
     if [[ "$rc" != "$want" ]] || ! cmp "$work/out" "$work/expected"; then
         echo "MSI images $cpu wanted $want observed $rc" >&2
@@ -101,7 +113,18 @@ for cpu in x86_64 aarch64; do
         unchanged
     fi
     expect 1 "$name open-error 1060"$'\n' "${state[@]}" --args "$name" "tests/scquery/$other.exe"
+    sample=1
     expect 0 'paged 144VDRLPSX' "${load[@]}" "${permit[@]}" "tests/msistart/$cpu.exe" "$host" "$job" "$network"
+    sample=0
+    if ((measure)); then
+        read -r ns rss cpu_us extra < <(tail -n 1 "$work/log")
+        [[ $ns =~ ^[1-9][0-9]*$ && $rss =~ ^[0-9]+$ && $cpu_us =~ ^[0-9]+$ && -z $extra ]]
+        if ((rss == 0)); then rss=; fi
+        broker_ns=$(sed -n 's/^inchiki: archive broker .* broker-cpu-ns=\([0-9]*\)$/\1/p' "$work/log")
+        [[ -z $broker_ns || $broker_ns =~ ^[0-9]+$ ]]
+        read -r output_hash _ < <(sha256sum "$work/out")
+        read -r package_hash _ < <(sha256sum "$file")
+    fi
     awk -v capacity="$capacity" '/^inchiki: staging / {
         if ($4 !~ /^bytes=[0-9]+$/ || $5 !~ /^elapsed-ns=[0-9]+$/ ||
             (NF == 6 && $6 !~ /^broker-cpu-ns=[0-9]+$/) || NF < 5 || NF > 6)
@@ -137,6 +160,12 @@ for cpu in x86_64 aarch64; do
         timeout 45 build/deploy --cache-image "$vol" <"$file"
         echo "MSI $cpu verified 164 MiB installer cache size, product and service SHA-256"
         echo "MSI $cpu full cached source and all CRC words match"
+    fi
+    if ((measure)); then
+        # Publish only after the independent service and cache checks.
+        printf 'coupled-record\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t0\t%s\t%s\t%s\t%s\t%s\n' \
+            "$commit" "$arch" "$cpu" "$kind" "$package_hash" "$digest" "$pin" "$output_hash" \
+            "$ns" "$rss" "$cpu_us" "$broker_ns" "$runtime_hash"
     fi
     echo "MSI $cpu five roles, deferred pages, $other peer and sealed large service passed"
     # The next PE uses an independent snapshot. Keep at most one copy of

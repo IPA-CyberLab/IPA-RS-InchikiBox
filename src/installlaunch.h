@@ -72,8 +72,8 @@ static void install_read(Message *m) {
     Approval *a = &approved[2];
     unsigned capacity = m->n;
     m->n = m->value = 0;
-    if (job_phase != JobStarting || a->consumed || m->a || m->b != a->cursor ||
-        capacity != image_offer(a->bytes, a->cursor)) {
+    if (service_cache.data || job_phase != JobStarting || a->consumed || m->a ||
+        m->b != a->cursor || capacity != image_offer(a->bytes, a->cursor)) {
         m->error = 5;
         return;
     }
@@ -81,17 +81,50 @@ static void install_read(Message *m) {
         m->error = 193;
         return;
     }
-    // A combined large installation already holds a private copy of
-    // the exact staged rows, sealed against the operator's digest.
-    // install_finish still rereads the complete archive before publication.
-    deliver_archive(a, &install_candidate, service_cache.data ? cache_read : read_staged_image,
-                    capacity, m);
+    deliver_archive(a, &install_candidate, read_staged_image, capacity, m);
+}
+// Only the pinned service may read the restored, sealed cache. Retain
+// each row comparison, publish the cursor once per checked group, and
+// still verify the entire archive at install_finish before publication.
+static void read_service_frame(unsigned owner, Message *m) {
+    Approval *a = approved + 2;
+    unsigned pos = a->cursor;
+    int empty = !m->a && !m->c && !m->n && !m->value;
+    m->n = m->value = m->c = 0;
+    m->error = 5;
+    if (!empty || m->b != pos || owner >= clients || !job_worker(owner) ||
+        m->op != ReadImageFrame || job_phase != JobStarting || a->consumed || !delivery[owner] ||
+        delivery_size[owner] != ArchiveChunk || !service_cache.data || !service_cache.sealed ||
+        !captured_service() || verifier.step != ReviewFinal || verifier.failed ||
+        !valid_candidate() || pos >= a->bytes)
+        return;
+    unsigned bytes = review_packet(install_candidate.archive, a->bytes, pos);
+    if (!bytes || bytes > ArchiveChunk)
+        return;
+    for (unsigned i = 0; i < bytes;) {
+        unsigned n;
+        m->error = match_image_part(a, &install_candidate, cache_read, pos + i, &n);
+        if (m->error || !n || n > bytes - i) {
+            if (!m->error)
+                m->error = 193;
+            return;
+        }
+        memcpy(delivery[owner] + i, transfer_bytes, n);
+        i += n;
+    }
+    a->cursor += bytes;
+    a->consumed = a->cursor == a->bytes;
+    m->c = bytes;
+    m->value = a->bytes;
+    __atomic_thread_fence(__ATOMIC_RELEASE);
 }
 static int install_request_allowed(unsigned op) {
     if (op == Diagnostic)
         return 1;
+    if (op == ReadImageFrame)
+        return service_cache.data && start_installed && job_phase == JobStarting;
     if (op == ReadImage)
-        return !boot_network || job_phase == JobStarting;
+        return !service_cache.data && (!boot_network || job_phase == JobStarting);
     if (!approved[2].consumed || job_phase < JobStarting || job_phase > JobStopping)
         return 0;
     if (op == ResolveDns || op == NetworkQuery)

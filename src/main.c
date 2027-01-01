@@ -512,19 +512,26 @@ static _Noreturn void inspect_action_metadata(long *files, long count, int decla
 }
 static unsigned receive_main_image(Blob *image, unsigned limit, int paged) {
     unsigned at = 0, total = 0;
+    int frame = paged && deferred.slot && receiver && receiver_size == ArchiveChunk;
+    const u8 *source = frame ? receiver : transfer_bytes;
     do {
-        Message part = {.op = ReadImage, .b = at, .n = VolumeBytes};
+        Message part = {.op = frame ? ReadImageFrame : ReadImage,
+                        .b = at, .n = frame ? 0 : VolumeBytes};
         u64 length = rpc(&part);
+        unsigned n = frame ? part.c : part.n;
         if (!length || length > limit || part.error || part.a || part.b != at ||
-            (at && length != total) || !part.n || part.n > length - at)
+            (at && length != total) || !n || n > length - at ||
+            (frame && (part.n || n > receiver_size)))
             fail(paged_exe || deferred.slot ? "paged program read" : "inspection program read", part.error);
         total = length;
+        if (frame)
+            __atomic_thread_fence(__ATOMIC_ACQUIRE);
         if (paged) {
-            if (!store_window(&main_window, image->data, total, at, transfer_bytes, part.n))
+            if (!store_window(&main_window, image->data, total, at, source, n))
                 fail("paged image needs interior RX span", total);
         } else
-            memcpy(image->data + at, transfer_bytes, part.n);
-        at += part.n;
+            memcpy(image->data + at, source, n);
+        at += n;
     } while (at < total);
     image->used = total;
     return total;

@@ -67,8 +67,7 @@ static unsigned next_archive_size(void) {
     if (staged + staged_cache >= prepared.value)
         return 0;
     unsigned n = prepared.value - staged_cache - staged;
-    unsigned capacity = submission ? SubmitPages * ArchivePage : ArchiveChunk;
-    return n > capacity ? capacity : n;
+    return n > ArchiveChunk ? ArchiveChunk : n;
 }
 // Large-volume requests have a 30-second absolute bound. Only completing a
 // full write batch or the final page earns another five seconds of idle
@@ -92,14 +91,13 @@ static int archive_wire(int op, int fd, const Message *m) {
     if (!m->n || m->n > ArchiveChunk)
         return 0;
     unsigned bytes = m->n + (m->n - 1) / ArchivePage * 4;
-    unsigned capacity = submission ? SubmitPages * ArchivePage : ArchiveChunk;
     if (op == Write) {
         if (submission)
             return worker && fd == requests[1] && install_page == submission &&
                    submission_size == SubmitSize && bytes <= submission_size;
         return install_page && exact(op, fd, install_page, bytes);
     }
-    if (op != Read || !archive_pending || !archive_packet(fd, m) || staged % capacity)
+    if (op != Read || !archive_pending || !archive_packet(fd, m) || staged % ArchiveChunk)
         return 0;
     unsigned row = staged / ArchivePage % archive_rows;
     if (bytes > (archive_rows - row) * ArchiveRow)

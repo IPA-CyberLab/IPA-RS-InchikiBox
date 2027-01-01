@@ -105,13 +105,13 @@ static u32 media_read_exact(unsigned at, u8 *dst, unsigned n) {
 // no further pread, and no code-page reads while the image is incomplete.
 static unsigned code_cursor;
 static u8 *code_copy;
-static void collect_code(unsigned pos, unsigned n) {
+static void collect_code(unsigned pos, const u8 *data, unsigned n) {
     unsigned start = pos < WindowBase ? WindowBase : pos;
     unsigned end = WindowBase + WindowSize + CodePage;
     if (pos + n < end)
         end = pos + n;
     if (start < end)
-        memcpy(code_copy + (start - WindowBase), transfer_bytes + (start - pos), end - start);
+        memcpy(code_copy + (start - WindowBase), data + (start - pos), end - start);
 }
 static void stream_program(unsigned owner, Message *m) {
     unsigned pos = code_cursor, capacity = m->n;
@@ -126,7 +126,7 @@ static void stream_program(unsigned owner, Message *m) {
     m->error = media_read_exact(pos, transfer_bytes, n);
     if (m->error)
         return;
-    collect_code(pos, n);
+    collect_code(pos, transfer_bytes, n);
     m->n = n;
     m->value = media_length;
     code_cursor += n;

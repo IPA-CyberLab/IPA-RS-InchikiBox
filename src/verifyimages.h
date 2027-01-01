@@ -246,25 +246,19 @@ static int review_program(unsigned pos, u8 *p, unsigned n) {
     if (verifier.failed || verifier.step != ReviewProgram || pos != verifier.pos ||
         !n || pos > deferred.bytes || n > deferred.bytes - pos)
         return 0;
-    if (!verifier.left) {
-        verifier.left = review_packet(program_candidate.archive, deferred.bytes, pos);
-        if (!verifier.left || !review_call(ReviewProgram, 0))
-            return 0;
-        verifier.start = pos;
-    }
-    if (n > verifier.left)
+    if (n != review_packet(program_candidate.archive, deferred.bytes, pos) ||
+        !review_call(ReviewProgram, 0))
         return 0;
-    memcpy(p, service_cache.window + (pos - verifier.start), n);
-    verifier.left -= n;
+    memcpy(p, service_cache.window, n);
     verifier.pos += n;
-    if (verifier.pos == deferred.bytes && !verifier.left) {
+    if (verifier.pos == deferred.bytes) {
         stop_reader(reader + 1);
         verifier.step = ReviewPrefix;
     }
     return 1;
 }
 static int review_restore(void) {
-    if (verifier.step != ReviewPrefix || verifier.pos != deferred.bytes || verifier.left)
+    if (verifier.step != ReviewPrefix || verifier.pos != deferred.bytes)
         return 0;
     for (unsigned pos = 0; pos < BorrowedCode;) {
         unsigned n = review_packet(install_candidate.archive, BorrowedCode, pos);

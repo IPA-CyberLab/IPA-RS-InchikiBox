@@ -31,7 +31,7 @@ typedef struct {
 enum { MediaReader = 2, CacheWriter = 3, HelperCount = 4 };
 static VerifierPipe reader[HelperCount];
 static struct {
-    unsigned step, pos, failed, start, left;
+    unsigned step, pos, failed;
 } verifier;
 static unsigned standard_type[3];
 #include "delivery.h"
@@ -146,7 +146,7 @@ static int packet(int op, int fd, Message *m, int reply) {
     if (m->op == ReadCodePage)
         return reply ? (!m->n || (m->n == CodePage && exact(op, fd, m->data, CodePage)))
                      : m->n == CodePage;
-    if (m->op == CacheArchive)
+    if (m->op == CacheArchive || m->op == ReadImageFrame)
         return !m->n;
     if (m->op == UpdateCaret || m->op == ReadGuiThread) {
         if (!m->n)
@@ -377,7 +377,7 @@ static void restrict_syscalls(void) {
         fail("read-only media filter", 0);
     if (submission && call(ProtectDelivery, submission, submission_size, 3) != -1)
         fail("submission filter", worker);
-    if (receiver && call(ProtectDelivery, receiver, VolumeBytes, 3) != -1)
+    if (receiver && call(ProtectDelivery, receiver, receiver_size, 3) != -1)
         fail("read-only delivery filter", 0);
     if (worker)
         for (unsigned i = 0; i < clients; i++) {
@@ -772,6 +772,13 @@ static void handle_request(unsigned i) {
     if (m->op == ReadImage || m->op == ReadPackage || m->op == StageArchive ||
         m->op == ReadCodePage)
         cost = 1;
+    // Each verifier frame covers at most four of the previous reads.
+    if (m->op == ReadImageFrame)
+        cost = ArchiveBurst;
+    // A shared submission may now fill one archive frame. Retain one
+    // request credit per started pair of 64 KiB rows as before.
+    if (m->op == StageArchive && submission && m->n > 2 * ArchivePage)
+        cost = 2;
     // Pixel transfers have their own bounded payload. Count 256-byte blocks
     // as well as calls, independently of existing text and file accounting.
     if (m->op == BlitRead || m->op == BlitWrite || m->op == TrayRequest)
@@ -822,6 +829,16 @@ static void handle_request(unsigned i) {
         fail("interrupted mapped instruction", m->op);
     if (split_network && i == peer_slot() && !peer_operation(m->op))
         fail("operation outside network service profile", m->op);
+    if (m->op == ReadImageFrame) {
+        if (program_worker(i) && program_permitted(m->op))
+            read_program_frame(i, m);
+        else if (job_worker(i) && install_request_allowed(m->op))
+            read_service_frame(i, m);
+        else
+            fail("operation outside image frame profile", i);
+        respond(c);
+        return;
+    }
     if (program_worker(i)) {
         if (!program_permitted(m->op))
             fail("operation outside deferred program profile", m->op);
@@ -1838,7 +1855,8 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
         if (service_cache.bytes && i == 1)
             start_zip(owner, allocate_worker);
         if (service_cache.bytes && (i == 1 || job_worker(i) || program_worker(i))) {
-            long p = sys(Map, 0, VolumeBytes, 3, 0x21, -1);
+            delivery_size[i] = program_worker(i) || job_worker(i) ? ArchiveChunk : VolumeBytes;
+            long p = sys(Map, 0, delivery_size[i], 3, 0x21, -1);
             if (p <= 0)
                 fail("installer delivery mapping", -p);
             delivery[i] = (u8 *)p;

@@ -323,7 +323,8 @@ enum {
     ReadNetTotals,
     ReadUdpState,
     UpdateCaret,
-    LastRequest = UpdateCaret,
+    ReadImageFrame,
+    LastRequest = ReadImageFrame,
     Chunk = 256
 };
 enum {
