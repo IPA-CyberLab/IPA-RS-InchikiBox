@@ -21,6 +21,20 @@ static void processor_instructions(void) {
     reg[0] = 0x80000007;
     one(0xa20f, 2);
     CHECK(!reg[0] && !reg[3] && !reg[1] && reg[2] == 256);
+    const u32 basic_max[] = {7, 8, 0xd, 0x3fffffff, 0x50000000, 0x80000009, 0xffffffff};
+    for (unsigned i = 0; i < sizeof basic_max / sizeof *basic_max; ++i) {
+        reg[0] = basic_max[i];
+        reg[1] = 1ul << 32;
+        one(0xa20f, 2);
+        CHECK(!reg[0] && reg[3] == 0x108 && !reg[1] && !reg[2]);
+    }
+    const u32 hidden[] = {3, 5, 6, 0x40000000, 0x4fffffff, 0x80000005};
+    for (unsigned i = 0; i < sizeof hidden / sizeof *hidden; ++i) {
+        reg[0] = hidden[i];
+        reg[1] = 0;
+        one(0xa20f, 2);
+        CHECK(!(reg[0] | reg[1] | reg[2] | reg[3]));
+    }
     const u32 empty[] = {7, 8, 0xd, 0x80000009, 0xffffffff};
     for (unsigned i = 0; i < sizeof empty / sizeof *empty; ++i) {
         reg[0] = empty[i];

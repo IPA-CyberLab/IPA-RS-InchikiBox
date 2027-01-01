@@ -71,3 +71,5 @@ check_vectors laneselect 256 2944 17
 check_vectors lanemath 256 2944 17
 check_vectors lanecrc 256 2944 17
 check_vectors lanestring 256 2944 17
+check_vectors laneshift 256 2944 17
+check_vectors lanebmi 256 2944 17

@@ -1,9 +1,13 @@
 #include "processor.h"
 // Never run CPUID on the physical host. Leaf 7 is the highest basic
-// leaf and reports no optional extensions for all subleaf indices.
-// Unsupported leaves and inputs above the advertised maxima thus read zero.
+// leaf. Only subleaf zero reports the two scalar BMI extensions.
+// Keep reserved results zero for unimplemented leaves and subleaves.
 static void x64_cpuid(void) {
     u32 leaf = reg[0], a = 0, b = 0, c = 0, d = 0;
+    // Intel SDM 21.1.3. Above either maximum, resolve the last basic
+    // leaf with the original subleaf. Keep the software range empty.
+    if ((leaf > 7 && leaf < 0x80000000u && (leaf >> 28) != 4) || leaf > 0x80000008u)
+        leaf = 7;
     switch (leaf) {
     case 0: {
         static const u8 vendor[12] = "InchikiBoxVM";
@@ -35,6 +39,10 @@ static void x64_cpuid(void) {
         }
         break;
     }
+    case 7:
+        if (!(u32)reg[1])
+            b = (1u << 3) | (1u << 8); // BMI1 and BMI2
+        break;
     case 0x80000000u:
         a = 0x80000008u;
         break;
@@ -301,6 +309,7 @@ fault:
     pending_trap = GuestDivide;
 }
 #include "sse.h"
+#include "bmi.h"
 static void x64_nop(const X64Fetch *view, unsigned rex) {
     unsigned byte = FETCH(1);
     if (byte & 0x38)
@@ -453,6 +462,10 @@ static void step_x64(void) {
     int gs = op == 0x65;
     if (gs)
         op = FETCH(1);
+    if (op == 0xc4 && !rep && !repne && !locked) {
+        x64_bmi(view, gs);
+        return;
+    }
     int word = op == 0x66;
     if (word)
         op = FETCH(1);

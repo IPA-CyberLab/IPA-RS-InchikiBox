@@ -193,7 +193,8 @@ static void neon_widen(u32 op, unsigned d, unsigned n, unsigned m) {
 }
 static int neon(u32 op, unsigned d, unsigned n, unsigned m) {
     unsigned q = (op >> 30) & 1, bytes = q ? 16 : 8;
-    if (neon_high(op, d, n, m) || neon_shift(op, d, n, bytes) || neon_packed(op, d, n, m, bytes) ||
+    if (neon_high(op, d, n, m) || neon_shift(op, d, n, bytes) ||
+        neon_shift_register(op, d, n, m, bytes) || neon_packed(op, d, n, m, bytes) ||
         neon_product(op, d, n, m) || neon_permute(op, d, n, m, bytes) ||
         neon_lane(op, d, n, m, bytes) || neon_pairwise(op, d, n, m, bytes) ||
         neon_signed_unary(op, d, n, bytes) || neon_double_high(op, d, n, m, bytes) ||

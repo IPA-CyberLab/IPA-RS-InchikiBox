@@ -392,7 +392,17 @@ static void step_arm(void) {
             result = -result;
     } else if ((op & 0x7fe00000) == 0x1b000000)
         result = zr(t) + ((op & 32768) ? -a * b : a * b);
-    else if ((op & 0xff600000) == 0x9b200000) {
+    else if ((op & 0xff60fc00) == 0x9b407c00) {
+        // UMULH and SMULH. A negative signed factor subtracts the
+        // other factor from the upper half of the unsigned product.
+        result = ((unsigned __int128)a * b) >> 64;
+        if (!(op & (1u << 23))) {
+            if (a >> 63)
+                result -= b;
+            if (b >> 63)
+                result -= a;
+        }
+    } else if ((op & 0xff600000) == 0x9b200000) {
         // [SU]M{ADD,SUB}L. Only the multiplicands are W registers.
         // Unsigned arithmetic implements the full 64-bit modular result.
         u64 product = op & (1u << 23) ? (u64)(u32)a * (u32)b : sext(a, 32) * sext(b, 32);

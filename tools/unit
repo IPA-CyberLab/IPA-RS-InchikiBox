@@ -4,7 +4,7 @@ source tools/workspace-env
 tools/toolchain
 mkdir -p build
 if [[ $# == 0 ]]; then
-    units=(cpu bytecopy numberbox objects handletable contents ntname aliases nls uninorm locales console dates classunit menuunit editunit listunit dirty drawlist surfaces scaled compose transient groupdesk rows restore rgbruns mailbox localwait systems boundary typing measure profile arena envunit dirunit deskmath kana bits ieee floatops keys parallel packed atomic scm eventlog netloop httpopts hashbytes compound mszip lzx peinventory deploy removeunit shelllink shlunit codewindow frames vectored mapping child irp volumeimage input web browser-link client-policy seatinput pipequeue watch keywatch)
+    units=(cpu bytecopy numberbox objects handletable contents ntname aliases nls uninorm locales console dates classunit menuunit editunit listunit dirty drawlist surfaces scaled compose transient groupdesk rows restore rgbruns mailbox localwait systems boundary typing measure profile arena envunit dirunit deskmath kana bits bitops ieee floatops keys parallel packed atomic scm eventlog netloop httpopts hashbytes compound mszip lzx peinventory deploy removeunit shelllink shlunit codewindow frames vectored mapping child irp volumeimage input web browser-link client-policy seatinput pipequeue watch keywatch)
 elif [[ $# == 1 && $1 == --dirunit ]]; then
     units=(dirunit)
 else
@@ -24,6 +24,9 @@ for name in "${units[@]}"; do
     case $name in
         measure|profile|typing) ;;
         shelllink) "$out" | cmp - tests/shelltarget.hex ;;
+        bitops)
+            "$out"
+            for invalid in v s b l p r; do "$out" "$invalid"; done ;;
         packed)
             "$out"
             for invalid in q p m s x r b h d v l i u o e f n c w a j g t k y z 0 1 2 3; do "$out" "$invalid"; done ;;

@@ -1661,3 +1661,7 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 ### ホストのメモリ操作と大型導入の計測（2027-01-01）
 
 [バイト操作](../src/bytes.h)、[境界試験](../tests/bytecopy.c)、読み取り専用の受け渡しと計測は自作 MIT。既存の Ubuntu LLVM 18.1.3 の組み込み命令と [measure](../tests/measure.c) を使用。新しい依存はない。両 CPU の ELF に追加の動的リンク、未解決シンボルはない。試験支援用のプログラムや計測記録はランタイムに含めない。
+
+### BMI と AdvSIMD 可変シフト（2027-01-01）
+
+[整数操作](../src/bmi.h)、[ARM64 演算](../src/neonint.h)、単体試験のインラインアセンブリー、[lanebmi](../tests/lanebmi) と [laneshift](../tests/laneshift) の C・アセンブリー・AWK・固定入出力は自作 MIT。仕様書からコードの取り込みなし。ビルド専用の既存 Ubuntu LLVM 18.1.3 で [共通 C](../tests/lanes/client.c) と演算部を [各設定の各 ISA で 1 回](../tools/lanes-probe) リンク。計 4 本は試験専用 PE。各 PE のインポートが自作 DEF に宣言した KERNEL32.dll の GetStdHandle、ReadFile、WriteFile、ExitProcess のみであることを照合した。CRT、外部 CPU ライブラリ、追加のコンパイラー補助関数、同梱する第三者部品の追加なし。

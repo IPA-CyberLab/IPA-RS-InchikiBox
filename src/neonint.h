@@ -39,6 +39,45 @@ static int neon_saturating_narrow(u32 op, unsigned d, unsigned n) {
     move_vector(vectors[d], out, 16);
     return 1;
 }
+// [SU][Q][R]SHL, register form. A negative signed low byte shifts
+// right. Rounding uses the last lost bit, including at the lane width.
+static int neon_shift_register(u32 op, unsigned d, unsigned n, unsigned m, unsigned bytes) {
+    if ((op & 0x8f20e400u) != 0x0e204400u)
+        return 0;
+    unsigned width = 1u << ((op >> 22) & 3), bits = width * 8;
+    int scalar = !!(op & (1u << 28)), unsign = !!(op & (1u << 29));
+    int sat = !!(op & 0x800), rounding = !!(op & 0x1000);
+    if ((scalar && (bytes != 16 || (!sat && width != 8))) ||
+        (!scalar && width == 8 && bytes == 8))
+        fail("reserved ARM64 register shift shape", op);
+    u64 top = 1ul << (bits - 1), limit = mask(width);
+    u8 out[16] = {0};
+    for (unsigned i = 0; i < (scalar ? width : bytes); i += width) {
+        u64 x = decode(vectors[n] + i, width);
+        unsigned amount = vectors[m][i];
+        u64 value;
+        if (amount >= 128) {
+            unsigned right = 256 - amount;
+            value = lane_right(x, width, right, !unsign);
+            if (rounding) {
+                if (right > bits)
+                    value = 0;
+                else
+                    value += (x >> (right - 1)) & 1;
+            }
+        } else {
+            value = amount < bits ? (x << amount) & limit : 0;
+            if (sat && x && (amount >= bits ||
+                             (lane_right(value, width, amount, !unsign) & limit) != x)) {
+                value = unsign ? limit : x & top ? top : top - 1;
+                fpu.fpsr |= 1u << 27;
+            }
+        }
+        encode(out + i, width, value);
+    }
+    move_vector(vectors[d], out, 16);
+    return 1;
+}
 // Integer three-same vector encodings. Decode only allocated operations;
 // the size field also selects unrelated instructions in other groups.
 static int neon_packed(u32 op, unsigned d, unsigned n, unsigned m, unsigned bytes) {

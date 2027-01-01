@@ -4,7 +4,7 @@ set -euo pipefail
 source tools/workspace-env
 tools/toolchain
 suite=${1:-lanes}
-case $suite in lanes|lanewidth|lanemove|laneround|laneselect|lanemath|lanecrc|lanestring) ;; *) exit 2;; esac
+case $suite in lanes|lanewidth|lanemove|laneround|laneselect|lanemath|lanecrc|lanestring|laneshift|lanebmi) ;; *) exit 2;; esac
 out=build/$suite-probe
 mkdir "$out"
 for arch in x86_64 aarch64; do
@@ -12,7 +12,8 @@ for arch in x86_64 aarch64; do
     if [[ $arch == x86_64 ]]; then m=i386:x86-64; fi
     clang --target="$arch-windows-msvc" -O2 -Wall -Wextra -Werror -ffreestanding -nostdinc \
         -fno-stack-protector -fno-unroll-loops -c tests/lanes/client.c -o "$out/$arch.obj"
-    if [[ $suite == lanestring && $arch == aarch64 ]]; then
+    if [[ ( $arch == aarch64 && ( $suite == lanestring || $suite == lanebmi ) ) ||
+          ( $arch == x86_64 && $suite == laneshift ) ]]; then
         clang --target="$arch-windows-msvc" -O2 -Wall -Wextra -Werror -ffreestanding -nostdinc \
             -fno-stack-protector -fno-unroll-loops -fno-vectorize -fno-slp-vectorize \
             -c "tests/$suite/$arch.c" -o "$out/$arch-operations.obj"
