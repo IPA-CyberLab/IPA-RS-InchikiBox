@@ -631,6 +631,7 @@ static void release(Handle *o) {
 enum { CopyDepth = 8, CopyNext = 1, CopyCancel, CopyStop, CopyFinish };
 typedef struct {
     u32 source, target, total, done, read_revision, write_revision;
+    u32 keep_acl;
 } CopyTrack;
 #pragma clang section bss = "ib_station"
 static CopyTrack copy_tracks[Clients][CopyDepth];

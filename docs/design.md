@@ -4927,3 +4927,9 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 ### 通知からの再入と再起動（2027-01-01）
 
 [copyjournal](../tests/copyjournal) は自作 PE の中で 4 KiB 目の通知から同じコピー元、別のコピー先を指定してもう一度コピーを開始する。内側の通知中は外側の位置が変化せず、復帰後も最初のハンドルで処理を続けることを確かめる。先頭 4 KiB という区切りと上書き先の ID 維持はこの仲介実装の回帰条件。Windows が任意のファイルで同じ大きさに分けるとは仮定しない。[copyreview](../tests/copyreview) は別のプロセスで保存済みのボリュームだけを読み、元と各コピーの長さ、内容、削除を検証する。読取専用モードの操作制限を維持したまま、ID と更新時刻は作成側で検証する。
+
+### CopyFile2 の構造体と権限（2027-01-01）
+
+- 日本語版 Windows 11 26H2 向けに [CopyFile2](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-copyfile2)（2022-01-31）、[拡張引数](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-copyfile2_extended_parameters)、[通知構造体](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-copyfile2_message)（2021-04-02）、[種別](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ne-winbase-copyfile2_message_type)（2024-02-22）と[戻り値](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nc-winbase-pcopyfile2_progress_routine)（2021-10-13）を確認。
+- [実行側](../src/copyprogress.h) で 32 バイトの引数を検査し、通知ごとにゲストのスタックに 80 バイトを確保してフィールドを配置。ストリーム番号は 1、チャンク番号は 0 から。転送前後で異なる共用体とコンテキストを渡し、実際の転送は [仲介側](../src/diskcopy.h) のハンドルで行う。開始時にコピー先のアクセス制御リストを維持することを決め、途中の要求では変更させない。呼出側には HRESULT を返す。
+- 通常ファイルの単一ストリーム、既存拒否、取消、途中保存、通知停止が範囲。再開、疎ファイル、ポーリング、エラー時の通知、Windows 固有の通知粒度は未対応。一時停止には再開記録が必要なため未対応の HRESULT を返し、未完了のコピーを取り消す。

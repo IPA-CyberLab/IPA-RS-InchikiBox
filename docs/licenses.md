@@ -1767,3 +1767,7 @@ imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録し
 ### 再起動後のコピーの読み出し試験（2027-01-01）
 
 copyjournal と copyreview は自作の C、宣言、DEF とそれぞれの試験 PE。既存の Ubuntu LLVM 18.1.3 で CRT なし、各 ISA 1 回。KERNEL32 の実インポートは各 12 件・8 件、両 ISA で DEF と照合。試験用の入力は Linux でビルド後に生成し保存物に同梱しない。MIT の本体と同じリポジトリ内の試験で追加の外部部品なし。
+
+### CopyFile2（2027-01-01）
+
+[copyevents](../tests/copyevents) は自作の MIT 試験。公開仕様から 64 ビット Windows 用の引数と通知を独自に宣言。Ubuntu LLVM 18.1.3 で CRT なし、x64 と ARM64 を各 1 回生成。KERNEL32 10 件の実インポートを両方で自作 DEF と照合。Windows 参照試験での書き込みは試験専用の一時ディレクトリだけ。新規依存や SDK の配布なし。

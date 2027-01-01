@@ -5827,3 +5827,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - Linux x86-64、0a0258e1 の実行ファイルで `tools/host x86_64 && tests/copy-volumes` に相当する試験を初回と追加 12 回実行。書き手と読み手が x64、ARM64 の全 4 組を同時起動し、組ごとにビルド後生成した 8,193 バイトを使用。取り消しで削除、停止で 4,096 バイトを保持、通知から開始した別コピーと 13 バイトの既存ファイルへの上書きで全文保持。更新時刻と上書き先の ID は書き手で確認した。
 - 毎回、スコープ不一致は終了 255、標準出力なし。正しいスコープで読み手、書き手の順に読取専用で再起動し、各回の出力が入力と一致した。3 回の検査ごとにボリュームの SHA-256 が不変。物理 ARM64、実 Windows、顧客間の隔離全体は未検証。
 - [dbca85e2 の補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53136801676/job/164545388988) の fparith は四則演算・比較など 48 項目一致。
+
+### CopyFile2 の通知と結果（2027-01-01）
+
+- Linux x86-64 の ef054e95 で [copyevents](../tests/copyevents) は AMD64 版・ARM64 版とも未対応インポート CopyFile2 で終了 255。変更後 `tools/host x86_64 && tests/copy-progress && tests/copy-volumes`。同一 PE で通知の引数、チャンクとストリームの開始・完了、実データ、取消、途中保存、通知停止、取消変数、既存拒否、コピー元なし、引数サイズ、拡張指定なしの 10 条件×10 項目が両 ISA で一致した。実 Windows の結果と物理 ARM64 は未検証。
+- contents でコピー先のアクセス制御リストを維持する指定と、不正な指定の拒否、空ファイルを検査。objects、watch、volumeimage、systems、boundary と file-identity、file-generations、file-ranges、file-positions、watch-pairs、reals も通過。ARM64 Linux 用はクロスビルドと ELF 監査を確認。
+- [715434d3 の補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53137333218/job/164547053696) で [fontabcinit](../tests/fontabcinit) は既定の書体でも整数 ABC 幅の A/W 両方に成功。互換側のエラー 50 と差がある。選択書体の相違があるため幅そのものの一致と、API が成功するかは分けて扱う。

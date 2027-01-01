@@ -2,7 +2,10 @@
 // broker decides which stream, byte range and destination to touch next.
 static u32 start_disk_copy(unsigned owner, Message *m) {
     Name from = {0}, to = {0};
-    if (m->value || m->b > 1 || m->c || m->inherit)
+    // CopyFile2 retains the destination security descriptor. Record this
+    // at open time so no later step can change which rights are needed.
+    u32 keep_acl = m->c;
+    if (m->value || m->b > 1 || keep_acl > 1 || m->inherit)
         return 87;
     if (m->a >= m->n || m->n > sizeof m->data || !disk_name(&from, m->data, m->a, 0) ||
         !disk_name(&to, m->data + m->a, m->n - m->a, 0))
@@ -23,12 +26,13 @@ static u32 start_disk_copy(unsigned owner, Message *m) {
         if (src == dst || disk_open(dst))
             return 32;
         // The user may request deletion from inside a later callback.
-        if (!file_permits(dst, FileWrite | FileWriteDac | FileDelete | ReadMetadata))
+        if (!file_permits(dst,
+                          FileWrite | (keep_acl ? 0 : FileWriteDac) | FileDelete | ReadMetadata))
             return 5;
     }
     unsigned committed = committed_except(dst);
     if (committed > volume_capacity || src->length > volume_capacity - committed ||
-        !acl_room(dst, src->acl.size))
+        (!keep_acl && !acl_room(dst, src->acl.size)))
         return 112;
     unsigned i = free_slot(owner, OpenCount), j = free_slot(owner, i);
     if (i == OpenCount || j == OpenCount)
@@ -69,7 +73,7 @@ static u32 start_disk_copy(unsigned owner, Message *m) {
     m->a = issue_handle(owner, i);
     m->b = issue_handle(owner, j);
     m->c = src->length;
-    *job = (CopyTrack){m->a, m->b, src->length, 0, src->revision, output->file->revision};
+    *job = (CopyTrack){m->a, m->b, src->length, 0, src->revision, output->file->revision, keep_acl};
     return 0;
 }
 static u32 step_disk_copy(unsigned owner, Message *m) {
@@ -122,13 +126,14 @@ static u32 step_disk_copy(unsigned owner, Message *m) {
     } else if (action == CopyFinish) {
         if (job->done != job->total)
             status = 87;
-        else if (!acl_room(dst, src->acl.size))
+        else if (!job->keep_acl && !acl_room(dst, src->acl.size))
             status = 112;
         else {
             dst->written = src->written;
             dst->changed = disk_now;
             dst->attributes = src->attributes;
-            dst->acl = src->acl;
+            if (!job->keep_acl)
+                dst->acl = src->acl;
             state_dirty = 1;
             watch_modified(dst, WatchWrite | WatchAttrs);
         }

@@ -2,8 +2,8 @@
 typedef struct {
     u32 source, target, total, done;
 } CopyView;
-static __attribute__((noinline)) int begin_copy(CopyView *v, const u64 *a, int wide) {
-    Message m = {.op = StartCopyDisk, .b = (u32)a[5]};
+static __attribute__((noinline)) int begin_copy(CopyView *v, const u64 *a, int wide, int keep_acl) {
+    Message m = {.op = StartCopyDisk, .b = (u32)a[5], .c = keep_acl};
     for (unsigned i = 0; i < 2; i++) {
         ResolvedPath path;
         if (!resolve_path(a[i], wide, 0, &path))
@@ -43,7 +43,7 @@ static u64 copy_with_progress(const u64 *a, int wide) {
     if (cancel && load(cancel, 4))
         return error(1235);
     CopyView v;
-    if (!begin_copy(&v, a, wide))
+    if (!begin_copy(&v, a, wide, 0))
         return 0;
     for (;;) {
         u32 action = 0;
@@ -67,5 +67,104 @@ static u64 copy_with_progress(const u64 *a, int wide) {
             return copy_step(&v, CopyFinish);
         if (!copy_step(&v, CopyNext))
             return 0;
+    }
+}
+// The COPYFILE2_MESSAGE union has a fixed 64-bit Windows layout. It lives
+// above the callback's own stack frame and is rebuilt on each notification.
+enum { ChunkBegin = 1, ChunkEnd, StreamBegin, StreamEnd };
+typedef struct {
+    u64 proc, context, cancel;
+    u32 chunk, size;
+} CopyNotify;
+static u32 copy_notify(CopyNotify *n, const CopyView *v, unsigned type) {
+    if (!n->proc)
+        return 0;
+    u64 *sp = &reg[arm ? 31 : 4], top = *sp;
+    if (!guest_stack_room(top, 96 + 256))
+        fail("CopyFile2 message stack", top);
+    u64 p = (top - 80) & ~15ul;
+    u8 *m = access_at(p, 80, W);
+    memset(m, 0, 80);
+    encode(m, 4, type);
+    encode(m + 8, 4, 1);
+    encode(m + 16, 8, v->source);
+    encode(m + 24, 8, v->target);
+    unsigned offset = 32;
+    if (type == ChunkBegin || type == ChunkEnd) {
+        encode(m + offset, 8, n->chunk);
+        encode(m + offset + 8, 8, n->size);
+        offset += 16;
+    }
+    for (unsigned i = 0; i < 2; i++) {
+        encode(m + offset, 8, v->total);
+        offset += 8;
+        if (type == ChunkEnd || type == StreamEnd) {
+            encode(m + offset, 8, v->done);
+            offset += 8;
+        }
+    }
+    *sp = p;
+    u32 action = call_guest5(n->proc, p, n->context, 0, 0, 0);
+    *sp = top;
+    if (action == 3) {
+        n->proc = 0;
+        return 0;
+    }
+    return action;
+}
+static u32 copy_failure(void) {
+    return 0x80070000u | (last_error & 0xffff);
+}
+static u32 copy_file2(const u64 *a) {
+    u32 flags = 0;
+    CopyNotify n = {0};
+    if (!a[0] || !a[1])
+        return 0x80070057;
+    if (a[2]) {
+        if (load(a[2], 4) != 32)
+            return 0x80070057;
+        const u8 *args = access_at(a[2], 32, R);
+        flags = decode(args + 4, 4);
+        n.cancel = decode(args + 8, 8);
+        n.proc = decode(args + 16, 8);
+        n.context = decode(args + 24, 8);
+        if (flags & ~1u)
+            return 0x80070032;
+        if (n.proc && !window_callback(n.proc))
+            return copy_failure();
+        if (n.cancel && load(n.cancel, 4))
+            return 0x800704d3;
+    }
+    CopyView v;
+    u64 names[] = {a[0], a[1], 0, 0, 0, flags};
+    if (!begin_copy(&v, names, 1, 1))
+        return copy_failure();
+    unsigned phase = StreamBegin;
+    for (;;) {
+        u32 action = copy_notify(&n, &v, phase);
+        if (!action && n.cancel && load(n.cancel, 4))
+            action = 1;
+        if (action) {
+            if (action == 2 && phase != StreamEnd)
+                copy_notify(&n, &v, StreamEnd);
+            if (!copy_step(&v, action == 2 ? CopyStop : CopyCancel))
+                return copy_failure();
+            // No restart journal. PAUSE must not imply a resumable copy.
+            return action == 4 ? 0x80070032u : action > 4 ? 0x80070057u : 0x800704d3u;
+        }
+        if (phase == StreamEnd)
+            return copy_step(&v, CopyFinish) ? 0 : copy_failure();
+        if (phase == ChunkBegin) {
+            if (!copy_step(&v, CopyNext))
+                return copy_failure();
+            phase = ChunkEnd;
+            continue;
+        }
+        if (phase == ChunkEnd)
+            n.chunk++;
+        n.size = v.total - v.done;
+        if (n.size > FileBytes)
+            n.size = FileBytes;
+        phase = n.size ? ChunkBegin : StreamEnd;
     }
 }

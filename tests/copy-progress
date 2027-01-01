@@ -5,15 +5,17 @@ source tools/workspace-env
 tools/preflight build/inchiki
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-for suite in copybrief copyflow; do
+for suite in copybrief copyflow copyevents; do
     (cd "tests/$suite" && sha256sum --strict -c --quiet SHA256SUMS)
 done
 for guest in x86_64 aarch64; do
-    timeout 15 build/inchiki "tests/copybrief/$guest.exe" </dev/null >"$tmp/record"
-    cmp "$tmp/record" <(printf %s "$(cat tests/copybrief/runtime.txt)")
+    for suite in copybrief copyevents; do
+        timeout 15 build/inchiki "tests/$suite/$guest.exe" </dev/null >"$tmp/record"
+        cmp "$tmp/record" <(printf %s "$(cat "tests/$suite/runtime.txt")")
+    done
     rc=0
     timeout 15 build/inchiki "tests/copyflow/$guest.exe" </dev/null >"$tmp/record" 2>"$tmp/err" || rc=$?
     [[ $rc == 255 && ! -s $tmp/record ]]
     cmp "$tmp/err" <(echo 'inchiki: IPC request budget exhausted for operation 0x0000000000000034')
-    echo "$guest CopyFileEx callbacks, cancellation, stop, quiet, conflict and existing IPC cap passed"
+    echo "$guest CopyFileEx and CopyFile2 callbacks, cancellation, stop, quiet, conflict and existing IPC cap passed"
 done

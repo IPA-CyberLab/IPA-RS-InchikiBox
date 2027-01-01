@@ -435,7 +435,9 @@ static void gateway(void) {
         reg[0] = console_dispatch(id, a);
         break;
     case DiskCall:
-        if (id == ApiCopyFileExA || id == ApiCopyFileExW)
+        if (id == ApiCopyFile2)
+            reg[0] = copy_file2(a);
+        else if (id == ApiCopyFileExA || id == ApiCopyFileExW)
             reg[0] = copy_with_progress(a, id == ApiCopyFileExW);
         else if (id == ApiGetFileType && screen_range(a[0]))
             reg[0] = lookup_screen(a[0], 0) ? 2 : 0;
