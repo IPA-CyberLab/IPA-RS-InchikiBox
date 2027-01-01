@@ -414,6 +414,7 @@ static u64 child_default(GuestWindow *c, const u64 *a) {
     case WmKeyUp:
     case ImeStart:
     case ImeEnd:
+    case ImeSetContext:
     case ImeNotify:
     case Character:
         return 0;

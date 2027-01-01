@@ -8,12 +8,18 @@ static void publish_focus(void) {
         fail("cannot publish focus", window.hwnd);
     window.front = req.b;
 }
-static u64 capture_window;
+static u64 capture_window, focus_sequence;
+// WM_IME_SETCONTEXT follows the focus of the window. A detached HIMC
+// still receives the notification. ImmDisableIME applies to the thread.
+static void notify_context(GuestWindow *w, int active) {
+    if (w && !(ime_disabled & (1u << w->owner)))
+        call_target(w, ImeSetContext, active, ImeShowAll);
+}
 // Publish the new logical target before dispatch. A focus callback may
 // destroy either window or redirect focus to a third window.
-static void move_focus(u64 hwnd) {
+static void assign_focus(u64 hwnd, int after_activation) {
     u64 previous = window.focused;
-    if (!window.hwnd || previous == hwnd)
+    if (!window.hwnd || (previous == hwnd && !after_activation))
         return;
     if (hwnd && !local_window(hwnd))
         return;
@@ -28,13 +34,24 @@ static void move_focus(u64 hwnd) {
         }
     }
     window.focused = hwnd;
+    u64 sequence = ++focus_sequence;
     publish_focus();
     GuestWindow *old = local_window(previous);
-    if (old)
+    if (old) {
         call_target(old, WmKillFocus, hwnd, 0);
+        if (sequence != focus_sequence)
+            return;
+        notify_context(local_window(previous), 0);
+    }
+    if (sequence != focus_sequence || !hwnd || window.focused != hwnd)
+        return;
+    notify_context(local_window(hwnd), 1);
     GuestWindow *next = local_window(hwnd);
-    if (next && window.focused == hwnd)
+    if (sequence == focus_sequence && next && window.focused == hwnd)
         call_target(next, WmSetFocus, previous, 0);
+}
+static void move_focus(u64 hwnd) {
+    assign_focus(hwnd, 0);
 }
 static void focus_change(int enabled) {
     move_focus(enabled ? window.hwnd : 0);
@@ -78,6 +95,8 @@ static void transfer_activation(u64 next) {
         if (!old)
             fail("invalid suspended focus", previous);
         call_target(old, WmKillFocus, next, 0);
+        if (old->hwnd == previous)
+            notify_context(old, 0);
     }
     initial_owner = 0;
     owner_handoff = 0;
@@ -132,12 +151,16 @@ static u64 focus_api(unsigned id, u64 hwnd) {
             return previous;
         if (!focus && !hwnd && !window.front)
             return 0;
+        int activating = focus && hwnd && !window.active && previous != hwnd;
         if (hwnd || !focus)
             activate_popup(!!hwnd);
         if (focus && w && w->hwnd == hwnd && w->parent)
             previous = window.focused;
+        // DefWindowProc(WM_ACTIVATE) can already have focused the root
+        // during SetFocus. Complete the original request as a second
+        // transition. A later SetFocus on the focused window is silent.
         if (focus && (!hwnd || (w->hwnd == hwnd && input_enabled(w))))
-            move_focus(hwnd);
+            assign_focus(hwnd, activating && hwnd == window.hwnd);
     }
     return previous;
 }

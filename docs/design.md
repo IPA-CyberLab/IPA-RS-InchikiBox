@@ -4765,3 +4765,11 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 - 列挙開始時の識別子を保管し、ゲストのコールバックから復帰するたびに次の識別子が存続しているか再確認する。列挙中に破棄した枠を別のコンテキストが使っても、その項目は渡さない。入れ子の列挙は開始時点が異なる。コールバックだけを理由としてウィンドウの参照数を変えない。別スレッドの列挙がその入力状態を操作する権限を与えることもない。
 - 最初の最上位ウィンドウで WM_CREATE を処理する直前を無効化の期限とする。WM_NCCREATE からの呼び出しを扱い、プロセス全体を指定した場合は後で作るスレッドにも反映する。作成済みの独自コンテキストや使用中の状態が残っていれば一括変更を拒否する。この拒否条件、早期打ち切りの戻り値、空集合や列挙順は試作時の方針。日本語版の参照値は未確認。
 - [WM_IME_SETCONTEXT](https://learn.microsoft.com/en-us/windows/win32/intl/wm-ime-setcontext)（2021-01-07 版）、[SetFocus](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setfocus)（2024-02-22 版）、[WM_SETFOCUS](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-setfocus) と [WM_KILLFOCUS](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-killfocus)（2025-07-14 版）を比較対象にした。`imactive` は非表示の自作ウィンドウだけでフォーカス遷移の順と、その時点の GetFocus を記録する。WM_IME_SETCONTEXT の通知と描画フラグの反映はまだ未実装。
+
+### フォーカスと IME の通知順
+
+2027-01-01 に [Windows 11 の公開ビルド](https://learn.microsoft.com/ja-jp/windows/release-health/windows11-release-information) を再確認。比較目標は一般提供の 26H2（2026-12-11、KB5143899、26300.10253）の日本語版。以下は英語の補助環境と自作 PE に基づく暫定動作。
+
+- [SetFocus](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setfocus)（2024-02-22 版）と [WM_ACTIVATE](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-activate)（2025-07-14 版）に従い、既定処理から生じるフォーカス取得と明示要求を分ける。初回に非表示のルートを SetFocus でアクティブにした場合は二段の通知を観測した。既に入力先の同じ窓を指定し直しても通知しない。
+- [WM_IME_SETCONTEXT](https://learn.microsoft.com/en-us/windows/win32/intl/wm-ime-setcontext)（2021-01-07 版）の送信を実装。新しい論理上の入力先を公開し、旧窓に WM_KILLFOCUS、旧窓に解除、新窓に有効化、新窓に WM_SETFOCUS の順で送る。解除と有効化のフラグは補助環境の観測値 `0xc000000f`。HIMC を切り離した窓でも通知し、スレッドで IME が無効の場合は省く。処理途中にさらに入力先が変わったら古い遷移の通知を打ち切る。アプリが既定処理へ渡す表示フラグを描画に反映する処理、IME 専用のシステムウィンドウは未実装。
+- [ImmEnumInputContext](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immenuminputcontext)（2024-02-22 版）で同一スレッドの既定コンテキストを最初に置き、独自作成分を新しい順に渡す。枠の再利用後も発行順で決める。識別子 1 は資料では現在のプロセス、英語の補助環境ではコールバック 0 回、戻り値 FALSE だった。試作ではこの指定に限り公開仕様を維持し、[別スレッドと枠の再利用を含む試験](../tests/imscope/client.c) で差を切り分ける。

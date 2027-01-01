@@ -231,8 +231,19 @@ static u64 ime_enumerate(u32 tid, u64 proc, u64 param) {
         ImeState *ic = i < ThreadLimit ? thread_ime + i : custom_ime + (i - ThreadLimit);
         if (!ic->handle || !(mask & (1u << ic->owner)))
             continue;
-        list[count].ic = ic;
-        list[count++].handle = ic->handle;
+        // The default comes first. User contexts of the same thread
+        // follow in reverse creation order, even after a slot is reused.
+        unsigned k = count++;
+        while (k) {
+            const ImeState *prior = list[k - 1].ic;
+            if (prior->owner < ic->owner ||
+                (prior->owner == ic->owner && (!prior->slot || prior->handle > ic->handle)))
+                break;
+            list[k] = list[k - 1];
+            k--;
+        }
+        list[k].ic = ic;
+        list[k].handle = ic->handle;
     }
     for (unsigned i = 0; i < count; ++i) {
         ImeState *ic = list[i].ic;

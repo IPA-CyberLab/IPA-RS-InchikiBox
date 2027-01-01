@@ -1164,6 +1164,7 @@ static u64 window_api(unsigned id, const u64 *a) {
         case Character:
         case ImeStart:
         case ImeEnd:
+        case ImeSetContext:
         case ImeNotify: // Notification of an already-applied input context change.
         case WmShow:
         case 0x307:
