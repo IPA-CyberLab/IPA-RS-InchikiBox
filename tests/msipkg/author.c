@@ -288,7 +288,10 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #ifdef ACTION_DLL
 #undef PACKAGE_X64
 #undef PACKAGE_A64
-#ifdef CACHED_DUAL
+#if defined(CACHED_DUAL) && defined(SLICED_ACTION)
+#define PACKAGE_X64 "{05B417C7-BC90-486F-93D8-ED7261615E6C}"
+#define PACKAGE_A64 "{AA1235B5-50A9-4077-8662-0683D7C6160C}"
+#elif defined(CACHED_DUAL)
 #define PACKAGE_X64 "{6750FE8E-4C85-4D1E-9269-28952119C080}"
 #define PACKAGE_A64 "{FE165D85-F04A-4CD5-8D19-8CA22E9EE7D0}"
 #elif defined(DUAL_EXE)

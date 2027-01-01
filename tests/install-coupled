@@ -18,9 +18,14 @@ fi
 suite=msicoupled
 kind=--start-program
 capacity=64
-if [[ $# == 1 && $1 == --cache-start ]]; then
+actions=msidll
+if [[ $# == 1 && ( $1 == --cache-start || $1 == --cache-slices ) ]]; then
     suite=msicachestart
     kind=$1
+    if [[ $kind == --cache-slices ]]; then
+        suite=msicacheslices
+        actions=msislice
+    fi
     capacity=256
     tools/preflight build/deploy
     for d in tests/{installstate,msisize}; do
@@ -29,7 +34,7 @@ if [[ $# == 1 && $1 == --cache-start ]]; then
 elif [[ $# != 0 ]]; then
     exit 2
 fi
-for d in tests/{msistart,msisetup,pagedimage,fullsvc,scquery,msidll} guest/{installer,network}; do
+for d in tests/{msistart,msisetup,pagedimage,fullsvc,scquery} "tests/$actions" guest/{installer,network}; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 if [[ ! -e build/$suite/PACKAGES.sha256 ]]; then tools/author-msi "$kind"; fi
@@ -79,7 +84,10 @@ for cpu in x86_64 aarch64; do
         other=aarch64
         guid='{7E070D42-91A7-44F0-8396-CBFEFEA0E7C0}'
     fi
-    if [[ $kind == --cache-start ]]; then
+    if [[ $kind == --cache-slices ]]; then
+        guid='{AA1235B5-50A9-4077-8662-0683D7C6160C}'
+        if [[ $cpu == x86_64 ]]; then guid='{05B417C7-BC90-486F-93D8-ED7261615E6C}'; fi
+    elif [[ $kind == --cache-start ]]; then
         guid='{FE165D85-F04A-4CD5-8D19-8CA22E9EE7D0}'
         if [[ $cpu == x86_64 ]]; then guid='{6750FE8E-4C85-4D1E-9269-28952119C080}'; fi
     fi
@@ -92,11 +100,12 @@ for cpu in x86_64 aarch64; do
     state=("${opts[@]}" --state "$vol")
     read -r digest _ < <(grep "  $cpu/job.exe$" tests/pagedimage/SHA256SUMS)
     size=$(stat -c%s "tests/pagedimage/$cpu/job.exe")
-    load=(--large-exe "${state[@]}" --assign-msi "$guid" --msi-media "$file" --dynamic
-          --msi-action GuestActions --peer-dll "tests/msidll/$cpu/Actions.dll"
-          --install-slices 8 --startup-slices 8 --retain-msi-dlls --install-usage
-          --install-catalog --process-image-dir 3 GuestApp
-          --msi-program 3170 RunJob 'GuestApp\helper.exe' "$size")
+    medium=(--large-exe "${state[@]}" --assign-msi "$guid" --msi-media "$file" --dynamic
+            --msi-action GuestActions --peer-dll "tests/$actions/$cpu/Actions.dll")
+    common=(--startup-slices 8 --retain-msi-dlls --install-usage
+            --install-catalog --process-image-dir 3 GuestApp
+            --msi-program 3170 RunJob 'GuestApp\helper.exe' "$size")
+    load=("${medium[@]}" --install-slices 8 "${common[@]}")
     job=job.exe
     read -r pin _ < <(grep "  $cpu/job.exe$" tests/fullsvc/SHA256SUMS)
     bytes=$(stat -c%s "tests/fullsvc/$cpu/job.exe")
@@ -108,6 +117,18 @@ for cpu in x86_64 aarch64; do
         [[ "$before" == "$(head -c262144 "$vol" | sha256sum)" ]]
         ! grep -Eq '^inchiki: usage service .* exit=[1-9]' "$work/log"
     }
+    if [[ $kind == --cache-slices ]]; then
+        # The instruction budget must be enforced in the DLL, before
+        # any payload, deferred program or service can be published.
+        snapshot=$(sha256sum <"$vol")
+        expect 255 '' "${medium[@]}" --install-slices 2 "${common[@]}" "${permit[@]}" \
+            "tests/msistart/$cpu.exe" "$host" "$job" "$network"
+        grep -q 'instruction limit' "$work/log"
+        grep -Eq '^inchiki: usage installer .* issued=2 exit=255$' "$work/log"
+        ! grep -q '^inchiki: staging ' "$work/log"
+        [[ $(sha256sum <"$vol") == "$snapshot" ]]
+        unchanged
+    fi
     bad=$(printf '%064d' 0)
     expect 255 '' "${load[@]}" "${permit[@]}" "tests/msistart/$cpu.exe" "$host" "dir/$job" "$network"
     grep -q 'pinned service requires guest filename' "$work/log"
@@ -157,7 +178,7 @@ for cpu in x86_64 aarch64; do
         grep -Eq "^inchiki: input $phase requests=[1-9][0-9]* waits=[0-9]+ clocks=[0-9]+ metadata=[1-9][0-9]* metadata-bytes=[1-9][0-9]* package=[0-9]+ package-bytes=[0-9]+ elapsed-ns=[0-9]+( broker-cpu-ns=[0-9]+)?$" "$work/log"
     done
     helpers=(service-check program-check)
-    if [[ $kind == --cache-start ]]; then
+    if [[ $capacity == 256 ]]; then
         helpers+=(media-reader cache-writer cabinet)
     fi
     for role in "${helpers[@]}"; do
@@ -166,8 +187,12 @@ for cpu in x86_64 aarch64; do
     for role in client network service installer program; do
         grep -Eq "^inchiki: usage $role .* exit=0$" "$work/log"
     done
+    if [[ $kind == --cache-slices ]]; then
+        grep -Eq '^inchiki: usage installer .* issued=[3-8] exit=0$' "$work/log"
+        echo "MSI $cpu cached installer crossed two instruction boundaries"
+    fi
     expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "tests/scquery/$other.exe"
-    if [[ $kind == --cache-start ]]; then
+    if [[ $capacity == 256 ]]; then
         expect 0 "bytes=171966464" "${state[@]}" --args 'Installer\Local.msi' "tests/msisize/$other.exe"
         expect 0 "matches=1 installed=1 service-state=1 bytes=$bytes sha256=$pin" \
             "${opts[@]}" --inspect-state "$vol" \

@@ -6091,3 +6091,9 @@ Linux x86-64、`tests/network-services`。4 セッションを同時に作り、
 Linux x86-64。`tests/range.h` の `mini_run` で 4032 バイトの連続する自作ミニストリームを読み、`e9afccfd` の旧カーソルと変更版で比較した。512 バイトと 4096 バイトのどちらでも、リンクの転送は 63 回から 16 回になり、転送したリンクは両方とも 252 バイト。データの転送は各 8 回と 1 回、論理課金は 126 回、総量 4410 で同じ。変更版では転送中のエラー、末尾、離れた物理セクター、キャッシュ済みの循環と残量不足も検査した。`tools/unit` の compound に合格。
 
 `tests/{installer-records,installer-database,installer-inspect,installer-media,installer-cabinet,installer-linkage,installer-pin,install-usage,install-product}` と Linux 両 CPU 用 ELF の監査に合格。転送回数は自作試験での値。別件で、変更前の `b8026c3c` の本体を使った同時負荷下の `install-coupled --measure --cache-start` の記録採取中に終了 254 があり、全体の導入時間の改善は未確認。
+
+### 自作 164 MiB MSI と DLL の命令枠（2027-01-01）
+
+Linux x86-64 上で本体 `15cb67bf` を使用。`tests/install-coupled --measure --cache-slices` は x64 / ARM64 とも 2 枠で終了 255、全領域不変。上限 8 枠では各 5 枠で終了 0。保存した全バイトと CRC が一致し、反対の ISA から製品 1 件、停止中のサービスと実行ファイルの SHA-256 を確認した。`tools/check` に追加した。外部製品の導入可否を表す試験ではない。
+
+既存の `tests/install-coupled --measure` も両 ISA で合格。`--cache-start` は並行ビルド中の ARM64 ゲストで計測器が一度 254 を返した。同じコマンドを再実行して両 ISA で合格した。最初の終了理由と再現頻度は未確定。
