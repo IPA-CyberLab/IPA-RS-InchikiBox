@@ -316,11 +316,56 @@ static void retirement_suite(void) {
     release_all(1);
     CHECK(!file_count && !volume_used && !deleting_cursors);
 }
+static u32 disposition(unsigned owner, u64 id, u32 flags) {
+    Message m = {.op = MarkDeletion, .value = id, .b = 1, .a = flags};
+    object_request(owner, &m);
+    return m.error;
+}
+static void unlink_suite(void) {
+    Message base = {.op = OpenDisk, .a = FileDelete | 3, .b = 7, .c = 1, .n = 2, .data = {'x'}};
+    Message opened = base;
+    opened.c |= CreateReadOnly;
+    object_request(0, &opened);
+    Handle *a = lookup(0, opened.value);
+    CHECK(a && a->file && file_flags(a->file) == 33);
+    CHECK(disposition(0, opened.value, 17) == CannotDelete && !a->file->pending);
+    CHECK(disposition(0, opened.value, 8) == 50 && disposition(0, opened.value, 32) == 50);
+    CHECK(!a->file->pending && !a->file->unlink_cursor);
+    release(a);
+    remove_disk(files);
+    opened = base;
+    opened.a |= WriteMetadata;
+    object_request(0, &opened);
+    a = lookup(0, opened.value);
+    CHECK(a && resize_contents(a->file, 87));
+    Message peer = base;
+    peer.c = 3;
+    object_request(1, &peer);
+    Handle *b = lookup(1, peer.value);
+    CHECK(b && a->file == b->file);
+    CHECK(!disposition(0, opened.value, 3) && a->file->unlink_cursor);
+    CHECK(!disposition(1, peer.value, 0) && !a->file->unlink_cursor && !a->file->pending);
+    CHECK(!disposition(0, opened.value, 7));
+    release_all(0);
+    CHECK(b->file->pending == DetachedStream && !b->file->unlink_cursor);
+    CHECK(disposition(1, peer.value, 0) == 5 && volume_used == 87);
+    u64 id = b->file->identity;
+    object_request(0, &base);
+    a = lookup(0, base.value);
+    CHECK(a && a->file->identity != id && a->file != b->file && file_count == 2);
+    CHECK(resize_contents(a->file, 41) && volume_used == 128);
+    release_all(1);
+    CHECK(a->file == files && a->file->length == 41 && file_count == 1 && volume_used == 41);
+    release_all(0);
+    remove_disk(files);
+    CHECK(!file_count && !volume_used);
+}
 void boot(void) {
     resize_suite();
     quota_suite();
     reservation_suite();
     progress_suite();
     retirement_suite();
+    unlink_suite();
     quit(0);
 }

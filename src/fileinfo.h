@@ -109,11 +109,12 @@ static u32 set_disk_info(u64 handle, unsigned kind, u64 input, u32 size) {
         m.op = ChangeDetails;
         m.n = 40;
         memcpy(m.data, access_at(input, 40, R), 40);
-    } else if (kind == 13) {
-        if (!size)
+    } else if (kind == 13 || kind == 64) {
+        if (size < (kind == 13 ? 1u : 4u))
             return 24;
         m.op = MarkDeletion;
-        m.a = !!load(input, 1);
+        m.b = kind == 64;
+        m.a = m.b ? load(input, 4) : !!load(input, 1);
     } else if (kind == 19 || kind == 20) {
         if (size < 8)
             return 24;
@@ -161,17 +162,20 @@ static u32 handle_info(unsigned id, const u64 *a) {
         }
         status = query_disk_info(a[0], kind, a[2], a[3], &written);
     } else if (id == ApiSetFileInformationByHandle) {
-        unsigned mode = a[1], kind = mode == 0   ? 4
-                                     : mode == 4 ? 13
-                                     : mode == 5 ? 19
-                                     : mode == 6 ? 20
-                                                 : 0;
+        unsigned mode = a[1], kind = mode == 0    ? 4
+                                     : mode == 4  ? 13
+                                     : mode == 5  ? 19
+                                     : mode == 6  ? 20
+                                     : mode == 21 ? 64
+                                                  : 0;
         if (!a[2])
             return error(87);
         status =
             mode == 3 ? rename_file(a[0], a[2], a[3], 3) : set_disk_info(a[0], kind, a[2], a[3]);
         if (status == 267)
             status = 87;
+        if (status == CannotDelete)
+            status = 5;
     } else {
         Message m = {.op = SetDiskAttributes, .a = a[1]};
         if (!file_argument(&m, a[0], id == ApiSetFileAttributesW))

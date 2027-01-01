@@ -4958,3 +4958,10 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 
 - 日本語版 Windows 11 26H2 向けに [COPYFILE2_COPY_PHASE](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ne-winbase-copyfile2_copy_phase)（2024-02-22）、[COPYFILE2_MESSAGE.Error](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-copyfile2_message)（2021-04-02）と補助環境の実測を参照。準備エラーでは、コピー元・先のどちらの段階かを仲介側で区別し、ゲストに HRESULT を通知する。ハンドルを取得できなかったファイルの長さは伝えない。転送開始後に失敗した場合は直前の完了量を使用。通知内で別の API が最後のエラーを変更しても元の HRESULT を返す。
 - 明示的な取消時にもストリームの完了を通知する。事前の取消指定で通知先がある場合は開始を通知し、新規のコピー先を取り除く。既存のコピー先はこの要求で切り詰めない。未転送領域の確保時期、停止後のファイル、チャンクサイズは [copystart](../tests/copystart) で比較する。割り込み可能な非同期コピーやサーバー間転送は対象外。
+
+### 拡張削除指定と同名ファイル（2027-01-01）
+
+[日本語版 Windows 11 のリリース情報](https://learn.microsoft.com/ja-jp/windows/release-health/windows11-release-information) で一般提供の 26H2、26300.10253（KB5143899）を再確認。[MS-FSA FileDispositionInformationEx](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-fsa/4c26c8cb-5a8f-4339-a372-b315c4974131)（2025-09-09）、[WDK の削除フラグ](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddk/ns-ntddk-_file_disposition_information_ex)（2024-02-22）、[Win32 情報クラス](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ne-minwinbase-file_info_by_handle_class) と [NT 情報クラス](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ne-wdm-_file_information_class) を参照。
+
+- SetFileInformationByHandle のクラス 21 と NtSetInformationFile の 64 は 4 バイトの指定を検査。DELETE を要求し、読み取り専用を無視する指定には属性の書き込み権限も要求する。実行イメージとマップ中のファイルは保護する。
+- 通常は全参照の終了まで名前を保持。POSIX 指定では削除を指定したファイルオブジェクトの最後の複製を閉じた段階で名前を解放し、残る読み手の ID、バイト列、容量を保持する。世代の混同を防ぐため、削除待ちの取消で指定元の情報も消す。フォルダー、ON_CLOSE 指定の変更、既存の自動削除との併用は未対応。

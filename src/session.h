@@ -408,6 +408,9 @@ typedef struct {
     // The last open handle releases explicit reservations and any
     // speculative growth observed by file information queries.
     u32 reservation, growth;
+    // A POSIX disposition belongs to the file object, not to a numeric
+    // handle. A one-based cursor slot survives table compaction.
+    u32 unlink_cursor;
     // Immutable package byte offset plus one. No pointer into the mutable pool.
     u32 archive;
     u64 created, accessed, written, changed, identity;
@@ -634,9 +637,16 @@ static void release(Handle *o) {
     if (o->cursor && !--o->cursor->refs) {
         if (o->cursor->port)
             release_port(o->cursor->port);
+        if (file && file->pending == DeleteByHandle && file->unlink_cursor &&
+            o->cursor == positions + file->unlink_cursor - 1) {
+            watch_name(file, ActionRemoved);
+            file->pending = DetachedStream;
+            file->unlink_cursor = 0;
+            state_dirty = 1;
+        }
         if (file && o->cursor->delete_on_close) {
             deleting_cursors--;
-            if (file->pending != DetachedStream)
+            if (file->pending != DetachedStream && !file->unlink_cursor)
                 file->pending = DeleteOnClose;
             state_dirty = 1;
         }

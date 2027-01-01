@@ -5859,3 +5859,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 - Linux x86-64、e525f946 で [copyphases](../tests/copyphases) はコピー元なし、既存拒否、読み取り専用、共有違反の 4 条件で失敗通知 0 回。変更後 `tools/host x86_64 && tests/copy-progress` で同一 PE が 4 条件各 1 回通知。44 項目と [copystart](../tests/copystart) 72 項目が両 PE で一致。contents、watch、handletable、objects、systems、boundary とファイル・サービスの回帰試験が通過。ARM64 Linux 用はクロスビルドと監査まで。
 - [a73c1c56 の補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53140126701/job/164555759140) と同一 SHA-256 で filehandoff 32 項目一致。copybrief は 80 項目中の差が 4 から 2（29・30）に、copyevents は 100 項目中 11 から 5（17・27〜29・47）に減少した。後者のエラー通知を受けたことを示す値は Windows と同じく 0。通知の内訳についての比較、対象の日本語版 Windows と物理 ARM64 は未検証。
+
+### 拡張削除指定での名前の再利用（2027-01-01）
+
+- Linux x86-64 の a56e5769 で [disposefile](../tests/disposefile) は両 PE で Win32 が 50、NT が 0xc00000bb。変更後 `tools/host x86_64 && tests/file-hints` で Win32 と NT の各 30 項目が両 ISA で一致した。通常削除と POSIX 削除、複製を閉じる前後、別の読み手が残っている間の同名ファイル作成と ID、新旧データの区別、削除の取消、権限・バッファ不足・読み取り専用属性を検査。対象 Windows、物理 ARM64 は未検証。
+- contents で属性変更権限なしの削除拒否、別のハンドルによる取消、最後の参照を解放する前後の容量と ID を検査。handletable、objects、volumeimage、watch、mapping、systems、boundary、ファイル、サービスの回帰試験が通過。Linux ARM64 向けビルドと監査を確認。
+- [2b05b103 の補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53140599456/job/164557247364) の fontabcstock は既定の 7 種類で A/W とも整数幅の照会に成功し、各 95 文字で A/W と合計幅の検査に通過。77 項目中、番号 12 と 17 の A の黒画素部分の幅、17 の TrueType フラグの計 3 項目に差。自作書体は変更していない。

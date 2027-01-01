@@ -1791,3 +1791,7 @@ temphold、temppeer、tempcheck は自作の MIT 試験。既存の Ubuntu LLVM 
 ### コピーの異常時の比較（2027-01-01）
 
 copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 ISA 1 回ビルド。KERNEL32 の実インポートは各 8 件、11 件で、両 ISA とも自作 DEF と照合した。参照環境では専用の一時ディレクトリ内の自作データのみを使用。copyevents と copybrief は既存の PE のまま、追加の外部部品なし。
+
+### 拡張削除指定の試験（2027-01-01）
+
+[disposefile](../tests/disposefile) は独自の MIT 試験。既存 Ubuntu LLVM 18.1.3 で CRT 不使用、各 ISA 1 回生成。KERNEL32 と ntdll の計 15 インポートを両 ISA の PE と自作 DEF で照合。参照環境では専用の一時ディレクトリ内で自作ファイルの有無と内容を確認する。新規依存なし。

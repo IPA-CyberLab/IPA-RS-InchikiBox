@@ -242,6 +242,7 @@ static u32 native_info(int set, const u64 *a) {
                : set          ? (kind == 19 || kind == 20) ? 8
                                 : kind == 4                ? 40
                                 : kind == 13               ? 1
+                                : kind == 64               ? 4
                                                            : 0
                               : 0;
     if (!size)

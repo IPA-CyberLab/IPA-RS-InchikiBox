@@ -70,21 +70,30 @@ static u32 details_operation(unsigned owner, Message *m, unsigned n) {
     if (f->archive)
         return 5;
     if (m->op == MarkDeletion) {
-        if (n || m->a > 1)
+        enum { RequestDelete = 1, Posix = 2, CheckImage = 4, IgnoreReadOnly = 16 };
+        if (n || m->b > 1 || m->c || (!m->b && m->a > 1))
             return 87;
+        if (m->a & ~(RequestDelete | Posix | CheckImage | IgnoreReadOnly))
+            return 50;
+        if (!h->cursor)
+            return 6;
         if (!(h->rights & 4))
             return 5;
-        // FileDispositionInfo cannot cancel FILE_DELETE_ON_CLOSE.
-        if (h->cursor && h->cursor->delete_on_close)
-            return 0;
-        if (f->image_owners || mapped_file(f, 0))
-            return 32;
-        if (f->directory || (m->a && (file_flags(f) & 1)) ||
-            (f->pending && f->pending != DeleteByHandle))
+        // A basic disposition cannot cancel FILE_DELETE_ON_CLOSE.
+        if (h->cursor->delete_on_close)
+            return m->b ? 50 : 0;
+        if (f->directory || (f->pending && f->pending != DeleteByHandle))
             return 5;
+        int remove = !!(m->a & RequestDelete);
+        if (remove && (file_flags(f) & 1) &&
+            (!(m->a & IgnoreReadOnly) || !(h->granted & WriteMetadata)))
+            return m->b ? CannotDelete : 5;
+        if (f->image_owners || mapped_file(f, 0))
+            return m->b ? CannotDelete : 32;
         // A pending disposition can be cancelled on a DELETE-capable
         // handle. A separate DeleteFileW has already consumed its request.
-        f->pending = m->a ? DeleteByHandle : 0;
+        f->pending = remove ? DeleteByHandle : 0;
+        f->unlink_cursor = remove && (m->a & Posix) ? 1 + (h->cursor - positions) : 0;
         f->changed = disk_now;
         state_dirty = 1;
         return 0;
