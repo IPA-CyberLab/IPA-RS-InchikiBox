@@ -1899,3 +1899,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### ディスク情報の引数試験（2027-01-01）
 
 [msidiskargs](../tests/msidiskargs) は自作 C と DEF、MIT。Ubuntu LLVM 18.1.3 と `tools/abi-probe msidiskargs` で両 ISA 各 1 回、CRT なし。インポート 5 件を DEF と両 PE で照合した。参照先には未登録の試験用製品コードのみを渡す。新しい外部依存なし。
+
+### 固定幅の読み書き（2027-01-01）
+
+既存の Ubuntu Clang 18.1.3 で自作ソースをコンパイルする。既存の組み込みコピーを再利用し、動的依存と外部の圧縮ライブラリを追加していない。両ホスト用 ELF と各最適化設定の単体試験用 ELF を監査。計測入力は `tests/mszip.c` が自作のビット列から生成する。顧客データや第三者の MSI は計測に使用していない。

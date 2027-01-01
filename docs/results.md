@@ -6024,3 +6024,26 @@ Linux x86-64 の `tools/host x86_64 && tests/network-services && tests/native-en
 `37525483` の補助参照（Windows Server 2025 x64）と PE の SHA-256 を照合。`msisourceinit` は 36 項目が一致、`msidiskinit` は A のボリューム名の長さを省略した 21 番目だけ Windows 1605、従来の本体 87 だった。修正後、手元の Linux x86-64 で両 PE とも 36 項目と 40 項目が一致。Windows 11 日本語版は未検証。
 
 `tools/host && tests/install-usage` で空のセッションと別製品登録済みの領域を照会。追加した `msidiskargs` の 8 通りも両 PE で出力保持を確認。新しい 16 項目は Windows の測定と分ける。`tests/installer-inspect`、`tests/installer-messages`、`tests/install-product`、`tests/install-clients` と両ホスト用 ELF の静的検査に合格。
+
+### リトルエンディアンの読み書きと展開時間（2027-01-01）
+
+手元の Linux x86-64。`d262290b` と変更版、各 7 回の [CPU 時間](mszip-d262290b.tsv)。自作の MSZIP を 3200 ブロック、計 100 MiB 展開し、復号結果と辞書を検査した。試行ごとに新旧の順を交替。中央値は非圧縮 10 → 10 ms、16 バイトの繰り返しの前に 4、8、16 リテラルを挿入する場合は順に 280 → 170、400 → 260、470 → 280 ms。時計の粒度は 10 ms。実アプリの導入時間と ARM64 ホストの値は未測定。
+
+両コミットのクリーンなツリーでそれぞれ次を実行する。表の `base` は `93003265`、`opt` は `e8aa5ff0` で始まる測定用 ELF の SHA-256 に対応する。
+
+```bash
+source tools/workspace-env
+tools/toolchain
+mkdir -p build
+clang -Os -std=gnu11 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-const-variable \
+  -ffreestanding -nostdinc -nostdlib -fno-stack-protector -static -fuse-ld=lld \
+  tests/mszip.c -o build/mszip-small
+tools/preflight build/mszip-small
+sha256sum build/mszip-small
+build/mszip-small && build/mszip-small --profile
+```
+
+`tests/bytecopy.c` で幅 0～8、非整列、未マップ領域に接する先頭と末尾、前後のバイトとゼロ拡張を検査。`-O0`、`-Os`、`-O2` の x86-64 試験に合格、ARM64 は各クロスビルドと静的検査まで。ランタイムの ELF サイズは x86-64 が 1832264 → 1775720 バイト、ARM64 が 1822632 → 1737624 バイト。
+
+`tools/host && tools/unit`、`tools/cell x86_64 x86_64`、`tools/cell x86_64 aarch64`（各 88 件）、`tests/{install-usage,installer-pin,archive-input,bundle-record,installer-linkage,install-digest,install-product,install-large,install-cache,install-coupled}` と両ホスト ELF の検査に合格。
+さらに `tests/install-coupled --measure --cache-start` で自作の両 ISA の 164 MiB キャッシュ、サービス、製品、全 CRC、再起動を確認した。

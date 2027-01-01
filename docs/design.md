@@ -5099,3 +5099,9 @@ Windows 11 向けの [NotifyIpInterfaceChange](https://learn.microsoft.com/en-us
 ### 未登録製品のディスク情報のエラー順（2027-01-01）
 
 Windows Installer 5.0 の [MsiSourceListEnumMediaDisksA](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msisourcelistenummediadisksa) と [W](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msisourcelistenummediadisksw) は出力バッファがあるときに長さの指定を要求する。未登録と引数不備が重なったときの優先順は [Windows Server 2025 x64 の実測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53173584115/job/164661000988) も参照。A は製品の照会を先に、W は長さの検査を先に行う。失敗時にディスク番号、各長さ、文字列を変更しない。登録済みでは両方とも長さを要求する。未登録の両出力について長さの有無を入れ替える追加試験で優先順を個別に記録する。
+
+### 非整列のリトルエンディアン読み書き（2027-01-01）
+
+Linux x86-64 と AArch64 では `src/linux.h` でリトルエンディアンをビルド時に確認している。`-Os` で 8 バイトの組み立てが 1 バイトずつのループとして残ることを確認し、2、4、8 バイトとコンパイル時に決まる場合だけ `__builtin_memcpy_inline` で指定幅を転送する。未整列ポインターを整数ポインターに変換しない。可変幅と末尾は従来どおりバイト単位で扱う。ゲストのアドレス検査とレイアウトは変えない。
+
+Clang 18 系の [組み込み関数の仕様](https://releases.llvm.org/18.1.8/tools/clang/docs/LanguageExtensions.html)、[MS-MCI 2](https://learn.microsoft.com/en-us/openspecs/exchange_server_protocols/ms-mci/3048c471-f739-4d30-bcb3-a962cfe84a69)、[RFC 1951 第 3.2 節](https://www.rfc-editor.org/rfc/rfc1951.html#section-3.2) を参照。展開器は最後の 8 バイト未満の領域を読み越さず、ビット数の確認と辞書の更新条件を維持する。
