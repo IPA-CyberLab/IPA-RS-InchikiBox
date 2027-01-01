@@ -5141,3 +5141,9 @@ MS-RDPBCGR 63.0 [2.2.11.2.1 TS_REFRESH_RECT_PDU](https://learn.microsoft.com/en-
 ### 大きなサービスを同梱した自作 MSI の起動（2027-01-01）
 
 [tools/large-exe](../tools/large-exe) を通常の試験にも使う。初期スタックのソフト上限を子で最大 1024 KiB に絞り、既存の低い上限は上げない。アドレス空間 32 MiB と各プロセスの CPU 上限は変更しない。`tests/install-coupled --measure` の計測対象は従来通りランタイム単体の起動から終了までとし、その呼び出しだけ同じ上限をサブシェル内で設定する。親の設定が変わっていないことを呼び出しごとに確認する。
+
+### Mini FAT の読み取り転送（2027-01-01）
+
+[MS-CFB 2.4](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/c5d235f7-b73c-4ec5-bf8d-5c08306cd023) と [2.2](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/05060311-bfce-4b12-874d-71fd4ce63aea) のメジャー版 3 と 4 を参照した。ミニセクターの番号は 4 バイトずつ検査する。連続するデータをまとめて節約した転送と、すでに取得済みの番号の分だけ、同じ Mini FAT セクター内の後続番号をまとめて取得する。1 回最大 32 バイトで、最後のミニセクターの番号まで。内容の先読みには使わず、各カーソルにのみ保持する。
+
+取得済みでも 1 リンクあたり 1 回と 4 バイトを必ず課金する。論理上限の 2048 回、サイズと回数の合計 49152 を変更しない。実際の転送量と転送回数の合計は論理課金を超えない。I/O エラー時は中途の値を利用せず、循環、セクターの重複、末尾も引き続き検査する。

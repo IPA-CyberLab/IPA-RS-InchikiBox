@@ -81,6 +81,123 @@ static void mini_cases(unsigned sector) {
         }
     }
 }
+// Adjacent Mini FAT entries in non-adjacent physical sectors. The
+// payload is deliberately absent, so any unrelated read fails.
+static unsigned link_reads, link_charge, fail_link;
+static u32 link_fixture(void *arg, u32 off, u8 *out, u32 n) {
+    CfbCursor *c = arg;
+    unsigned page = off / c->sector;
+    CHECK(n && n <= 32 && !(n % 4) && !(off % 4) && (page == 1 || page == 3));
+    CHECK(n <= c->sector - off % c->sector);
+    unsigned index = ((page == 1 ? 0 : c->sector) + off % c->sector) / 4;
+    CHECK(index + n / 4 <= c->miniCount);
+    link_charge += n + 1;
+    CHECK(link_charge <= c->bytes);
+    if (++link_reads == fail_link) {
+        memset(out, 255, n);
+        return 0;
+    }
+    for (unsigned i = 0; i < n; i += 4)
+        dword(out + i, 17 + index + i / 4);
+    return c->size;
+}
+static void linked_words(unsigned sector) {
+    CfbCursor *c = &cursor;
+    unsigned boundary = sector / 4;
+    for (unsigned fault = 0; fault < 4; ++fault) {
+        memset(c, 0, sizeof *c);
+        c->fetch = link_fixture;
+        c->arg = c;
+        c->sector = sector;
+        c->size = 4 * sector;
+        c->miniCount = boundary + 5;
+        c->miniFat.used = c->miniFat.length = 2;
+        c->miniFat.ids[1] = 2;
+        link_reads = link_charge = 0;
+        fail_link = fault == 1 ? 2 : 0;
+        u8 word[4];
+        // With no saved credit there is no speculative read.
+        CHECK(cf_chain(c, &c->miniFat, 0, word, 4));
+        CHECK(decode(word, 4) == 17 && link_charge == 5 && !c->links_size);
+        for (unsigned i = 0; i < 28; ++i)
+            CHECK(cf_charge(c, 0));
+        unsigned start = boundary - 3;
+        CHECK(cf_chain(c, &c->miniFat, 4 * start, word, 4) == (fault != 1));
+        if (fault == 1) {
+            CHECK(c->io && !c->links_size && link_reads == 2);
+            continue;
+        }
+        CHECK(c->links_size == 12 && link_reads == 2 && decode(word, 4) == 17 + start);
+        if (fault >= 2) {
+            if (fault == 2)
+                c->calls = 2048;
+            else
+                c->bytes = CfCredit - 4;
+            CHECK(!cf_chain(c, &c->miniFat, 4 * (start + 1), word, 4));
+            CHECK(c->limit && link_reads == 2);
+            continue;
+        }
+        for (unsigned i = start + 1; i < c->miniCount; ++i) {
+            CHECK(cf_chain(c, &c->miniFat, 4 * i, word, 4));
+            CHECK(decode(word, 4) == 17 + i && c->saved + link_charge == c->bytes);
+        }
+        CHECK(link_reads == 3 && c->links_size == 20 && c->calls == 37 && c->bytes == 73);
+        CHECK(!cf_chain(c, &c->miniFat, 4 * c->miniCount, word, 4));
+        CHECK(link_reads == 3);
+    }
+}
+// A 4032-byte mini stream. All 63 links are consumed in order. Check
+// control bytes and data bytes separately, including a cycle in a hit.
+static unsigned run_fault, run_links, run_words, run_data, run_spans;
+static u32 run_fixture(void *arg, u32 off, u8 *out, u32 n) {
+    CfbCursor *c = arg;
+    if (off < 2 * c->sector) {
+        CHECK(off >= c->sector && n && n <= 32 && !(n % 4));
+        CHECK(off - c->sector == run_words * 4 && n / 4 <= 63 - run_words);
+        run_links++;
+        for (unsigned i = 0; i < n; i += 4) {
+            ++run_words;
+            dword(out + i, run_fault && run_words == 62 ? 1 : run_words == 63 ? CfbEnd : run_words);
+        }
+    } else {
+        CHECK(off - 2 * c->sector == run_data && n <= 4032 - run_data);
+        CHECK(n <= c->sector - off % c->sector);
+        ++run_spans;
+        for (unsigned i = 0; i < n; ++i)
+            out[i] = (u8)++run_data;
+    }
+    return c->size;
+}
+static void mini_run(unsigned sector) {
+    CfbCursor *c = &cursor;
+    for (run_fault = 0; run_fault <= 1; ++run_fault) {
+        memset(c, 0, sizeof *c);
+        c->sector = sector;
+        c->miniCount = 63;
+        c->size = 10 * sector;
+        c->fetch = run_fixture;
+        c->arg = c;
+        c->miniFat.used = c->miniFat.length = 1;
+        c->miniStream.used = c->miniStream.length = (4032 + sector - 1) / sector;
+        for (unsigned i = 0; i < c->miniStream.used; ++i)
+            c->miniStream.ids[i] = i + 1;
+        run_links = run_words = run_data = run_spans = 0;
+        u8 output[4033];
+        output[4032] = 99;
+        CHECK(cf_read_mini(c, 0, output, 4032) == !run_fault);
+        CHECK(output[4032] == 99 && !c->io && !c->limit);
+        if (run_fault) {
+            CHECK(run_words == 62 && run_links == 15 && run_data == (sector == 512 ? 3584 : 0));
+            continue;
+        }
+        CHECK(run_words == 63 && run_links == 16 && run_data == 4032);
+        CHECK(run_spans == (sector == 512 ? 8 : 1));
+        CHECK(c->calls == 126 && c->bytes == 4410);
+        CHECK(c->bytes == c->saved + run_links + 4 * run_words + run_data + run_spans);
+        for (unsigned i = 0; i < run_data; ++i)
+            CHECK(output[i] == (u8)(i + 1));
+    }
+}
 static int verify_range(u8 *file) {
     u8 root[128];
     if (!cf_open(&cursor, range_fetch, file, root))

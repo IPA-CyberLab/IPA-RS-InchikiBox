@@ -6085,3 +6085,9 @@ Linux x86-64、`tests/network-services`。4 セッションを同時に作り、
 手元の Linux x86-64。自作の `tests/install-coupled` で `5ad47157` の試験を一時的に親の既定スタック上限（8192 KiB）で実行すると、誤ったサービス名の試験が想定 12 に対して 255 で停止した。従来の 1024 KiB の条件で同一 PE の x64 と ARM64 の両方が通った。変更後は `cb189f4b` の本体で、親の 8192 KiB を保ったまま通常版、`--measure`、`--measure --cache-start` を両ゲストで確認した。サービスと製品の再照会、誤った参照でのロールバック、164 MiB のキャッシュと全 CRC の検査に合格した。
 
 別途 `5ad47157` の `tools/check` を同一の作業ツリーで区間ごとに完走。追加の RDP 試験では外側で指定した 880 秒を配布物の検査が超えたため、当該試験を最初から実行し直した。`tests/rdp-package` で全 21 プロファイル、6 個の自作 MSI、2 個の DLL、両 Linux ELF と Windows 接続設定を確認した。
+
+### Mini FAT の転送回数（2027-01-01）
+
+Linux x86-64。`tests/range.h` の `mini_run` で 4032 バイトの連続する自作ミニストリームを読み、`e9afccfd` の旧カーソルと変更版で比較した。512 バイトと 4096 バイトのどちらでも、リンクの転送は 63 回から 16 回になり、転送したリンクは両方とも 252 バイト。データの転送は各 8 回と 1 回、論理課金は 126 回、総量 4410 で同じ。変更版では転送中のエラー、末尾、離れた物理セクター、キャッシュ済みの循環と残量不足も検査した。`tools/unit` の compound に合格。
+
+`tests/{installer-records,installer-database,installer-inspect,installer-media,installer-cabinet,installer-linkage,installer-pin,install-usage,install-product}` と Linux 両 CPU 用 ELF の監査に合格。転送回数は自作試験での値。別件で、変更前の `b8026c3c` の本体を使った同時負荷下の `install-coupled --measure --cache-start` の記録採取中に終了 254 があり、全体の導入時間の改善は未確認。

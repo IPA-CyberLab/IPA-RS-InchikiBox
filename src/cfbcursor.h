@@ -25,6 +25,10 @@ typedef struct {
     // The full directory id is checked on every hit. Entry zero is the root.
     u32 keys[128];
     u8 entries[128][128];
+    // Only Mini FAT words are eligible, never stream bytes. Unspent
+    // transfer credit comes from coalesced reads and word cache hits.
+    u32 saved, links_at, links_size;
+    u8 links[32];
 } CfbCursor;
 static int cf_charge(CfbCursor *c, u32 n) {
     if (c->calls >= 2048 || c->bytes >= CfCredit || n >= CfCredit - c->bytes) {
@@ -33,18 +37,56 @@ static int cf_charge(CfbCursor *c, u32 n) {
     }
     c->calls++;
     c->bytes += n + 1;
+    if (!n) // An adjacent read shared its predecessor's transfer.
+        ++c->saved;
     return 1;
 }
-static int cf_get(CfbCursor *c, u32 off, u8 *p, u32 n) {
-    if (!n || n > 4096 || (c->size && (off > c->size || n > c->size - off)) ||
-        !cf_charge(c, n))
-        return 0;
+static int cf_transfer(CfbCursor *c, u32 off, u8 *p, u32 n) {
     u32 size = c->fetch(c->arg, off, p, n);
     if (!size || (c->size && c->size != size)) {
         c->io = 1;
         return 0;
     }
     c->size = size;
+    return 1;
+}
+static int cf_get(CfbCursor *c, u32 off, u8 *p, u32 n) {
+    if (!n || n > 4096 || (c->size && (off > c->size || n > c->size - off)) || !cf_charge(c, n))
+        return 0;
+    return cf_transfer(c, off, p, n);
+}
+// A link remains a separate logical access even when its bytes are here.
+// Physical bytes + request count never exceeds the logical charge. A miss
+// stops at the current allocation sector and at the final mini sector.
+static int cf_mini_word(CfbCursor *c, u32 off, u32 index, u8 *p, unsigned available) {
+    if (index >= c->miniCount || available < 4 || off > c->size || c->size - off < 4 ||
+        !cf_charge(c, 4))
+        return 0;
+    u32 at = off - c->links_at;
+    if (c->links_size >= 4 && at <= c->links_size - 4) {
+        memcpy(p, c->links + at, 4);
+        c->saved += 5;
+        return 1;
+    }
+    unsigned words = sizeof c->links / 4;
+    if (words > c->miniCount - index)
+        words = c->miniCount - index;
+    if (words > available / 4)
+        words = available / 4;
+    if (words > 1 + c->saved / 4)
+        words = 1 + c->saved / 4;
+    if (words == 1)
+        return cf_transfer(c, off, p, 4);
+    unsigned n = 4 * words;
+    if (n > c->size - off)
+        return 0;
+    c->links_size = 0;
+    c->saved -= n - 4;
+    if (!cf_transfer(c, off, c->links, n))
+        return 0;
+    c->links_at = off;
+    c->links_size = n;
+    memcpy(p, c->links, 4);
     return 1;
 }
 static int cf_take(u8 *bits, unsigned n) {
@@ -143,7 +185,10 @@ static int cf_chain(CfbCursor *c, CfbChain *chain, unsigned pos, u8 *p, unsigned
         if (chain->length != CfbFree && ((chain->used == chain->length) != (chain->next == CfbEnd)))
             return 0;
     }
-    return cf_get(c, (chain->ids[id] + 1) * c->sector + off, p, size);
+    unsigned physical = (chain->ids[id] + 1) * c->sector + off;
+    if (chain == &c->miniFat && size == 4 && !(pos & 3))
+        return cf_mini_word(c, physical, pos / 4, p, c->sector - off);
+    return cf_get(c, physical, p, size);
 }
 static int cf_open(CfbCursor *c, CfbFetch fetch, void *arg, u8 *root) {
     memset(c, 0, sizeof(*c));
