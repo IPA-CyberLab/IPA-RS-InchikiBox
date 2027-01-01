@@ -270,7 +270,7 @@ static void advance_requests(void);
 static void watch_move(const MemoryFile *source, const Name *dest, const MemoryFile *replaced) {
     if (!watched || same_name(&source->name, dest))
         return;
-    if (replaced) {
+    if (replaced && replaced != source) {
         watch_name(replaced, ActionRemoved);
         advance_requests();
     }

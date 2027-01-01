@@ -5049,3 +5049,9 @@ D9 E8〜EE の定数では、正確な 1 と 0 を除き、下側の仮数と RC
 ### 拡張精度の平方根（2027-01-01）
 
 [Intel SDM Vol.2A 253666-093 FSQRT 3-384](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf#page=502) と [Arm Neon Intrinsics Reference ad4d77f](https://arm-software.github.io/acle/neon_intrinsics/advsimd.html) を参照。x87 の D9 FA に既存の整数平方根を共用した。被開数の最上位を指数の偶奇に合わせて 126 または 127 ビット目に置く。64 ビットの整数根 r に対し、(r+0.5)² は r²+r+0.25。したがって余りが r を超えるかと 0 かを残せば、仮数の下に 2 ビット付けるだけで 24、53、64 ビットへの丸めを 1 回で行える。負のゼロは保存する。負の数、非対応の符号化、NaN、非正規数の扱いは状態語も含めて検査する。マスクされない浮動小数点例外は未対応。
+
+### 同じ名前への移動と表記変更の通知（2027-01-01）
+
+[MoveFileExW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw)、[ReadDirectoryChangesW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readdirectorychangesw)、[FILE_NOTIFY_INFORMATION](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-file_notify_information)（各 ms.date 2018-12-05）と自作試験の観測に基づく。パス指定の移動では移動元へのアクセスと共有の検査後に移動先の実体を確認する。同一ファイルで表記も変わらなければ、置換フラグや読取専用属性を理由に拒否しない。時間や保存状態に触れず、通知も発行しない。コピーや別ファイルへの置換は従来の検査を通す。
+
+大文字・小文字だけを変更する場合は元と同じファイルを削除したと通知しない。フォルダーとファイルに共通の通知処理で区別し、変更前後の組を送る。ドライブ間移動、ハードリンクとジャンクションの同一性は対象外。

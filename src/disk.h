@@ -335,8 +335,11 @@ static u32 disk_path_operation(Message *m) {
         return 0;
     }
     MemoryFile *target = find_disk(&to);
-    if (!copy && target == f && !same_name(&f->name, &to)) {
-        move_entry(f, &to, target);
+    if (!copy && target == f) {
+        // Access and delete sharing still apply. With the same spelling
+        // there is no data to replace, name to change or event to publish.
+        if (!same_name(&f->name, &to))
+            move_entry(f, &to, target);
         return 0;
     }
     if (target) {

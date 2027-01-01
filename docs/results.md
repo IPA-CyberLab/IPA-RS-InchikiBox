@@ -5958,3 +5958,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 - Linux x86-64、5ad47157 のホストで x64 自作 PE が D9 FA（PC 0x140001034）で停止。ARM64 版は通過。実装後は `tools/host x86_64 && tests/reals` で両 PE が同じ 24 個の binary64 入力について出力 64 ビットすべて一致。x64 では 53 ビット精度と最近偶数丸めを指定した。最小の非正規数、通常数との境界、完全平方数の前後、符号付きゼロ、最大有限値と正の無限大を含む。
 - `tools/unit` 対象の floatops で 4 丸め方向 × 3 精度 ×（正負 22 組の境界値 + 4,096 件の疑似乱数）= 49,680 件の 80 ビット結果、C1 と例外を x87 実命令と照合した。空スタック、負数、各精度の √2 も命令として実行した。cpu 単体試験も通過。手元での物理 ARM64 と対象 Windows は未検証。
+
+### 自分自身への移動とファイル名の大文字化（2027-01-01）
+
+- [5ad47157 の補助 Windows x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53155566957/job/164604261638) と同じ SHA-256 の moveidentity を比較。64 項目中 6 件で、共有で許可された同じ表記への移動に Windows は成功を返した。movereaders 90 項目、fpround 48 項目は一致。前段の [e038fe5d の補助 Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53152336229/job/164594113868) でも movereaders、renamepolicy、closeflags、copyceiling、copystride の 406 項目が現行の期待値に一致した。
+- Linux x86-64 で `tools/host x86_64 && tests/file-hints`。修正後の両 PE で moveidentity の 64 項目が一致した。watch 単体試験は、変更前には同名移動、最初の修正後には表記変更の通知で失敗。修正後は変更時刻と保存状態が同名移動で変わらず、削除非共有、実体の維持、通知順を含めて通過。objects と dirunit も通過。
+- 新しい movewatch では両 ISA とも 04440b96 で削除だけを受信。修正後はファイルとフォルダー各 2 条件で旧名 q、新名 Q の組を受信した。これは互換環境の観測であり、補助 Windows で後続比較する。手元での物理 ARM64 と対象の日本語版 Windows は未検証。

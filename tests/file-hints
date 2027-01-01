@@ -2,7 +2,7 @@
 set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki
-for suite in filehints filehandoff createedge autoremove ntretire disposefile closeflags renameopen renamepolicy movereaders moveidentity; do
+for suite in filehints filehandoff createedge autoremove ntretire disposefile closeflags renameopen renamepolicy movereaders moveidentity movewatch; do
     (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 work=$(mktemp -d)
@@ -14,7 +14,7 @@ for cpu in x86_64 aarch64; do
     [[ ! -s $work/err ]]
     printf %s "$(cat tests/filehandoff/runtime.txt)" | cmp - "$work/out"
     echo "CreateFile2 and same-volume move guest=$cpu passed"
-    for suite in autoremove ntretire disposefile closeflags renameopen renamepolicy movereaders moveidentity; do
+    for suite in autoremove ntretire disposefile closeflags renameopen renamepolicy movereaders moveidentity movewatch; do
         timeout 10 build/inchiki "tests/$suite/$cpu.exe" </dev/null >"$work/out" 2>"$work/err"
         [[ ! -s $work/err ]]
         printf %s "$(cat "tests/$suite/runtime.txt")" | cmp - "$work/out"

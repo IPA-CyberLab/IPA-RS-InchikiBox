@@ -1859,3 +1859,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### 平方根の試験バイナリ（2027-01-01）
 
 [fpsqrt](../tests/fpsqrt) は MIT の自作 C・アセンブリ・DEF と既存の出力ヘッダー。Ubuntu LLVM 18.1.3 で各 ISA 1 回、CRT 不使用。KERNEL32 の 3 インポートを照合。比較用 x87 コードは単体試験専用。外部依存なし。
+
+### 表記変更の通知を読む（2027-01-01）
+
+[movewatch](../tests/movewatch) は MIT の自作 C、DEF と既存の試験用ヘッダー。Ubuntu LLVM 18.1.3 で各 ISA 1 回、CRT なし。KERNEL32 の 15 インポートを照合した。moveidentity の PE は維持。新規の依存なし。

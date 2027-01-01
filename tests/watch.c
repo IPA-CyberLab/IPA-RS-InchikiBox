@@ -278,6 +278,53 @@ static void test_move_readers(void) {
     close_number(0, dir);
     CHECK(path(1, DeleteDisk, b.ch).value);
 }
+// A relative path with the same spelling refers to the same stream.
+// A spelling-only change is one rename, not a removal plus a rename.
+static void test_move_spelling(void) {
+    Name lower = {u"app\\a"}, upper = {u"app\\A"};
+    add(lower.ch);
+    MemoryFile *source = find_disk(&lower);
+    u64 id = source->identity;
+    u32 dir = path(0, OpenDisk, u"app").value;
+    Message r = request(dir, WatchFile, 128);
+    CHECK(run(0, r).error == 997);
+    Message move = {.op = MoveDisk};
+    put(&move, lower.ch);
+    move.a = move.n;
+    put(&move, lower.ch);
+    source->changed = 83;
+    state_dirty = 0;
+    CHECK(run(1, move).value);
+    move.b = 1;
+    CHECK(run(1, move).value);
+    advance_requests();
+    CHECK(!pipe_notice(0) && !pipe_notice(1) && !state_dirty);
+    CHECK(find_disk(&lower) == source && source->identity == id && source->changed == 83);
+    Message copy = move;
+    copy.op = CopyDisk;
+    copy.b = 0;
+    CHECK(run(1, copy).error == 32);
+    Message reader = {.op = OpenDisk, .a = 1, .b = 3, .c = 3};
+    put(&reader, lower.ch);
+    Message h = run(0, reader);
+    CHECK(h.value != ~0ul && !h.error);
+    CHECK(run(1, move).error == 32);
+    move.n = move.a;
+    put(&move, upper.ch);
+    CHECK(run(1, move).error == 32);
+    advance_requests();
+    CHECK(!pipe_notice(0) && !pipe_notice(1) && same_name(&source->name, &lower));
+    close_number(0, h.value);
+    CHECK(run(1, move).value);
+    advance_requests();
+    Message pair = collect(0);
+    CHECK(pair.value && !pair.b && pair.n == 30 && decode(pair.data, 4) == 16);
+    CHECK(decode(pair.data + 4, 4) == ActionBefore && decode(pair.data + 12, 2) == u'a');
+    CHECK(decode(pair.data + 20, 4) == ActionAfter && decode(pair.data + 28, 2) == u'A');
+    CHECK(state_dirty && source->identity == id && same_name(&source->name, &upper));
+    close_number(0, dir);
+    CHECK(path(1, DeleteDisk, upper.ch).value);
+}
 static void test_replace(void) {
     add(u"app\\甲");
     add(u"app\\乙");
@@ -710,6 +757,7 @@ void boot(void) {
     test_overflow();
     test_signal();
     test_move_readers();
+    test_move_spelling();
     test_replace();
     test_detached();
     test_extended();
