@@ -1723,3 +1723,7 @@ imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録し
 ### 編集欄と変換確定（2027-01-01）
 
 [editfont](../tests/editfont)、[editfit](../tests/editfit)、[editpaint](../tests/editpaint)、[editcompose](../tests/editcompose) は自作 MIT。Ubuntu LLVM 18.1.3 で両 ISA 各 1 回、CRT なしで生成。自作 DEF と実インポートを 17、11、11、27 件照合した。画素の検査は既存の IB16 を使用し、外部のフォント・IME 辞書・新規依存なし。
+
+### インストール済み機能の利用履歴（2027-01-01）
+
+[msiuse](../tests/msiuse)、[msiusage](../tests/msiusage)、[msiuseinit](../tests/msiuseinit) は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 ISA 1 回生成。実インポートは自作 DEF と 7、7、5 件一致。msiuseinit だけが補助比較対象で、自作の未登録 ID を照会する。公開 SDK 宣言は引数・定数の確認に限り、ヘッダーや実装は取り込んでいない。既存の自作 msiclients 媒体を再使用し、新規依存なし。

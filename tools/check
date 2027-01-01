@@ -268,6 +268,7 @@ timeout 360 tests/install-coupled --measure --cache-start
 timeout 100 tests/install-cost-phase
 timeout 100 tests/install-quiet
 timeout 100 tests/install-clients
+timeout 120 tests/install-usage
 timeout 140 tests/install-publication
 timeout 100 tests/install-fresh
 timeout 90 tests/msi-permission-rows

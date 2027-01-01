@@ -64,6 +64,8 @@ static int inspect_allowed(const Message *m) {
     case DigestDisk:
     case QueryProduct:
         return 1;
+    case ProductFeatureUse:
+        return !m->a;
     case ScManager:
         return !(m->a & ~1u) && !m->n;
     case ScOpen:

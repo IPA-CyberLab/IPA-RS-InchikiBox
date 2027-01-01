@@ -1195,6 +1195,7 @@ static _Noreturn void cache_fixture(const char *option, const char *path) {
     CHECK(transfer(Read, 0, source, 1) == 0);
     quit(0);
 }
+#include "productusage.h"
 void boot(u64 *args) {
     if (args[0] == 3)
         cache_fixture((const char *)args[2], (const char *)args[3]);
@@ -1212,6 +1213,7 @@ void boot(u64 *args) {
     CHECK(!delivery_buffer(&delivery_test));
     delivery_test = (Message){.op = WriteLarge, .n = 1};
     CHECK(!delivery_buffer(&delivery_test));
+    check_product_usage();
     panel_record();
     wide_directory();
     protect_deployment();

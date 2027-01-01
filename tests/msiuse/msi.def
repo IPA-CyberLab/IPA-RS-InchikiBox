@@ -1,0 +1,7 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiEnumProductsW
+MsiUseFeatureW
+MsiUseFeatureA
+MsiUseFeatureExA
+MsiUseFeatureExW

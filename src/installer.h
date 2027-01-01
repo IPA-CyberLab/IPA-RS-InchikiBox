@@ -65,6 +65,13 @@ static u64 installer_api(unsigned id, const u64 *a) {
     switch (id) {
     case ApiMsiGetLastErrorRecord:
         return msi_last_record();
+    case ApiMsiGetFeatureUsageA:
+    case ApiMsiGetFeatureUsageW:
+    case ApiMsiUseFeatureA:
+    case ApiMsiUseFeatureW:
+    case ApiMsiUseFeatureExA:
+    case ApiMsiUseFeatureExW:
+        return msi_feature_usage(id, a);
     case ApiMsiConfigureProductW:
     case ApiMsiConfigureProductA:
     case ApiMsiConfigureProductExW:

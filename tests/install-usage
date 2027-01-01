@@ -1,0 +1,82 @@
+#!/bin/bash
+# A single registered fixture per volume. Install with the existing service
+# installer and remove the media before starting either client.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C TZ=JST-9
+tools/preflight build/inchiki
+for suite in guest/system tests/{msisetup,msiuse,msiusage,msiuseinit,msiclients}; do
+    (cd "$suite" && sha256sum --strict -c --quiet SHA256SUMS)
+done
+if [[ ! -e build/msiclients/PACKAGES.sha256 ]]; then tools/author-msi --client-links; fi
+cmp build/msiclients/PACKAGES.sha256 tests/msiclients/PACKAGES.sha256
+(cd build/msiclients && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+expect() {
+    local wanted=$1 text=$2 rc=0
+    shift 2
+    timeout 25 build/inchiki "$@" </dev/null >"$work/out" 2>"$work/log" || rc=$?
+    if [[ $rc != "$wanted" ]] || ! cmp -s "$work/out" <(printf %s "$text"); then
+        echo "feature use $cpu expected $wanted [$text] got $rc" >&2
+        cat "$work/log" "$work/out" >&2
+        exit 1
+    fi
+}
+for cpu in x86_64 aarch64; do
+    other=x86_64
+    guid='{C4992D1C-86E1-47F1-B4A1-234B18705C7D}'
+    if [[ $cpu == x86_64 ]]; then
+        other=aarch64
+        guid='{3E3C80C2-BE3C-4B27-9551-99D349090501}'
+    fi
+    expect 0 "$(cat tests/msiuseinit/runtime.txt)" "tests/msiuseinit/$cpu.exe"
+    opts=(--package-mib 4 --state-scope "customer-a/usage")
+    disk=$work/$cpu.vol
+    state=("${opts[@]}" --state "$disk")
+    readback=("${opts[@]}" --inspect-state "$disk")
+    expect 0 '' "${opts[@]}" --create-state "$disk"
+    expect 0 'empty' "${readback[@]}" "tests/msiusage/$other.exe"
+    install -m 400 "build/msiclients/$cpu/Files.msi" "$work/Files.msi"
+    expect 0 'MsiInstallProduct=0' "${state[@]}" --assign-msi "$guid" \
+        --msi-media "$work/Files.msi" --install-service "tests/msisetup/$cpu.exe" \
+        "guest/system/$cpu.exe"
+    unlink "$work/Files.msi"
+    initial=$(sha256sum "$disk")
+    expect 0 'unused' "${readback[@]}" "tests/msiusage/$cpu.exe"
+    expect 12 '' "${readback[@]}" "tests/msiuse/$other.exe"
+    [[ "$initial" == "$(sha256sum "$disk")" ]]
+    # Install a second copy under another scope using the same product ID.
+    # Neither reads nor updates on the first volume may affect its counters.
+    neighbor=$work/$cpu.other
+    second=(--package-mib 4 --state-scope "customer-b/usage")
+    expect 0 '' "${second[@]}" --create-state "$neighbor"
+    install -m 400 "build/msiclients/$cpu/Files.msi" "$work/Other.msi"
+    expect 0 'MsiInstallProduct=0' "${second[@]}" --state "$neighbor" --assign-msi "$guid" \
+        --msi-media "$work/Other.msi" --install-service "tests/msisetup/$cpu.exe" \
+        "guest/system/$cpu.exe"
+    unlink "$work/Other.msi"
+    neighbor_hash=$(sha256sum "$neighbor")
+    for n in 4 12; do
+        day=$(date +%F)
+        if [[ $n == 4 ]]; then
+            expect 0 '' "${state[@]}" "tests/msiuse/$other.exe"
+        else
+            expect 0 '' "${state[@]}" --session "tests/msiuse/$cpu.exe" "tests/msiuse/$other.exe"
+        fi
+        after=$(sha256sum "$disk")
+        [[ "$initial" != "$after" ]]
+        for reader in "$cpu" "$other"; do
+            # The writer and the reader can straddle a local midnight.
+            timeout 20 build/inchiki "${readback[@]}" "tests/msiusage/$reader.exe" </dev/null >"$work/read"
+            if ! cmp -s "$work/read" <(printf '%s today' "$n"); then
+                [[ $(date +%F) != "$day" ]]
+                cmp "$work/read" <(printf '%s earlier' "$n")
+            fi
+        done
+        [[ "$after" == "$(sha256sum "$disk")" ]]
+    done
+    expect 0 unused "${second[@]}" --inspect-state "$neighbor" "tests/msiusage/$other.exe"
+    [[ "$neighbor_hash" == "$(sha256sum "$neighbor")" ]]
+    echo "MSI $cpu feature count 4 + 8, A/W, local date, read-only inspection, restart and second scope passed"
+done

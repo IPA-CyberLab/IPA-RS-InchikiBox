@@ -1,0 +1,4 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiGetFeatureUsageA
+MsiGetFeatureUsageW

@@ -16,6 +16,7 @@ static int product_guid(const Name *value) {
 }
 #include "productregistry.h"
 #include "productlinks.h"
+#include "productusage.h"
 static void product_encode(u8 *dst, const ProductRecord *record) {
     for (unsigned i = 0; i < ProductFields; i++)
         for (unsigned j = 0; j < NameUnits; j++)
@@ -97,6 +98,7 @@ static int panel_decode(ProductRecord *r, const u8 *in, const MemoryFile *cache,
 static unsigned save_product_record(u8 *p, unsigned pos) {
     if (!saved_product.fields[ProductId].ch[0])
         return pos;
+    int usage = product_has_usage(&saved_product);
     unsigned extra = product_link_size(&saved_product.links);
     unsigned panel = saved_product.panel ? ArpRecordBytes : 0;
     unsigned owned = application_files.count ? OwnershipBytes : 0;
@@ -112,6 +114,10 @@ static unsigned save_product_record(u8 *p, unsigned pos) {
     }
     if (owned)
         p[pos + 7] += 2;
+    if (usage) {
+        p[pos + 7] += 4;
+        save_product_usage(p + pos + 8, &saved_product);
+    }
     pos += 8 + ProductBytes + panel;
     if (owned) {
         save_application_files(p + pos);
@@ -126,12 +132,24 @@ static unsigned load_product_record(const u8 *p, unsigned pos, unsigned used) {
     if (used - pos < 8 || decode(p + pos, 7) != decode(product_marker, 7))
         return pos;
     unsigned revision = p[pos + 7];
-    if (revision < 1 || revision > 4)
+    if (revision < 1 || revision > 8)
         fail("invalid product revision", revision);
+    int usage = revision > 4;
+    if (usage)
+        revision -= 4;
     if (!archive_capacity || !state_scope[0] || used - pos < 8 + ProductBytes + IdentityHeader ||
-        !product_valid_cache(find_disk(&product_cache)) ||
-        !product_decode(&saved_product, p + pos + 8, ProductBytes))
+        !product_valid_cache(find_disk(&product_cache)))
         fail("invalid product registration", pos);
+    u8 fields[ProductBytes], history[ProductUsageBytes];
+    memcpy(fields, p + pos + 8, ProductBytes);
+    if (usage) {
+        for (unsigned j = 0; j < 2; j++) {
+            memcpy(history + j * UsagePart, fields + usage_offset(j), UsagePart);
+            memset(fields + usage_offset(j), 0, UsagePart);
+        }
+    }
+    if (!product_decode(&saved_product, fields, ProductBytes))
+        fail("invalid product fields", pos);
     pos += 8 + ProductBytes;
     if (revision == 2 || revision == 4) {
         const MemoryFile *cache = find_disk(&product_cache);
@@ -155,6 +173,8 @@ static unsigned load_product_record(const u8 *p, unsigned pos, unsigned used) {
             fail("invalid product component links", pos);
         pos += n;
     }
+    if (usage && !load_product_usage(&saved_product, history, sizeof history))
+        fail("invalid product feature use", pos);
     return pos;
 }
 // This is a second condition on a separately approved EXE or DLL. Product records

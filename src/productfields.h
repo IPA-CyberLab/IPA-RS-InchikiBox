@@ -14,7 +14,7 @@ enum {
     ProductBytes = ProductFields * 2 * NameUnits,
     ProductCacheLimit = 256 * 1024 * 1024
 };
-enum { LinkLimit = 2048 };
+enum { LinkLimit = 2048, LinkFeatures = 16 };
 typedef struct {
     unsigned n;
     u8 bytes[LinkLimit];
@@ -26,6 +26,8 @@ typedef struct {
     Name icon;
     unsigned panel, kilobytes;
     u64 installed;
+    u32 uses[LinkFeatures];
+    u16 used_on[LinkFeatures];
 } ProductRecord;
 static ProductRecord saved_product;
 enum {

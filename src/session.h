@@ -324,7 +324,8 @@ enum {
     ReadUdpState,
     UpdateCaret,
     ReadImageFrame,
-    LastRequest = ReadImageFrame,
+    ProductFeatureUse,
+    LastRequest = ProductFeatureUse,
     Chunk = 256
 };
 enum {

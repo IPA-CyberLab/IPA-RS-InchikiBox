@@ -8,8 +8,7 @@ enum {
     LinkAbsent,
     LinkRegistry,
     LinkHeader = 10,
-    LinkStates = 64,
-    LinkFeatures = 16
+    LinkStates = 64
 };
 _Static_assert(ProductBytes + LinkStates + LinkLimit + LinkHeader <= FileBytes, "product reply");
 static const u8 links_marker[8] = {'I', 'B', 'L', 'I', 'N', 'K', 0, 1};

@@ -5763,3 +5763,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - `tools/host x86_64 && tests/edit-font && tests/control-font`。Linux x86-64 で、[editfont](../tests/editfont) の 33 項目中 12 項目が 9eb3b4b8 では不一致。変更後に単一行・複数行の双方で GDI の幅、高さ、選択保持と元の書体への復帰が両 ISA で一致した。Windows の参照結果は別に収集する。
 - [editfit](../tests/editfit) が SendMessageA 経由の横移動で終了 15 を再現。EM_LINESCROLL を転送し、両方向の移動、行の折り返し、タブ、右揃え、余白、取り消しと伏せ字を確認した。[editpaint](../tests/editpaint) では同じ画面に両 ISA を起動、左右を交換し、各 30,720 画素が一致。[editcompose](../tests/editcompose) は x64 の伏せ字と ARM64 の複数行で「にほん」の変換中・確定後の字幅、下線とキャレットを検査した。
 - 既存の標準コントロールなど 209 本ずつ、ime-query、font-check、dc-state、bitmaps、caret-screen、multiline-edit、単体 7 本に合格。単体試験では従来どおり未収録文字の代替表示の診断あり。ARM64 ホスト用はクロスビルドと ELF 検査。日本語版 Windows 11 と物理 2 機は未検証。
+
+### 機能の使用回数と最終利用日（2027-01-01）
+
+- [9eb3b4b8 の Windows Server 2025 x64 での補助比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53115342729/job/164478230484) は [rowfont の 48 項目](../tests/rowfont/runtime.txt) が一致。[71fce302 の補助比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53114095237/job/164474309466) は EDIT を含む新しい [ctrlfont](../tests/ctrlfont/runtime.txt) の 56 項目と一致。日本語版 Windows 11 は未検証。
+- 手元の Linux x86-64 で `tools/host x86_64 && tests/install-usage`。自作 msiclients を x64、ARM64 の順にそれぞれ別領域へ導入して媒体を取り外す。両 ISA の [更新用 PE](../tests/msiuse) と [読取用 PE](../tests/msiusage) で、未使用、別 ISA の 4 回、両 ISA 同時の 8 回追加後の 12 回を各再起動後に確認。読み取り専用、同一製品の別スコープのハッシュは不変。旧 c99f77e8 で作った保存領域 2 件も同じ推移。これらは自作プログラムによる利用履歴の検査に限る。
+- [単体試験](../tests/productusage.h) で閏日と日本時間 0 時、2107 年末、回数の上限、無効な記録を検証。install-clients、install-product、install-assignment、install-application、install-choice-dll と `tools/unit` の measure を作成後の install-cache（媒体を外して再読込 8 回）に合格。ARM64 ホスト用はクロスビルドと ELF 検査。実機 2 台と Windows の登録済み製品の利用履歴との一致は未検証。

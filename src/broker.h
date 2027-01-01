@@ -214,6 +214,8 @@ static int packet(int op, int fd, Message *m, int reply) {
                      : !m->n;
     if (m->op == ScLookup)
         return m->n < NameUnits * 2 && !(m->n & 1) && exact(op, fd, m->data, m->n);
+    if (m->op == ProductFeatureUse)
+        return reply ? !m->n : m->n > 38 && m->n <= 76 && exact(op, fd, m->data, m->n);
     if (m->op == RemoveApplication)
         return reply ? !m->n : m->n == 2 * 38 && exact(op, fd, m->data, m->n);
     if (m->op == SessionAtom || m->op == ClipFormatName)
@@ -960,6 +962,12 @@ static void handle_request(unsigned i) {
     }
     if (m->op == RemoveApplication) {
         m->value = remove_application(i, m);
+        m->n = 0;
+        respond(c);
+        return;
+    }
+    if (m->op == ProductFeatureUse) {
+        m->value = product_usage_request(m, m->a ? utc_filetime() : 0);
         m->n = 0;
         respond(c);
         return;
