@@ -164,6 +164,11 @@ static u64 installer_api(unsigned id, const u64 *a) {
     case ApiMsiQueryFeatureStateExA:
     case ApiMsiQueryFeatureStateExW:
         return msi_query_registration(id, a);
+    case ApiMsiSourceListEnumSourcesA:
+    case ApiMsiSourceListEnumSourcesW:
+    case ApiMsiSourceListGetInfoA:
+    case ApiMsiSourceListGetInfoW:
+        return msi_source_query(id, a);
     case ApiMsiGetProductInfoExA:
     case ApiMsiGetProductInfoExW:
         return msi_info_extended(id, a);

@@ -5980,3 +5980,7 @@ Linux x86-64 の `tools/host x86_64 && tests/installer-messages` で msiuinames 
 - [929b8db8 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53168766741/job/164645794913) で同じ msiuinames の名前と番号を照合。MsiSetExternalUIA は 136、MsiSetExternalUIRecord は 281。movewatch の 24 項目、moveidentity の 64 項目も訂正後の期待値と一致した。
 - Linux x86-64 の `tools/host x86_64 && tests/installer-messages` で両 ISA の [msiuirec](../tests/msiuirec/SHA256SUMS) が 37 項目を通過。受信順、返値、フィルター、元データの維持、「あ」の CP932 表現、72 回の繰り返しを含む。compound 単体試験でストリームの独立性、反復、容量不足時の解放も確認。`tests/install-quiet`、`tests/install-scheduled`、`tests/system-services` と通常・分割の MSI 計測記録の検査も通過した。新しい受信動作の Windows 比較と物理 ARM64 は未検証。
 - 別の確認として f20d41a2 の同じ Linux で `build/inchiki --args Tailscale --system-services tests/scquery/$g.exe guest/system/$h.exe </dev/null` を実行。g と h をそれぞれ x86_64、aarch64 にした全 4 組で `Tailscale open-error 1060`、終了 1。確認範囲は当該セッションのサービス未登録。製品の再導入は行っていない。
+
+### 登録した導入元と未登録製品の区別（2027-01-01）
+
+Linux x86-64 で `tools/host x86_64 && tests/install-usage && tests/installer-messages` を実行。変更前の 7ea8bf9f は両 ISA の [msisourceinit](../tests/msisourceinit/SHA256SUMS) で MsiSourceListEnumSourcesA のインポートを診断して終了 255。変更後は未登録の 36 項目が空のセッションでも他の製品が登録された領域でも一致した。自作 MSI の元媒体を削除後、[msisource](../tests/msisource/SHA256SUMS) の x64・ARM64 から両媒体のパッケージ名、直前の導入元、長さ、短いバッファ、列挙の末尾、誤った登録範囲を検査。照会前後の保存ファイルの SHA-256 は同一。Windows には未登録の自作 GUID に対する試験だけを追加した。対象日本語版と物理 ARM64 は未検証。

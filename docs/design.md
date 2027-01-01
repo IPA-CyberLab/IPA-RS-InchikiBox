@@ -5069,3 +5069,7 @@ D9 E8〜EE の定数では、正確な 1 と 0 を除き、下側の仮数と RC
 Windows Installer 5.0 の [MsiSetExternalUIRecord](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msisetexternaluirecord)、[レコード受信関数](https://learn.microsoft.com/en-us/windows/win32/api/msi/nc-msi-installui_handler_record)、[MsiSetExternalUIA](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msisetexternaluia)、[MsiProcessMessage](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiprocessmessage) を参照。レコードと文字列のフィルターを分け、前者が 0 を返したときだけ後者に進む。日本語 ANSI には既存の CP932 変換を使う。現在はエラー、警告、ユーザー、情報の 4 種に限定する。
 
 受信側が項目を変更しても、元のレコードやその後の文字列を壊さないよう、一時ハンドルにコピーする。ローカルのバイト列は別に確保し、読み取り専用の媒体はカーソルを分ける。受信中の再入と一時ハンドルの解放を制限し、受信後は元のハンドルとセッションを再確認する。カスタムアクションからのレコード受信登録は未対応。外部 UI の有効時に実行を制限していた構成操作には同じ制限を適用する。
+
+### 導入元の照会（2027-01-01）
+
+Windows Installer 5.0 の [MsiSourceListGetInfoW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msisourcelistgetinfow) と [MsiSourceListEnumSourcesW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msisourcelistenumsourcesw) を A/W の共通処理にした。セッションのブローカーから現在の製品登録を取得し、製品コード、マシン単位の登録と SID を照合する。登録できる導入元は読み取り専用媒体のルート `D:\Package.msi` だけなので、登録の照合後に限りその名前・位置と種類 m を返す。元の媒体にアクセスしない。ネットワークと URL の登録件数は 0。将来別の供給元を認める場合は種類とパスを登録時に永続化する必要がある。パッチ、利用者別の SID 照会、登録の書換えは未対応。

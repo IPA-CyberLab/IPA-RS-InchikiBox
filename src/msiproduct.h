@@ -32,6 +32,7 @@ static int msi_read_product_guid(u64 src, int wide, Name *out) {
     return msi_read_product_code(src, wide, out) && product_guid(out);
 }
 #include "msiregistration.h"
+#include "msisource.h"
 static u32 msi_component_path(const ProductLink *entry, int wide, u64 dest, u64 length) {
     u16 text[2 * NameUnits + 5];
     _Static_assert(sizeof text >= PathUnits * 2, "component path capacity");
@@ -104,9 +105,9 @@ static u32 msi_product_info(const ProductRecord *record, int wide, const u64 *a)
     else if (msi_same(key, MSI_LITERAL("AssignmentType")))
         value = MSI_LITERAL("1"); // ProductRecord currently describes a machine registration.
     else if (msi_same(key, MSI_LITERAL("PackageName")))
-        value = MSI_LITERAL("Package.msi");
+        value = msi_media_package;
     else if (msi_same(key, MSI_LITERAL("InstallSource")))
-        value = MSI_LITERAL("D:\\");
+        value = msi_media_root;
     else if (msi_same(key, MSI_LITERAL("ProductName")) ||
              msi_same(key, MSI_LITERAL("InstalledProductName")))
         value = msi_registered_field(record, ProductTitle);
