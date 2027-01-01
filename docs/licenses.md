@@ -1771,3 +1771,7 @@ copyjournal と copyreview は自作の C、宣言、DEF とそれぞれの試�
 ### CopyFile2（2027-01-01）
 
 [copyevents](../tests/copyevents) は自作の MIT 試験。公開仕様から 64 ビット Windows 用の引数と通知を独自に宣言。Ubuntu LLVM 18.1.3 で CRT なし、x64 と ARM64 を各 1 回生成。KERNEL32 10 件の実インポートを両方で自作 DEF と照合。Windows 参照試験での書き込みは試験専用の一時ディレクトリだけ。新規依存や SDK の配布なし。
+
+### ファイル作成と移動（2027-01-01）
+
+[filehandoff](../tests/filehandoff) と [createedge](../tests/createedge) は自作 MIT。既存 Ubuntu LLVM 18.1.3 で各設定を ISA ごとに 1 回ビルド。KERNEL32 の実インポート 17 件と 8 件を両 ISA で自作 DEF と照合。CRT、追加依存、第三者バイナリなし。Windows 側で動かすのは専用の一時ディレクトリ内で通常の作成と移動を行う filehandoff のみ。

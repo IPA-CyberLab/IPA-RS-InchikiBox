@@ -5833,3 +5833,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - Linux x86-64 の ef054e95 で [copyevents](../tests/copyevents) は AMD64 版・ARM64 版とも未対応インポート CopyFile2 で終了 255。変更後 `tools/host x86_64 && tests/copy-progress && tests/copy-volumes`。同一 PE で通知の引数、チャンクとストリームの開始・完了、実データ、取消、途中保存、通知停止、取消変数、既存拒否、コピー元なし、引数サイズ、拡張指定なしの 10 条件×10 項目が両 ISA で一致した。実 Windows の結果と物理 ARM64 は未検証。
 - contents でコピー先のアクセス制御リストを維持する指定と、不正な指定の拒否、空ファイルを検査。objects、watch、volumeimage、systems、boundary と file-identity、file-generations、file-ranges、file-positions、watch-pairs、reals も通過。ARM64 Linux 用はクロスビルドと ELF 監査を確認。
 - [715434d3 の補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53137333218/job/164547053696) で [fontabcinit](../tests/fontabcinit) は既定の書体でも整数 ABC 幅の A/W 両方に成功。互換側のエラー 50 と差がある。選択書体の相違があるため幅そのものの一致と、API が成功するかは分けて扱う。
+
+### 拡張指定での作成とファイルの引き渡し（2027-01-01）
+
+- Linux x86-64 の 9b611866 で [filehandoff](../tests/filehandoff)、[createedge](../tests/createedge) の両 ISA はいずれも未対応インポート CreateFile2 で終了 255。変更後 `tools/host x86_64 && tests/file-hints`。前者は削除共有なしで 32、許可時は移動後も同じ ID・内容、既存の移動先の置換、継承、読み取り専用と隠し・システム属性、子ファイルを持つフォルダーの移動など 32 項目が両 PE で一致。後者は未対応の指定による作成・移動の副作用がないことを確認。物理 ARM64、対象 Windows との比較は未検証。
+- contents、watch、volumeimage、objects、handletable、systems、boundary と copy-progress、copy-volumes、file-identity、file-generations、file-ranges、file-positions、watch-pairs、reals が通過。ARM64 Linux 用のクロスビルドと ELF 監査を実施。
+- `tests/service-query && tests/system-services` で自作の MSI クライアントとサービスの 4 組が配置、別 ISA での再読込、ロールバック、スコープの試験を通過。新規セッションで Tailscale は x64、ARM64 からの照会がともに `open-error 1060`。製品の再導入は行っていない。

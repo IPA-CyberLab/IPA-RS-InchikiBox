@@ -659,8 +659,8 @@ static u32 open_disk(Handle *o, Name *name, Message *msg, FileCursor *cursor, un
     u32 rights = (msg->a & 3) | ((msg->a & 0x10000) ? 4 : 0), share = msg->b, mode = msg->c & 7;
     unsigned required = msg->c & RequireDirectory;
     if ((msg->c & ~(7 | AcceptDirectory | RequireDirectory | NativeOpen | OverlappedOpen |
-                    CreateReadOnly | CreateWithData)) ||
-        ((msg->c & CreateReadOnly) && (msg->c & (NativeOpen | RequireDirectory))) ||
+                    CreationAttributes | CreateWithData)) ||
+        ((msg->c & CreationAttributes) && (msg->c & (NativeOpen | RequireDirectory))) ||
         (required && !(msg->c & AcceptDirectory)))
         return 87;
     if ((msg->a & ~0x17019fu) || (msg->a & 6) == 4 || share > 7 || mode < 1 || mode > 5)
@@ -727,8 +727,9 @@ static u32 open_disk(Handle *o, Name *name, Message *msg, FileCursor *cursor, un
         f->directory = !!required;
         // Creation attributes do not revoke the requested access of the
         // creating handle. Subsequent opens see the read-only bit.
-        if (msg->c & CreateReadOnly)
-            f->attributes = 0x21;
+        if (msg->c & CreationAttributes)
+            f->attributes = 32 | !!(msg->c & CreateReadOnly) | (msg->c & CreateHidden ? 2 : 0) |
+                            (msg->c & CreateSystem ? 4 : 0);
         f->name = *name;
         f->identity = ++last_file_index;
         f->created = f->written = f->accessed = f->changed = disk_now;

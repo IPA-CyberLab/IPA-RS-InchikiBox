@@ -2,10 +2,18 @@
 set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki
-(cd tests/filehints && sha256sum --strict --quiet -c SHA256SUMS)
+for suite in filehints filehandoff createedge; do
+    (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+done
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 for cpu in x86_64 aarch64; do
+    timeout 10 build/inchiki "tests/createedge/$cpu.exe" </dev/null >"$work/out" 2>"$work/err"
+    [[ ! -s $work/out && ! -s $work/err ]]
+    timeout 10 build/inchiki "tests/filehandoff/$cpu.exe" </dev/null >"$work/out" 2>"$work/err"
+    [[ ! -s $work/err ]]
+    printf %s "$(cat tests/filehandoff/runtime.txt)" | cmp - "$work/out"
+    echo "CreateFile2 and same-volume move guest=$cpu passed"
     pe=tests/filehints/$cpu.exe
     timeout 10 build/inchiki "$pe" </dev/null >"$work/out" 2>"$work/err"
     [[ ! -s $work/err ]]

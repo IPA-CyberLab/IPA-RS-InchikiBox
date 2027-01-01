@@ -7,7 +7,10 @@ enum {
     NativeOpen = 32,
     OverlappedOpen = 64,
     CreateReadOnly = 128,
-    CreateWithData = 256
+    CreateWithData = 256,
+    CreateHidden = 512,
+    CreateSystem = 1024,
+    CreationAttributes = CreateReadOnly | CreateHidden | CreateSystem
 };
 // Synchronous, non-inheritable CREATE_ALWAYS with zero sharing, the
 // ordinary GENERIC_WRITE and FILE_READ_ATTRIBUTES mask, and initial data.

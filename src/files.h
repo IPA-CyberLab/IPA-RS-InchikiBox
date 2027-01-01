@@ -9,7 +9,8 @@ static u64 create_file(int wide, u64 path, u32 access, u32 share, u64 security, 
     // these hints to pipes, virtual devices or UNC shares.
     enum { OpenReparse = 0x00200000, AccessHints = 0x18000000,
            SecurityPresent = 0x00100000, SecurityIdentify = 0x00010000 };
-    unsigned local = flags & (AccessHints | OpenReparse | SecurityPresent | SecurityIdentify | 1);
+    unsigned local =
+        flags & (AccessHints | OpenReparse | SecurityPresent | SecurityIdentify | 0x27);
     if (template)
         fail("unsupported CreateFile template", mode);
     if ((flags & ~local) & ~0x42000080u)
@@ -27,6 +28,10 @@ static u64 create_file(int wide, u64 path, u32 access, u32 share, u64 security, 
         .op = OpenDisk, .a = disk_access(access) | ReadMetadata | 0x100000, .b = share, .c = mode};
     if (flags & 1)
         msg.c |= CreateReadOnly;
+    if (flags & 2)
+        msg.c |= CreateHidden;
+    if (flags & 4)
+        msg.c |= CreateSystem;
     if (flags & 0x02000000u)
         msg.c |= AcceptDirectory;
     if (flags & 0x40000000u)
@@ -49,6 +54,24 @@ static u64 create_file(int wide, u64 path, u32 access, u32 share, u64 security, 
             return error(50), ~0ul;
     }
     return rpc(&msg);
+}
+// CREATEFILE2_EXTENDED_PARAMETERS has distinct attribute, I/O and SQOS
+// fields. Validate them independently before adapting to the common open.
+static u64 create_file2(const u64 *a) {
+    u64 security = 0;
+    u32 options = 0;
+    if (a[4]) {
+        if (load(a[4], 4) != 32)
+            return error(87), ~0ul;
+        const u8 *p = access_at(a[4], 32, R);
+        u32 attributes = decode(p + 4, 4), flags = decode(p + 8, 4), qos = decode(p + 12, 4);
+        if ((attributes & ~0xa7u) || (flags & ~0x5a200000u) || (qos & ~0x00110000u) ||
+            decode(p + 24, 8))
+            return error(50), ~0ul;
+        options = attributes | flags | qos;
+        security = decode(p + 16, 8);
+    }
+    return create_file(1, a[0], a[1], a[2], security, a[3], options, 0);
 }
 static int disk_transfer(Message *m, u64 buffer, int reading, int native) {
     int large = m->n > FileBytes;
@@ -141,6 +164,9 @@ static u64 disk_api(unsigned id, const u64 *a) {
     case ApiMoveFileA:
         id = ApiMoveFileW;
         break;
+    case ApiMoveFileWithProgressA:
+        id = ApiMoveFileWithProgressW;
+        break;
     case ApiMoveFileExA:
         id = ApiMoveFileExW;
         break;
@@ -153,7 +179,7 @@ static u64 disk_api(unsigned id, const u64 *a) {
     }
     Message m = {0};
     if (id == ApiGetFileAttributesW || id == ApiDeleteFileW || id == ApiMoveFileW ||
-        id == ApiMoveFileExW || id == ApiCopyFileW) {
+        id == ApiMoveFileExW || id == ApiMoveFileWithProgressW || id == ApiCopyFileW) {
         m.op = id == ApiGetFileAttributesW ? AttributesDisk
                : id == ApiDeleteFileW      ? DeleteDisk
                : id == ApiCopyFileW        ? CopyDisk
@@ -161,13 +187,19 @@ static u64 disk_api(unsigned id, const u64 *a) {
         if (!file_argument(&m, a[0], wide))
             return m.op == AttributesDisk ? 0xffffffffu : 0;
         if (m.op == CopyDisk || m.op == MoveDisk) {
-            if (id == ApiMoveFileExW && ((u32)a[2] & ~1u))
-                fail("unsupported MoveFileExW flags", a[2]);
+            // A move within our single private volume is a rename. No
+            // bytes are copied and the broker saves before responding.
+            if (m.op == MoveDisk) {
+                u32 flags = id == ApiMoveFileW ? 0 : id == ApiMoveFileExW ? a[2] : a[4];
+                if (flags & ~(1u | 2u | 8u))
+                    return error(50);
+                m.b = flags & 1;
+            } else
+                m.b = !!(u32)a[2];
             Message second = {.op = m.op};
             if (!file_argument(&second, a[1], wide))
                 return 0;
             m.a = m.n;
-            m.b = id == ApiMoveFileW ? 0 : !!(u32)a[2];
             memcpy(m.data + m.n, second.data, second.n);
             m.n += second.n;
         }

@@ -1950,4 +1950,7 @@ SERVICE(GetCharABCWidthsFloatW, Gdi32, 4, GraphicsCall)
 SERVICE(CopyFileExA, Kernel32, 6, DiskCall)
 SERVICE(CopyFileExW, Kernel32, 6, DiskCall)
 SERVICE(CopyFile2, Kernel32, 3, DiskCall)
+SERVICE(CreateFile2, Kernel32, 5, StreamCall)
+SERVICE(MoveFileWithProgressA, Kernel32, 5, DiskCall)
+SERVICE(MoveFileWithProgressW, Kernel32, 5, DiskCall)
 #undef SERVICE

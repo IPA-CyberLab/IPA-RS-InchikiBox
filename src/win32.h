@@ -599,7 +599,9 @@ static void gateway(void) {
             reg[0] = overlap_result(id, a);
         break;
     case StreamCall:
-        if (id == ApiCreateFileW || id == ApiCreateFileA)
+        if (id == ApiCreateFile2)
+            reg[0] = create_file2(a);
+        else if (id == ApiCreateFileW || id == ApiCreateFileA)
             reg[0] = create_file(id == ApiCreateFileW, a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
         else {
             u64 result = invoke(id, a[0], a[1], a[2], a[3], a[4]);
