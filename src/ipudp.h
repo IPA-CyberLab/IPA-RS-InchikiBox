@@ -13,7 +13,9 @@ static unsigned udp_snapshot(Message *m, unsigned af, u32 *keys, int order) {
         // Wildcard sorts before loopback. The IPv6 loopback scope is 0.
         // The secondary key is a host-order port, before the wire swap.
         if (keys) {
-            u32 k = ((u32)row[3] << 16) | decode(row, 2);
+            // Only the low bit is ownership, after the two sort fields.
+            u32 k = ((u32)(row[3] & UdpLoopback) << 17) | ((u32)decode(row, 2) << 1) |
+                    !!(row[3] & UdpOwned);
             unsigned pos = n;
             while (order && pos && keys[pos - 1] > k) {
                 keys[pos] = keys[pos - 1];
@@ -49,11 +51,20 @@ static u32 udp_statistics(unsigned id, const u64 *a) {
 static u32 udp_table(unsigned id, const u64 *a) {
     if (!a[1])
         return IpInvalid;
-    int v6 = id == ApiGetUdp6Table;
-    Message m = {0};
+    int v6 = id == ApiGetUdp6Table, owned = 0;
+    if (id == ApiGetExtendedUdpTable) {
+        u32 family = a[3], kind = a[4];
+        if ((u32)a[5] || kind > 2)
+            return IpInvalid;
+        if (!ip_family(family) || kind == 2)
+            return 50; // No module metadata for the virtual endpoints.
+        v6 = family == NetInet6;
+        owned = kind == 1;
+    }
+    Message m = {.a = owned};
     u32 keys[NetSlots];
     unsigned count = udp_snapshot(&m, v6 ? NetInet6 : NetInet, keys, (u32)a[2] != 0);
-    unsigned width = v6 ? 24 : 8;
+    unsigned basic = v6 ? 24 : 8, width = basic + 4 * owned;
     u8 *out;
     unsigned status = ip_reserve(a[0], a[1], 4 + count * width, IpTooSmall, &out);
     if (status)
@@ -61,13 +72,17 @@ static u32 udp_table(unsigned id, const u64 *a) {
     encode(out, 4, count);
     for (unsigned i = 0; i < count; ++i) {
         u8 *row = out + 4 + width * i;
-        if (keys[i] >> 16) {
+        if (keys[i] >> 17) {
             if (v6)
                 row[15] = 1;
             else
                 encode(row, 4, ip_local_v4());
         }
-        encode(row + width - 4, 4, __builtin_bswap16((u16)keys[i]));
+        encode(row + basic - 4, 4, __builtin_bswap16((u16)(keys[i] >> 1)));
+        // Only the worker's immutable virtual PID is available. The
+        // owner of a peer's binding is left unavailable (zero).
+        if (owned && (keys[i] & 1))
+            encode(row + basic, 4, process_id);
     }
     return 0;
 }

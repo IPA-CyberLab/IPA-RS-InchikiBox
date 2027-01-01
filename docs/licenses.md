@@ -1907,3 +1907,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### IP Helper 呼出元と通知順（2027-01-01）
 
 [iporder](../tests/iporder) を自作し、同期通知に合わせて自作の [ipjoin](../tests/ipjoin) と [ipqueued](../tests/ipqueued) の試験コードを更新した。MIT、Ubuntu LLVM 18.1.3、`tools/abi-probe iporder ipjoin ipqueued` で各プログラムの両 ISA を各 1 回生成。CRT なし。各 DEF と両 PE のインポート 8、12、12 件を照合。`ipnotify` と MSI の試験 PE は既存のハッシュを維持。新規依存なし。
+
+### UDP 一覧の試験（2027-01-01）
+
+[udplist](../tests/udplist) と [udpsize](../tests/udpsize) は独自の C と DEF、MIT。Ubuntu LLVM 18.1.3 と `tools/abi-probe udplist udpsize`、両 ISA 各 1 回、CRT なし。DEF と PE のインポートはそれぞれ 15 件、4 件で一致。Windows 比較用は出力先を NULL にした `udpsize` だけで、一覧のデータを取得しない。外部依存と素材の追加なし。

@@ -4,7 +4,7 @@
 set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki
-for suite in guest/network tests/{scquery,scscalar,dns,iphelper,iproutes,ipaddresses,ifmeter,ifshape,ipfamily,ipnotify,iporder,ipjoin,ipqueued,ipdefaults,ipinit,udpstate,udpfields,udpaf,ifname,ifbounds,wsname,wslookup,http,scgroup}; do
+for suite in guest/network tests/{scquery,scscalar,dns,iphelper,iproutes,ipaddresses,ifmeter,ifshape,ipfamily,ipnotify,iporder,ipjoin,ipqueued,ipdefaults,ipinit,udpstate,udplist,udpsize,udpfields,udpaf,ifname,ifbounds,wsname,wslookup,http,scgroup}; do
     (cd "$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 work=$(mktemp -d)
@@ -29,11 +29,11 @@ pair() {
     cmp "$work/running" "$work/$label.log"
     run "${names[*]} msiserver Tailscale" "$ctl" "$job" "$label" 2
     cmp "$work/all" "$work/$label.log"
-    for suite in scscalar dns iphelper iproutes ipaddresses ifmeter ipfamily ifbounds udpstate wsname wslookup http; do
+    for suite in scscalar dns iphelper iproutes ipaddresses ifmeter ipfamily ifbounds udpstate udplist wsname wslookup http; do
         run private "tests/$suite/$app.exe" "$job" "$label" 0
         [[ ! -s $work/$label.log ]]
     done
-    for suite in ifshape ipnotify iporder ipjoin ipqueued ipdefaults ipinit ifname udpfields udpaf; do
+    for suite in ifshape ipnotify iporder ipjoin ipqueued ipdefaults ipinit ifname udpfields udpaf udpsize; do
         run private "tests/$suite/$app.exe" "$job" "$label" 0
         printf '%s' "$(cat "tests/$suite/runtime.txt")" | cmp - "$work/$label.log"
     done
@@ -41,11 +41,11 @@ pair() {
 }
 pids=()
 for c in x86_64 aarch64; do
-    for suite in ifmeter ipfamily ifbounds udpstate; do
+    for suite in ifmeter ipfamily ifbounds udpstate udplist; do
         timeout 12 build/inchiki "tests/$suite/$c.exe" >"$work/$c.private"
         [[ ! -s $work/$c.private ]]
     done
-    for suite in ifshape ipnotify iporder ipjoin ipqueued ipdefaults ipinit ifname udpfields udpaf; do
+    for suite in ifshape ipnotify iporder ipjoin ipqueued ipdefaults ipinit ifname udpfields udpaf udpsize; do
         timeout 12 build/inchiki "tests/$suite/$c.exe" >"$work/$c.shape"
         printf '%s' "$(cat "tests/$suite/runtime.txt")" | cmp - "$work/$c.shape"
     done
@@ -55,6 +55,26 @@ for c in x86_64 aarch64; do
     done
 done
 result=0
+for pid in "${pids[@]}"; do wait "$pid" || result=1; done
+[[ $result == 0 ]]
+# Reuse the same endpoints and named events in four separate sessions.
+# Each guest sees both virtual rows, but only its own PID.
+pids=()
+for low in x86_64 aarch64; do
+    for high in x86_64 aarch64; do
+        (
+            for first in L H; do
+                second=H
+                if [[ $first == H ]]; then second=L; fi
+                timeout 12 build/inchiki --args "$first" --process-args 2 "$second" --session \
+                    "tests/udplist/$low.exe" "tests/udplist/$high.exe" </dev/null >"$work/rows-$low-$high"
+                [[ ! -s $work/rows-$low-$high ]]
+            done
+            echo "UDP tables $low $high, both owner orders passed"
+        ) &
+        pids+=("$!")
+    done
+done
 for pid in "${pids[@]}"; do wait "$pid" || result=1; done
 [[ $result == 0 ]]
 # A different dispatcher cannot release the client and produce any output.

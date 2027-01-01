@@ -6055,3 +6055,9 @@ Windows Server 2025 x64 の 3 記録（`0459d4cb`、`eee5717e`、`d262290b`）�
 `tools/host && tools/unit && tests/network-services` で両単体とクライアント・サービスの 4 組。`ipjoin` で登録元と別スレッドの解除完了を検証。`ipqueued` はプールの 2 スレッドを使用中に、登録元で外側 80 件、内側 160 件を処理した。`tests/native-entrypoints --pool`、`tests/{winsock,lock-pool,thread-copies,thread-stacks,service-query,runtime-values}` と両 ELF の監査に合格。
 
 `d262290b` の Windows Server 2025 x64 の `msidiskargs` は手元の旧判定と 5、7、11 番目に差があった。修正後 `tests/install-usage` で両 PE の 16 項目が一致。既存の `msidiskinit` 40 項目と `msisourceinit` 36 項目も一致。Windows 11 日本語版は未検証。
+
+### GetExtendedUdpTable（2027-01-01）
+
+手元の Linux x86-64、`tools/host && tools/unit && tests/network-services`。自作 `udplist` の単体とネットワークサービス併用 4 組で IPv4 / IPv6 の基本行と PID つき行、ソート、件数の変化、短いバッファ、末尾、未バインドと TCP の除外、クローズ後の空表を検査した。同時 4 セッションが同じイベント名とポートを使用し、各 2 プロセスで低いポートと高いポートの担当を交替。8 組とも一致。自分のゲスト PID だけを返し、仲介の `netloop` 単体試験でも別のチャネルの識別子を要求側から指定できないことを確認した。
+
+`tests/{winsock,system-services,service-query,isolation,state-scope,tenants}` と両ホスト用 ELF の監査に合格。`udpsize` の 20 通りは結果コードとサイズ変更の有無だけを記録し、Windows 参照結果と分ける。ARM64 ホストの新しい一覧 API は未検証。

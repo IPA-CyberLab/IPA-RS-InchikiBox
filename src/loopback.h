@@ -4,6 +4,8 @@ enum {
     NetTotalBytes = 32,
     NetSlots = 32,
     UdpCounterBytes = 24,
+    UdpLoopback = 1,
+    UdpOwned = 2,
     UdpTableOffset = 2 * UdpCounterBytes,
     UdpStateBytes = UdpTableOffset + 4 * NetSlots,
     NetPackets = 8,
@@ -169,9 +171,9 @@ static void net_totals(Message *m) {
     m->n = NetTotalBytes;
     m->value = 0;
 }
-// Return one coherent snapshot from this broker. Do not expose endpoint
-// ids, owning processes, payloads or unbound slots to the caller.
-static void net_udp_state(Message *m) {
+// The caller can recognize its own bindings. No endpoint identifier,
+// peer PID, unbound slot or payload crosses the broker boundary.
+static void net_udp_state(Message *m, unsigned reader) {
     memset(m->data, 0, UdpStateBytes);
     for (unsigned i = 0; i < 2; ++i) {
         u8 *p = m->data + i * UdpCounterBytes;
@@ -187,7 +189,9 @@ static void net_udp_state(Message *m) {
             continue;
         encode(row, 2, e->port);
         row[2] = net_family(e->id);
-        row[3] = !!(e->remote || e->local);
+        row[3] = e->remote || e->local ? UdpLoopback : 0;
+        if (m->a == 1 && reader == e->owner)
+            row[3] |= UdpOwned;
         row += 4;
     }
     m->n = UdpStateBytes;

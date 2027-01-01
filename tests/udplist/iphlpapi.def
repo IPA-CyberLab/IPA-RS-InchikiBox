@@ -1,0 +1,3 @@
+LIBRARY IPHLPAPI.dll
+EXPORTS
+GetExtendedUdpTable

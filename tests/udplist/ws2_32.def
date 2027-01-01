@@ -1,0 +1,9 @@
+LIBRARY WS2_32.dll
+EXPORTS
+WSAStartup
+WSACleanup
+socket
+bind
+closesocket
+htonl
+htons

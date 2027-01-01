@@ -250,6 +250,7 @@ static u64 iphelper_api(unsigned id, const u64 *a) {
         return udp_statistics(id, a);
     case ApiGetUdpTable:
     case ApiGetUdp6Table:
+    case ApiGetExtendedUdpTable:
         return udp_table(id, a);
     case Apiif_indextoname:
         if ((u32)a[0] != IpIndex || !a[1])

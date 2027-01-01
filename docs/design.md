@@ -5115,3 +5115,9 @@ Clang 18 系の [組み込み関数の仕様](https://releases.llvm.org/18.1.8/t
 ### ディスク情報で先に確認する長さの訂正（2027-01-01）
 
 前回は A と W で省略する長さが異なる 2 例を版の違いと解釈した。[追加した 8 通り](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53177145917/job/164672274421) で A と W の差がないことを確認した。表示文のバッファだけ指定して長さを省略すると両方とも先に 87。ボリューム名の長さだけを省略したときは未登録の 1605 が先だった。登録済みでは引き続き両バッファの長さを検査する。
+
+### 仮想 UDP 待受の一覧（2027-01-01）
+
+Windows 11 向け [GetExtendedUdpTable](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getextendedudptable)、[IPv4 の所有者つき行](https://learn.microsoft.com/en-us/windows/win32/api/udpmib/ns-udpmib-mib_udprow_owner_pid)、[IPv6 の所有者つき行](https://learn.microsoft.com/en-us/windows/win32/api/udpmib/ns-udpmib-mib_udp6row_owner_pid) を参照。従来の UDP 統計と同じセッション内の表から BASIC と OWNER_PID を生成する。アドレス、スコープ、ポートの数値順を維持し、ポートをネットワークバイト順に変換する。短い出力では必要量だけを書き直し、次の呼び出しで表が増えていれば再び不足を返す。
+
+ブローカーは要求元のチャネルから所有を判断し、行に自分のものかどうかの 1 ビットだけを加える。ワーカーは自プロセスの行でのみ自分の固定ゲスト PID を記入する。同じセッションでも他のプロセスの所有者は情報なしの 0 とする。所有者を取得できる Windows とは差がある。モジュール情報の表はエラー 50。ホストの PID、ソケットや外部ネットワークの照会経路を追加していない。
