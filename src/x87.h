@@ -25,7 +25,8 @@ static void fx_image(u64 addr, int restore, int wide) {
                 *byte = vectors[i][j];
         }
 }
-static void x87_control(const X64Fetch *view, unsigned op, unsigned byte, unsigned rex) {
+#include "x87stack.h"
+static void x87_step(const X64Fetch *view, u64 start, unsigned op, unsigned byte, unsigned rex) {
     if (op == 0xdb && byte == 0xe2) { // FNCLEX
         fpu.status &= 0x7f00;
         return;
@@ -42,8 +43,14 @@ static void x87_control(const X64Fetch *view, unsigned op, unsigned byte, unsign
     }
     unsigned ext = (byte >> 3) & 7;
     int load_control = op == 0xd9 && ext == 5;
-    if (byte >= 0xc0 || (!load_control && !((op == 0xd9 || op == 0xdd) && ext == 7)))
-        fail("unsupported x64 x87 instruction", (op << 8) | byte);
+    if (byte >= 0xc0) {
+        x87_register(start, op, byte);
+        return;
+    }
+    if (!load_control && !((op == 0xd9 || op == 0xdd) && ext == 7)) {
+        x87_memory(view, start, op, byte, rex);
+        return;
+    }
     Operand other = {0};
     modrm(view, byte, rex, &other);
     if (pending_trap)

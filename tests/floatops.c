@@ -159,6 +159,7 @@ static void test_fx(void) {
     handler_count = 0;
     set_mxcsr(0x1f80);
 }
+#include "extended.h"
 static void test_arm(void) {
     arm = 1;
     reg[0] = 0xabcd0000fffffff9ul;
@@ -223,6 +224,7 @@ void boot(long *args) {
     if (args[0] == 1)
         test_x64();
     test_fx();
+    test_extended();
     test_arm();
     quit(0);
 }

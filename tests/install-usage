@@ -5,7 +5,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C TZ=JST-9
 tools/preflight build/inchiki
-for suite in guest/system tests/{msisetup,msiuse,msiusage,msiuseinit,msimanagedinit,msimanaged,msiclients}; do
+for suite in guest/system tests/{msisetup,msiuse,msiusage,msiuseinit,msimanagedinit,msielevated,msimanaged,msiclients}; do
     (cd "$suite" && sha256sum --strict -c --quiet SHA256SUMS)
 done
 if [[ ! -e build/msiclients/PACKAGES.sha256 ]]; then tools/author-msi --client-links; fi
@@ -32,6 +32,7 @@ for cpu in x86_64 aarch64; do
     fi
     expect 0 "$(cat tests/msiuseinit/runtime.txt)" "tests/msiuseinit/$cpu.exe"
     expect 0 "$(cat tests/msimanagedinit/runtime.txt)" "tests/msimanagedinit/$cpu.exe"
+    expect 0 "$(cat tests/msielevated/runtime.txt)" "tests/msielevated/$cpu.exe"
     opts=(--package-mib 4 --state-scope "customer-a/usage")
     disk=$work/$cpu.vol
     state=("${opts[@]}" --state "$disk")

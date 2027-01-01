@@ -682,7 +682,7 @@ static void step_x64(void) {
         return;
     if (op >= 0xd8 && op <= 0xdf) {
         unsigned byte = FETCH(1);
-        x87_control(view, op, byte, rex);
+        x87_step(view, start_pc, op, byte, rex);
         return;
     }
     if (op == 0x10b) { // UD2 has no ModR/M or immediate operand.

@@ -4897,3 +4897,9 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 - 日本語版 Windows 11 26H2 向けに、[Intel SDM Vol. 2A 253666-093](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf) の FXSAVE / FXRSTOR、表 3-48、3-49、FLDCW、FNSTCW、FNINIT、FNCLEX、FNSTSW と、MSVC 17.0 の [x64 呼出規約](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention?view=msvc-170) と [ARM64 呼出規約](https://learn.microsoft.com/en-us/cpp/build/arm64-windows-abi-conventions?view=msvc-170)、Win32 の [x64 CONTEXT](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-context) を確認。ホストの浮動小数点状態を読み書きせず、明示的なゲスト幅で変換する。
 - [fxarea.h](../src/fxarea.h) で x87 の物理タグと TOP から始まる 80 ビットの保存順を対応付け、[x87.h](../src/x87.h) で XMM0〜15 と MXCSR を含めて転送する。REX.W で命令・データのオフセット幅が変わる。Windows の初期制御語は 0x027f、FNINIT は 0x037f。どちらも例外はマスクする。未対応の制御やトラップを拒否し、MXCSR_MASK の値で検査が緩くなることはない。
 - 16 バイト境界と全 512 バイトの権限を先に確認し、末尾の予約域とアプリ用領域は書き換えない。2 ページの実際の配置が離れている場合は [sparse.h](../src/sparse.h) で命令の完了まで書戻しを保留する。通常の命令の上限は 32 バイトのまま。x87 算術、非マスク例外、XSAVE、AVX は未対応。CPUID の広告は広げていない。
+
+### x87 の値の入出力と丸め（2027-01-01）
+
+- 前節の [Intel SDM Vol. 2A 253666-093](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf) の FLD、FILD、FST、FSTP、FIST、FISTP、FISTTP、FXCH、FCHS、FABS、FFREE を参照。ゲスト x87 の 80 ビットは符号・指数 16 ビットと明示的な整数部を含む仮数 64 ビットで保持する。メモリ上の 10 バイトと退避時の 16 バイト間隔を区別し、80 ビット同士の移動では非数のペイロードも保存する。
+- [extended.h](../src/extended.h) は 16/32/64 ビット符号付き整数と単精度・倍精度の変換で、x87 の四つの丸め方向を使う。FISTTP はゼロ方向固定。MXCSR の非正規化数の扱いは x87 に適用しない。[x87stack.h](../src/x87stack.h) はスタック 8 段の物理タグと TOP、マスクされた例外の無効演算、範囲外、精度、C1 を更新する。メモリは命令ポインターの記録・スタック操作より前に検査する。バイナリ演算と三角関数、非マスク例外はこの段階では未対応。
+- [製品の管理区分](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiisproductelevatedw) の出力値に関する追加測定は未登録の自作 ID に限定する。出力先が変更されたという観測だけから具体的な値は仮定しない。

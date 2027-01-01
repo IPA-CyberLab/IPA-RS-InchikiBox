@@ -1747,3 +1747,7 @@ imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録し
 ### ゲストの浮動小数点状態（2027-01-01）
 
 [fpimage](../tests/fpimage) は自作 MIT。既存の Ubuntu LLVM 18.1.3 と自作 DEF、CRT なし。実インポートは両 PE とも KERNEL32 の 7 件で、宣言と照合済み。ゲスト用インラインアセンブリも自作で、公開仕様の表、SDK、外部の CPU エンジンは同梱しない。Linux 配布ランタイムへの外部リンク、第三者の生成コード、依存の追加なし。
+
+### 実数の変換と未登録製品の出力値（2027-01-01）
+
+[fpstack](../tests/fpstack) と [msielevated](../tests/msielevated) は自作 MIT、既存の Ubuntu LLVM 18.1.3 を使用。CRT なしの PE を各 ISA に一度ずつ作成し、実インポート 3 件と 5 件を両 ISA で DEF と照合した。x64 の比較用 x87 命令列も自作で、[単体試験](../tests/extended.h) だけに組み込む。新しい依存、第三者ソースの取込み、製品バイナリの配布はない。

@@ -5799,3 +5799,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 - [fpimage](../tests/fpimage) を a5be319e の Linux x86-64 で実行すると、AMD64 は FXSAVE64（RVA 0x112c）で 255、ARM64 は全 12 項目で 1、終了値 0。変更後 `tools/host x86_64 && tests/reals` で両 PE が 12 項目で 1、終了値 0。親と子で異なる丸めモードを設定し、状態フラグ、ベクトル前後半のパターン、待機後と復帰後の制御を検査した。比較用 Windows での初回照合は未検証。
 - [floatops](../tests/floatops.c) で REX.W の有無、TOP の巡回、例外フラグ消去、AX 以外の保持、未対応の制御値、非整列と後半ページの権限違反を確認。arena で実際の配置順が逆の 2 ページをまたぐ保存・取消・再読込、localwait で入れ子の APC を試験。cpu、ieee、numberbox、boundary、parallel も通過。物理 ARM64 では未検証。
+
+### x87 の整数・浮動小数点変換（2027-01-01）
+
+- Linux x86-64、63a8be8f で [fpstack](../tests/fpstack) の AMD64 版は FLD（RVA 0x1044）で終了 255。ARM64 版は FCVT 系で 42 項目一致。変更後は同一 PE で両 ISA とも 42 項目が一致、終了 0。再現は `tools/host x86_64 && tests/reals`。Windows 比較と物理 ARM64 は未検証。
+- [floatops](../tests/floatops.c) の [変換試験](../tests/extended.h) は 4 丸めモード×（境界値 12 件＋生成値 4096 件）。Linux x86-64 の CPU で倍精度から単精度、倍精度から符号付き 64 ビット整数、同整数から倍精度への 49,296 回の変換結果と例外フラグ、C1 が一致。両ホスト共通の検査は 80 ビット経由の往復、マスク時のスタック過不足、FXCH、FFREE と不正な格納先での TOP 保持を含む。
+- [2679bb79 の補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53133120195/job/164533885994) は [msimanagedinit](../tests/msimanagedinit) の 2・4 番で出力先に差があった。未登録製品を照会した 1605 は一致。値を直接確認するため、[msielevated](../tests/msielevated) に 3 種類の初期値、A/W と前後の番兵を追加した。`tests/install-usage` で比較できる。
