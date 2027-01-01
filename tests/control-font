@@ -1,0 +1,54 @@
+#!/bin/bash
+# Match drawing through standard controls with independently decoded IB16 cells.
+set -euo pipefail
+export LC_ALL=C
+tools/preflight build/inchiki
+tmp=$(mktemp -d build/control-font.XXXXXXXX)
+trap 'rm -rf -- "$tmp"' EXIT
+for suite in fonts tests/ctrl{font,type,paint}; do
+    (cd "$suite" && sha256sum --strict -c --quiet SHA256SUMS)
+done
+od -An -v -tu1 fonts/IB16.ibf | awk -f tests/fontpaint/expected.awk >"$tmp/map"
+[[ $(stat -c%s "$tmp/map") == 27648 ]]
+printf 'P6\n320 96\n255\n' >"$tmp/header"
+run=(timeout 14 build/inchiki --font fonts/IB16.ibf)
+for left in x86_64 aarch64; do
+    right=aarch64
+    if [[ $left == aarch64 ]]; then right=x86_64; fi
+    "${run[@]}" "tests/ctrlfont/$left.exe" </dev/null |
+        cmp - <(printf %s "$(cat tests/ctrlfont/runtime.txt)")
+    "${run[@]}" "tests/ctrltype/$left.exe" </dev/null >"$tmp/events"
+    [[ ! -s $tmp/events ]]
+    "${run[@]}" --desktop "tests/ctrlpaint/$left.exe" "tests/ctrlpaint/$right.exe" \
+        </dev/null >"$tmp/screen"
+    [[ $(stat -c%s "$tmp/screen") == $((2*92174)) ]]
+    cmp -n 14 "$tmp/header" "$tmp/screen"
+    cmp -n 14 -i 0:92174 "$tmp/header" "$tmp/screen"
+    tail -c 92160 "$tmp/screen" | od -An -w3 -v -tu1 | awk -v left="$left" '
+        NR==FNR {map=$0; next}
+        {
+            x=(FNR-1)%320
+            y=int((FNR-1)/320)
+            arm=(x>=160)!=(left=="aarch64")
+            x%=160
+            button=y>=48
+            y%=48
+            big=button==arm
+            h=big?24:16
+            w=big?60:40
+            u=x-(160-w)/2
+            v=y-(48-h)/2
+            cell=(v+(big?22:2))*192+u+(big?3:1)+1
+            ink=u>=0 && v>=0 && u<w && v<h && substr(map,cell,1)=="2"
+            edge=button && (!x || !y || x==159 || y==47)
+            r=ink?31:edge?82:button?255:244
+            g=ink?41:edge?95:button?255:247
+            b=ink?54:edge?112:button?255:249
+            if (NF!=3 || $1!=r || $2!=g || $3!=b) {
+                print "control font mismatch",arm,button,x,y,$0,r,g,b
+                exit 1
+            }
+        }
+        END { if(FNR!=30720)exit 1 }' "$tmp/map" -
+    echo "$left + $right font selection, nested paint, lifetime and 30720 control pixels passed"
+done

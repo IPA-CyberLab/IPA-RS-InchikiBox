@@ -11,6 +11,8 @@ enum {
     WmQuit = 18,
     WmErase = 20,
     WmShow = 24,
+    WmSetFont = 0x30,
+    WmGetFont = 0x31,
     WmSystemCommand = 0x112,
     WmEnterSizeMove = 0x231,
     WmExitSizeMove = 0x232,

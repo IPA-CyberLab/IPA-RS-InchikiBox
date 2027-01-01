@@ -93,8 +93,15 @@ static u32 ime_font(ImeState *ic, unsigned id, u64 address) {
     int wide = id == ApiImmGetCompositionFontW || id == ApiImmSetCompositionFontW;
     if (!address)
         return error(87);
-    if (id == ApiImmGetCompositionFontW || id == ApiImmGetCompositionFontA)
-        return ic->font.scale.height && describe_font(&ic->font, 92, address, wide);
+    if (id == ApiImmGetCompositionFontW || id == ApiImmGetCompositionFontA) {
+        if (ic->font.scale.height)
+            return describe_font(&ic->font, 92, address, wide);
+        // Querying a fresh context describes the default face. It must
+        // not explicitly select that face or trigger a notification.
+        LogicalFont initial = bitmap_stock;
+        encode(initial.prefix + 4, 4, font_advance(initial.scale, 8));
+        return describe_font(&initial, 92, address, wide);
+    }
     if (!parse_font(&ic->font, &address, 1, wide))
         return 0;
     // A notification can query or replace this very font. Do not keep

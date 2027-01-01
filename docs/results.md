@@ -5744,3 +5744,10 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - [textgap](../tests/textgap) は CP932 と UTF-16 の「A日本B」を 2 軸の指定で配置し、個別に描いた 96 × 72 画素と比較。入力が描画先と重なる時の読み取り順序、文字列不正・桁溢れなどで画素と現在位置が不変なことも検査。[textrun](../tests/textrun) は負の字間と別々の矩形を使い、x64 と ARM64 の同時起動を両順で検査。各 30,720 画素が一致。
 - [f49db4a6 の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53110228928/job/164462286998) で [dcsave](../tests/dcsave/runtime.txt) の 37 項目が Windows Server 2025 x64 26100.34034 en-US と一致。手元の [5c839a12](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/commit/5c839a1233ccbe2e90b2166d2a0a55c226e83550) は `tools/check` と RDP 検査 8 本を完走。`tests/rdp-package` は 21 種類の設定、6 MSI、2 DLL と両 Linux ELF、接続設定、起動と再開を検査した。
 - bitmaps、dc-state、blitting、display-modes、bitmap-paint、bitmap-rows、caret-screen、ime-query を通過。Linux ARM64 用はクロスビルドと ELF 検査。ExtTextOut の Windows 比較、物理ホスト上の動作は未検証。
+
+### コントロールで共有する書体と IME の未設定時（2027-01-01）
+
+- [7852a0bf の Windows Server 2025 x64 26100.34034 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53111561580/job/164466455381) は初期状態で A/W どちらも書体を取得し、番兵を保持。手元の Linux x86-64 上で両 ISA の [imfont](../tests/imfont/server.txt) 42 項目が修正後に一致。[imfontinit](../tests/imfontinit) は 50 項目中、文字セット 0 と 128 の比較 8 項目だけが異なる。新しい imfontjp は旧版 64396f88 の両 ISA で終了 3、修正後は 0。
+- [c5ff11b7 の補助比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53112309944/job/164468762979) で [textorigin](../tests/textorigin/runtime.txt) の 111 項目が一致。TA_UPDATECP と右揃え、中央揃え、座標復元を含む。日本語版 Windows 11 と物理ホストでの結果は未検証。
+- `tools/host x86_64 && tests/control-font`。手元の [ctrlfont](../tests/ctrlfont) は BUTTON と STATIC で A/W 間のハンドルの引き継ぎ、切替、NULL 復帰を確認。EDIT、LISTBOX、COMBOBOX の非 NULL 指定は後続課題。[ctrltype](../tests/ctrltype) は 64 回の再割当、削除拒否、破棄と入れ子の再描画を検査。[ctrlpaint](../tests/ctrlpaint) は標準と拡大を左右上下で交換し、両起動順で 30,720 画素が一致。
+- tests/native-entrypoints のうち標準コントロール、ダイアログ、A/W の転送など 209 本を両 ISA で照合。ime-query、font-check、dc-state、bitmaps、caret-screen、multiline-edit と単体 surfaces、scaled、drawlist、classunit、listunit、editunit、groupdesk に合格。ARM64 ホスト用はクロスビルドと ELF 検査。

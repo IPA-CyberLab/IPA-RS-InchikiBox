@@ -6,6 +6,21 @@ static H root, original, custom, replacement;
 static U phase, calls;
 static const WideFont wide = {{-24, 0, 0, 0, 700, 0, 1, 0, 128, 0, 0, 0, 0}, L"日本"};
 static AnsiFont narrow = {{18, 9, 0, 0, 400, 1, 0, 1, 128, 0, 0, 0, 0}, "\x93\xfa\x96\x7b"};
+static int initial(H ic) {
+    WideFont w;
+    AnsiFont a;
+    if (!ImmGetCompositionFontW(ic, &w) || !ImmGetCompositionFontA(ic, &a))
+        return 0;
+    if (w.p.height != 16 || a.p.height != 16 || w.p.width != 8 || a.p.width != 8 ||
+        w.p.weight != 400 || a.p.weight != 400 || a.p.charset != 128 || w.p.charset != 128)
+        return 0;
+    for (U i = 0; i < 32; i++) {
+        U expected = i < 4 ? (Byte) "IB16"[i] : 0;
+        if (w.name[i] != expected || (Byte)a.name[i] != expected)
+            return 0;
+    }
+    return 1;
+}
 static void verify(H ic, int height) {
     struct {
         WideFont w;
@@ -50,8 +65,7 @@ void start(void) {
     SetFocus(root);
     original = ImmGetContext(root);
     WideFont copy;
-    copy.p.height = 617;
-    CHECK(original && !ImmGetCompositionFontW(original, &copy) && copy.p.height == 617, 3);
+    CHECK(original && initial(original) && !calls, 3);
     phase = 1;
     CHECK(ImmSetCompositionFontW(original, &wide) && calls == 2, 4);
     phase = 0;
@@ -72,14 +86,14 @@ void start(void) {
     CHECK(!ImmSetCompositionFontW(original, 0) && GetLastError() == 87, 9);
     verify(original, 18);
     custom = ImmCreateContext();
-    CHECK(custom && ImmSetCompositionFontW(custom, &wide) && calls == 2, 10);
+    CHECK(custom && initial(custom) && ImmSetCompositionFontW(custom, &wide) && calls == 2, 10);
     verify(custom, -24);
     CHECK(ImmAssociateContext(root, custom) == original, 11);
     phase = 3;
     CHECK(ImmSetCompositionFontW(custom, &wide) && calls == 3, 12);
     phase = 0;
     CHECK(!ImmGetCompositionFontW(custom, &copy) && GetLastError() == 6, 13);
-    CHECK(!ImmGetCompositionFontW(replacement, &copy) && ImmDestroyContext(replacement), 14);
+    CHECK(initial(replacement) && ImmDestroyContext(replacement), 14);
     verify(original, 18);
     CHECK(ImmReleaseContext(root, original) && !ImmGetCompositionFontW(original, &copy) &&
               GetLastError() == 6,

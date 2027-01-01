@@ -15,7 +15,7 @@ for first in x86_64 aarch64; do
     timeout 12 build/inchiki "tests/imfontinit/$first.exe" </dev/null |
         cmp - <(printf '%s' "$(cat tests/imfontinit/runtime.txt)")
     timeout 12 build/inchiki "tests/imfont/$first.exe" </dev/null |
-        cmp - <(printf '%s' "$(cat tests/imfont/runtime.txt)")
+        cmp - <(printf '%s' "$(cat tests/imfont/server.txt)")
     timeout 12 build/inchiki "tests/imfontjp/$first.exe" </dev/null
     timeout 12 build/inchiki "tests/imthread/$first.exe" </dev/null
     # Explicit thread, current thread, whole process, busy, NCCREATE, CREATE.

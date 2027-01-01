@@ -32,6 +32,10 @@ static unsigned check_maximum(unsigned type) {
         return 1;
     return 0;
 }
+static FontScale control_scale(const GuestWindow *c) {
+    u64 h = control_fonts[view_index(c)];
+    return h ? font_by_id(h)->scale : standard_scale;
+}
 static void change_control(GuestWindow *c) {
     if (owner_handoff && suspended_child(c->hwnd)) {
         // The saved backing store is read-only until the dialog closes.
@@ -267,13 +271,21 @@ static u64 control_proc(GuestWindow *w, u32 m, u64 wp, u64 lp) {
         return call_window(WmSystemCommand, SystemKeyMenu, 0);
     if (m == ImeSetContext)
         return 0; // The control has no separate system IME window.
-    if (m == 0x31)
-        return 0; // WM_GETFONT, the built-in system font has no HFONT.
-    if (m == 0x30) {
-        if (wp)
+    if (m == WmGetFont)
+        return control_fonts[view_index(w)];
+    if (m == WmSetFont) {
+        if (wp && !font_by_id(wp))
+            return error(InvalidHandle);
+        if (wp && w->klass->kind != ButtonClass && w->klass->kind != StaticClass)
             return error(50);
-        if ((u16)lp)
+        control_fonts[view_index(w)] = wp;
+        if ((u16)lp) {
             change_control(w);
+            // A subclass may replace the font or destroy the window
+            // during WM_PAINT. Do not write to the slot after delivery.
+            if (!w->destroying && !suspended_child(w->hwnd))
+                deliver_paints(w);
+        }
         return 0;
     }
     if (m == WmPaint)

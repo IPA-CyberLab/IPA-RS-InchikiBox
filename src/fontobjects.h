@@ -14,6 +14,9 @@ typedef struct {
     u16 family[FaceCharacters];
 } LogicalFont;
 static LogicalFont logical_fonts[FontSlots];
+// WM_SETFONT borrows an HFONT independently of any active paint DC.
+// Slots include suspended controls until their final WM_NCDESTROY.
+static u64 control_fonts[ChildLimit + 1];
 static const LogicalFont bitmap_stock = {.scale = {16, 16, 0},
                                          .prefix = {[0] = 16, [16] = 0x90, [17] = 1, [23] = 128},
                                          .family = {'I', 'B', '1', '6'}};
@@ -34,7 +37,7 @@ static u64 release_font(u64 id, const LogicalFont *selected) {
     if (selected == &bitmap_stock)
         return 1;
     for (unsigned i = 0; i <= ChildLimit; i++)
-        if (display_context[i] && display_context[i]->font == id)
+        if (control_fonts[i] == id || (display_context[i] && display_context[i]->font == id))
             return 0;
     for (unsigned i = 0; i < MemoryDCs; i++)
         if (memory_dc[i].id && memory_dc[i].font == id)

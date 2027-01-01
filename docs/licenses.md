@@ -1711,3 +1711,7 @@ imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録し
 ### 移動量配列と文字描画の試験（2027-01-01）
 
 [textspace](../tests/textspace)、[textgap](../tests/textgap)、[textrun](../tests/textrun) は自作 MIT。CRT なし、Ubuntu LLVM 18.1.3、両 ISA につき各 1 回生成、自作 DEF と実インポート 17、16、20 件を照合。背景色、アプリ自身が指定した座標との差を比較し、OS の字形は持ち出さない。依存追加なし。
+
+### コントロールと入力コンテキストの書体（2027-01-01）
+
+[ctrlfont](../tests/ctrlfont)、[ctrltype](../tests/ctrltype)、[ctrlpaint](../tests/ctrlpaint) と変更した [imfontjp](../tests/imfontjp) は自作 MIT。Ubuntu LLVM 18.1.3 で各 ISA ごとに 1 回ずつ生成し、14、19、11、17 項目の実インポートを自作 DEF と照合。補助比較は真偽値だけを保存し、システムの字形・書体名・ハンドル値は含めない。新規依存なし。

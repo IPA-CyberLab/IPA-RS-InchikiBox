@@ -116,6 +116,7 @@ static void close_dc(GuestWindow *w, int present) {
     }
 }
 static void release_drawing(GuestWindow *w) {
+    control_fonts[view_index(w)] = 0;
     if (w->dc.id)
         close_dc(w, 0);
     discard_update(w);

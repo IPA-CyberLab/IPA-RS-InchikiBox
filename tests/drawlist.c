@@ -229,7 +229,7 @@ static void proportional(unsigned owner) {
     item = (Message){
         .op = EditText, .c = 0xff, .value = 1ul << 32, .n = 6, .data = {'I', 0, 'W', 0, 'A', 0}};
     unsigned width;
-    CHECK(layout_string(&item, 0, &width) == 3 && width == 26);
+    CHECK(layout_font_string(&item, 0, &width, standard_scale) == 3 && width == 26);
     list = (Message){0};
     CHECK(append_draw(&list, &item) && draw_cost(&list) == 7);
     encode(list.data, 2, EditText + 1);
@@ -238,7 +238,7 @@ static void proportional(unsigned owner) {
     replay(owner, &list);
     item.op = PaintText;
     item.b = 1;
-    CHECK(layout_string(&item, 0, &width) == 3 && width == 24);
+    CHECK(layout_font_string(&item, 0, &width, standard_scale) == 3 && width == 24);
     draw(owner, &item);
     for (unsigned x = 0; x < 30; x++) {
         int row0 = x == 1 || x == 2 || x == 7 || x == 14 || x == 18;

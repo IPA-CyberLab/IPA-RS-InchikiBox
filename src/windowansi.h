@@ -138,8 +138,8 @@ static u64 window_ansi(unsigned id, const u64 *a) {
         return ansi_text_capacity(hwnd, 0);
     if (m == ImeCharacter || character_message(m))
         return to_wide_proc(w, w->proc, m, a[2], a[3], CharSend);
-    if (m == CopyWindowData || m == WmCommand || m == WmClose || m == 0 ||
-        (m >= BmGetCheck && m <= BmClick) || m >= 0x400)
+    if (m == WmSetFont || m == WmGetFont || m == CopyWindowData || m == WmCommand || m == WmClose ||
+        m == 0 || (m >= BmGetCheck && m <= BmClick) || m >= 0x400)
         return call_target(w, m, a[2], a[3]);
     return error(50);
 }

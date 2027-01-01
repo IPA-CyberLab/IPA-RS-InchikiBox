@@ -22,7 +22,10 @@ static void control_label(GuestWindow *c, int x, int y, int align, u32 color) {
     if (!m.n)
         return;
     unsigned width;
-    layout_string(&m, 0, &width);
+    FontScale scale = control_scale(c);
+    layout_font_string(&m, 0, &width, scale);
+    if (custom_scale(scale))
+        scale_draw(&m, scale);
     m.a = align == 1   ? ((int)c->box.w - (int)width) / 2
           : align == 2 ? (int)c->box.w - width - x
                        : x;
@@ -30,13 +33,14 @@ static void control_label(GuestWindow *c, int x, int y, int align, u32 color) {
 }
 static void paint_button(GuestWindow *c) {
     int w = c->box.w, h = c->box.h;
+    int height = control_scale(c).height;
     unsigned type = button_kind(c), state = c->button_state;
     int down = !!(state & BtnDown), focus = !!(state & BtnFocus);
     u32 color = c->disabled ? 0x968e85 : 0x36291f, edge = c->disabled ? 0xc7bfbc : 0x705f52;
     u32 accent = c->disabled ? 0x989794 : 0x865415;
     control_fill(c, 0, 0, w, h, 0xf9f7f4);
     if (type == BtnFrame) {
-        control_box(c, 0, 8, w, h - 8, edge);
+        control_box(c, 0, height / 2, w, h - height / 2, edge);
         control_label(c, 8, 0, 0, color);
     } else if (type == BtnPush || type == BtnDefault) {
         control_fill(c, 1, 1, w - 2, h - 2,
@@ -46,7 +50,8 @@ static void paint_button(GuestWindow *c) {
         control_box(c, 0, 0, w, h, focus ? accent : edge);
         if (focus)
             control_box(c, 2, 2, w - 4, h - 4, down ? accent : 0xe5b97d);
-        control_label(c, 0, (h - 16) / 2 + down, 1, type == BtnDefault && !down ? 0xffffff : color);
+        control_label(c, 0, (h - height) / 2 + down, 1,
+                      type == BtnDefault && !down ? 0xffffff : color);
     } else {
         int y = (h - 14) / 2;
         int radio = radio_button(type);
@@ -68,13 +73,14 @@ static void paint_button(GuestWindow *c) {
             for (int i = 0; i < 8; i++)
                 control_fill(c, 6 + i, y + (i < 3 ? 6 + i : 12 - i), 2, 2, accent);
         }
-        control_label(c, 24, (h - 16) / 2, 0, color);
+        control_label(c, 24, (h - height) / 2, 0, color);
         if (focus)
             control_box(c, 0, 0, w, h, accent);
     }
 }
 static void paint_static(GuestWindow *c) {
     int w = c->box.w, h = c->box.h;
+    int height = control_scale(c).height;
     unsigned style = c->style & 31;
     if (style >= 4 && style <= 9) {
         static const u32 colors[3] = {0x000000, 0x808080, 0xffffff};
@@ -86,7 +92,7 @@ static void paint_static(GuestWindow *c) {
         return;
     }
     control_fill(c, 0, 0, w, h, 0xf9f7f4);
-    control_label(c, 0, c->style & 0x200 ? (h - 16) / 2 : 0, style,
+    control_label(c, 0, c->style & 0x200 ? (h - height) / 2 : 0, style,
                   c->disabled ? 0x968e85 : 0x36291f);
 }
 #include "editview.h"

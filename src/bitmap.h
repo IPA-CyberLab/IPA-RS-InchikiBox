@@ -95,9 +95,6 @@ static unsigned layout_font_string(const Message *msg, const u8 **sequence, unsi
     *advance = width;
     return count;
 }
-static unsigned layout_string(const Message *msg, const u8 **sequence, unsigned *advance) {
-    return layout_font_string(msg, sequence, advance, standard_scale);
-}
 typedef void (*PlacePixel)(void *arg, unsigned x, unsigned y, u32 color);
 static inline void raster_string(Message *msg, unsigned w, unsigned h, PlacePixel put, void *arg) {
     const u8 *sequence[TextUnits];

@@ -1,0 +1,14 @@
+LIBRARY USER32.dll
+EXPORTS
+RegisterClassW
+CreateWindowExW
+DefWindowProcW
+DestroyWindow
+SendMessageW
+SendMessageA
+ShowWindow
+UpdateWindow
+GetDC
+ReleaseDC
+SetWindowLongPtrW
+CallWindowProcW

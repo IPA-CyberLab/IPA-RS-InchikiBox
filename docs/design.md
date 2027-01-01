@@ -4842,3 +4842,9 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 - [ExtTextOutW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-exttextoutw)・[A](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-exttextouta)（2023-02-09）、[SetBkMode](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-setbkmode)（2025-05-01）を参照。[文字の配置](../src/exttext.h) は UTF-16 単位ごと、CP932 は元のバイトごとに指定された移動量を文字ごとに集める。幅が標準と同じ部分はまとめて転送し、異なる位置では描画を分ける。文字列や配列と描画先の DIB が重なり得るため、矩形・全移動量・次の現在位置を描画の前に検査する。
 - ETO_OPAQUE の塗りつぶしは空文字と透明モードにも適用。ETO_CLIPPED は表示領域をさらに狭める。窓の描画には従来の仲介側のクリップが残る。ETO_PDY の垂直成分は現段階で正を上に仮定。TA_UPDATECP との組み合わせ、隣り合う字形が重なる際の背景、逆向きの矩形、補助文字の割り当ては参照比較が必要。
 - 上限は既存の 256 UTF-16 単位と CP932 最大 512 バイト。仕様の最大 8192 文字、グリフ番号、双方向整形、言語別置換は未対応で要求を拒否。座標を 64 ビットで足し、各文字までの累積移動量と次の現在位置が符号付き 32 ビットから外れるとエラー 534。
+
+### アプリが指定する書体と変換前の書体（2027-01-01）
+
+- [WM_SETFONT](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-setfont)・[WM_GETFONT](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-getfont)（2025-07-14）に従い、BUTTON と STATIC に対して A/W 両経路から HFONT を指定できる。既定値は NULL。コントロールの大きさを変えずに字形、配置と基準高さを再計算する。再描画を求めるのは lParam 下位 16 ビットが非 0 の時。描画中のサブクラスは再設定や自身の破棄が可能なので、復帰後には元スロットを再使用しない。
+- ペイント DC と独立に各コントロールが借りている HFONT を保存。アプリが書体を差し替えるか、WM_NCDESTROY が完了するまで削除を拒否する。制御側からは自動削除しない。Windows 側の寿命違反時の挙動は未検証。
+- [ImmGetCompositionFontW](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immgetcompositionfontw)・[A](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immgetcompositionfonta)（2024-11-20）。既定・新規どちらの HIMC にも未設定時の取得に成功した補助比較から、従来の「未設定なら 0」を修正。既定は自作 IB16 の高さ 16、半角幅 8、ウェイト 400、SHIFTJIS_CHARSET とした。取得だけで明示設定、HFONT 消費、通知、表示変更は行わない。日本語版固有の値は要照合。
