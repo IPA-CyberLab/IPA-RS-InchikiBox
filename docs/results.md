@@ -5871,3 +5871,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - Linux x86-64。変更前は [renameopen](../tests/renameopen) の Win32 クラス 22 は 50、NT クラス 65 の POSIX 置換は 0xc00000bb。更新側 [publishversions](../tests/publishversions) は両 PE で終了 3。変更後は `tools/host x86_64 && tests/file-hints && tests/file-generations` で、既存名、通常置換、共有中の置換、読み取り専用、属性無視について Win32 と NT の計 100 項目が両 ISA で期待値と一致。
 - 既存の streamview を変更せず、同一・異種 ISA の 4 組を並行実行。起動順を入れ替え、各組とも 16 バイトの未知データを 3 世代 × 8 回照合。既存の ReplaceFileW の組も同じ試験を通過。dirunit で削除共有の拒否、イメージ保持、未対応フラグによる失敗時の名前も検査。従来の名前変更 5 種、コピー、範囲、位置、通知、サービスの回帰試験と Linux 両 ISA ビルド・監査が通過。物理 ARM64 と対象 Windows は未検証。
 - [973da211 の補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53141377407/job/164559680102) で autoremove 33 項目、ntretire 13 項目が同一 SHA-256 の x64 PE で一致。拡張指定の比較は別に扱う。
+
+### Windows Installer の未登録製品（2027-01-01）
+
+- [a5be319e の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53133733764/job/164535809232)（英語版 25H2、26200.10251）と [178af750 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53136050189/job/164543014665) の同一列の SHA-256 と終了 0 を確認。両環境で msimanagedinit は 1605 の際に A/W とも管理状態の初期値を保持せず、AssignmentType の文字と長さを保持した。Server の msielevated は 3 初期値 × A/W の全 6 件で 0 を書き、両側の番兵を保持した。後者の ARM64 比較と対象の日本語版はこの時点で未検証。
+- Linux x86-64 の変更前は A/W とも元の値を保持。変更後は `tools/host x86_64 && tests/install-usage` で両 PE が空の環境と別製品を登録済みの読み取り専用環境で 0 を返し、該当する端末単位の登録では 1 を返した。戻り値、隣接するワード、個別の製品属性、再起動後の利用回数、別の保存領域のハッシュも検査した。
+- install-clients、install-selected-client、install-product、install-application、install-start、install-tenants、service-query、system-services、file-generations が通過。Linux ARM64 向けはビルドと監査まで。実製品の導入は試していない。

@@ -1799,3 +1799,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### 共有中のファイル置換の試験（2027-01-01）
 
 [renameopen](../tests/renameopen) と [publishversions](../tests/publishversions) は独自 MIT 試験。既存の Ubuntu LLVM 18.1.3 で各 ISA の PE を 1 回ずつ生成し CRT は使用しない。KERNEL32、ntdll の実インポートを両 ISA と自作 DEF で照合（順に 13、17 件）。Windows 比較用の前者は一時フォルダー内で自作データを生成・削除。後者はセッション内で既存の自作 streamview と通信。新規依存なし。
+
+### 製品登録と未登録時の出力確認（2027-01-01）
+
+[msimanaged](../tests/msimanaged) は自作 MIT 試験。比較後の期待値に合わせて未登録の検査を更新し、既存 Ubuntu LLVM 18.1.3 で各 ISA を 1 回生成。KERNEL32、MSI の 10 インポートを両 PE と自作 DEF で照合し、CRT は使わない。参照用の msimanagedinit と msielevated の PE は変更していない。新規依存なし。

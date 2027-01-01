@@ -11,8 +11,7 @@ void start(void) {
               MsiIsProductElevatedW(L"bad", elevated) == 87 &&
               MsiIsProductElevatedW(unseen, 0) == 87,
           1);
-    CHECK(MsiIsProductElevatedW(unseen, elevated) == 1605 && elevated[0] == 12345 &&
-              elevated[1] == 54321,
+    CHECK(MsiIsProductElevatedW(unseen, elevated) == 1605 && !elevated[0] && elevated[1] == 54321,
           2);
     D r = MsiEnumProductsExW(0, 0, 7, 0, id, &context, 0, 0);
     if (r == 259) {

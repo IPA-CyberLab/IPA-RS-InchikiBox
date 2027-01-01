@@ -47,6 +47,11 @@ for cpu in x86_64 aarch64; do
     unlink "$work/Files.msi"
     initial=$(sha256sum "$disk")
     for arch in "$cpu" "$other"; do
+        # A valid registration for a different product is still a miss.
+        # Neither query may expose the registered product's assignment.
+        for query in msimanagedinit msielevated; do
+            expect 0 "$(cat "tests/$query/runtime.txt")" "${readback[@]}" "tests/$query/$arch.exe"
+        done
         expect 0 '4,1,1' "${readback[@]}" "tests/msimanaged/$arch.exe"
         expect 0 "$(cat tests/msiuseinit/runtime.txt)" "${readback[@]}" "tests/msiuseinit/$arch.exe"
     done

@@ -773,7 +773,7 @@ foreach ($opt in $testOrder) {
                 if ($opt -in 'pathslots','shlparts','msimaint','cchrange','cchforms','cchsteps','setupnone' -and $reported -cne (Get-Content "$folder/server.txt")) {
                     throw "$opt record differs from the Server 2025 x64 comparison"
                 }
-                if ($opt -in 'filechange','msiuseinit' -and $reported -cne (Get-Content "$folder/runtime.txt")) {
+                if ($opt -in 'filechange','msiuseinit','msimanagedinit' -and $reported -cne (Get-Content "$folder/runtime.txt")) {
                     throw "$opt record differs from the Linux comparison"
                 }
                 if ($opt -eq 'wtsremote') {

@@ -4972,3 +4972,7 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 
 - 置換、POSIX、読み取り専用無視の 3 ビットに対応。移動元の削除権、移動先の親の作成権と既存ファイルの削除権、読み取り専用を無視する場合は属性変更権も要求する。共有削除を拒む読み手、実行中のイメージ、マッピングは保護する。残りの拡張ビットとディレクトリ移動は未対応。
 - POSIX 置換時は古いファイルを名前空間から外し、既存の読み手にはその ID とバイト列を残す。解放までの容量計上と削除通知は ReplaceFileW、拡張削除指定と共通。別の要求を受ける前に新しいファイルを同名で公開する。
+
+### 未登録製品の管理状態を受け取る領域（2027-01-01）
+
+[Windows Installer の MsiIsProductElevatedW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiisproductelevatedw)（2023-02-09）と [A 版](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiisproductelevateda) を参照。未登録時の BOOL の具体値は、同じ自作 PE を使った補助環境での観測を根拠にした。書式が正しい製品コードの照会が 1605 のときだけ 4 バイトをゼロにする。端末単位で登録済みの製品には従来どおり 1 を書く。照会では呼出元の権限を変更しない。登録の破損、引数エラー、個人単位の配布には今回の観測を適用しない。

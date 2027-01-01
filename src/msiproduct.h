@@ -190,10 +190,12 @@ static u32 msi_product_api(unsigned id, const u64 *a) {
     if (managed) {
         // The broker accepts only machine installations. This is a property
         // of the matched registration and never affects the caller's token.
-        if (status)
+        // Matched Windows probes clear exactly the BOOL for a valid but
+        // unregistered product. Propagate all other broker errors untouched.
+        if (status && status != 1605)
             return status;
-        save(a[1], 4, 1);
-        return 0;
+        save(a[1], 4, !status);
+        return status;
     }
     if (!enumerate && !related)
         return status ? status : msi_product_info(&record, wide, a);
