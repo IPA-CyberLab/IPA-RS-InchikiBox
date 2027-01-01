@@ -232,10 +232,18 @@ static u32 ip_convert(unsigned id, const u64 *a) {
 #include "iproutes.h"
 #include "ipinterface.h"
 #include "ipudp.h"
+static u64 mib_subscribe(unsigned id, const u64 *a);
+static u64 mib_cancel(u64 token);
 static u64 iphelper_api(unsigned id, const u64 *a) {
     u8 *buf;
     unsigned code;
     switch (id) {
+    case ApiNotifyIpInterfaceChange:
+    case ApiNotifyRouteChange2:
+    case ApiNotifyUnicastIpAddressChange:
+        return mib_subscribe(id, a);
+    case ApiCancelMibChangeNotify2:
+        return mib_cancel(a[0]);
     case ApiGetUdpStatistics:
     case ApiGetUdpStatisticsEx:
     case ApiGetUdpStatisticsEx2:

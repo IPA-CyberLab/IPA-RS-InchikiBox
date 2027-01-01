@@ -12,6 +12,7 @@ typedef struct {
     u64 source, completion;
     u32 registered, repeat, interval;
     unsigned outstanding, associated, waiters, closing;
+    u32 mib_token, mib_kind, mib_family;
 } PoolWork;
 typedef struct {
     PoolWork *work;
@@ -52,7 +53,7 @@ static void pool_release(PoolWork *work) {
 static PoolWork *pool_object(u64 handle) {
     for (unsigned i = 0; i < PoolObjects; i++)
         if (handle && pool_objects[i].handle == handle && !pool_objects[i].closing &&
-            !pool_objects[i].registered && !pool_objects[i].queue)
+            !pool_objects[i].registered && !pool_objects[i].queue && !pool_objects[i].mib_token)
             return pool_objects + i;
     fail("invalid or closed thread pool work", handle);
 }
@@ -77,6 +78,13 @@ static void pool_assign(unsigned slot, PoolItem item) {
     t->second = item.legacy ? item.wait_result == WaitTimedOut : item.context;
     t->third = item.work ? item.work->handle : 0;
     t->fourth = item.wait_result;
+    if (item.work && item.work->mib_token) {
+        // IP Helper callback ABI: CallerContext, optional Row, type.
+        t->parameter = item.context;
+        t->second = 0;
+        t->third = item.wait_result;
+        t->fourth = 0;
+    }
     t->next_job = t->started;
     t->state = Runnable;
     yield_thread = 1;

@@ -5995,3 +5995,7 @@ Linux x86-64 で `tools/host x86_64 && tests/install-usage && tests/installer-me
 `tools/host x86_64 && tests/tailscale-status && tests/install-product`。Linux x86-64 で新規の 128 と 256 MiB のパッケージ領域に対する両 ISA の照会が一致した。容量違い、顧客違い、セッション違いは失敗し、標準出力に部分結果を出さなかった。別途、4 MiB の領域に自作製品とサービスを導入しても照会対象と取り違えず、検査前後で保存データの SHA-256 が一致した。いずれも自作の試験環境。製品の導入・接続の検証には含めない。
 
 別途、既存の Windows 版 Tailscale 用の私有保存領域 4 件（AMD64 と ARM64 各 2 件、128 MiB）で `tools/tailscale-status --with-ui "$scope" "$state"` を実行。37525483 の Linux x86-64 用ランタイムと既存の自作 installstate のみを実行した。全件とも `matches=0 installed=0 service-error=1060`。3 ファイルのサイズと SHA-256 を両 ISA の読み手が報告し、同じ対象 CPU の 2 領域間でも結果が一致。照会前後の保存領域全体の SHA-256 は各々不変。既存の展開データに対する照会であり、製品の再導入・起動・接続試験は行っていない。
+
+### 非同期の IP 初回通知（2027-01-01）
+
+Linux x86-64 の `tools/host x86_64 && tests/network-services && tests/native-entrypoints --pool && tests/native-entrypoints --timers` に合格。変更前の 2ef70490 では両 ISA で CancelMibChangeNotify2 が未実装、終了 255。更新後は [ipnotify](../tests/ipnotify/SHA256SUMS) が 3 種の通知で IPv4・IPv6・両方と無効値を照合した。初回の引数、別スレッド、呼出回数を含む 42 項目。ipjoin は実行中の解除、16 スロットの不足と再利用、古いハンドルを検査。ipqueued は 2 スレッド占有中の登録と解除を 80 回繰り返して意図しない通知が 0 件。各 PE を ISA ごとに単独で 20 回反復し、別途クライアントとネットワークサービスの ISA を入れ替えた 4 組でも通過した。物理 ARM64 と対象日本語 Windows、稼働中の経路変更は未検証。

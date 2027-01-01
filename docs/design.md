@@ -5083,3 +5083,9 @@ Windows Installer 5.0 の [MsiSourceListEnumMediaDisksW](https://learn.microsoft
 ### オフライン導入状態の照会範囲（2027-01-01）
 
 [検査コマンド](../tools/tailscale-status) で作成時と同じ `--package-mib` を指定できるようにした。容量と利用者・セッションの組み合わせを暗黙に変更しない。`--with-ui` は GUI のファイルを検査に追加する。両 ISA の読み手とすべてのファイルで製品登録数とサービスの報告が一致し、各ファイルの状態も一致したときだけ標準出力にまとめて報告する。
+
+### IP Helper の初回通知と解除（2027-01-01）
+
+Windows 11 向けの [NotifyIpInterfaceChange](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-notifyipinterfacechange)、[NotifyRouteChange2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-notifyroutechange2)、[NotifyUnicastIpAddressChange](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-notifyunicastipaddresschange)、[MIB_NOTIFICATION_TYPE](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/ne-netioapi-mib_notification_type)、[CancelMibChangeNotify2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-cancelmibchangenotify2) の公開仕様を参照。種類、アドレスファミリー、64 ビットの呼出元情報とゲストの関数を登録する。初回通知は依頼された場合だけゲストの既存スレッドプールで実行し、行は NULL、種類は 3。仮想ループバックは固定で、稼働中の構成変更や外部インターフェースは対象外。
+
+解除時には未割当の通知を取り除き、実行中なら完了まで待つ。同じ通知内からの自己待機は 1131。古いハンドルで次の登録を取り消さないようにプロセス別の連番を使う。スロットは既存のプール 16 件の範囲を共有し、番号が一巡する前に新規登録を拒否する。

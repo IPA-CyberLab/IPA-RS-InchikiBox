@@ -1,0 +1,6 @@
+LIBRARY IPHLPAPI.dll
+EXPORTS
+NotifyUnicastIpAddressChange
+NotifyIpInterfaceChange
+NotifyRouteChange2
+CancelMibChangeNotify2

@@ -1887,3 +1887,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### オフライン状態確認（2027-01-01）
 
 ホスト側の Bash と既存の自作 [installstate](../tests/installstate/SHA256SUMS)、自作 MSI の回帰試験のみ。第三者製品や新しい依存は導入・同梱していない。
+
+### IP 通知の試験（2027-01-01）
+
+[ipnotify](../tests/ipnotify)、[ipjoin](../tests/ipjoin)、[ipqueued](../tests/ipqueued) は自作 C と DEF、MIT。Ubuntu LLVM 18.1.3 と `tools/abi-probe ipnotify ipjoin ipqueued` で各 ISA 1 回、CRT 不使用。各 DEF と両 PE のインポートがそれぞれ 12、12、10 件で一致した。外部のネットワークライブラリ、OS 部品の取り込みなし。

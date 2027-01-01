@@ -5,6 +5,7 @@
 #include "console.h"
 #include "waittimerapi.h"
 #include "poolwork.h"
+#include "ipnotify.h"
 #include "consolectrl.h"
 #include "consoletitle.h"
 #include "pipeasync.h"
