@@ -267,6 +267,14 @@ static void unlink_entry(MemoryFile *file) {
     } else
         remove_disk(file);
 }
+// Drop the directory entry exactly once. Existing handles keep both
+// the stream and its storage reservation until the last reference.
+static void unlink_open_stream(MemoryFile *file) {
+    watch_name(file, ActionRemoved);
+    file->pending = DetachedStream;
+    file->unlink_cursor = 0;
+    state_dirty = 1;
+}
 static void move_entry(MemoryFile *file, const Name *name, MemoryFile *existing) {
     watch_move(file, name, existing);
     file->name = *name;

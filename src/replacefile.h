@@ -57,8 +57,7 @@ static u32 replace_disk(const Message *m) {
     } else if (detach) {
         // Retain the original bytes, ID and quota charge until last close.
         // Subsequent opens resolve the new stream, even from the same client.
-        watch_name(old, ActionRemoved);
-        old->pending = DetachedStream;
+        unlink_open_stream(old);
         advance_requests();
     }
     move_entry(fresh, &target, keep || detach ? 0 : old);

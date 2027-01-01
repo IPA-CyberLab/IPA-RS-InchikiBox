@@ -2,9 +2,12 @@
 // consumes an application handle or races a rename by another process.
 static u32 path_operation(unsigned owner, Message *m, unsigned n) {
     Name name = {0};
-    if ((n && !disk_name(&name, m->data, n, 0)) || m->a > 1)
-        return 123;
     int rename = m->op == RenameDisk;
+    enum { ReplaceName = 1, PosixRename = 2, ReplaceReadOnly = 64 };
+    if ((n && !disk_name(&name, m->data, n, 0)) || (!rename && m->a > 1))
+        return 123;
+    if (rename && (m->a & ~(ReplaceName | PosixRename | ReplaceReadOnly)))
+        return 50;
     u64 root = rename ? m->b : m->value;
     if (rename && (!n || m->c > 1 || (m->c && root)))
         return 87;
@@ -42,14 +45,23 @@ static u32 path_operation(unsigned owner, Message *m, unsigned n) {
     if (target && target->pending)
         return DeletePending;
     if (rename) {
+        if (!parent_permits(&name, 0))
+            return 5;
         if (target && target != source) {
-            if (!m->a)
+            if (!(m->a & ReplaceName))
                 return 183;
-            if (target->archive || target->directory || (file_flags(target) & 1) ||
-                !file_permits(target, FileDelete))
+            if (target->archive || target->directory || !file_permits(target, FileDelete))
                 return 5;
-            if (disk_open(target))
-                return 32;
+            if ((file_flags(target) & 1) &&
+                (!(m->a & ReplaceReadOnly) || !file_permits(target, WriteMetadata)))
+                return 5;
+            if (disk_open(target)) {
+                if (!(m->a & PosixRename) || disk_denies(target, 4))
+                    return 32;
+                unlink_open_stream(target);
+                advance_requests();
+                target = 0;
+            }
         }
         move_entry(source, &name, target);
         return 0;

@@ -172,6 +172,27 @@ static void name_cases(void) {
     object_request(0, &m);
     CHECK(!m.value && m.error == 32 && lookup(0, second)->file == target);
     CHECK(lookup(0, first)->file->name.ch[0] == 'o');
+    m = change;
+    m.a = 0x83;
+    object_request(0, &m);
+    CHECK(!m.value && m.error == 50 && !target->pending);
+    // A POSIX replacement cannot override a denied delete share, or a
+    // live image reference, even when a worker bypasses the Win32 checks.
+    Handle *reader = lookup(0, second);
+    CHECK(reader->share == 7);
+    reader->share = 3;
+    m = change;
+    m.a = 3;
+    object_request(0, &m);
+    CHECK(!m.value && m.error == 32 && !target->pending);
+    reader->share = 7;
+    target->image_owners = 1;
+    m = change;
+    m.a = 3;
+    object_request(0, &m);
+    CHECK(!m.value && m.error == 32 && !target->pending);
+    target->image_owners = 0;
+    CHECK(lookup(0, first)->file->name.ch[0] == 'o' && target->name.ch[0] == 'n');
     release(lookup(0, second));
     m = change;
     m.b = second;

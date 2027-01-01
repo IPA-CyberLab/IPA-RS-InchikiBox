@@ -5865,3 +5865,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - Linux x86-64 の a56e5769 で [disposefile](../tests/disposefile) は両 PE で Win32 が 50、NT が 0xc00000bb。変更後 `tools/host x86_64 && tests/file-hints` で Win32 と NT の各 30 項目が両 ISA で一致した。通常削除と POSIX 削除、複製を閉じる前後、別の読み手が残っている間の同名ファイル作成と ID、新旧データの区別、削除の取消、権限・バッファ不足・読み取り専用属性を検査。対象 Windows、物理 ARM64 は未検証。
 - contents で属性変更権限なしの削除拒否、別のハンドルによる取消、最後の参照を解放する前後の容量と ID を検査。handletable、objects、volumeimage、watch、mapping、systems、boundary、ファイル、サービスの回帰試験が通過。Linux ARM64 向けビルドと監査を確認。
 - [2b05b103 の補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53140599456/job/164557247364) の fontabcstock は既定の 7 種類で A/W とも整数幅の照会に成功し、各 95 文字で A/W と合計幅の検査に通過。77 項目中、番号 12 と 17 の A の黒画素部分の幅、17 の TrueType フラグの計 3 項目に差。自作書体は変更していない。
+
+### 共有中の名前変更と 2 プロセスの読み分け（2027-01-01）
+
+- Linux x86-64。変更前は [renameopen](../tests/renameopen) の Win32 クラス 22 は 50、NT クラス 65 の POSIX 置換は 0xc00000bb。更新側 [publishversions](../tests/publishversions) は両 PE で終了 3。変更後は `tools/host x86_64 && tests/file-hints && tests/file-generations` で、既存名、通常置換、共有中の置換、読み取り専用、属性無視について Win32 と NT の計 100 項目が両 ISA で期待値と一致。
+- 既存の streamview を変更せず、同一・異種 ISA の 4 組を並行実行。起動順を入れ替え、各組とも 16 バイトの未知データを 3 世代 × 8 回照合。既存の ReplaceFileW の組も同じ試験を通過。dirunit で削除共有の拒否、イメージ保持、未対応フラグによる失敗時の名前も検査。従来の名前変更 5 種、コピー、範囲、位置、通知、サービスの回帰試験と Linux 両 ISA ビルド・監査が通過。物理 ARM64 と対象 Windows は未検証。
+- [973da211 の補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53141377407/job/164559680102) で autoremove 33 項目、ntretire 13 項目が同一 SHA-256 の x64 PE で一致。拡張指定の比較は別に扱う。

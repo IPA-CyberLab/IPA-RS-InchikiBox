@@ -170,8 +170,8 @@ static u32 handle_info(unsigned id, const u64 *a) {
                                                   : 0;
         if (!a[2])
             return error(87);
-        status =
-            mode == 3 ? rename_file(a[0], a[2], a[3], 3) : set_disk_info(a[0], kind, a[2], a[3]);
+        status = (mode == 3 || mode == 22) ? rename_file(a[0], a[2], a[3], mode)
+                                           : set_disk_info(a[0], kind, a[2], a[3]);
         if (status == 267)
             status = 87;
         if (status == CannotDelete)

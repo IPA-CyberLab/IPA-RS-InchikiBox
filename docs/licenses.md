@@ -1795,3 +1795,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### 拡張削除指定の試験（2027-01-01）
 
 [disposefile](../tests/disposefile) は独自の MIT 試験。既存 Ubuntu LLVM 18.1.3 で CRT 不使用、各 ISA 1 回生成。KERNEL32 と ntdll の計 15 インポートを両 ISA の PE と自作 DEF で照合。参照環境では専用の一時ディレクトリ内で自作ファイルの有無と内容を確認する。新規依存なし。
+
+### 共有中のファイル置換の試験（2027-01-01）
+
+[renameopen](../tests/renameopen) と [publishversions](../tests/publishversions) は独自 MIT 試験。既存の Ubuntu LLVM 18.1.3 で各 ISA の PE を 1 回ずつ生成し CRT は使用しない。KERNEL32、ntdll の実インポートを両 ISA と自作 DEF で照合（順に 13、17 件）。Windows 比較用の前者は一時フォルダー内で自作データを生成・削除。後者はセッション内で既存の自作 streamview と通信。新規依存なし。

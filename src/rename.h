@@ -4,8 +4,8 @@ static u32 rename_file(u64 handle, u64 input, unsigned size, unsigned kind) {
     if (size < 24)
         return 24;
     const u8 *header = access_at(input, 20, R);
-    unsigned flags = kind == 65 ? decode(header, 4) : !!header[0];
-    if (flags > 1)
+    unsigned flags = kind == 65 || kind == 22 ? decode(header, 4) : !!header[0];
+    if (flags & ~0x43u)
         return 50;
     u64 root = decode(header + 8, 8);
     unsigned bytes = decode(header + 16, 4);
@@ -16,7 +16,7 @@ static u32 rename_file(u64 handle, u64 input, unsigned size, unsigned kind) {
     if (root >> 32)
         return 6;
     Message m = {.op = RenameDisk, .value = handle, .a = flags, .b = root};
-    if (kind == 3) {
+    if (kind == 3 || kind == 22) {
         if (root)
             return 87;
         // Win32 resolves a terminated DOS path relative to the current

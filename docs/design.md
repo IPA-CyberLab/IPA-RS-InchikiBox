@@ -4965,3 +4965,10 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 
 - SetFileInformationByHandle のクラス 21 と NtSetInformationFile の 64 は 4 バイトの指定を検査。DELETE を要求し、読み取り専用を無視する指定には属性の書き込み権限も要求する。実行イメージとマップ中のファイルは保護する。
 - 通常は全参照の終了まで名前を保持。POSIX 指定では削除を指定したファイルオブジェクトの最後の複製を閉じた段階で名前を解放し、残る読み手の ID、バイト列、容量を保持する。世代の混同を防ぐため、削除待ちの取消で指定元の情報も消す。フォルダー、ON_CLOSE 指定の変更、既存の自動削除との併用は未対応。
+
+### 共有中のファイルの置き換え（2027-01-01）
+
+[WDK FILE_RENAME_INFORMATION](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information)（2022-09-01）、[Win32 FILE_RENAME_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_rename_info)（2026-05-15）、[FILE_INFO_BY_HANDLE_CLASS](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ne-minwinbase-file_info_by_handle_class) を参照。Win32 の FileRenameInfoEx（22）は終端付き DOS パス、NT の FileRenameInformationEx（65）は長さ付きの名前を解釈し、仲介側でフラグと権限を再検査する。
+
+- 置換、POSIX、読み取り専用無視の 3 ビットに対応。移動元の削除権、移動先の親の作成権と既存ファイルの削除権、読み取り専用を無視する場合は属性変更権も要求する。共有削除を拒む読み手、実行中のイメージ、マッピングは保護する。残りの拡張ビットとディレクトリ移動は未対応。
+- POSIX 置換時は古いファイルを名前空間から外し、既存の読み手にはその ID とバイト列を残す。解放までの容量計上と削除通知は ReplaceFileW、拡張削除指定と共通。別の要求を受ける前に新しいファイルを同名で公開する。

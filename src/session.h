@@ -638,12 +638,8 @@ static void release(Handle *o) {
         if (o->cursor->port)
             release_port(o->cursor->port);
         if (file && file->pending == DeleteByHandle && file->unlink_cursor &&
-            o->cursor == positions + file->unlink_cursor - 1) {
-            watch_name(file, ActionRemoved);
-            file->pending = DetachedStream;
-            file->unlink_cursor = 0;
-            state_dirty = 1;
-        }
+            o->cursor == positions + file->unlink_cursor - 1)
+            unlink_open_stream(file);
         if (file && o->cursor->delete_on_close) {
             deleting_cursors--;
             if (file->pending != DetachedStream && !file->unlink_cursor)
