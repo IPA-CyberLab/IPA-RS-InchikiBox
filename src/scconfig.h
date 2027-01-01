@@ -1,7 +1,13 @@
 // The launcher supplies the image on every boot. A stored service is
 // otherwise visible to read-only clients as stopped. Stored paths are
 // never used for host I/O.
-enum { ScStored = 128, ScQueryAccess = 1, ScChangeAccess = 2, ScQueryStatus = 4 };
+enum {
+    ScStored = 128,
+    ScQueryAccess = 1,
+    ScChangeAccess = 2,
+    ScQueryStatus = 4,
+    ScReadControl = 0x20000
+};
 static ScRecord live_config;
 // A description is data only. It never selects a loader, executable,
 // account, command, resource file, dependency or start policy.
@@ -14,7 +20,8 @@ enum {
     ReadFailureFlag,
     ReadProtection,
     ReadUnknown,
-    ChangeSettings
+    ChangeSettings,
+    ReadServiceDacl
 };
 static int sc_number_view(unsigned view) {
     return view >= ReadDelay && view <= ReadProtection;
@@ -71,7 +78,37 @@ static unsigned sc_change_settings(const ScHandle *h, Message *m, unsigned n) {
     m->value = 1;
     return 0;
 }
+// Emit only an explicitly provisioned DACL. Never return adjacent audit
+// ACEs or claim the session's synthetic services have a default Windows SD.
+enum { ScRelativeHeader = 20, ScMaxDescriptor = 8192 };
+static unsigned sc_read_dacl(const ScHandle *h, Message *m, unsigned n) {
+    if (n || m->b || m->c || m->a > ScMaxDescriptor)
+        return 87;
+    if (h->owner || !(h->access & ScReadControl) || (h->kind != ScStored && h->kind != 2))
+        return 5;
+    const ScProtection *p =
+        h->kind == ScStored ? &saved_service.protection : &live_config.protection;
+    if (!p->dacl)
+        return 50;
+    if (!sc_acl_valid(p->data, p->dacl, p->sacl))
+        return 1338;
+    unsigned bytes = ScRelativeHeader + p->dacl;
+    if (m->a < bytes) {
+        m->b = bytes;
+        return 122;
+    }
+    memset(m->data, 0, ScRelativeHeader);
+    m->data[0] = 1;
+    encode(m->data + 2, 2, 0x8004); // SE_SELF_RELATIVE | SE_DACL_PRESENT
+    encode(m->data + 16, 4, ScRelativeHeader);
+    memcpy(m->data + ScRelativeHeader, p->data, p->dacl);
+    m->n = bytes;
+    m->value = 1;
+    return 0;
+}
 static unsigned sc_extra(const ScHandle *h, Message *m, unsigned n) {
+    if (m->view == ReadServiceDacl)
+        return sc_read_dacl(h, m, n);
     if (m->view == ChangeSettings)
         return sc_change_settings(h, m, n);
     if (m->b || m->c)

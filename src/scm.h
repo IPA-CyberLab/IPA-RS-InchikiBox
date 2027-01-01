@@ -374,6 +374,10 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
             allowed |= ScPauseAccess | ScUserAccess;
         if (!owner && service_mode && !service_group.count && !boot_service && !device_mode)
             allowed |= ScChangeAccess;
+        // Permit a control reader only on a service with a real DACL.
+        // Its name and the access check below must select the same record.
+        if (!owner && !device_mode && m->op == ScOpen)
+            allowed |= ScReadControl;
         if (m->a & ~allowed)
             return 5;
         unsigned slot = sc_slot();
@@ -386,11 +390,17 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
         memcpy(nm.data, m->data, m->b);
         if (!parse_name(&name, &nm, 0))
             return 123;
-        if (m->op == ScOpen && sc_readonly(&name)) {
+        int stored = m->op == ScOpen && sc_readonly(&name);
+        if ((m->a & ScReadControl) &&
+            !(stored ? saved_service.protection.dacl
+                     : (!service_group.count && scm.installed &&
+                        name_equal_folded(&name, &scm.name) && live_config.protection.dacl)))
+            return 5;
+        if (stored) {
             if (owner && system_services)
                 return 1060;
             if (!sc_permits(&saved_service.protection, owner, m->a) ||
-                (m->a & ~(ScQueryAccess | ScQueryStatus | ScDependentAccess)))
+                (m->a & ~(ScQueryAccess | ScQueryStatus | ScDependentAccess | ScReadControl)))
                 return 5;
             m->value = sc_assign(owner, slot, ScStored, m->a);
             return 0;

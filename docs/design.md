@@ -5007,3 +5007,9 @@ FSCC の指定に沿って POSIX ビットの切替として扱う。DELETE ビ�
 ### 通常ボリューム内の進捗通知（2027-01-01）
 
 [CopyFile2 のコールバック](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nc-winbase-pcopyfile2_progress_routine)（2021-10-13）には固定のバイト数の保証がない。補助 Windows Server 2025 の観測に合わせ、先の 64 KiB という通知単位を変更した。通常ボリュームは最大 1 MiB で原本と同じ長さのコピー先を先に確保する。両方を格納できる最大のストリーム 512 KiB までを 1 回にまとめる。仲介側の転送・ロック・変更検出と課金は従来どおり 4 KiB ごと。開始前 STOP、最終転送後の STOP、CANCEL ともに副作用を検査する。大容量、ネットワークドライブ、別のファイルシステムでの単位は未確定。
+
+### 登録済みサービスのアクセス許可の照会（2027-01-01）
+
+[QueryServiceObjectSecurity](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryserviceobjectsecurity)（2021-10-13）と [MS-SCMR RQueryServiceObjectSecurity](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-scmr/7f339950-ce73-4782-9e10-4e1c5924594e)（2020-10-30）を参照。独自 MSI が明示的に設定した DACL を対象とする。管理側のアプリが READ_CONTROL で開くときにそのサービスの ACL を評価する。照会時にも仲介側でハンドルの種類、所有プロセス、世代、権限と要求長を検証する。返すのは自己相対形式のヘッダーと DACL の複製だけ。サイズ不足では必要バイト数と 122 を返し、出力領域は変更しない。
+
+監査情報の取得、書換え、所有者・グループ・整合性ラベル、SCM 自体や既定のアクセス許可の合成は対象外。インストーラーの照会権限と `--inspect-state` の許可操作は拡大しない。

@@ -1148,6 +1148,36 @@ static unsigned acl_entry(u8 *out, unsigned kind, unsigned mask, unsigned sid) {
     return size;
 }
 #include "msicommand/storage.h"
+static void descriptor_reads(const ScRecord *record) {
+    unsigned bytes = ScRelativeHeader + record->protection.dacl;
+    const ScRecord old_live = live_config, old_saved = saved_service;
+    for (unsigned stored = 0; stored <= 1; stored++) {
+        live_config = stored ? (ScRecord){0} : *record;
+        saved_service = stored ? *record : (ScRecord){0};
+        ScHandle h = {.kind = stored ? ScStored : 2, .access = ScQueryAccess};
+        Message ask = {.op = ScConfig, .view = ReadServiceDacl, .a = bytes, .data = {99}};
+        CHECK(sc_extra(&h, &ask, 0) == 5 && !ask.n && ask.data[0] == 99);
+        h.access = ScReadControl;
+        h.owner = 1;
+        CHECK(sc_extra(&h, &ask, 0) == 5 && !ask.n);
+        h.owner = 0;
+        CHECK(sc_extra(&h, &ask, 1) == 87 && !ask.n);
+        ask.a = ScMaxDescriptor + 1;
+        CHECK(sc_extra(&h, &ask, 0) == 87 && !ask.n);
+        ask.a = bytes - 1;
+        CHECK(sc_extra(&h, &ask, 0) == 122 && ask.b == bytes && !ask.n && ask.data[0] == 99);
+        ask.a++;
+        ask.b = 0;
+        ask.data[bytes] = 98;
+        CHECK(!sc_extra(&h, &ask, 0) && ask.n == bytes && ask.data[bytes] == 98);
+        CHECK(decode(ask.data, 4) == 0x80040001 && !decode(ask.data + 4, 8) &&
+              !decode(ask.data + 12, 4) && decode(ask.data + 16, 4) == ScRelativeHeader);
+        for (unsigned i = 0; i < record->protection.dacl; i++)
+            CHECK(ask.data[ScRelativeHeader + i] == record->protection.data[i]);
+    }
+    live_config = old_live;
+    saved_service = old_saved;
+}
 static void protected_records(void) {
     state_scope[0] = 'p';
     archive_capacity = archive_option("4");
@@ -1165,6 +1195,7 @@ static void protected_records(void) {
     encode(data + n, 8, 2ul | ((u64)audit << 16) | (1ul << 32));
     acl->sacl = audit;
     CHECK(sc_acl_valid(data, n, audit));
+    descriptor_reads(&r);
     CHECK(!sc_acl_valid(data, n, audit - 1) && !sc_acl_valid(data, n - 1, 0));
     CHECK(!sc_acl_valid(data, 0, audit) && !sc_acl_valid(data, ScAclBytes + 1, 0));
     CHECK(sc_permits(acl, 0, 4) && !sc_permits(acl, 0, 16) && !sc_event_count);

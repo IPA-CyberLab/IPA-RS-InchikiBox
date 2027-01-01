@@ -5913,3 +5913,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - [575654c6 の補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53146551777/job/164575972580) で x64 PE の SHA-256 を照合。copyphaseedge 40、copyevents 100、copyphases 44、copybrief 80、copystart 72 項目が一致。copystride は 65,537 / 131,073 / 400,001 バイトで通知回数・バイト数・停止時の残存に差があった。
 - 手元の Linux x86-64 で `tools/host x86_64 && tests/copy-progress && tests/copy-volumes`。変更後は両 ISA とも copystride の全 72 項目が補助 x64 の値に一致。新規の copyceiling は 524,288 バイトを転送し、転送単位の完了が変更前の 8 回から 1 回になった。最後の 2 バイトも照合。こちらの参照 Windows は未検証。
 - 自作の書き手と読み手を入れ替えた独立ボリューム 4 組で、開始前 STOP のゼロ埋め、最終転送直後の STOP と CANCEL の宛先消去、入れ子の転送、時刻、ファイル ID、読取専用再起動と異なるスコープの拒否を確認。手元は Linux x86-64、物理 ARM64 と対象の日本語版 Windows 11 は未検証。
+
+### 読取専用のサービス DACL（2027-01-01）
+
+- 変更前 6e1571aa の Linux x86-64 で自作 scdacl を実行し、両 ISA とも QueryServiceObjectSecurity の未対応インポートで停止した。同一 PE を実装後に `tools/host x86_64 && tests/install-permissions` で検証。`--package-tree`、`--listed-product`、`--inherited-product` もそれぞれ両 CPU の MSI に対し x64、ARM64 の検査アプリで実行した。
+- 返された記述子は 92 バイト。DACL 72 バイト内の 3 個の許可 ACE について順序、SID、マスクを照合。出力先 91 バイトで書込みなし、余分な領域への書込みなし、閉じたハンドル、権限不足、監査情報、検査専用モードの拒否と照会前後のボリューム SHA-256 を確認した。実行中レコードと保存済みレコードの境界は scm 単体試験で検査。
+- サービスの設定・列挙・通知・一時停止・再開、MSI、セキュリティ、負の PE 試験が通過。手元の両ホスト向け ELF はビルドと監査。実 ARM64、対象 Windows、外部製品は未検証。既存のサービス照会で Tailscale は引き続き 1060。

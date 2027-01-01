@@ -1827,3 +1827,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### 最大転送長での通知試験（2027-01-01）
 
 [copyceiling](../tests/copyceiling) を追加し、[copyjournal](../tests/copyjournal) と [copyreview](../tests/copyreview) は停止時点と保存物を見分けるよう変更。各自作 MIT ソースから Ubuntu LLVM 18.1.3 で各 ISA 1 回、CRT なしで生成し、自作 DEF と KERNEL32 のインポート 10 / 13 / 9 個を照合。copystride の PE は変更せず両ホスト共通。外部依存と配布物の変更なし。
+
+### サービスの記述子を検査する PE（2027-01-01）
+
+[scdacl](../tests/scdacl) は MIT の自作 C・自作 DEF、既存の試験用ヘッダーを使用。検査する SID とアクセスマスクは自作 MSI のテストデータに由来。Ubuntu LLVM 18.1.3 で各 ISA 1 回、CRT 不使用。KERNEL32 / ADVAPI32 の 16 インポートを照合した。試験は独自 SCM 内に限定。外部依存、同梱物ともに変更なし。

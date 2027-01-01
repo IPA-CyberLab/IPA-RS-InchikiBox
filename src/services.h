@@ -260,6 +260,30 @@ static u64 service_api(unsigned id, const u64 *a) {
         }
         return rpc(&m);
     }
+    case ApiQueryServiceObjectSecurity: {
+        u32 info = a[1], capacity = a[3];
+        if (!a[4] || (!a[2] && capacity) || capacity > ScMaxDescriptor || !info || (info & ~31u))
+            return error(87);
+        if (info & 8) // SACL requires ACCESS_SYSTEM_SECURITY, never granted here.
+            return error(5);
+        if (info != 4)
+            return error(50); // Owner, group and integrity label are not provisioned.
+        access_at(a[4], 4, W);
+        m.op = ScConfig;
+        m.view = ReadServiceDacl;
+        m.a = capacity;
+        if (!rpc(&m)) {
+            if (m.error == 122)
+                save(a[4], 4, m.b);
+            return 0;
+        }
+        if (!a[2] || m.n > capacity || m.n < ScRelativeHeader + 8 ||
+            m.n > ScRelativeHeader + ScAclBytes)
+            fail("invalid service descriptor length", m.n);
+        memcpy(access_at(a[2], m.n, W), m.data, m.n);
+        save(a[4], 4, m.n);
+        return 1;
+    }
     case ApiQueryServiceConfig2A:
     case ApiQueryServiceConfig2W: {
         int wide = id == ApiQueryServiceConfig2W;
