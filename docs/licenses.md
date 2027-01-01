@@ -1763,3 +1763,7 @@ imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録し
 ### コピー進捗の通知（2027-01-01）
 
 [copyflow](../tests/copyflow) と [copybrief](../tests/copybrief) は同じ自作 MIT の C ソースを 12,289 と 8,193 バイトの 2 設定で各 ISA につき 1 回ビルド。Ubuntu LLVM 18.1.3、CRT なし、どちらの設定でも KERNEL32 実インポート 11 件を両 ISA で自作 DEF と照合した。参照 Windows では空の一時ディレクトリ内で自作データだけを扱う。第三者コード、追加依存、Windows 資材の同梱なし。
+
+### 再起動後のコピーの読み出し試験（2027-01-01）
+
+copyjournal と copyreview は自作の C、宣言、DEF とそれぞれの試験 PE。既存の Ubuntu LLVM 18.1.3 で CRT なし、各 ISA 1 回。KERNEL32 の実インポートは各 12 件・8 件、両 ISA で DEF と照合。試験用の入力は Linux でビルド後に生成し保存物に同梱しない。MIT の本体と同じリポジトリ内の試験で追加の外部部品なし。

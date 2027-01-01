@@ -1,0 +1,42 @@
+#!/bin/bash
+# Keep paths identical and payloads independent. All sessions start before
+# the first wait. Neither reader gets the generating process's input.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+for suite in copyjournal copyreview; do
+    (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+verify() {
+    local n=$1 writer=$2 reader=$3 volume=$work/$1.vol data=$work/$1
+    local -a run=(timeout 15 build/inchiki --state-scope "office/$n")
+    local rc=0
+    dd if=/dev/urandom bs=8193 count=1 iflag=fullblock status=none >"$data.in"
+    "${run[@]}" --create-state "$volume"
+    "${run[@]}" --state "$volume" "tests/copyjournal/$writer.exe" <"$data.in" >"$data.out"
+    [[ ! -s $data.out ]]
+    sha256sum "$volume" >"$data.sum"
+    timeout 15 build/inchiki --state-scope "office/$(((n + 1) % 4))" --inspect-state "$volume" \
+        "tests/copyreview/$reader.exe" </dev/null >"$data.out" 2>"$data.err" || rc=$?
+    [[ $rc == 255 && ! -s $data.out ]]
+    grep -q 'state scope mismatch' "$data.err"
+    sha256sum --strict --quiet -c "$data.sum"
+    for cpu in "$reader" "$writer"; do
+        "${run[@]}" --inspect-state "$volume" "tests/copyreview/$cpu.exe" </dev/null >"$data.out"
+        cmp "$data.in" "$data.out"
+        sha256sum --strict --quiet -c "$data.sum"
+    done
+}
+pids=()
+for writer in x86_64 aarch64; do
+    for reader in x86_64 aarch64; do
+        verify "${#pids[@]}" "$writer" "$reader" &
+        pids+=("$!")
+    done
+done
+failed=0
+for child in "${pids[@]}"; do wait "$child" || failed=1; done
+[[ $failed == 0 ]]
+echo 'Four independent volumes, nested copies, prefix recovery and read-only reopens passed'

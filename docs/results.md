@@ -5821,3 +5821,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - Linux x86-64 の 715434d3 で [copyflow](../tests/copyflow) 両 PE は CopyFileExA の未対応インポートで終了 255。変更後は 12,289 バイト×8 条件が既存の IPC 予算に達し、読み出し（0x34）で診断終了。上限は維持し、[copybrief](../tests/copybrief) の 8,193 バイト設定で A/W 通常終了、取消、途中保存、通知停止、取消変数の事前・事後指定、既存ファイルの計 8 条件×10 項目が両 ISA で一致した。再現は `tools/host x86_64 && tests/copy-progress`。Windows での比較と物理 ARM64 での実行は未検証。
 - [contents](../tests/contents.c) で先頭 4 KiB 後の中止と削除、完了前の確定拒否、別クライアントによる継続拒否を検査。file-identity、file-generations、file-ranges、file-positions、watch-pairs、reals を再実行し通過。Linux ARM64 向けランタイムはクロスビルドと監査まで。
 - 補助 Windows Server 2025 の [63a8be8f](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53135301041) で fpimage 12 項目、[178af750](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53136050189/job/164543014665) で fpstack 42 項目が一致した。msielevated は未登録製品について A/W とも 3 初期値すべてでエラー 1605、出力は 0。ARM64 の照合を待つ。
+
+### 途中保存の再読込と別プロセスからの照合（2027-01-01）
+
+- Linux x86-64、0a0258e1 の実行ファイルで `tools/host x86_64 && tests/copy-volumes` に相当する試験を初回と追加 12 回実行。書き手と読み手が x64、ARM64 の全 4 組を同時起動し、組ごとにビルド後生成した 8,193 バイトを使用。取り消しで削除、停止で 4,096 バイトを保持、通知から開始した別コピーと 13 バイトの既存ファイルへの上書きで全文保持。更新時刻と上書き先の ID は書き手で確認した。
+- 毎回、スコープ不一致は終了 255、標準出力なし。正しいスコープで読み手、書き手の順に読取専用で再起動し、各回の出力が入力と一致した。3 回の検査ごとにボリュームの SHA-256 が不変。物理 ARM64、実 Windows、顧客間の隔離全体は未検証。
+- [dbca85e2 の補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53136801676/job/164545388988) の fparith は四則演算・比較など 48 項目一致。

@@ -4923,3 +4923,7 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 - 日本語版 Windows 11 26H2 を対象に [CopyFileExW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-copyfileexw)、[A 版](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-copyfileexa)、[LPPROGRESS_ROUTINE](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nc-winbase-lpprogress_routine)（2024-02-22）を確認。コールバックは全体の大きさ・転送量、現ストリームの大きさ・転送量、ストリーム番号、通知理由、元・先のハンドル、呼出側のデータを受け取る。Windows x64 は第 5〜9 引数をホーム領域の後、ARM64 は第 9 引数だけを SP 位置に置く。
 - [実行側](../src/copyprogress.h) はデータ本体に触れず、A/W のパスを解決して [仲介側](../src/diskcopy.h) に送る。仲介側は通常のファイルだけを扱い、共有・アクセス権、削除権、容量、バイト範囲ロックを検査。プロセスごとに最大 8 組の世代付きハンドルと位置を保持する。名前の再解決や通知前のアドレスに頼らず、各回の実ファイル、変更番号、長さを再検査し、1 回最大 4 KiB を転送する。変更は同一の私有ボリューム内に限定した。
 - PROGRESS_QUIET でも取消変数を確認する。CANCEL なら削除し、STOP なら転送済みの部分を残す。いずれも ERROR_REQUEST_ABORTED（1235）。単一ストリームと COPY_FILE_FAIL_IF_EXISTS が対象。代替ストリーム、再開フラグ、ネットワーク共有、パッケージの読み取り専用アーカイブ、通知内のブロッキング待機は対象外。同期通知の回数、共有マスク、取消時の挙動は実 Windows との比較を続ける。
+
+### 通知からの再入と再起動（2027-01-01）
+
+[copyjournal](../tests/copyjournal) は自作 PE の中で 4 KiB 目の通知から同じコピー元、別のコピー先を指定してもう一度コピーを開始する。内側の通知中は外側の位置が変化せず、復帰後も最初のハンドルで処理を続けることを確かめる。先頭 4 KiB という区切りと上書き先の ID 維持はこの仲介実装の回帰条件。Windows が任意のファイルで同じ大きさに分けるとは仮定しない。[copyreview](../tests/copyreview) は別のプロセスで保存済みのボリュームだけを読み、元と各コピーの長さ、内容、削除を検証する。読取専用モードの操作制限を維持したまま、ID と更新時刻は作成側で検証する。
