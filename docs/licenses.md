@@ -1819,3 +1819,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### 遅いマウス入力の試験（2027-01-01）
 
 [slowpress](../tests/slowpress) は MIT の独自 C と自作 DEF、既存の自作ヘッダー。Ubuntu LLVM 18.1.3 で CRT を使わず各 ISA で 1 回生成し、KERNEL32、USER32、GDI32 の 19 インポートを照合した。自作ランタイム内でのみ実行。製品への同梱物と外部依存の変更なし。
+
+### 終了時の自動削除の追加試験（2027-01-01）
+
+[closeflags](../tests/closeflags) は既存の自作ヘッダーと自作 DEF を用いる MIT の独自 C 試験。Ubuntu LLVM 18.1.3 で各 CPU 1 回生成し、CRT 不使用、KERNEL32 と ntdll の 13 インポートを照合。参照用の空ディレクトリ内で試験名 1 個を作成・削除する。新規外部依存・同梱物なし。

@@ -4997,3 +4997,9 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 ### 前面切替の時間制限とマウス入力（2027-01-01）
 
 [WM_MOUSEACTIVATE](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-mouseactivate)（2025-07-14）の 4 戻り値と [SetForegroundWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow)（2025-10-06）を参照。ウィンドウの前面への切替は拒否され得る。表示仲介側は 100 ms 限定かつ 1 回限りの押下による切替許可を維持する。処理に時間がかかり仲介側が切替を拒否しても、元の受け手が生存し、クライアント領域で MA_ACTIVATE を返した場合は押下を届ける。ANDEAT は引き続き破棄する。別の宛先、枠の操作、破棄された窓、通信失敗へ適用しない。100 ms は独自の制限であり Windows の規定時間ではない。
+
+### ファイルを閉じた時点での名前の解放（2027-01-01）
+
+[MS-FSCC 2.4.12](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-fscc/2e860264-018a-47b3-8555-565a13b35a45)（2025-11-21）、[MS-FSA](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-fsa/4c26c8cb-5a8f-4339-a372-b315c4974131)（2025-09-09）、[WDK](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddk/ns-ntddk-_file_disposition_information_ex)（2024-02-22）を参照。FILE_DISPOSITION_ON_CLOSE は自動削除付きで開いたファイルオブジェクトごとに管理する。複製は状態を共有する。POSIX 指定ならその最後の複製を閉じた時に名前を外し、別に開いた旧データと使用量を保持する。通常の開き方には 50 を返す。削除権限・属性・マッピング・保護された保存領域の検査は維持。既に別の削除要求が保留中の場合は切替を拒否する。
+
+FSCC の指定に沿って POSIX ビットの切替として扱う。DELETE ビットがない場合も含め、実ファイルシステムでの結果を記録する試験を分けた。参照結果が出るまで Windows と一致したとは扱わない。

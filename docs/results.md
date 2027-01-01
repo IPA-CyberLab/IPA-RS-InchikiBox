@@ -5902,3 +5902,8 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - Linux x86-64 の手元環境で、RDP 再接続後の 3 行目への貼り付けが時折 13 行目に入った。計測用ビルドで、前面切替許可の満了後に押下が失われ、解放だけが届く事例を確認。全ての切断の原因を特定したわけではない。
 - `tools/host x86_64 && tests/mouse-activation`。自作 PE が WM_MOUSEACTIVATE 内で 180 ms 待つ。変更前 bd9c643e では左右各 x64 / ARM64 の 4 組で押下を失い、変更後は同一 PE の全組で 1 回目の押下、2 回目の破棄、解放 2 回を確認。前面切替は拒否され、元の窓にキーが届いた。既存 4 戻り値の試験も通過。
 - `tests/appdesk-ui` の通常、`--tall`、`--links` と、`build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/launch.cjs --source desk720` の連続 5 回が成功。表示中の 3 行目の日付と最終行、保存、再接続、再起動を照合した。ゲストや画面の期待値は変更していない。物理 ARM64、日本語 Windows の参照、顧客隔離の検証は別途必要。
+
+### 自動削除と名前の再利用（2027-01-01）
+
+- 手元の Linux x86-64 で `tools/host x86_64 && tests/file-hints && tests/file-retire && tests/file-generations`。同一 SHA-256 の自作 closeflags を変更前 8355d56e と変更後で両 ISA 実行。変更前は拡張指定をすべて拒否。変更後は Win32 と NT 各 8 パターン計 160 項目を照合。元のハンドルを閉じても複製が残る間は新規オープン可能で、最後の複製を閉じた後、POSIX 指定なら同名の新ファイルを作れた。旧ハンドルから読み取る値も確認。参照 Windows は未検証。
+- contents 単体試験で終了処理時の最後の複製、権限不足、無効なフラグ、旧ファイルの使用量とスロット再利用を検査。両 ELF の監査、watch・scm・volumeimage、ファイル通知・共有・マッピング・設定保存・サービスの回帰試験が通過。実 ARM64 ホストと日本語版 Windows の判定は保留。

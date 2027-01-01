@@ -70,15 +70,29 @@ static u32 details_operation(unsigned owner, Message *m, unsigned n) {
     if (f->archive)
         return 5;
     if (m->op == MarkDeletion) {
-        enum { RequestDelete = 1, Posix = 2, CheckImage = 4, IgnoreReadOnly = 16 };
+        enum { RequestDelete = 1, Posix = 2, CheckImage = 4, OnClose = 8, IgnoreReadOnly = 16 };
         if (n || m->b > 1 || m->c || (!m->b && m->a > 1))
             return 87;
-        if (m->a & ~(RequestDelete | Posix | CheckImage | IgnoreReadOnly))
+        if (m->a & ~(RequestDelete | Posix | CheckImage | OnClose | IgnoreReadOnly))
             return 50;
         if (!h->cursor)
             return 6;
         if (!(h->rights & 4))
             return 5;
+        // ON_CLOSE applies to a file object originally opened for automatic
+        // deletion. Duplicates share it, independent opens do not.
+        if (m->a & OnClose) {
+            if (!h->cursor->delete_on_close)
+                return 50;
+            if (f->directory || f->pending)
+                return 5;
+            if ((file_flags(f) & 1) && (!(m->a & IgnoreReadOnly) || !(h->granted & WriteMetadata)))
+                return CannotDelete;
+            if (f->image_owners || mapped_file(f, 0))
+                return CannotDelete;
+            h->cursor->delete_on_close = m->a & Posix ? UnlinkOnClose : RetireOnClose;
+            return 0;
+        }
         // A basic disposition cannot cancel FILE_DELETE_ON_CLOSE.
         if (h->cursor->delete_on_close)
             return m->b ? 50 : 0;

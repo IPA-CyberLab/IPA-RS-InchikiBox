@@ -340,6 +340,38 @@ static u32 disposition(unsigned owner, u64 id, u32 flags) {
     object_request(owner, &m);
     return m.error;
 }
+static void close_mode_suite(void) {
+    Message base = {.op = OpenDisk, .a = FileDelete | 3, .b = 7, .c = 1, .n = 2, .data = {'c'}};
+    Message opened = base, peer = base;
+    opened.c |= OpenDeleteOnClose;
+    peer.a = 1;
+    peer.c = 3;
+    object_request(0, &opened);
+    object_request(1, &peer);
+    Handle *a = lookup(0, opened.value), *b = lookup(1, peer.value);
+    CHECK(a && b && a->file == b->file && resize_contents(a->file, 37));
+    CHECK(disposition(1, peer.value, 11) == 5 && a->cursor->delete_on_close == RetireOnClose);
+    Message copy = {.op = CopyHandle, .value = opened.value};
+    object_request(0, &copy);
+    CHECK(lookup(0, copy.value) && !disposition(0, copy.value, 11));
+    CHECK(a->cursor->delete_on_close == UnlinkOnClose && !b->cursor->delete_on_close);
+    CHECK(!disposition(0, opened.value, 9) && a->cursor->delete_on_close == RetireOnClose);
+    CHECK(!disposition(0, opened.value, 11) && disposition(0, copy.value, 41) == 50);
+    release(a);
+    CHECK(!b->file->pending && delete_armed(b->file) && deleting_cursors == 1);
+    // Simulate process exit while a peer holds the old generation.
+    release_all(0);
+    CHECK(b->file->pending == DetachedStream && !deleting_cursors && volume_used == 37);
+    object_request(0, &base);
+    a = lookup(0, base.value);
+    CHECK(a && a->file != b->file && file_count == 2 && !a->cursor->delete_on_close);
+    CHECK(disposition(0, base.value, 11) == 50 && !a->file->pending);
+    release_all(1);
+    CHECK(file_count == 1 && !volume_used && a->file == files);
+    release_all(0);
+    remove_disk(files);
+    CHECK(!file_count && !deleting_cursors);
+}
 static void unlink_suite(void) {
     Message base = {.op = OpenDisk, .a = FileDelete | 3, .b = 7, .c = 1, .n = 2, .data = {'x'}};
     Message opened = base;
@@ -385,6 +417,7 @@ void boot(void) {
     reservation_suite();
     progress_suite();
     retirement_suite();
+    close_mode_suite();
     unlink_suite();
     quit(0);
 }

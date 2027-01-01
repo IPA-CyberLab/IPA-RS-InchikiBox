@@ -571,6 +571,7 @@ static int parse_name(Name *name, const Message *msg, int disk) {
 #include "directorywatch.h"
 // All duplicates share one file object (cursor). Independent opens
 // remain usable after its last handle closes, but cannot admit new opens.
+enum { RetireOnClose = 1, UnlinkOnClose };
 static unsigned deleting_cursors;
 static int delete_armed(const MemoryFile *f) {
     if (deleting_cursors)
@@ -642,8 +643,12 @@ static void release(Handle *o) {
             unlink_open_stream(file);
         if (file && o->cursor->delete_on_close) {
             deleting_cursors--;
-            if (file->pending != DetachedStream && !file->unlink_cursor)
-                file->pending = DeleteOnClose;
+            if (file->pending != DetachedStream && !file->unlink_cursor) {
+                if (o->cursor->delete_on_close == UnlinkOnClose)
+                    unlink_open_stream(file);
+                else
+                    file->pending = DeleteOnClose;
+            }
             state_dirty = 1;
         }
     }
@@ -813,7 +818,7 @@ static u32 open_disk(Handle *o, Name *name, Message *msg, FileCursor *cursor, un
         state_dirty = 1;
     }
     *cursor = (FileCursor){.refs = 1,
-                           .delete_on_close = retire,
+                           .delete_on_close = retire ? RetireOnClose : 0,
                            .offset = initial,
                            .cached_io = !!initial,
                            .overlapped = !!(msg->c & OverlappedOpen),
