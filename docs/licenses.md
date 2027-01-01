@@ -1915,3 +1915,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### 付箋の表示試験（2027-01-01）
 
 既存の自作 RDP クライアント試験（MIT）を変更。既存の PE、表示見本、承認済みの試験用 Node.js を使用し、第三者コード、素材、追加の配布物なし。
+
+### 初回通知の再入試験（2027-01-01）
+
+自作 MIT の [ipjoin](../tests/ipjoin) と [ipqueued](../tests/ipqueued) を更新し、Ubuntu LLVM 18.1.3 の `tools/abi-probe ipjoin ipqueued` で x64 と ARM64 を各 1 回生成した。両プログラムの両 ISA で CRT なし、インポート各 12 件が自作 DEF と一致。既存 iporder の PE は変更なし。追加の依存なし。

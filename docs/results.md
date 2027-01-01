@@ -6067,3 +6067,9 @@ Windows Server 2025 x64 の 3 記録（`0459d4cb`、`eee5717e`、`d262290b`）�
 [Linux ARM64 の実行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53177145917/job/164672274837) で、最初の重ね表示を待つ間に画面が一致せず接続終了。手元の Linux x86-64 で `tests/sticky-ui` の両配置、RDP の既存の手順を計 22 回（うち 10 回は重ね表示 3 か所の更新数を記録）実行したが、この失敗を再現できなかった。
 
 変更後は `tests/rdp-check` 内の `tests/rdp/launch.cjs --src sticky` を同じホストで 12 回実行。最初の重ね表示を一度解除して戻す操作、切断復帰、4 枚の個別編集と再起動に合格。1 回あたり 4 か所、計 48 回で差分と全画面再送が同一の期待値に一致した。ARM64 での再発有無と発生原因は未確定。
+
+### IP Helper の初回通知の比較（2027-01-01）
+
+[726a0edb の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53180936063/job/164684274551) と同じ SHA-256 の `iporder`。修正前に 54 項目中 9 件が相違。初回通知中の値は API とファミリーの全 9 組でマスク 47、手元では 15 だった。書き込みを遅らせる修正後に Linux x86-64 で x64 と ARM64 の両 PE を実行し 54 項目と既存 `ipnotify` の 42 項目が一致した。ARM64 の Windows 参照は別途確認する。
+
+別スレッドが古い登録を解除する `ipjoin` と、外側の出力を保持し内側の 2 回の間で値を変更する `ipqueued` は修正前の両 ISA でそれぞれ 32 と 15 で停止し、変更後はいずれも成功。手元で `tools/host && tools/unit && tests/network-services` の該当試験と `tests/{winsock,lock-pool,thread-copies,thread-stacks,service-query,runtime-values,isolation,state-scope,tenants}` に合格。両ホスト用 ELF の監査に合格。ARM64 ELF の手元の結果はビルドと監査のみ。

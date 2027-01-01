@@ -5125,3 +5125,9 @@ Windows 11 向け [GetExtendedUdpTable](https://learn.microsoft.com/en-us/window
 ### 重なった付箋の再描画（2027-01-01）
 
 MS-RDPBCGR 63.0 [2.2.11.2.1 TS_REFRESH_RECT_PDU](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/fe04a39d-dc10-489f-bea7-08dad5538547)。付箋を重ねた直後の差分画面を検証してから、1024 × 432 全体を再要求する。ビットマップの全行、同じゲスト画面のハッシュと接続中の操作帯を照合するまで次の入力は送らない。失敗時には接続段階、試験の手順番号、直前の一致画面、再描画中かどうか、受信した更新パケット数を残す。キー、画像、接続先や接続コードは記録しない。待機条件と制限時間は従来通り。
+
+### 初回通知中のハンドル書き込み順（2027-01-01）
+
+前述の IP Helper の初回通知の扱いを訂正。[Windows Server 2025 x64 の iporder](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53180936063/job/164684274551) では、3 API と 3 アドレスファミリーすべてで、最後の初回通知まで出力欄に呼び出し前の値が残った。初回通知という位置づけは [NotifyRouteChange2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-notifyroutechange2) 等を参照し、出力順は今回の実測として扱う。
+
+出力欄の書き込み権限は最初に検査し、アドレスだけをゲストスレッドの通知フレームに保持。書き込み直前に再検査し、最終通知後に登録を公開する。このため登録途中の新しい値を使って解除する待機と独自の 1131 は廃止。先に登録した別の通知は引き続き解除できる。非同期の経路変更とその実行中の解除は未実装。

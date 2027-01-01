@@ -812,7 +812,7 @@ foreach ($opt in $testOrder) {
                         throw "Unexpected installer UI callback record"
                     }
                 }
-                if ($opt -in 'filechange','msiuseinit','msimanagedinit','msielevated','msisourceinit','msidiskinit','msidiskargs','ipnotify' -and $reported -cne (Get-Content "$folder/runtime.txt")) {
+                if ($opt -in 'filechange','msiuseinit','msimanagedinit','msielevated','msisourceinit','msidiskinit','msidiskargs','ipnotify','iporder' -and $reported -cne (Get-Content "$folder/runtime.txt")) {
                     throw "$opt record differs from the Linux comparison"
                 }
                 if ($opt -eq 'wtsremote') {
