@@ -39,15 +39,17 @@ static void assign_focus(u64 hwnd, int after_activation) {
     GuestWindow *old = local_window(previous);
     if (old) {
         call_target(old, WmKillFocus, hwnd, 0);
-        if (sequence != focus_sequence)
-            return;
+        // A nested SetFocus may redirect the target. Finish the old
+        // window's notification pair if that HWND still exists.
         notify_context(local_window(previous), 0);
     }
     if (sequence != focus_sequence || !hwnd || window.focused != hwnd)
         return;
     notify_context(local_window(hwnd), 1);
+    // After activation has started, finish this pair too. The nested
+    // call owns the logical focus. Do not publish it again here.
     GuestWindow *next = local_window(hwnd);
-    if (sequence == focus_sequence && next && window.focused == hwnd)
+    if (next)
         call_target(next, WmSetFocus, previous, 0);
 }
 static void move_focus(u64 hwnd) {

@@ -5650,3 +5650,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 
 - 手元の Linux x86-64（gVisor）。旧実装が停止した ANDN、SSHL、UMULH を [bitops](../tests/bitops.c) に含めた。CPUID の上限超過を返す試験は機能追加直後に終了 30 となり、拡張葉の上限を超える場合も同じ副葉を参照するよう直した。`tools/unit` の bits、bitops、cpu、packed を個別実行し、予約形式 6 件の拒否、アドレス境界の読み取り失敗時の宛先保持、同一宛先、XZR、GS、RIP 相対を確認。BMI の 106,496 操作はホストの命令と比較。可変シフトの 76 形式 × 256 移動量 × 9 試料は独立した逐次計算と比較。ARM64 のホスト命令との比較は別の試験。
 - `tools/host x86_64 && tests/pixels` で [lanebmi](../tests/lanebmi) と [laneshift](../tests/laneshift) を実行できる。各組で片方の ISA は直接命令、他方は C の等価演算。固定 1 件と PE 生成後の無作為 16 件を両 PE に共通で与える。追加で各組 65 入力（固定 1、無作為 64）を実行し、計 260 回とも独立した AWK の出力 2,944 バイトと一致、終了 0。ARM64 ホスト向け ELF は手元ではクロスビルドのみ。Windows 参照の x64 が BMI1 または BMI2 を欠く場合、lanebmi の終了 77・出力なしは未検証として区別する。
+
+### IME の列挙と再入の追試（2027-01-01）
+
+- [0f6b2639 の英語版 Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53097776636/job/164423573537) と [5c839a12 の同じ参照試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53101320873/job/164434746264) で、各試験の PE のハッシュ、終了 0、観測値が一致。[imscope](../tests/imscope/observed.txt) は 1 を指定すると 2 回とも FALSE、コールバックなし、最終エラー 42 のまま。0xffffffff では別スレッドが生存中に 5 件、終了後は 3 件。[imredirect](../tests/imredirect/observed.txt) で従来欠けたのは再入後の解除通知と WM_SETFOCUS 各 1 件だった。
+- 手元の Linux x86-64 で `tools/host x86_64 && tests/ime-query`。修正後の x64・ARM64 両 PE は imenum 28 項目、imscope 45 項目、imredirect 36 イベントと件数を含めて全項目一致。異なるスレッドのコンテキストの操作は拒否。imlife の 56 項目と imdrop の 32 イベントは試作での値。日本語版 Windows 11 の結果は未検証。
+- imlife、imdrop、imredirect、imenum、imscope、imthread の各 PE を ISA ごとに 16 回反復（計 192 回）。先の結果と同じ。`tests/focus-queues`、`tests/mouse-activation`、`tests/caret-screen`、`tests/key-input`、`tests/multiline-edit`、`tests/common-dialog` も通過。共通ダイアログ経由のファイル操作は両向きの ISA の組で再起動後に UTF-16 の再読込まで検査した。

@@ -3,6 +3,7 @@ EXPORTS
 ExitProcess
 GetModuleHandleW
 GetLastError
+SetLastError
 CreateThread
 WaitForSingleObject
 GetExitCodeThread

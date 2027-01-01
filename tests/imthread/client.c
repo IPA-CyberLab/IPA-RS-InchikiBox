@@ -1,6 +1,7 @@
 // Private runtime invariants: never surface a replacement through an
 // existing enumeration. Also test nested and multi-threaded callbacks.
 #include "../imenum/api.h"
+API void SetLastError(U);
 API H CreateThread(H, Word, U (*)(H), H, U, U *);
 API H CreateEventW(H, int, int, const W *);
 API int SetEvent(H);
@@ -9,15 +10,21 @@ API int GetExitCodeThread(H, U *);
 API int ImmGetConversionStatus(H, U *, U *);
 API int ImmDisableIME(U);
 
-static H root, d, x, y, z, foreign, ready, resume;
+static H root, d, x, y, z, foreign, other_default, ready, resume;
 static U seen, inside, tid;
 static int collect(H ic, Word param) {
     CHECK(param == TAG && ic, 4);
-    U b = ic == d ? 1 : ic == x ? 2 : ic == y ? 4 : ic == z ? 8 : ic == foreign ? 16 : 0;
+    U b = ic == d               ? 1
+          : ic == x             ? 2
+          : ic == y             ? 4
+          : ic == z             ? 8
+          : ic == foreign       ? 16
+          : ic == other_default ? 32
+                                : 0;
     CHECK(b && !(seen & b), 5);
     seen |= b;
     U mode = 0;
-    if (ic == foreign) {
+    if (ic == foreign || ic == other_default) {
         CHECK(!ImmGetConversionStatus(ic, &mode, 0) && GetLastError() == 6, 6);
     } else {
         CHECK(ImmGetConversionStatus(ic, &mode, 0) && mode == 0x19, 7);
@@ -40,10 +47,19 @@ static void expect(U owner, U expected) {
     seen = 0;
     CHECK(ImmEnumInputContext(owner, collect, TAG) && seen == expected, 13);
 }
+static int remember(H ic, Word param) {
+    CHECK(ic && param == TAG, 30);
+    if (!other_default) {
+        CHECK(ic != foreign, 31);
+        other_default = ic;
+    } else
+        CHECK(ic == foreign, 32);
+    return 1;
+}
 static U worker(H w) {
     CHECK(w == root && GetCurrentThreadId() == tid, 14);
     foreign = ImmCreateContext();
-    CHECK(foreign && SetEvent(ready), 15);
+    CHECK(foreign && ImmEnumInputContext(0, remember, TAG) && other_default && SetEvent(ready), 15);
     CHECK(WaitForSingleObject(resume, 3000) == 0 && ImmDestroyContext(foreign), 16);
     return 71;
 }
@@ -65,16 +81,17 @@ void start(void) {
     CHECK(ready && resume && thread && WaitForSingleObject(ready, 3000) == 0, 23);
     expect(0, 11);
     expect(GetCurrentThreadId(), 11);
-    expect(tid, 16);
-    expect(1, 27);
+    expect(tid, 48);
+    expect(~0u, 59);
     CHECK(!ImmDisableIME(~0u) && GetLastError() == 170, 24);
-    expect(1, 27);
+    expect(~0u, 59);
     CHECK(SetEvent(resume) && WaitForSingleObject(thread, 3000) == 0, 25);
     U code = 0;
     CHECK(GetExitCodeThread(thread, &code) && code == 71, 26);
     CHECK(CloseHandle(thread) && CloseHandle(ready) && CloseHandle(resume), 27);
-    CHECK(!ImmEnumInputContext(tid, collect, TAG) && GetLastError() == 87, 28);
-    expect(1, 11);
+    SetLastError(42);
+    CHECK(!ImmEnumInputContext(tid, collect, TAG) && GetLastError() == 42, 28);
+    expect(~0u, 11);
     CHECK(ImmDestroyContext(x) && ImmDestroyContext(z) && DestroyWindow(root), 29);
     ExitProcess(0);
 }

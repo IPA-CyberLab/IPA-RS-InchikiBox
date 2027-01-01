@@ -44,6 +44,9 @@ static u64 ime_create(void) {
         // Reuse storage but never the identity of a destroyed context.
         if (next_ime_handle > 0x4ffff)
             break;
+        // Creating a private context also establishes the default for
+        // this thread, even if the thread has never owned an HWND.
+        ime_slot(running, 0);
         new_ime(ic, running, i + 1, next_ime_handle++);
         return ic->handle;
     }
@@ -181,21 +184,22 @@ static u64 ime_binding(unsigned id, const u64 *a) {
 }
 
 // Only threads belonging to this process have a local context table.
-// The selectors differ: process enumeration uses 1, disabling uses -1.
-static u32 ime_thread_mask(u32 tid, u32 all) {
-    if (tid == all)
+// Both calls accept -1 for this process. Unknown IDs must not change
+// the caller's last error for enumeration. Disable has its own error.
+static u32 ime_thread_mask(u32 tid) {
+    if (tid == ~0u)
         return (1u << ThreadLimit) - 1;
     if (!tid)
         return 1u << running;
     for (unsigned i = 0; i < thread_count; ++i)
         if ((thread_memory & (1u << i)) && thread_id(i) == tid)
             return 1u << i;
-    return error(87);
+    return 0;
 }
 static u64 ime_disable(u32 tid) {
-    u32 mask = ime_thread_mask(tid, ~0u);
+    u32 mask = ime_thread_mask(tid);
     if (!mask)
-        return 0;
+        return error(87);
     u32 selected = mask & thread_memory & ~ime_disabled;
     if (ime_started & selected)
         return error(170);
@@ -215,7 +219,7 @@ static u64 ime_disable(u32 tid) {
     return 1;
 }
 static u64 ime_enumerate(u32 tid, u64 proc, u64 param) {
-    u32 mask = ime_thread_mask(tid, 1);
+    u32 mask = ime_thread_mask(tid);
     if (!mask || !window_callback(proc))
         return 0;
     mask &= thread_memory & ~ime_disabled;
@@ -231,12 +235,13 @@ static u64 ime_enumerate(u32 tid, u64 proc, u64 param) {
         ImeState *ic = i < ThreadLimit ? thread_ime + i : custom_ime + (i - ThreadLimit);
         if (!ic->handle || !(mask & (1u << ic->owner)))
             continue;
-        // The default comes first. User contexts of the same thread
-        // follow in reverse creation order, even after a slot is reused.
+        // Newer threads precede older ones. Within each thread return
+        // the default first, then custom contexts in reverse creation
+        // order, even after storage for a destroyed handle is reused.
         unsigned k = count++;
         while (k) {
             const ImeState *prior = list[k - 1].ic;
-            if (prior->owner < ic->owner ||
+            if (prior->owner > ic->owner ||
                 (prior->owner == ic->owner && (!prior->slot || prior->handle > ic->handle)))
                 break;
             list[k] = list[k - 1];

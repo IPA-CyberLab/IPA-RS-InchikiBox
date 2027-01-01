@@ -2,19 +2,15 @@
 set -euo pipefail
 tools/preflight build/inchiki
 (cd fonts && sha256sum --strict --quiet -c SHA256SUMS)
-for p in imenum imscope imthread imdisable imactive imredirect imlinks imcontexts imroutes reading imwrite imappend imlimit imcharacter imansi imclause imfull imform impaint; do
+for p in imenum imscope imlife imthread imdisable imactive imredirect imdrop imlinks imcontexts imroutes reading imwrite imappend imlimit imcharacter imansi imclause imfull imform impaint; do
     (cd tests/"$p" && sha256sum --strict --quiet -c SHA256SUMS)
 done
-# Selector 1 differs between the public API page and the two English
-# reference machines. Check all other fields against the Windows trace.
-cmp <(cut -d, -f1-13,19-28 tests/imenum/runtime.txt) \
-    <(cut -d, -f1-13,19-28 tests/imenum/observed.txt)
 # Type the same romaji phrase, change the first and last clauses, commit.
 # Switch to katakana, commit A, then cancel an incomplete reading.
 for first in x86_64 aarch64; do
-    for p in imlinks imenum imactive imscope imredirect; do
-        record=runtime
-        if [[ $p == imlinks || $p == imactive ]]; then record=observed; fi
+    for p in imlinks imenum imactive imscope imredirect imlife imdrop; do
+        record=observed
+        if [[ $p == imlife || $p == imdrop ]]; then record=runtime; fi
         timeout 10 build/inchiki "tests/$p/$first.exe" </dev/null |
             cmp - <(printf '%s' "$(cat "tests/$p/$record.txt")")
     done
