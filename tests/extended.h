@@ -95,6 +95,12 @@ static void test_extended(void) {
                                 0x7ffffffffffffffful,
                                 0x3ff0000010000000ul,
                                 0x380fffffc0000000ul,
+                                0x380fffffc0000001ul,
+                                0x380fffffdffffffful,
+                                0x380fffffe0000000ul,
+                                0x380fffffe0000001ul,
+                                0x380ffffffffffffful,
+                                0xb80ffffffffffffful,
                                 0x47effffff0000000ul,
                                 0xc3e0000000000000ul,
                                 0x43e0000000000000ul};

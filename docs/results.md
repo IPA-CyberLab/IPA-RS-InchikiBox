@@ -5805,3 +5805,8 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - Linux x86-64、63a8be8f で [fpstack](../tests/fpstack) の AMD64 版は FLD（RVA 0x1044）で終了 255。ARM64 版は FCVT 系で 42 項目一致。変更後は同一 PE で両 ISA とも 42 項目が一致、終了 0。再現は `tools/host x86_64 && tests/reals`。Windows 比較と物理 ARM64 は未検証。
 - [floatops](../tests/floatops.c) の [変換試験](../tests/extended.h) は 4 丸めモード×（境界値 12 件＋生成値 4096 件）。Linux x86-64 の CPU で倍精度から単精度、倍精度から符号付き 64 ビット整数、同整数から倍精度への 49,296 回の変換結果と例外フラグ、C1 が一致。両ホスト共通の検査は 80 ビット経由の往復、マスク時のスタック過不足、FXCH、FFREE と不正な格納先での TOP 保持を含む。
 - [2679bb79 の補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53133120195/job/164533885994) は [msimanagedinit](../tests/msimanagedinit) の 2・4 番で出力先に差があった。未登録製品を照会した 1605 は一致。値を直接確認するため、[msielevated](../tests/msielevated) に 3 種類の初期値、A/W と前後の番兵を追加した。`tests/install-usage` で比較できる。
+
+### x87 の四則演算と大小比較（2027-01-01）
+
+- Linux x86-64、[fparith](../tests/fparith) は 178af750 で AMD64 版が FIADD（RVA 0x102e）で終了 255、ARM64 版は 48 項目一致。変更後 `tools/host x86_64 && tests/reals` で両 PE が 8 組×6 項目で一致、終了 0。演算はゲスト内で行う。対象の日本語版 Windows と物理 ARM64 は未検証。
+- [演算の単体試験](../tests/extmath.h) は 3 精度×4 丸め方向の各組で 4 演算×（12×12 境界組＋2048 生成組）、さらに最小正規化数付近を各 16 組。修正前は最初の 105,216 件で 8 件のフラグ差があり、境界を増やした。修正後 105,408 件で 80 ビット値、例外と C1 が手元の x64 CPU と一致。単精度への格納で同様の差を再現し、変換試験も 49,368 件に拡大して一致。ARM64 向けの floatops のクロスビルドを確認。実 x87 との比較は x64 ホストの単体試験だけで行う。

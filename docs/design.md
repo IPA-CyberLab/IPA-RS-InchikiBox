@@ -4903,3 +4903,9 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 - 前節の [Intel SDM Vol. 2A 253666-093](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf) の FLD、FILD、FST、FSTP、FIST、FISTP、FISTTP、FXCH、FCHS、FABS、FFREE を参照。ゲスト x87 の 80 ビットは符号・指数 16 ビットと明示的な整数部を含む仮数 64 ビットで保持する。メモリ上の 10 バイトと退避時の 16 バイト間隔を区別し、80 ビット同士の移動では非数のペイロードも保存する。
 - [extended.h](../src/extended.h) は 16/32/64 ビット符号付き整数と単精度・倍精度の変換で、x87 の四つの丸め方向を使う。FISTTP はゼロ方向固定。MXCSR の非正規化数の扱いは x87 に適用しない。[x87stack.h](../src/x87stack.h) はスタック 8 段の物理タグと TOP、マスクされた例外の無効演算、範囲外、精度、C1 を更新する。メモリは命令ポインターの記録・スタック操作より前に検査する。バイナリ演算と三角関数、非マスク例外はこの段階では未対応。
 - [製品の管理区分](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiisproductelevatedw) の出力値に関する追加測定は未登録の自作 ID に限定する。出力先が変更されたという観測だけから具体的な値は仮定しない。
+
+### x87 演算精度と丸め直後の例外（2027-01-01）
+
+[Intel SDM Vol. 2A 253666-093](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf) の FADD、FSUB、FMUL、FDIV、FCOM、FUCOM、FCOMI、FTST、FCMOVcc と各逆順・整数入力・ポップ形式を確認した。[extmath.h](../src/extmath.h) は 24、53、64 ビットの演算精度と 15 ビット指数を独立に扱う。加減算で最上位ビットを 126 に合わせ、乗算は 128 ビットの積を残し、除算は固定回数で商と余りの有無を求める。演算順、格納先レジスター、比較結果が入るフラグとポップ回数を復号してから適用する。
+
+最小正規化数の近くでは仮数を丸めたときの桁上がりにより、同じ結果でもアンダーフローの有無が変わった。x64 CPU との比較に従い、指数範囲を制限する前に指定精度の丸めで境界に達するかを 1 ビット余分に調べる。単精度・倍精度への格納も同じ判定を使う。x87 の全命令、非マスク例外、ホスト CPU の実装差を網羅したとは扱わない。

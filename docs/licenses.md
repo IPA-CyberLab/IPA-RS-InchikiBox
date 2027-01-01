@@ -1751,3 +1751,7 @@ imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録し
 ### 実数の変換と未登録製品の出力値（2027-01-01）
 
 [fpstack](../tests/fpstack) と [msielevated](../tests/msielevated) は自作 MIT、既存の Ubuntu LLVM 18.1.3 を使用。CRT なしの PE を各 ISA に一度ずつ作成し、実インポート 3 件と 5 件を両 ISA で DEF と照合した。x64 の比較用 x87 命令列も自作で、[単体試験](../tests/extended.h) だけに組み込む。新しい依存、第三者ソースの取込み、製品バイナリの配布はない。
+
+### ゲストの四則演算（2027-01-01）
+
+[fparith](../tests/fparith) は自作 MIT。Ubuntu LLVM 18.1.3 による各 ISA の CRT なし PE で、自作 DEF と実際の KERNEL32 インポート 3 件が一致した。演算、比較用命令列、試験入力も独自に記述。第三者コードと外部の算術ライブラリの追加なし。

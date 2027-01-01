@@ -72,6 +72,14 @@ static u64 ext_to_integer(Extended x, unsigned width, int trunc) {
     fpu.status |= FpInvalid;
     return limit;
 }
+// Called only for inexact results below the smallest normal. Test
+// tininess after rounding with the exponent still unrestricted. A carry
+// out of the previous binade is possible only from this one extra bit.
+static int ext_underflows(Magnitude value, int shift, unsigned sign, unsigned mode,
+                          unsigned precision) {
+    unsigned discarded = 0;
+    return round_integer(value, shift - 1, sign, mode, &discarded) < ((Magnitude)1 << precision);
+}
 static u64 ext_to_float(Extended x, unsigned width) {
     const Format *f = format(width);
     unsigned sign = x.high >> 15;
@@ -108,7 +116,7 @@ static u64 ext_to_float(Extended x, unsigned width) {
     if (lost) {
         // Compare the magnitude before any carry normalization.
         ext_inexact(x.sig, shift, rounded);
-        if (tiny)
+        if (tiny && ext_underflows(x.sig, shift, sign, mode, f->fraction + 1))
             fpu.status |= FpUnderflow;
     }
     return signbit | (((u64)(exponent + f->bias - 1) << f->fraction) + value);

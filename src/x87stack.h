@@ -35,9 +35,12 @@ static void x87_push(Extended x) {
     x87_select(r);
     x87_write(r, x);
 }
+#include "extmath.h"
 static void x87_register(u64 start, unsigned op, unsigned byte) {
     unsigned top = x87_top(), r = (top + byte) & 7;
     x87_note(start, op, byte);
+    if (x87_reg_math(op, byte, top, r))
+        return;
     if (op == 0xd9 && byte == 0xe8)
         x87_push((Extended){EXT_INTEGER, ExtBias});
     else if (op == 0xd9 && byte == 0xee)
@@ -67,9 +70,14 @@ static void x87_register(u64 start, unsigned op, unsigned byte) {
 }
 static void x87_memory(const X64Fetch *view, u64 start, unsigned op, unsigned byte, unsigned rex) {
     unsigned ext = (byte >> 3) & 7;
+    int math = !(op & 1);
     unsigned width = 0;
     int integer = 0, load_value = ext == 0 || ext == 5, pop = ext == 1 || ext == 3 || ext == 7;
-    if ((op == 0xd9 || op == 0xdd) && (ext == 0 || ext == 2 || ext == 3))
+    if (math) {
+        integer = !!(op & 2);
+        width = op == 0xdc ? 8 : op == 0xde ? 2 : 4;
+        load_value = 1;
+    } else if ((op == 0xd9 || op == 0xdd) && (ext == 0 || ext == 2 || ext == 3))
         width = op == 0xd9 ? 4 : 8;
     else if (op == 0xdb && (ext == 5 || ext == 7))
         width = 10;
@@ -97,7 +105,11 @@ static void x87_memory(const X64Fetch *view, u64 start, unsigned op, unsigned by
             x87_push(ext_read(p));
         else {
             u64 bits = decode(p, width);
-            x87_push(integer ? ext_integer(width, bits) : ext_float(width, bits));
+            Extended source = integer ? ext_integer(width, bits) : ext_float(width, bits);
+            if (math)
+                x87_math(ext, source, x87_top(), 0);
+            else
+                x87_push(source);
         }
         return;
     }
