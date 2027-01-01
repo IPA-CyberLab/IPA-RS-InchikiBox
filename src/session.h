@@ -352,6 +352,7 @@ typedef struct {
     u32 a, b, c, error;
     union {
         u32 inherit;          // Open operations
+        u32 wait_ms;          // Relative timeout for a retained Win32 wait
         u32 seek_format;      // SeekDisk signedness and result width
         u32 view;             // Display operations, zero for the root window
         u32 offset_high;      // NativeDevice read or write

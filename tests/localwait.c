@@ -478,7 +478,41 @@ static void stack_protection(void) {
     }
     handler_count = running = 0;
 }
+static void wait_registration(void) {
+    // Supply just one response. An extra Timestamp request cannot be
+    // answered after the reply pipe closes.
+    const u64 end = 0x1234567887654321ul;
+    GuestThread before = threads[0];
+    u32 previous = last_error;
+    for (unsigned signal = 0; signal < 2; ++signal) {
+        CHECK(!call(Pipe2, requests, 0, 0) && !call(Pipe2, replies, 0, 0));
+        Message reply = {.op = signal ? SignalWait : BeginWait,
+                         .value = WaitTimedOut,
+                         .b = (u32)end,
+                         .c = end >> 32,
+                         .error = 17};
+        CHECK(packet(Write, replies[1], &reply, 1) && !call(Close, replies[1], 0, 0));
+        u64 args[] = {FirstFile + 1, FirstFile, 37, 0};
+        CHECK(!wait_objects(signal ? ApiSignalObjectAndWait : ApiWaitForSingleObject,
+                            args + !signal));
+        CHECK(threads[0].state == Blocked && threads[0].until == end &&
+              threads[0].waiting_on == WAIT_SET_BASE && yield_thread && last_error == 17);
+        Message request;
+        CHECK(!call(Close, requests[1], 0, 0) && packet(Read, requests[0], &request, 0));
+        CHECK(request.op == reply.op && !request.a && !request.b && request.c == RetainSet &&
+              request.wait_ms == 37 && request.value == (signal ? FirstFile + 1 : 0) &&
+              request.n == 4 && decode(request.data, 4) == FirstFile);
+        u8 extra;
+        CHECK(!call(Read, requests[0], &extra, 1) && !call(Close, requests[0], 0, 0) &&
+              !call(Close, replies[0], 0, 0));
+        threads[0] = before;
+        yield_thread = 0;
+        last_error = previous;
+    }
+    requests[0] = requests[1] = replies[0] = replies[1] = 0;
+}
 void boot(void) {
+    wait_registration();
     suspension_checks();
     thread_copy_lifetime();
     thread_name_lifetime();

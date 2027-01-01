@@ -5151,3 +5151,9 @@ MS-RDPBCGR 63.0 [2.2.11.2.1 TS_REFRESH_RECT_PDU](https://learn.microsoft.com/en-
 ### 大容量の保存と DLL の命令枠（2027-01-01）
 
 小さい DLL の試験では、命令枠を使い切る前にファイルやサービスを公開してしまう実装を区別できない。`tests/install-coupled --measure --cache-slices` では既存の自作 164 MiB MSI の構成に、命令枠をまたぐ自作 DLL（`tests/msislice`）を組み合わせた。2 枠では上限の診断、開始前後の領域全体の SHA-256 一致、書き込み段階への未到達を確認する。8 枠では 3 枠以上を実際に消費し、キャッシュ全体の照合、別 ISA による製品とサービスの再照会まで検査する。固定の実行時間を合格条件には使わない。
+
+### 有限待機の起点（2027-01-01）
+
+Win32 の [単一](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobjectex)・[複数](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjectsex)オブジェクトの待機、[SignalObjectAndWait](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-signalobjectandwait)、[GetOverlappedResultEx](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getoverlappedresultex) のミリ秒指定に対応する。対象は Windows 11 の x64 と ARM64。応答の遅れで待機時間が延びるのを抑えるため、仲介側が待機集合を登録した直後に単調時計を読み、同じ応答の未使用 2 語で期限を返す。従来の時刻要求 1 回分の予算は引き続き消費する。
+
+即時成立、ポーリング、無期限、APC による中断、失敗では時計を読まない。既に期限を持つ NT とメッセージ待機は独自の期限を維持。ほかのプロセスとの原子性や実時間の保証は加えない。

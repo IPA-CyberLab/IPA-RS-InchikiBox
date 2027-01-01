@@ -483,6 +483,59 @@ static void wait_frames(void) {
     CHECK(packet(Write, f[1], &m, 0) && packet(Read, f[0], &q, 0) && q.op == Timestamp);
     CHECK(!call(Close, f[0], 0, 0) && !call(Close, f[1], 0, 0));
 }
+static void finite_waits(void) {
+    Channel *ch = channels;
+    Message event = {.op = OpenEvent}, from = {.op = OpenEvent};
+    object_request(0, &event);
+    object_request(0, &from);
+    CHECK(event.value && from.value && event.value != from.value);
+    static const struct {
+        u32 timeout, mode, expected;
+        int signal, ready;
+    } cases[] = {{0, 0, WaitTimedOut, 0, 0},         {0xffffffffu, RetainSet, WaitTimedOut, 0, 0},
+                 {0, RetainSet, WaitTimedOut, 0, 0}, // absolute deadline already known
+                 {1, RetainSet, WaitTimedOut, 0, 0}, {0xfffffffeu, RetainSet, WaitTimedOut, 1, 0},
+                 {123, RetainSet, 0, 0, 1},          {123, InterruptSet, WaitIoCompletion, 0, 1},
+                 {123, RetainSet, WaitFailed, 1, 0}};
+    for (unsigned i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        const typeof(*cases) *t = cases + i;
+        int retained = t->mode == RetainSet && t->expected == WaitTimedOut;
+        int finite = retained && t->timeout && t->timeout != 0xffffffffu;
+        lookup(0, event.value)->sync->signaled = t->ready;
+        lookup(0, from.value)->sync->signaled = 0;
+        Message *q = &ch->pending;
+        *q = (Message){.op = t->signal ? SignalWait : BeginWait,
+                       .a = 2,
+                       .n = 4,
+                       .value = t->signal ? from.value : 0,
+                       .c = t->mode,
+                       .wait_ms = t->timeout,
+                       .error = 41};
+        encode(q->data, 4, t->expected == WaitFailed ? 0 : event.value);
+        ch->budget = (Allowance){.left = 6};
+        u64 before = monotonic();
+        handle_request(0);
+        u64 after = monotonic();
+        Message reply;
+        CHECK(packet(Read, ch->reply[0], &reply, 1) && reply.value == t->expected && !reply.n &&
+              reply.a == 2);
+        CHECK(reply.error == (t->expected == WaitFailed ? 6u : 41u));
+        CHECK(ch->budget.spent == 5u + finite && ch->budget.left == 1u - finite);
+        CHECK(wait_sets[0][2].n == (unsigned)retained);
+        CHECK(lookup(0, from.value)->sync->signaled == (t->signal && t->expected != WaitFailed));
+        CHECK(lookup(0, event.value)->sync->signaled == (t->expected == WaitIoCompletion));
+        if (finite) {
+            u64 end = (u64)reply.c << 32 | reply.b;
+            u64 delta = t->timeout * 1000000ul;
+            CHECK(end >= before + delta && end <= after + delta);
+        } else {
+            CHECK(!reply.b && reply.c == t->mode);
+        }
+        wait_sets[0][2] = (WaitSet){0};
+    }
+    release_all(0);
+    ch->budget = (Allowance){0};
+}
 static void wait_tag_wakes(void) {
     Channel *ch = channels;
     Message event = {.op = OpenEvent, .b = 1};
@@ -671,6 +724,7 @@ void boot(void) {
     idle_proof();
     full_pool_batch();
     queue_wakes();
+    finite_waits();
     wait_tag_wakes();
     Message m = {.op = PublishWindow, .a = 2, .n = 1};
     CHECK(deliver(0, &m) == 87);

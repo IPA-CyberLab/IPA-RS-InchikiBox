@@ -1272,6 +1272,16 @@ static void handle_request(unsigned i) {
         fail("unrouted IPC request", m->op);
     if (m->op >= OpenDisk) {
         object_request(i, m);
+        if ((m->op == BeginWait || m->op == SignalWait) && m->value == WaitTimedOut &&
+            m->c == RetainSet && m->wait_ms && m->wait_ms != 0xffffffffu) {
+            // Charge the clock as before. Start the interval after registering
+            // the set, before a delayed reply can extend a short wait.
+            if (!debit(&c->budget, 1))
+                fail("IPC request budget exhausted for operation", Timestamp);
+            u64 end = monotonic() + m->wait_ms * 1000000ul;
+            m->b = (u32)end;
+            m->c = end >> 32;
+        }
         if (m->op == ClipClose || m->op == ClipWindowGone)
             announce_clipboard();
         if (((m->op == CloseObject || m->op == FlushDisk || m->op == CommitDisk) && m->value) ||

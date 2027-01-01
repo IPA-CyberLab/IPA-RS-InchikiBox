@@ -78,7 +78,8 @@ static u64 block_until(u64 event, unsigned join, u32 milliseconds) {
     }
     return block_deadline(event, join, end, 0);
 }
-static u64 try_wait(u32 count, int many, u64 handles, int all, int flags, u64 signal) {
+static u64 try_wait_timed(u32 count, int many, u64 handles, int all, int flags, u64 signal, u32 ms,
+                          u64 *deadline) {
     if (!count || count > WaitLimit) {
         last_error = 87;
         return WaitFailed;
@@ -90,7 +91,8 @@ static u64 try_wait(u32 count, int many, u64 handles, int all, int flags, u64 si
                  .n = count * 4,
                  .a = running,
                  .b = all,
-                 .c = flags};
+                 .c = flags,
+                 .wait_ms = ms};
     for (unsigned i = 0; i < count; i++) {
         u64 h = many ? load(handles + 8 * i, 8) : handles;
         GuestThread *thread = h == ~1ul ? threads + running : thread_object(h);
@@ -104,7 +106,14 @@ static u64 try_wait(u32 count, int many, u64 handles, int all, int flags, u64 si
         }
         encode(m.data + 4 * i, 4, h);
     }
-    return rpc(&m);
+    u64 result = rpc(&m);
+    if (deadline && result == WaitTimedOut)
+        *deadline = ms == 0xffffffffu ? ~0ul : ((u64)m.c << 32) | m.b;
+    return result;
+}
+static u64 try_wait(u32 count, int many, u64 handles, int all, int flags, u64 signal) {
+    // Native and message waits already have an absolute deadline.
+    return try_wait_timed(count, many, handles, all, flags, signal, 0, 0);
 }
 static u64 wait_objects(unsigned id, const u64 *a) {
     int many = id == ApiWaitForMultipleObjects || id == ApiWaitForMultipleObjectsEx;
@@ -120,8 +129,9 @@ static u64 wait_objects(unsigned id, const u64 *a) {
         !has_apc(alertable))
         fail("blocking wait inside guest callback", id);
     int flags = has_apc(alertable) ? InterruptSet : ms ? RetainSet : 0;
-    u64 result =
-        try_wait(count, many, a[many || signal], many && (u32)a[2], flags, signal ? a[0] : 0);
+    u64 end;
+    u64 result = try_wait_timed(count, many, a[many || signal], many && (u32)a[2], flags,
+                                signal ? a[0] : 0, ms, &end);
     if (result == WaitIoCompletion)
         return alert_apc();
     if (signal && result != WaitFailed && thread_count > 1)
@@ -129,7 +139,7 @@ static u64 wait_objects(unsigned id, const u64 *a) {
     if (result != WaitTimedOut || !ms)
         return result;
     threads[running].alertable = alertable;
-    return block_until(WAIT_SET_BASE + running, 0, ms);
+    return block_deadline(WAIT_SET_BASE + running, 0, end, 0);
 }
 enum { ReportSwitch = 1, ReportNtYield = 2, ReportSleep = 3 };
 // WaitBatch can wake another thread. Only the final scheduler choice

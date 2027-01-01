@@ -84,8 +84,10 @@ static int overlap_result(unsigned id, const u64 *a) {
         int alertable = extended && (u32)a[4];
         if (nesting || in_callback)
             fail("blocking result query inside notification", id);
-        u32 r = try_wait(1, 0, event ? event : a[0], 0,
-                         has_apc(alertable) ? InterruptSet : RetainSet, 0);
+        u64 end;
+        u32 r = try_wait_timed(1, 0, event ? event : a[0], 0,
+                               has_apc(alertable) ? InterruptSet : RetainSet, 0,
+                               extended ? (u32)a[3] : 0xffffffffu, &end);
         if (r == WaitFailed)
             return 0;
         if (r == WaitIoCompletion)
@@ -93,7 +95,7 @@ static int overlap_result(unsigned id, const u64 *a) {
         if (r == WaitTimedOut) {
             result_waits[running] = (ResultWait){a[1], a[2], extended, flags};
             threads[running].alertable = alertable;
-            return block_until(WAIT_SET_BASE + running, 0, extended ? (u32)a[3] : 0xffffffffu);
+            return block_deadline(WAIT_SET_BASE + running, 0, end, 0);
         }
     }
     if (io_notices)

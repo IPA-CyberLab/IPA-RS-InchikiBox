@@ -6097,3 +6097,9 @@ Linux x86-64。`tests/range.h` の `mini_run` で 4032 バイトの連続する�
 Linux x86-64 上で本体 `15cb67bf` を使用。`tests/install-coupled --measure --cache-slices` は x64 / ARM64 とも 2 枠で終了 255、全領域不変。上限 8 枠では各 5 枠で終了 0。保存した全バイトと CRC が一致し、反対の ISA から製品 1 件、停止中のサービスと実行ファイルの SHA-256 を確認した。`tools/check` に追加した。外部製品の導入可否を表す試験ではない。
 
 既存の `tests/install-coupled --measure` も両 ISA で合格。`--cache-start` は並行ビルド中の ARM64 ゲストで計測器が一度 254 を返した。同じコマンドを再実行して両 ISA で合格した。最初の終了理由と再現頻度は未確定。
+
+### 有限待機の登録と応答（2027-01-01）
+
+Linux x86-64。`tools/unit` 中の `mailbox` は 1 ms と 4294967294 ms の期限と消費枠、0、無期限、既存の期限、即時成立、APC、無効ハンドルを確認した。`localwait` は応答を 1 件だけ用意し、単一待機と信号付き待機の両方で 64 ビット期限を保ち、時計の追加要求がないことを確認した。
+
+`tests/native-entrypoints` の `syncex` と APC、スレッドプール、非同期 I/O、完了ポート、パイプの 94 試験を x64 / ARM64 で実行。`tests/{lock-pool,thread-stacks,wait-packets,thread-copies,many-waiters,service-notices}` と Linux 両 CPU 向けの本体ビルド、ELF 監査も合格。手元の ARM64 ホスト実行と対象の日本語版 Windows は未検証。
