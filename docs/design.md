@@ -4993,3 +4993,7 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 ### 名前変更の既存ファイルとエラー値（2027-01-01）
 
 [WDK FILE_RENAME_INFORMATION](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information)（2022-09-01）と自作試験を参照。既存のハンドルが削除を共有していても、通常の置換では既存ファイルを取り除けない。この場合の失敗を補助 Windows の観測に合わせて Win32 の 5、NT の 0xc0000022 に変更した。削除を共有しないハンドル、マッピング、実行中イメージは別に拒否する。POSIX 指定でもこれらを迂回させない。共有を拒んだ場合の Windows の具体的な値は追加試験で区別する。
+
+### 前面切替の時間制限とマウス入力（2027-01-01）
+
+[WM_MOUSEACTIVATE](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-mouseactivate)（2025-07-14）の 4 戻り値と [SetForegroundWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow)（2025-10-06）を参照。ウィンドウの前面への切替は拒否され得る。表示仲介側は 100 ms 限定かつ 1 回限りの押下による切替許可を維持する。処理に時間がかかり仲介側が切替を拒否しても、元の受け手が生存し、クライアント領域で MA_ACTIVATE を返した場合は押下を届ける。ANDEAT は引き続き破棄する。別の宛先、枠の操作、破棄された窓、通信失敗へ適用しない。100 ms は独自の制限であり Windows の規定時間ではない。

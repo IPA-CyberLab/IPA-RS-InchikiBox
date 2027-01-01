@@ -1,0 +1,16 @@
+LIBRARY USER32.dll
+EXPORTS
+RegisterClassW
+CreateWindowExW
+DefWindowProcW
+DestroyWindow
+ShowWindow
+GetForegroundWindow
+SetForegroundWindow
+FindWindowW
+GetDC
+ReleaseDC
+PostMessageW
+PostQuitMessage
+DispatchMessageW
+GetMessageW

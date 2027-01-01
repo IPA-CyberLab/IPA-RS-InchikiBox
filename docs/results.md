@@ -5896,3 +5896,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - [4e3d7f58 の補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53144253175/job/164568715046) で同一 SHA-256 の x64 PE を比較。disposefile は 60 項目、copyphases は変更後の 44 項目が一致。renameopen の 100 項目では削除を共有した読者が残る通常置換の 2 項目が異なった。
 - 手元の Linux x86-64 で `tools/host x86_64 && tests/file-hints && tests/file-generations`。変更後は両 PE で renameopen の 100 項目が一致。追加の renamepolicy は Win32 と NT、旧情報クラス・拡張クラス・POSIX 指定、3 種の共有で計 72 項目を検査。上書き時のエラー、既存 ID、旧名と新名を区別した。こちらの Windows 比較は未検証。
 - 既存の名前変更 5 種と dirunit、ファイル、サービスの回帰試験と Linux 両 ISA のビルド・監査が通過。対象の日本語版と物理 ARM64 は未検証。
+
+### リモートの作業日誌で貼り付ける行がずれる現象（2027-01-01）
+
+- Linux x86-64 の手元環境で、RDP 再接続後の 3 行目への貼り付けが時折 13 行目に入った。計測用ビルドで、前面切替許可の満了後に押下が失われ、解放だけが届く事例を確認。全ての切断の原因を特定したわけではない。
+- `tools/host x86_64 && tests/mouse-activation`。自作 PE が WM_MOUSEACTIVATE 内で 180 ms 待つ。変更前 bd9c643e では左右各 x64 / ARM64 の 4 組で押下を失い、変更後は同一 PE の全組で 1 回目の押下、2 回目の破棄、解放 2 回を確認。前面切替は拒否され、元の窓にキーが届いた。既存 4 戻り値の試験も通過。
+- `tests/appdesk-ui` の通常、`--tall`、`--links` と、`build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/launch.cjs --source desk720` の連続 5 回が成功。表示中の 3 行目の日付と最終行、保存、再接続、再起動を照合した。ゲストや画面の期待値は変更していない。物理 ARM64、日本語 Windows の参照、顧客隔離の検証は別途必要。

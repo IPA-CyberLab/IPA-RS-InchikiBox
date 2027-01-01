@@ -248,13 +248,17 @@ static void receive_selection(u64 hwnd, unsigned action) {
             publish_focus();
     }
 }
-static int bring_forward(u64 hwnd, int click) {
+static int bring_forward(u64 hwnd, int *denied_click) {
+    int click = denied_click != 0;
     int peer = hwnd != window.hwnd;
     if (!hwnd || running != window.owner || (peer && (click || !workspace || !child_mode)))
         return error(1400);
     Message m = {.op = PromotePopup, .a = click, .value = hwnd};
-    if (!rpc(&m))
+    if (!rpc(&m)) {
+        if (click && m.error == 5)
+            *denied_click = 1;
         return 0;
+    }
     if (peer)
         return 1; // Activation is dispatched by the target queue.
     foreground_activation(click);
@@ -277,8 +281,14 @@ static int mouse_activate(GuestWindow *w, u32 message, u32 point, int known_hit)
         return 0;
     if (decision < 1 || decision > 4)
         fail("WM_MOUSEACTIVATE result", decision);
-    if (decision <= 2 && !bring_forward(h, 1))
-        return 0;
+    if (decision <= 2) {
+        // A client press belongs to this queue even if its separate
+        // permission to change the foreground expired during the callback.
+        // Keep the eat decision, and never replay a non-client command.
+        int denied = 0;
+        if (!bring_forward(h, &denied) && !(denied && hit == HitClient))
+            return 0;
+    }
     return decision == 1 || decision == 3;
 }
 

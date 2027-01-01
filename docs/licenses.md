@@ -1815,3 +1815,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### 名前変更の共有条件の試験（2027-01-01）
 
 [renamepolicy](../tests/renamepolicy) は独自 MIT 試験。既存 Ubuntu LLVM 18.1.3、CRT 不使用、各 ISA で 1 回生成。自作 DEF と両 PE について KERNEL32、ntdll の計 11 インポートを照合。Windows 参照用には一時ディレクトリに 2 個の空ファイルを作成し、名前と ID を照合後に消す。既存 renameopen の PE に変更なし。新規依存なし。
+
+### 遅いマウス入力の試験（2027-01-01）
+
+[slowpress](../tests/slowpress) は MIT の独自 C と自作 DEF、既存の自作ヘッダー。Ubuntu LLVM 18.1.3 で CRT を使わず各 ISA で 1 回生成し、KERNEL32、USER32、GDI32 の 19 インポートを照合した。自作ランタイム内でのみ実行。製品への同梱物と外部依存の変更なし。
