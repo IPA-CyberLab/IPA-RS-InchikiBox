@@ -7,3 +7,6 @@ CreateEventW
 SetEvent
 WaitForSingleObject
 CloseHandle
+CreateFileMappingW
+MapViewOfFile
+UnmapViewOfFile

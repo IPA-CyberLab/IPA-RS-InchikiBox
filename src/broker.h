@@ -1056,7 +1056,7 @@ static void handle_request(unsigned i) {
         if (m->op == ReadNetTotals)
             net_totals(m);
         else
-            net_udp_state(m, i);
+            net_udp_state(m);
         respond(c);
         return;
     }

@@ -5131,3 +5131,9 @@ MS-RDPBCGR 63.0 [2.2.11.2.1 TS_REFRESH_RECT_PDU](https://learn.microsoft.com/en-
 前述の IP Helper の初回通知の扱いを訂正。[Windows Server 2025 x64 の iporder](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53180936063/job/164684274551) では、3 API と 3 アドレスファミリーすべてで、最後の初回通知まで出力欄に呼び出し前の値が残った。初回通知という位置づけは [NotifyRouteChange2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-notifyroutechange2) 等を参照し、出力順は今回の実測として扱う。
 
 出力欄の書き込み権限は最初に検査し、アドレスだけをゲストスレッドの通知フレームに保持。書き込み直前に再検査し、最終通知後に登録を公開する。このため登録途中の新しい値を使って解除する待機と独自の 1131 は廃止。先に登録した別の通知は引き続き解除できる。非同期の経路変更とその実行中の解除は未実装。
+
+### UDP 表の所有者とサイズ照会（2027-01-01）
+
+[GetExtendedUdpTable](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getextendedudptable) の OWNER_PID で、同じセッションの別プロセスが所有する仮想ソケットも識別する。仲介側が保持するエンドポイントの所有スロットから、デスクトップで使っている同じ Windows 用 PID を生成する。ホスト PID、ソケット識別子、ペイロードを渡さない。所有者を要求から指定する経路は設けない。基本表の内部転送にも PID を載せない。PID はソート時にアドレスとポートに追随する。
+
+[Windows Server 2025 x64 の 20 ケース](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53182193435/job/164688240162) に合わせ、無効なファミリーは DWORD 全体で判定して 87。予約値は仕様上 0。出力先が NULL で予約値 1 のサイズ照会には観測した 122 を返し、通常の出力で非ゼロなら拒否を維持する。モジュール情報は未対応。

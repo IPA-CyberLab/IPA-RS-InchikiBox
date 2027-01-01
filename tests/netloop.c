@@ -192,18 +192,21 @@ static void ipv6_test(void) {
     m = (Message){.op = NetSend, .value = v6, .view = NetLocalAddress, .b = 41001, .n = 1};
     CHECK(!net_execute(0, &m) && m.value == 1);
     CHECK(net_lookup(0, v6)->count == 1 && !net_lookup(0, v4)->count);
-    net_udp_state(&m, 0);
+    net_udp_state(&m);
     CHECK(m.n == UdpStateBytes && decode(m.data + UdpCounterBytes, 8) == 1 &&
           decode(m.data + UdpCounterBytes + 8, 8) == 1);
     CHECK(decode(m.data + UdpTableOffset, 2) == 41001 && m.data[UdpTableOffset + 2] == NetInet6 &&
           decode(m.data + UdpTableOffset + 4, 2) == 41001 && m.data[UdpTableOffset + 6] == NetInet);
     CHECK(!m.data[UdpTableOffset + 3] && !m.data[UdpTableOffset + 7]);
     m = (Message){.op = ReadUdpState, .a = 1, .b = 1, .value = 1};
-    net_udp_state(&m, 0);
-    CHECK(m.data[UdpTableOffset + 3] == UdpOwned && m.data[UdpTableOffset + 7] == UdpOwned);
-    // Even claimed owner zero in the request is ignored for channel one.
-    m = (Message){.op = ReadUdpState, .a = 1};
-    net_udp_state(&m, 1);
+    net_udp_state(&m);
+    CHECK(m.data[UdpTableOffset + 3] == guest_pid(0) && m.data[UdpTableOffset + 7] == guest_pid(0));
+    // The claimed PID cannot select a different owner or a new store.
+    m = (Message){.op = ReadUdpState, .a = 1, .b = guest_pid(1), .value = v4};
+    net_udp_state(&m);
+    CHECK(m.data[UdpTableOffset + 3] == guest_pid(0) && m.data[UdpTableOffset + 7] == guest_pid(0));
+    m = (Message){.op = ReadUdpState, .a = 2};
+    net_udp_state(&m);
     CHECK(!m.data[UdpTableOffset + 3] && !m.data[UdpTableOffset + 7]);
     for (unsigned i = UdpTableOffset + 8; i < UdpStateBytes; ++i)
         CHECK(!m.data[i]);
@@ -480,7 +483,7 @@ void boot(void) {
           decode(m.data + 8, 8) == NetPackets + 1 &&
           decode(m.data + 16, 8) == 3 * (NetPackets + 3) &&
           decode(m.data + 24, 8) == NetPackets + 3 && west.rx_bytes == west_bytes);
-    net_udp_state(&m, 0);
+    net_udp_state(&m);
     CHECK(!m.value && m.n == UdpStateBytes && decode(m.data, 8) == NetPackets + 1 &&
           decode(m.data + 8, 8) == NetPackets + 3 && !decode(m.data + 16, 4) &&
           decode(m.data + 20, 4) == 2);

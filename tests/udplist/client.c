@@ -1,8 +1,11 @@
-// Only the isolated virtual station runs this PE. Verify the guest PID
-// without printing it, and the unavailable owner of another guest's row.
+// Only the isolated virtual station runs this PE. Share virtual PIDs
+// through a page-file mapping and compare both rows without printing IDs.
 #include "../wsa/api.h"
 API D GetExtendedUdpTable(void *, D *, int, D, D, D);
 API D GetCurrentProcessId(void);
+API H CreateFileMappingW(H, H, D, D, D, const W *);
+API H MapViewOfFile(H, D, D, D, S);
+API int UnmapViewOfFile(const void *);
 typedef struct {
     W family, port;
     D flow;
@@ -105,10 +108,16 @@ static void together(D high) {
     S v = bound(2, 40959 + high, 0), w = bound(23, 40959 + high, high);
     H a = CreateEventW(0, 1, 0, L"IBReadyLo"), b = CreateEventW(0, 1, 0, L"IBReadyHi");
     H c = CreateEventW(0, 1, 0, L"IBDoneLo"), d = CreateEventW(0, 1, 0, L"IBDoneHi");
+    H mapping = CreateFileMappingW((H)BAD, 0, 4, 0, 4096, L"IBUdpProcesses");
+    volatile D *pids = MapViewOfFile(mapping, 2, 0, 0, 0);
+    CHECK(mapping && pids, 30);
+    pids[high] = own;
     CHECK(a && b && c && d && SetEvent(high ? b : a), 26);
     CHECK(!WaitForSingleObject(high ? a : b, 4000), 27);
-    lists(high ? 0 : own, high ? own : 0);
+    CHECK(pids[high] == own && pids[!high] && pids[!high] != own, 31);
+    lists(pids[0], pids[1]);
     CHECK(SetEvent(high ? d : c) && !WaitForSingleObject(high ? c : d, 4000), 28);
+    CHECK(UnmapViewOfFile((const void *)pids) && CloseHandle(mapping), 32);
     CHECK(!closesocket(v) && !closesocket(w) && CloseHandle(a) && CloseHandle(b) &&
               CloseHandle(c) && CloseHandle(d),
           29);

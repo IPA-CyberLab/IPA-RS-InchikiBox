@@ -6073,3 +6073,9 @@ Windows Server 2025 x64 の 3 記録（`0459d4cb`、`eee5717e`、`d262290b`）�
 [726a0edb の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53180936063/job/164684274551) と同じ SHA-256 の `iporder`。修正前に 54 項目中 9 件が相違。初回通知中の値は API とファミリーの全 9 組でマスク 47、手元では 15 だった。書き込みを遅らせる修正後に Linux x86-64 で x64 と ARM64 の両 PE を実行し 54 項目と既存 `ipnotify` の 42 項目が一致した。ARM64 の Windows 参照は別途確認する。
 
 別スレッドが古い登録を解除する `ipjoin` と、外側の出力を保持し内側の 2 回の間で値を変更する `ipqueued` は修正前の両 ISA でそれぞれ 32 と 15 で停止し、変更後はいずれも成功。手元で `tools/host && tools/unit && tests/network-services` の該当試験と `tests/{winsock,lock-pool,thread-copies,thread-stacks,service-query,runtime-values,isolation,state-scope,tenants}` に合格。両ホスト用 ELF の監査に合格。ARM64 ELF の手元の結果はビルドと監査のみ。
+
+### 仮想 UDP 表と所有者の突合（2027-01-01）
+
+Linux x86-64、`tests/network-services`。4 セッションを同時に作り、各セッション内で 2 プロセスが共有ページに各自の Windows 用 PID を書いた。x64 と ARM64 の組み合わせ 4 通りで低いポートと高いポートの担当を交替した計 8 組で、IPv4、IPv6 の両方の行と照合できた。`tests/netloop.c` で要求内の値が所有者にならないことも確認。`tests/{winsock,service-query,system-services,isolation,state-scope,tenants}` と両ホスト用 ELF の監査にも合格。
+
+`297117f4` の Windows Server 2025 x64 で、同一ハッシュの `udpsize` 40 項目中 12 件が変更前と相違。修正後に Linux x86-64 の両ゲストで 40 項目が一致した。Windows では一覧自体の読み取りは行っていない。日本語版 Windows 11 と手元での ARM64 ホストは未検証。
