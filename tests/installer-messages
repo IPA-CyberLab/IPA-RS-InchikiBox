@@ -10,6 +10,13 @@ cleanup() {
     rmdir "$dir"
 }
 trap cleanup EXIT
+(cd tests/msiuinames && sha256sum --strict --quiet -c SHA256SUMS)
+printf %s "$(cat tests/msiuinames/expected.txt)" >"$dir/expected"
+for guest in x86_64 aarch64; do
+    timeout 10 build/inchiki "tests/msiuinames/$guest.exe" </dev/null >"$dir/received" 2>"$dir/errors"
+    [[ ! -s $dir/errors ]]
+    cmp "$dir/expected" "$dir/received"
+done
 expected='initial=1 previous=1 level=2 modes=8 info=1 filtered=0 replace=1 user=7 remove=1 quiet=0 calls=2 matched=0 order=67 restore=2'
 printf '%s' "$expected" >"$dir/expected"
 for guest in x86_64 aarch64; do

@@ -5964,3 +5964,7 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - [5ad47157 の補助 Windows x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53155566957/job/164604261638) と同じ SHA-256 の moveidentity を比較。64 項目中 6 件で、共有で許可された同じ表記への移動に Windows は成功を返した。movereaders 90 項目、fpround 48 項目は一致。前段の [e038fe5d の補助 Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53152336229/job/164594113868) でも movereaders、renamepolicy、closeflags、copyceiling、copystride の 406 項目が現行の期待値に一致した。
 - Linux x86-64 で `tools/host x86_64 && tests/file-hints`。修正後の両 PE で moveidentity の 64 項目が一致した。watch 単体試験は、変更前には同名移動、最初の修正後には表記変更の通知で失敗。修正後は変更時刻と保存状態が同名移動で変わらず、削除非共有、実体の維持、通知順を含めて通過。objects と dirunit も通過。
 - 新しい movewatch では両 ISA とも 04440b96 で削除だけを受信。修正後はファイルとフォルダー各 2 条件で旧名 q、新名 Q の組を受信した。これは互換環境の観測であり、補助 Windows で後続比較する。手元での物理 ARM64 と対象の日本語版 Windows は未検証。
+
+### 外部 UI とソース一覧の名前による照合（2027-01-01）
+
+Linux x86-64 の `tools/host x86_64 && tests/installer-messages` で msiuinames の両 PE が通過した。追加実装前に 16 項目中 MsiSetExternalUIW が 137、MsiSetInternalUI が 141。ほかの 14 項目は該当なしを表す 0。数値はこの時点の互換環境の観測である。Windows 照合を `tests/reference.ps1` に加えた。実 ARM64 と対象 Windows は未検証。

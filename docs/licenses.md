@@ -1863,3 +1863,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### 表記変更の通知を読む（2027-01-01）
 
 [movewatch](../tests/movewatch) は MIT の自作 C、DEF と既存の試験用ヘッダー。Ubuntu LLVM 18.1.3 で各 ISA 1 回、CRT なし。KERNEL32 の 15 インポートを照合した。moveidentity の PE は維持。新規の依存なし。
+
+### 公開名の対応を調べる試験（2027-01-01）
+
+[msiuinames](../tests/msiuinames) は既存の msimaint を基にした MIT の自作 C と DEF。Ubuntu LLVM 18.1.3 で各 ISA 1 回、CRT 不使用。KERNEL32 の 6 インポートを照合した。番号で得たアドレスは実行・出力せず、アドレスの一致から得た番号だけを出力する。配布物に外部部品の追加なし。
