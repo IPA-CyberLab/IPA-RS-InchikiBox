@@ -56,8 +56,12 @@ static u32 path_operation(unsigned owner, Message *m, unsigned n) {
                 (!(m->a & ReplaceReadOnly) || !file_permits(target, WriteMetadata)))
                 return 5;
             if (disk_open(target)) {
-                if (!(m->a & PosixRename) || disk_denies(target, 4))
+                if (disk_denies(target, 4))
                     return 32;
+                // A shared delete permits opening the target but does not
+                // authorize a traditional rename over live readers.
+                if (!(m->a & PosixRename))
+                    return 5;
                 unlink_open_stream(target);
                 advance_requests();
                 target = 0;

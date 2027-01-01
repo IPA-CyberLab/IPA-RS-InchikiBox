@@ -4989,3 +4989,7 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 
 - ボリューム容量、権限、共有を確認した後、最初の通知までにコピー先を最終長にする。置換前に存在した範囲も含めて初期化し、書き込み位置は先頭のままにする。進行中は同じ長さでも更新番号を検査する。
 - 転送通知は 64 KiB を単位とした。この値は本実装の選択。4 KiB ごとの仲介要求、ハンドル・ロック・残量の検査、IPC 上限は維持する。転送途中の停止時は書き込み済みの先頭部分と未転送部分のゼロを保存する。より大きいファイルに対する Windows の通知単位は [copystride](../tests/copystride) で別に観測する。
+
+### 名前変更の既存ファイルとエラー値（2027-01-01）
+
+[WDK FILE_RENAME_INFORMATION](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information)（2022-09-01）と自作試験を参照。既存のハンドルが削除を共有していても、通常の置換では既存ファイルを取り除けない。この場合の失敗を補助 Windows の観測に合わせて Win32 の 5、NT の 0xc0000022 に変更した。削除を共有しないハンドル、マッピング、実行中イメージは別に拒否する。POSIX 指定でもこれらを迂回させない。共有を拒んだ場合の Windows の具体的な値は追加試験で区別する。

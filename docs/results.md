@@ -5890,3 +5890,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - `tools/host x86_64 && tests/copy-progress && tests/copy-volumes`。4 保存領域を同時に作成。131,073 バイトのストリームで通常、取消、64 KiB 転送後の停止、進行通知内での再入を検査。停止と完了で先頭 8,193 バイトの未知入力、境界の直前と直後、末尾の印を確認。読み取り専用で両 ISA から再度開き、別のスコープを拒否し、原本のハッシュが不変であることを確認した。
 - contents で同じ長さの既存ファイルを置換した場合にも過去のバイトが残らないこと、コピー中に書き換えられた場合の停止、空ファイルと容量不足を検査。ファイル・サービス・インストールの回帰試験と Linux 両 ISA のビルド・監査が通過。日本語版 Windows 11 26H2 と物理 ARM64 は未検証。
 - [178af750 の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53136050189/job/164543014654)（英語版 25H2）で msielevated の 12 項目も補助 x64 と一致。fpstack は 42 項目、[63a8be8f の fpimage](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53135301041/job/164540716552) は 12 項目が同一 PE の実行結果と一致した。
+
+### 読み手が残る名前変更での失敗値（2027-01-01）
+
+- [4e3d7f58 の補助 Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53144253175/job/164568715046) で同一 SHA-256 の x64 PE を比較。disposefile は 60 項目、copyphases は変更後の 44 項目が一致。renameopen の 100 項目では削除を共有した読者が残る通常置換の 2 項目が異なった。
+- 手元の Linux x86-64 で `tools/host x86_64 && tests/file-hints && tests/file-generations`。変更後は両 PE で renameopen の 100 項目が一致。追加の renamepolicy は Win32 と NT、旧情報クラス・拡張クラス・POSIX 指定、3 種の共有で計 72 項目を検査。上書き時のエラー、既存 ID、旧名と新名を区別した。こちらの Windows 比較は未検証。
+- 既存の名前変更 5 種と dirunit、ファイル、サービスの回帰試験と Linux 両 ISA のビルド・監査が通過。対象の日本語版と物理 ARM64 は未検証。

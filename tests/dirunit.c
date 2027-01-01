@@ -170,7 +170,7 @@ static void name_cases(void) {
     CHECK(!m.value && m.error == 6);
     m = change;
     object_request(0, &m);
-    CHECK(!m.value && m.error == 32 && lookup(0, second)->file == target);
+    CHECK(!m.value && m.error == 5 && lookup(0, second)->file == target);
     CHECK(lookup(0, first)->file->name.ch[0] == 'o');
     m = change;
     m.a = 0x83;
@@ -181,6 +181,9 @@ static void name_cases(void) {
     Handle *reader = lookup(0, second);
     CHECK(reader->share == 7);
     reader->share = 3;
+    m = change;
+    object_request(0, &m);
+    CHECK(!m.value && m.error == 32 && !target->pending);
     m = change;
     m.a = 3;
     object_request(0, &m);
