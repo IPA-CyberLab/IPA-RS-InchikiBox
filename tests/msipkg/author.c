@@ -220,6 +220,9 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #elif defined(FRESH_FOLDERS)
 #define PACKAGE_X64 "{6FF91136-66BE-456A-A3DD-4A8BB11600BB}"
 #define PACKAGE_A64 "{B55F31AC-F1F6-4032-8425-E16EDB0F5196}"
+#elif defined(AUTHOR_DISK)
+#define PACKAGE_X64 "{07604AEC-2449-4452-835D-8E4D763205FB}"
+#define PACKAGE_A64 "{954C8B1E-7FE2-4985-8E9F-829AC7BA48DF}"
 #elif defined(CLIENT_LINKS)
 #define PACKAGE_X64 "{3E3C80C2-BE3C-4B27-9551-99D349090501}"
 #define PACKAGE_A64 "{C4992D1C-86E1-47F1-B4A1-234B18705C7D}"
@@ -473,6 +476,9 @@ static void rows(int arm) {
 #else
                            "ARPSYSTEMCOMPONENT","1",
 #endif
+#endif
+#ifdef AUTHOR_DISK
+                           "DiskPrompt", "Box [1]",
 #endif
                            "ALLUSERS","1",
 #ifdef FORMATTED_SERVICE
@@ -911,6 +917,8 @@ static void rows(int arm) {
 #ifdef SERVICE_CABINET
 #if defined(SELECTED_CLIENT) || defined(DUAL_EXE) || defined(MATH_APPLICATION) || defined(SERVICE_CLIENT)
     static const char *const media[] = {"1", "2", 0, FIXTURE_CABINET, 0, 0};
+#elif defined(AUTHOR_DISK)
+    static const char *const media[] = {"1", "1", "Disk one", FIXTURE_CABINET, 0, 0};
 #else
     static const char *const media[] = {"1", "1", 0, FIXTURE_CABINET, 0, 0};
 #endif

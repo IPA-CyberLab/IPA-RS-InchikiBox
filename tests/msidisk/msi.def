@@ -1,0 +1,7 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiSourceListEnumMediaDisksA
+MsiSourceListEnumMediaDisksW
+MsiEnumProductsW
+MsiSourceListGetInfoA
+MsiSourceListGetInfoW

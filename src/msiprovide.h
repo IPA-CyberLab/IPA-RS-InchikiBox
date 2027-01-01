@@ -15,9 +15,7 @@ static u32 msi_read_owners(unsigned book, const MsiRegistration *r, MsiOwners *o
     MsiTable *features = msi_table(db, MSI_LITERAL("Feature"));
     MsiTable *components = msi_table(db, MSI_LITERAL("Component"));
     MsiTable *links = msi_table(db, MSI_LITERAL("FeatureComponents"));
-    MsiTable *props = msi_table(db, MSI_LITERAL("Property"));
-    if (!features || !components || !links || !props || !msi_summary(db) ||
-        !msi_product_match(&r->record, ProductPackage, db->summary.field[9].text))
+    if (!features || !components || !links || !msi_cache_properties(db, &r->record))
         return 1610;
     MsiCached *cache = msi_cache_reader(book);
     if (cache) {
@@ -30,20 +28,10 @@ static u32 msi_read_owners(unsigned book, const MsiRegistration *r, MsiOwners *o
             return status == MsiInvalid ? 1610 : status;
     }
     if (!msi_feature_columns(features, LinkFeatures) ||
-        !msi_columns_limit(props, "Property Value", 0, 1, MsiRows) ||
         !msi_columns_limit(components,
                            "Component ComponentId Directory_ Attributes Condition KeyPath", 8, 1,
                            LinkStates) ||
         !msi_columns_limit(links, "Feature_ Component_", 0, 3, MsiRows))
-        return 1610;
-    unsigned found = 0;
-    for (unsigned i = 0; i < props->rows; i++) {
-        if (!msi_same(db->strings[msi_raw(props, i, 0)], MSI_LITERAL("ProductCode")))
-            continue;
-        if (found++ || !msi_product_match(&r->record, ProductId, db->strings[msi_raw(props, i, 1)]))
-            return 1610;
-    }
-    if (!found)
         return 1610;
     for (unsigned i = 0; i < features->rows; i++) {
         MsiText name = db->strings[msi_raw(features, i, 0)];

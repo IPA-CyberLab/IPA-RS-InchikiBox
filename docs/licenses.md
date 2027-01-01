@@ -1879,3 +1879,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### MSI 導入元の試験（2027-01-01）
 
 [msisourceinit](../tests/msisourceinit) と [msisource](../tests/msisource) は既存の自作プローブに基づく MIT の C・DEF。Ubuntu LLVM 18.1.3 と `tools/abi-probe msisourceinit msisource` で各 ISA に 1 本ずつ作成し、両 ISA のインポートが各 DEF の 7 件、8 件と一致した。CRT なし。既存の自作媒体 msiclients を再利用。外部のパッケージ、検索先、ライブラリの追加なし。
+
+### MSI のディスク情報（2027-01-01）
+
+[msidiskinit](../tests/msidiskinit) と [msidisk](../tests/msidisk) は自作 C、DEF（MIT）。Ubuntu LLVM 18.1.3 と `tools/abi-probe msidiskinit msidisk` で両 ISA 各 1 回、CRT なし。各 DEF と両 PE のインポートが 5 件、8 件で一致した。`tools/author-msi --disk-prompt` には既存の自作サービスのみを格納する。公表物に外部 MSI や他社の実行ファイルの追加なし。

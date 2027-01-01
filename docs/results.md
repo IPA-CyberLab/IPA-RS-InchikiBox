@@ -5984,3 +5984,8 @@ Linux x86-64 の `tools/host x86_64 && tests/installer-messages` で msiuinames 
 ### 登録した導入元と未登録製品の区別（2027-01-01）
 
 Linux x86-64 で `tools/host x86_64 && tests/install-usage && tests/installer-messages` を実行。変更前の 7ea8bf9f は両 ISA の [msisourceinit](../tests/msisourceinit/SHA256SUMS) で MsiSourceListEnumSourcesA のインポートを診断して終了 255。変更後は未登録の 36 項目が空のセッションでも他の製品が登録された領域でも一致した。自作 MSI の元媒体を削除後、[msisource](../tests/msisource/SHA256SUMS) の x64・ARM64 から両媒体のパッケージ名、直前の導入元、長さ、短いバッファ、列挙の末尾、誤った登録範囲を検査。照会前後の保存ファイルの SHA-256 は同一。Windows には未登録の自作 GUID に対する試験だけを追加した。対象日本語版と物理 ARM64 は未検証。
+
+### 媒体の表示文と外部 UI の再照合（2027-01-01）
+
+- [7ea8bf9f の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53171478819) で両 Linux の msiidentity が失敗した。手元の両 PE は 96 項目のうち 72 番目が 136、90 番目が 281 に変化。既存の Windows 実測とこの 2 件の追加を照合してローカルの期待値を更新し、`tests/installer-inspect` を再実行した。[同じ x64 PE の Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53171478819/job/164654402886) で msiuirec は 37 項目中 36 項目が一致。26 番目の「あ」が CP932 の 2 バイトと一致したかを表すビットだけが異なる。比較環境は 128、互換環境は 640。日本語 Windows との一致は未検証。
+- Linux x86-64 で `tools/host x86_64 && tests/install-usage`。両 ISA の [未登録照会](../tests/msidiskinit/SHA256SUMS) は 40 項目を検査。[登録後の照会](../tests/msidisk/SHA256SUMS) は同一製品コードでパッケージと保存領域が異なる自作 MSI を用いた。媒体を取り外し、両 ISA の読み手でテンプレート `Box [1]`、表示文 `Disk one`、表示文なしを識別。長さ、短い出力、終端、受信先の省略、反復を検査した。導入後の照会前後で各ボリュームの SHA-256 は一致。物理 ARM64 と日本語 Windows は未検証。

@@ -5,12 +5,15 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C TZ=JST-9
 tools/preflight build/inchiki
-for suite in guest/system tests/{msisetup,msisource,msisourceinit,msiuse,msiusage,msiuseinit,msimanagedinit,msielevated,msimanaged,msiclients}; do
+for suite in guest/system tests/{msisetup,msidisk,msidiskinit,msisource,msisourceinit,msiuse,msiusage,msiuseinit,msimanagedinit,msielevated,msimanaged,msiclients}; do
     (cd "$suite" && sha256sum --strict -c --quiet SHA256SUMS)
 done
 if [[ ! -e build/msiclients/PACKAGES.sha256 ]]; then tools/author-msi --client-links; fi
 cmp build/msiclients/PACKAGES.sha256 tests/msiclients/PACKAGES.sha256
 (cd build/msiclients && sha256sum --strict --quiet -c PACKAGES.sha256)
+if [[ ! -e build/msidisk/PACKAGES.sha256 ]]; then tools/author-msi --disk-prompt; fi
+cmp build/msidisk/PACKAGES.sha256 tests/msidisk/PACKAGES.sha256
+(cd build/msidisk && sha256sum --strict --quiet -c PACKAGES.sha256)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 expect() {
@@ -34,6 +37,7 @@ for cpu in x86_64 aarch64; do
     expect 0 "$(cat tests/msimanagedinit/runtime.txt)" "tests/msimanagedinit/$cpu.exe"
     expect 0 "$(cat tests/msielevated/runtime.txt)" "tests/msielevated/$cpu.exe"
     expect 0 "$(cat tests/msisourceinit/runtime.txt)" "tests/msisourceinit/$cpu.exe"
+    expect 0 "$(cat tests/msidiskinit/runtime.txt)" "tests/msidiskinit/$cpu.exe"
     opts=(--package-mib 4 --state-scope "customer-a/usage")
     disk=$work/$cpu.vol
     state=("${opts[@]}" --state "$disk")
@@ -50,11 +54,12 @@ for cpu in x86_64 aarch64; do
     for arch in "$cpu" "$other"; do
         # A valid registration for a different product is still a miss.
         # Neither query may expose the registered product's assignment.
-        for query in msimanagedinit msielevated msisourceinit; do
+        for query in msimanagedinit msielevated msisourceinit msidiskinit; do
             expect 0 "$(cat "tests/$query/runtime.txt")" "${readback[@]}" "tests/$query/$arch.exe"
         done
         expect 0 '4,1,1' "${readback[@]}" "tests/msimanaged/$arch.exe"
         expect 0 'media context=4' "${readback[@]}" "tests/msisource/$arch.exe"
+        expect 0 'no prompt' "${readback[@]}" "tests/msidisk/$arch.exe"
         expect 0 "$(cat tests/msiuseinit/runtime.txt)" "${readback[@]}" "tests/msiuseinit/$arch.exe"
     done
     expect 0 'unused' "${readback[@]}" "tests/msiusage/$cpu.exe"
@@ -92,5 +97,25 @@ for cpu in x86_64 aarch64; do
     done
     expect 0 unused "${second[@]}" --inspect-state "$neighbor" "tests/msiusage/$other.exe"
     [[ "$neighbor_hash" == "$(sha256sum "$neighbor")" ]]
+    # Same product ID in a separate volume, same filenames, different
+    # package code and actual media caption. No disk remains mounted.
+    guid='{954C8B1E-7FE2-4985-8E9F-829AC7BA48DF}'
+    if [[ $cpu == x86_64 ]]; then guid='{07604AEC-2449-4452-835D-8E4D763205FB}'; fi
+    named=$work/$cpu.named
+    separate=(--package-mib 4 --state-scope "customer-c/media")
+    expect 0 '' "${separate[@]}" --create-state "$named"
+    install -m 400 "build/msidisk/$cpu/Files.msi" "$work/Files.msi"
+    expect 0 'MsiInstallProduct=0' "${separate[@]}" --state "$named" --assign-msi "$guid" \
+        --msi-media "$work/Files.msi" --install-service "tests/msisetup/$cpu.exe" \
+        "guest/system/$other.exe"
+    unlink "$work/Files.msi"
+    caption_hash=$(sha256sum "$named")
+    for arch in "$cpu" "$other"; do
+        expect 0 '1 Disk one' "${separate[@]}" --inspect-state "$named" "tests/msidisk/$arch.exe"
+        expect 0 'no prompt' "${second[@]}" --inspect-state "$neighbor" "tests/msidisk/$arch.exe"
+    done
+    [[ "$caption_hash" == "$(sha256sum "$named")" ]]
+    [[ "$neighbor_hash" == "$(sha256sum "$neighbor")" ]]
+    echo "MSI $cpu disk caption and template, A/W, removed media and two scopes passed"
     echo "MSI $cpu feature count 4 + 8, A/W, local date, read-only inspection, restart and second scope passed"
 done

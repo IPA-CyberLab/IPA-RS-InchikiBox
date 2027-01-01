@@ -21,6 +21,7 @@ static u32 msi_source_product(const u64 *a, int wide, int enumerate, ProductReco
         return status;
     return same_name(record->fields + ProductId, &product) ? 0 : 1605;
 }
+static u32 msi_disk_info(const u64 *a, int wide, const ProductRecord *r, int enumerate);
 static u32 msi_source_query(unsigned id, const u64 *a) {
     int wide = id == ApiMsiSourceListGetInfoW || id == ApiMsiSourceListEnumSourcesW;
     int enumerate = id == ApiMsiSourceListEnumSourcesA || id == ApiMsiSourceListEnumSourcesW;
@@ -47,7 +48,7 @@ static u32 msi_source_query(unsigned id, const u64 *a) {
     else if (msi_same(key, MSI_LITERAL("LastUsedType")))
         value = MSI_LITERAL("m");
     else if (msi_same(key, MSI_LITERAL("DiskPrompt")))
-        return 120;
+        return msi_disk_info(a, wide, &record, 0);
     else
         return 1608;
     return a[6] ? msi_copy_text(value.s, value.n, wide, a[5], a[6]) : 0;

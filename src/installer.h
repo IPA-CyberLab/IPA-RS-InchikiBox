@@ -9,6 +9,7 @@
 #include "msifeatureinfo.h"
 #include "msilink.h"
 #include "msiicons.h"
+#include "msidisks.h"
 #include "msiprovide.h"
 static u32 msi_file_version(const u64 *a, int wide);
 static u64 installer_api(unsigned id, const u64 *a) {
@@ -164,6 +165,9 @@ static u64 installer_api(unsigned id, const u64 *a) {
     case ApiMsiQueryFeatureStateExA:
     case ApiMsiQueryFeatureStateExW:
         return msi_query_registration(id, a);
+    case ApiMsiSourceListEnumMediaDisksA:
+    case ApiMsiSourceListEnumMediaDisksW:
+        return msi_enum_disks(a, id == ApiMsiSourceListEnumMediaDisksW);
     case ApiMsiSourceListEnumSourcesA:
     case ApiMsiSourceListEnumSourcesW:
     case ApiMsiSourceListGetInfoA:
