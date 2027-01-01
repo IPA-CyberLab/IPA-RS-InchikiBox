@@ -1843,3 +1843,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### サービス照会経路の比較（2027-01-01）
 
 [scsecinfo](../tests/scsecinfo) は MIT の自作 C と DEF、既存の自作試験ヘッダーを使用。Ubuntu LLVM 18.1.3 で x64 と ARM64 を各 1 回生成。CRT 不使用で KERNEL32 / ADVAPI32 の 15 インポートを照合。自作 MSI のみで使用し、配布範囲と依存に変更なし。
+
+### 端数の丸めを検査する PE（2027-01-01）
+
+[fpround](../tests/fpround) は MIT の自作 C、インラインアセンブリ、DEF と既存の自作出力処理。Ubuntu LLVM 18.1.3 で各 ISA 1 回、CRT 不使用。KERNEL32 の 3 インポートを照合した。x87 実命令による比較は x64 単体試験に限定。新たな依存、再配布する第三者コードはない。

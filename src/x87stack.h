@@ -53,6 +53,8 @@ static void x87_register(u64 start, unsigned op, unsigned byte) {
         x87_write(top, value);
     } else if (op == 0xd9 && (byte == 0xf6 || byte == 0xf7))
         x87_select(top + (byte == 0xf6 ? 7 : 1));
+    else if (op == 0xd9 && byte == 0xfc)
+        x87_write(top, ext_round_integral(x87_read(top)));
     else if (op == 0xd9 && byte < 0xc8)
         x87_push(x87_read(r));
     else if (op == 0xd9 && byte < 0xd0) {

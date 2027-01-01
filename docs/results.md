@@ -5937,3 +5937,8 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - Linux x86-64 で e038fe5d は自作 scsecinfo の両 PE とも GetNamedSecurityInfoA の未対応インポートで停止。最初の実装で未登録名に 5 を返したため、名前を確定してから権限を判定し、再現試験に 1060 を残した。
 - `tools/host x86_64 && tests/install-permissions` と追加の 3 形式（`--package-tree`、`--listed-product`、`--inherited-product`）で各 MSI と検査 PE の両 ISA を組み合わせた。92 バイトの記述子の一致、複製変更後の独立性、名前を使った 65 回の照会と未登録名 9 回、閉じたハンドル、権限不足、監査・書込みの拒否、ASCII ファイル名の A/W 一致を確認した。
 - scm・peinventory 単体、サービス照会・永続化・列挙・設定・通知・セッション、セキュリティ、universal、negative を実行。両ホスト向け ELF をビルド・監査。物理 ARM64、対象 Windows、外部製品は未検証。
+
+### x87 FRNDINT と ARM64 FRINT 系（2027-01-01）
+
+- Linux x86-64 上で変更前の同一 PE は ARM64 が通過し、x64 が D9 FC（PC 0x1400010c8）で停止。`tools/host x86_64 && tests/reals` で変更後の両 PE が ±0、±0.25、±0.5、±1.5、±2.5、±4 の絶対値側の直前値について、4 方向の丸め 48 件に一致。符号付きゼロも区別した。
+- `tools/unit` の floatops で、各方向・各精度に対し正負の境界値 26 件と疑似乱数 2,048 件、計 24,888 件の結果 80 ビット、例外ビットと C1 をホストの x87 実命令と照合。空スタック、既存の例外、スタック位置と命令コードも検証した。ARM64 ホスト用には丸めの冪等性、例外と固定例を検査する。両ホスト向け ELF をビルド・監査。物理 ARM64 と対象 Windows は未検証。

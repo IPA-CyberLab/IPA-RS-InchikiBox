@@ -5027,3 +5027,9 @@ FSCC の指定に沿って POSIX ビットの切替として扱う。DELETE ビ�
 [SE_OBJECT_TYPE](https://learn.microsoft.com/en-us/windows/win32/api/accctrl/ne-accctrl-se_object_type)（2021-06-02）、[GetSecurityInfo](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-getsecurityinfo)（2021-10-13）、[GetNamedSecurityInfoW](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-getnamedsecurityinfow) と [A](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-getnamedsecurityinfoa)（2023-02-09）を参照。SE_SERVICE の名前から同一セッションの SCM に接続し、READ_CONTROL で対象を開く。仲介側で名前の一致を確認してからそのレコードの DACL を評価する。手元のハンドルを使う場合も QueryServiceObjectSecurity と同じ照会を通す。内部で取得したハンドルは照会の成否にかかわらず解放する。
 
 結果は LocalFree で解放する記述子の複製。DACL のポインターはその中を指す。サービスは明示された DACL の読取りに限定する。書換え、監査情報、リモート SCM は扱わない。A 版の SE_FILE_OBJECT は既存のパス変換と同じ処理を通す。
+
+### x87 の整数丸めと ARM64 の対応試験（2027-01-01）
+
+[Intel SDM Vol.2A 253666-093 `3-372 FRNDINT`](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf#page=490) と [Arm Neon Intrinsics Reference ad4d77f](https://arm-software.github.io/acle/neon_intrinsics/advsimd.html) を参照。D9 FC は ST(0) を丸めてその位置に残す。x87 の丸め方向を使い、精度制御や MXCSR による二重丸めを避ける。整数部分がすでに 64 ビット以上あるときは変換不要。仮数から捨てたビットと絶対値の増分で精度例外と C1 を求め、符号付きゼロを保持する。例外はマスク済みの範囲。
+
+ゲストは x64 で制御語を一時的に変更し、ARM64 では FRINTN/M/P/Z の順で同じ数列を処理する。出力は binary64 の上位 32 ビット。下位が 0 であることを毎回 PE 内で検査する。

@@ -44,8 +44,86 @@ static void extended_oracle(u64 x, u16 cw) {
     CHECK(back == x || ((x & binary64.inf) == binary64.inf && back == (x | binary64.quiet)));
     CHECK(ext_to_integer(ext_integer(8, x), 8, 0) == x);
 }
+// Compare masked exception flags and C1 before a store can change them.
+static void check_frndint(Extended x, u16 cw) {
+    fpu.control = cw;
+    fpu.status = 0;
+    Extended y = ext_round_integral(x);
+#ifdef __x86_64__
+    u8 input[10], output[10];
+    u16 before, sw;
+    ext_write(input, x);
+    __asm__ volatile("fnstcw %[before]\nfninit\nfldcw %[cw]\nfldt %[in]\nfrndint\n"
+                     "fnstsw %[flags]\nfstpt %[out]\nfnclex\nfldcw %[before]"
+                     : [before] "=&m"(before), [flags] "=m"(sw), [out] "=m"(output)
+                     : [in] "m"(input), [cw] "m"(cw)
+                     : "memory");
+    Extended hw = ext_read(output);
+    CHECK(hw.sig == y.sig && hw.high == y.high);
+    CHECK((sw & 0x23f) == fpu.status);
+#else
+    CHECK(!ext_unsupported(y) && !ext_snan(y));
+    fpu.status = 0;
+    Extended twice = ext_round_integral(y);
+    CHECK(y.high == twice.high && y.sig == twice.sig && !fpu.status);
+#endif
+}
+static void test_frndint(void) {
+    one(0xe3db, 2);
+    one(0xfcd9, 2);
+    CHECK((fpu.status & 0x241) == 0x41 && fpu.occupied == 1 && !x87_top());
+    CHECK(x87_read(0).sig == ext_indefinite.sig && x87_read(0).high == ext_indefinite.high);
+    static const Extended inputs[] = {
+        {0},
+        {1, 0},
+        {EXT_INTEGER - 1, 0},
+        {EXT_INTEGER, 0},
+        {1, 1},
+        {0, ExtInf},
+        {EXT_INTEGER, ExtInf},
+        {EXT_INTEGER + 1, ExtInf},
+        {EXT_INTEGER | EXT_QUIET | 7, ExtInf},
+        {EXT_INTEGER, ExtBias - 1},
+        {~0ul, ExtBias + 62},
+        {EXT_INTEGER + 1, ExtBias + 63},
+        {~0ul, ExtInf - 1},
+    };
+    u64 bits = 0xdedb8129ab46ul;
+    for (unsigned mode = 0; mode < 4; ++mode) {
+        one(0xe3db, 2);
+        fpu.control |= mode << 10;
+        x87_push((Extended){EXT_INTEGER, 0x8000 | (ExtBias - 1)}); // -0.5
+        fpu.status |= X87C1 | FpOverflow;
+        one(0xfcd9, 2);
+        CHECK(fpu.occupied == 0x80 && x87_top() == 7 && fpu.opcode == 0x1fc);
+        int away = mode == RoundDown;
+        Extended y = x87_read(7);
+        CHECK(y.high == (away ? 0xbfff : 0x8000) && y.sig == (away ? EXT_INTEGER : 0));
+        CHECK((fpu.status & 0x23f) == (FpOverflow | FpInexact | (away ? X87C1 : 0)));
+        for (unsigned pc = 0; pc < 4; ++pc) {
+            if (pc == 1)
+                continue;
+            u16 cw = 0x7f | (pc << 8) | (mode << 10);
+            for (unsigned i = 0; i < sizeof(inputs) / sizeof(*inputs); ++i) {
+                Extended v = inputs[i];
+                check_frndint(v, cw);
+                v.high |= 0x8000;
+                check_frndint(v, cw);
+            }
+            for (unsigned i = 0; i < 2048; ++i) {
+                bits ^= bits << 13;
+                bits ^= bits >> 7;
+                bits ^= bits << 17;
+                u16 high = ((bits >> 41) & 0x8000) | (ExtBias - 16 + (i % 96));
+                check_frndint((Extended){bits | EXT_INTEGER, high}, cw);
+            }
+        }
+    }
+    one(0xe3db, 2);
+}
 static void test_extended(void) {
     arm = 0;
+    test_frndint();
     reg[0] = STACK;
     one(0xe3db, 2);
     set_mxcsr(0xffc1); // DAZ, FTZ and SSE rounding must not affect x87.

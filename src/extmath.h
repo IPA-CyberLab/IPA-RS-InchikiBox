@@ -73,6 +73,25 @@ static void ext_denormal(Extended a, Extended b) {
     if ((!(a.high & ExtInf) && a.sig) || (!(b.high & ExtInf) && b.sig))
         fpu.status |= FpDenormal;
 }
+// FRNDINT uses RC only. The integral result stays in extended format
+// even when PC limits later arithmetic to 24 or 53 significant bits.
+static Extended ext_round_integral(Extended x) {
+    if (ext_unsupported(x))
+        return ext_invalid();
+    if (ext_snan(x)) {
+        fpu.status |= FpInvalid;
+        x.sig |= EXT_QUIET;
+    }
+    int scale = ext_scale(x);
+    if (!x.sig || scale >= 0)
+        return x;
+    ext_denormal(x, (Extended){0});
+    unsigned sign = x.high >> 15, lost = 0;
+    u64 magnitude = round_integer(x.sig, -scale, sign, (fpu.control >> 10) & 3, &lost);
+    if (lost)
+        ext_inexact(x.sig, -scale, magnitude);
+    return ext_normal(sign, magnitude, 0);
+}
 static Extended ext_binary(unsigned op, Extended a, Extended b) {
     if (ext_unsupported(a) || ext_unsupported(b))
         return ext_invalid();

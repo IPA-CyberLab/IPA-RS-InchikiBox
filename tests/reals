@@ -20,11 +20,14 @@ for guest in x86_64 aarch64; do
     grep -Fqx "$guest"$'\t'"$fields" tests/rounds/records.tsv
 done
 (cd tests/fparith && sha256sum --strict --quiet -c SHA256SUMS)
+(cd tests/fpround && sha256sum --strict --quiet -c SHA256SUMS)
 (cd tests/fpstack && sha256sum --strict --quiet -c SHA256SUMS)
 (cd tests/fpimage && sha256sum --strict --quiet -c SHA256SUMS)
 for guest in x86_64 aarch64; do
     timeout 8 build/inchiki "tests/fparith/$guest.exe" </dev/null |
         cmp - <(printf %s "$(cat tests/fparith/runtime.txt)")
+    timeout 8 build/inchiki "tests/fpround/$guest.exe" </dev/null |
+        cmp - <(printf %s "$(cat tests/fpround/runtime.txt)")
     timeout 8 build/inchiki "tests/fpstack/$guest.exe" </dev/null |
         cmp - <(printf %s "$(cat tests/fpstack/runtime.txt)")
     timeout 8 build/inchiki "tests/fpimage/$guest.exe" </dev/null |
