@@ -5003,3 +5003,7 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 [MS-FSCC 2.4.12](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-fscc/2e860264-018a-47b3-8555-565a13b35a45)（2025-11-21）、[MS-FSA](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-fsa/4c26c8cb-5a8f-4339-a372-b315c4974131)（2025-09-09）、[WDK](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddk/ns-ntddk-_file_disposition_information_ex)（2024-02-22）を参照。FILE_DISPOSITION_ON_CLOSE は自動削除付きで開いたファイルオブジェクトごとに管理する。複製は状態を共有する。POSIX 指定ならその最後の複製を閉じた時に名前を外し、別に開いた旧データと使用量を保持する。通常の開き方には 50 を返す。削除権限・属性・マッピング・保護された保存領域の検査は維持。既に別の削除要求が保留中の場合は切替を拒否する。
 
 FSCC の指定に沿って POSIX ビットの切替として扱う。DELETE ビットがない場合も含め、実ファイルシステムでの結果を記録する試験を分けた。参照結果が出るまで Windows と一致したとは扱わない。
+
+### 通常ボリューム内の進捗通知（2027-01-01）
+
+[CopyFile2 のコールバック](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nc-winbase-pcopyfile2_progress_routine)（2021-10-13）には固定のバイト数の保証がない。補助 Windows Server 2025 の観測に合わせ、先の 64 KiB という通知単位を変更した。通常ボリュームは最大 1 MiB で原本と同じ長さのコピー先を先に確保する。両方を格納できる最大のストリーム 512 KiB までを 1 回にまとめる。仲介側の転送・ロック・変更検出と課金は従来どおり 4 KiB ごと。開始前 STOP、最終転送後の STOP、CANCEL ともに副作用を検査する。大容量、ネットワークドライブ、別のファイルシステムでの単位は未確定。

@@ -42,8 +42,9 @@ static __attribute__((noinline)) int copy_step(CopyView *v, u32 action) {
     return 1;
 }
 // Keep the IPC credit, revision and range checks at each inline page.
-// Group the completed pages into a bounded user-visible notification.
-enum { CopyQuantum = 64 * 1024 };
+// Group pages into one progress notification for a complete stream
+// that fits with its preallocated destination in an ordinary volume.
+enum { CopyQuantum = LargestVolume / 2 };
 static unsigned copy_span(const CopyView *v) {
     u32 remaining = v->total - v->done;
     return remaining < CopyQuantum ? remaining : CopyQuantum;

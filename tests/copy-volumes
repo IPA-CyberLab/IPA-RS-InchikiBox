@@ -39,4 +39,4 @@ done
 failed=0
 for child in "${pids[@]}"; do wait "$child" || failed=1; done
 [[ $failed == 0 ]]
-echo 'Four independent volumes, nested copies, 64 KiB prefix and zero tail at read-only reopen passed'
+echo 'Four independent volumes, nested copies, initial STOP, final STOP and CANCEL at read-only reopen passed'

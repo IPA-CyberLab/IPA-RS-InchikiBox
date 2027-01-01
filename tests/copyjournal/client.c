@@ -1,10 +1,10 @@
-// A fresh process records a full copy, a nested copy and a partial copy.
-// Verify the byte counts at our private broker's chunk boundaries.
+// Cover nested progress, cancellation, and stopping before and after
+// transfer. The broker's 4 KiB pages must stay invisible to the caller.
 #include "api.h"
 static unsigned char input[Payload];
 static const Q stamp = 133801632123456789ull;
 typedef struct {
-    D action, count;
+    D action, count, stop_at_start;
     Q source, target;
 } Step;
 static Step inner, outer;
@@ -20,22 +20,25 @@ static D on_progress(Q bytes, Q copied, Q stream, Q position, D index, D why, Q 
     Step *s = context;
     Q n = 0;
     CHECK((s == &inner || s == &outer) && bytes == Size && stream == Size && index == 1 &&
-              copied == position && copied == (s->count == 3 ? Size : Prefix * s->count) &&
-              why == !s->count && from != to,
+              copied == position && copied == (s->count ? Size : 0) && why == !s->count &&
+              from != to,
           13);
     CHECK(GetFileSizeEx(from, &n) && n == Size && GetFileSizeEx(to, &n) && n == Size, 14);
     if (!s->count) {
         s->source = from;
         s->target = to;
     }
-    CHECK(s->source == from && s->target == to && ++s->count <= 4, 15);
+    CHECK(s->source == from && s->target == to && ++s->count <= 2, 15);
     if (s == &inner) {
         CHECK(outer.count == 2 && from != outer.source && to != outer.target, 16);
-    } else if (copied == Prefix) {
+    } else if (s->stop_at_start) {
+        CHECK(!copied, 19);
+        return 2;
+    } else if (copied == Size) {
         if (s->action)
             return s->action;
         CHECK(CopyFileExA("journal.bin", "nested.bin", on_progress, &inner, 0, 1), 17);
-        CHECK(inner.count == 4 && GetFileSizeEx(to, &n) && n == Size, 18);
+        CHECK(inner.count == 2 && GetFileSizeEx(to, &n) && n == Size, 18);
     }
     return 0;
 }
@@ -60,13 +63,17 @@ void start(void) {
     for (D action = 2; action; --action) {
         outer.action = action;
         outer.count = 0;
-        CHECK(!CopyFileExW(L"journal.bin", action == 2 ? L"途中.bin" : L"削除.bin", on_progress,
+        CHECK(!CopyFileExW(L"journal.bin", action == 2 ? L"停止.bin" : L"削除.bin", on_progress,
                            &outer, 0, 1) &&
                   GetLastError() == 1235 && outer.count == 2,
               5);
     }
-    outer.action = outer.count = 0;
-    CHECK(CopyFileExW(L"journal.bin", L"控え.bin", on_progress, &outer, 0, 0) && outer.count == 4,
+    outer = (Step){.stop_at_start = 1};
+    CHECK(!CopyFileExW(L"journal.bin", L"開始.bin", on_progress, &outer, 0, 1) &&
+              GetLastError() == 1235 && outer.count == 1,
+          20);
+    outer = (Step){0};
+    CHECK(CopyFileExW(L"journal.bin", L"控え.bin", on_progress, &outer, 0, 0) && outer.count == 2,
           6);
     h = CreateFileW(L"控え.bin", 0x80000000, 7, 0, 3, 128, 0);
     CHECK(h != ~0ull && inspect(h, 1) == old && CloseHandle(h), 7);

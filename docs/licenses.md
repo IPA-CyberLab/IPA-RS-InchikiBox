@@ -1823,3 +1823,7 @@ copyphases と copystart は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 I
 ### 終了時の自動削除の追加試験（2027-01-01）
 
 [closeflags](../tests/closeflags) は既存の自作ヘッダーと自作 DEF を用いる MIT の独自 C 試験。Ubuntu LLVM 18.1.3 で各 CPU 1 回生成し、CRT 不使用、KERNEL32 と ntdll の 13 インポートを照合。参照用の空ディレクトリ内で試験名 1 個を作成・削除する。新規外部依存・同梱物なし。
+
+### 最大転送長での通知試験（2027-01-01）
+
+[copyceiling](../tests/copyceiling) を追加し、[copyjournal](../tests/copyjournal) と [copyreview](../tests/copyreview) は停止時点と保存物を見分けるよう変更。各自作 MIT ソースから Ubuntu LLVM 18.1.3 で各 ISA 1 回、CRT なしで生成し、自作 DEF と KERNEL32 のインポート 10 / 13 / 9 個を照合。copystride の PE は変更せず両ホスト共通。外部依存と配布物の変更なし。
