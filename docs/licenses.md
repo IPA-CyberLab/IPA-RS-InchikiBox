@@ -1735,3 +1735,7 @@ imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録し
 ### 文書の上書きと復元（2027-01-01）
 
 [filechange](../tests/filechange) と [filevisit](../tests/filevisit) は公開仕様から書いた自作 MIT。Ubuntu LLVM 18.1.3、CRT なし、各 ISA 1 回生成。両方とも KERNEL32 の実インポート 12 件が各自作 DEF と一致。比較側は自作のテストファイルだけを使い、外部からのフォント、DLL、文書の同梱はない。追加依存なし。
+
+### 登録区分の照会（2027-01-01）
+
+[msimanaged](../tests/msimanaged) と [msimanagedinit](../tests/msimanagedinit) は自作 MIT、Ubuntu LLVM 18.1.3、CRT なし。両ホストに同じ PE を配布する。環境の再起動で未保存の初回成果物を失ったため同じツールで再生成し、前回の記録と実インポート 10、7 件を自作 DEF と照合した。番号 214 と 215 は既存の [msiidentity](../tests/msiidentity/observed.txt) による観測値。公開 SDK の定数名だけを確認。補助 Windows では未登録の自作 ID に限り照会する。依存追加なし。

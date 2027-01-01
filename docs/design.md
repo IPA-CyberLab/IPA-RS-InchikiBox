@@ -4879,3 +4879,9 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 - Microsoft [ReplaceFileW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-replacefilew)・[ReplaceFileA](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-replacefilea)（2023-06-01）を参照。対象はセッション内の同一ボリュームの通常ファイル。旧文書の作成時刻と DACL を残し、新しいファイルの内容、ID、最終書込時刻を採用する。指定時は旧文書をバックアップへ移動する。別ファイルシステムへの名前解決は行わない。
 - ワーカーで正規化した最大 3 個の UTF-16 名をまとめて送り、仲介側でも長さ、文字、親、別名の衝突、削除・作成権、元の読み書き、共有、読取専用、マッピングと ACL 容量を検査してから動かす。バックアップの上書きで配列を詰めた場合は、新しいファイルを名前から引き直す。削除共有付きのハンドルがある場合はバックアップに移った内容を引き続き読める。成功時だけ既存の保存処理へ渡す。
 - 未対応は WRITE_THROUGH、別ストリーム、暗号化、圧縮、8.3 名、開いたまま残す名前のない旧ファイル、処理途中の障害に伴う個別エラー。保存媒体・システム所有ファイルは変更しない。失敗時のコードと監視通知の順序は対象 Windows と追加照合する。今回の試験ではクラッシュ後の復旧やファイルシステム全体の原子性は評価していない。
+
+### 登録された製品の管理区分（2027-01-01）
+
+- Windows Installer 5.0 系。[MsiIsProductElevatedW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiisproductelevatedw) と [A 版](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiisproductelevateda)（2023-02-09）、[導入先の区分](https://learn.microsoft.com/en-us/windows/win32/msi/installation-context)、[MsiGetProductInfoW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetproductinfow)、[Ex 版](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetproductinfoexw)、[ヘッダーのプロパティ名](https://github.com/microsoft/win32metadata/blob/main/generation/WinSDK/RecompiledIdlHeaders/um/Msi.h) を確認。
+- 管理区分は保存領域の製品登録から判断する。GUID を検証し、仲介側から受け取った ProductRecord と一致して初めて BOOL を 4 バイト書く。現行の ProductRecord はマシン単位のインストールのみ。該当時は管理対象で AssignmentType は文字列の 1。ユーザー単位の照会で代用せず、呼び出し元の権限やホストの設定には作用しない。広告とユーザー単位の製品は未対応。Ex での AssignmentType の受理は共通の照会実装による暫定仕様。
+- [MsiGetFeatureUsageW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetfeatureusagew) の未登録製品に対するエラーを実測に合わせて 1605 とした。製品が既知で履歴がない場合の扱いと区別する。製品が未登録なら利用回数と日付は書き換えない。

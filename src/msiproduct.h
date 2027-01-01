@@ -101,6 +101,8 @@ static u32 msi_product_info(const ProductRecord *record, int wide, const u64 *a)
     u16 local[PathUnits];
     if (msi_same(key, MSI_LITERAL("LocalPackage")))
         value = (MsiText){local, full_path(&product_cache, 0, (u8 *)local)};
+    else if (msi_same(key, MSI_LITERAL("AssignmentType")))
+        value = MSI_LITERAL("1"); // ProductRecord currently describes a machine registration.
     else if (msi_same(key, MSI_LITERAL("PackageName")))
         value = MSI_LITERAL("Package.msi");
     else if (msi_same(key, MSI_LITERAL("InstallSource")))
@@ -155,7 +157,11 @@ static u32 msi_info_extended(unsigned id, const u64 *a) {
 }
 static u32 msi_product_api(unsigned id, const u64 *a) {
     int wide = id == ApiMsiEnumProductsW || id == ApiMsiEnumRelatedProductsW ||
-               id == ApiMsiQueryProductStateW || id == ApiMsiGetProductInfoW;
+               id == ApiMsiQueryProductStateW || id == ApiMsiGetProductInfoW ||
+               id == ApiMsiIsProductElevatedW;
+    int managed = id == ApiMsiIsProductElevatedA || id == ApiMsiIsProductElevatedW;
+    if (managed && (!a[0] || !a[1]))
+        return 87;
     int state = id == ApiMsiQueryProductStateW || id == ApiMsiQueryProductStateA;
     int enumerate = id == ApiMsiEnumProductsW || id == ApiMsiEnumProductsA;
     int related = id == ApiMsiEnumRelatedProductsW || id == ApiMsiEnumRelatedProductsA;
@@ -181,6 +187,14 @@ static u32 msi_product_api(unsigned id, const u64 *a) {
         status = 1605;
     if (state)
         return status ? (u32)-1 : 5;
+    if (managed) {
+        // The broker accepts only machine installations. This is a property
+        // of the matched registration and never affects the caller's token.
+        if (status)
+            return status;
+        save(a[1], 4, 1);
+        return 0;
+    }
     if (!enumerate && !related)
         return status ? status : msi_product_info(&record, wide, a);
     if (status && status != 1605)

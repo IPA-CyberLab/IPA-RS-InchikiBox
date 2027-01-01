@@ -201,7 +201,7 @@ static u32 msi_feature_usage(unsigned id, const u64 *a) {
         return status == 1610 ? (u32)-6 : (u32)-1;
     }
     if (status)
-        return status == 1605 || status == 1606 ? 1603 : status;
+        return status == MsiFeatureMissing ? 1603 : status;
     u8 *count = access_at(a[2], 4, W), *date = access_at(a[3], 2, W);
     encode(count, 4, calls);
     encode(date, 2, when);

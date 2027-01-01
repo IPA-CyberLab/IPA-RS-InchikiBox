@@ -5,7 +5,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C TZ=JST-9
 tools/preflight build/inchiki
-for suite in guest/system tests/{msisetup,msiuse,msiusage,msiuseinit,msiclients}; do
+for suite in guest/system tests/{msisetup,msiuse,msiusage,msiuseinit,msimanagedinit,msimanaged,msiclients}; do
     (cd "$suite" && sha256sum --strict -c --quiet SHA256SUMS)
 done
 if [[ ! -e build/msiclients/PACKAGES.sha256 ]]; then tools/author-msi --client-links; fi
@@ -31,11 +31,13 @@ for cpu in x86_64 aarch64; do
         guid='{3E3C80C2-BE3C-4B27-9551-99D349090501}'
     fi
     expect 0 "$(cat tests/msiuseinit/runtime.txt)" "tests/msiuseinit/$cpu.exe"
+    expect 0 "$(cat tests/msimanagedinit/runtime.txt)" "tests/msimanagedinit/$cpu.exe"
     opts=(--package-mib 4 --state-scope "customer-a/usage")
     disk=$work/$cpu.vol
     state=("${opts[@]}" --state "$disk")
     readback=("${opts[@]}" --inspect-state "$disk")
     expect 0 '' "${opts[@]}" --create-state "$disk"
+    expect 0 'none' "${readback[@]}" "tests/msimanaged/$other.exe"
     expect 0 'empty' "${readback[@]}" "tests/msiusage/$other.exe"
     install -m 400 "build/msiclients/$cpu/Files.msi" "$work/Files.msi"
     expect 0 'MsiInstallProduct=0' "${state[@]}" --assign-msi "$guid" \
@@ -43,6 +45,10 @@ for cpu in x86_64 aarch64; do
         "guest/system/$cpu.exe"
     unlink "$work/Files.msi"
     initial=$(sha256sum "$disk")
+    for arch in "$cpu" "$other"; do
+        expect 0 '4,1,1' "${readback[@]}" "tests/msimanaged/$arch.exe"
+        expect 0 "$(cat tests/msiuseinit/runtime.txt)" "${readback[@]}" "tests/msiuseinit/$arch.exe"
+    done
     expect 0 'unused' "${readback[@]}" "tests/msiusage/$cpu.exe"
     expect 12 '' "${readback[@]}" "tests/msiuse/$other.exe"
     [[ "$initial" == "$(sha256sum "$disk")" ]]

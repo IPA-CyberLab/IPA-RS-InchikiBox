@@ -1941,4 +1941,6 @@ SERVICE(MsiProvideComponentA, Msi, 6, InstallerCall)
 SERVICE(MsiProvideComponentW, Msi, 6, InstallerCall)
 SERVICE(ReplaceFileA, Kernel32, 6, DiskCall)
 SERVICE(ReplaceFileW, Kernel32, 6, DiskCall)
+SERVICE(MsiIsProductElevatedA, Msi, 2, InstallerCall)
+SERVICE(MsiIsProductElevatedW, Msi, 2, InstallerCall)
 #undef SERVICE

@@ -5781,3 +5781,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - 手元の Linux x86-64 で `tools/host x86_64 && tests/file-identity && tests/watch-pairs`。初回は ReplaceDisk のデータを受信した後に仲介要求の振り分けで停止。明示的に通常のファイル操作と保存に接続し、[filechange](../tests/filechange) が A/W、既存バックアップの置換、共有違反、ファイル不在など 9 ケース各 5 項目で両 ISA 一致。各組はエラー、既存ハンドル、結果、一時ファイル、バックアップ。後ろ 4 欄の 4 桁は内容、ID、作成、書込の由来で、1 が元の文書、2 が一時、3 が旧バックアップ。短い値は未取得またはエラー。開いたままバックアップを省略したケースは 50。
 - [filevisit](../tests/filevisit) は読取専用、共有違反、同名、未対応フラグで 3 ファイルを維持し、成功後に別プロセスで再読込。保存側と復元側それぞれ 2 ISA の全 4 通りで往復した。[watch](../tests/watch.c) では仲介側の不正長、ACL、使用中のイメージ、保護対象の拒否と 2 回の名前変更通知を検査。通常の通知ペアは起動順ごとに 4 セッション、各 12 周合格。
 - file-positions、file-ranges、file-hints、large-files、dirunit、systems、contents、objects、boundary、volumeimage に合格。ARM64 ホスト用はクロスビルドと ELF 検査。物理 2 機、日本語版 Windows 11、クラスタ上の永続領域を使った復旧は未検証。
+
+### 製品の登録区分と利用履歴の照会（2027-01-01）
+
+- [dd62916d の比較 CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53120317312) は 4 ジョブ成功。合計計算は Linux 352 件、補助 Windows 104 件を検証し、対応する 208 組が一致。Linux の各 88 試行で経過時間中央値と最大 RSS は x64 ホストから x64 が 0.739 ms、1164 KiB、ARM64 が 0.726 ms、1120 KiB、ARM64 ホストから x64 が 1.231 ms、1248 KiB、ARM64 が 1.228 ms、1216 KiB。GitHub 仮想マシンでの計測。
+- 同じ CI の [Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53120317312/job/164493848472) と [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53120317312/job/164493848109) は [未登録製品](../tests/msiuseinit) の照会が 1605 で一致。Linux x86-64 で同一の自作 PE を使い、修正前の 1603 から両 ISA で 1605 へ変化し、出力の保持を含め 6 項目が両比較先に一致した。
+- `tools/host x86_64 && tests/install-usage && tests/installer-inspect`。空の登録領域、製品登録後、別 ID での照会、A/W の 4 バイト出力、ユーザー単位の照会と長さ不足を検査。両 ISA の製品を逆側の ISA から読み、マシン単位の登録でコンテキスト 4、管理対象 1、AssignmentType 1 を確認。読取専用領域のハッシュは不変。systems と deploy にも合格。管理対象の実製品、物理 2 機と日本語版 Windows 11 は未検証。

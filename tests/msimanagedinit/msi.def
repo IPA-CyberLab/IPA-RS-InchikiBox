@@ -1,0 +1,6 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiGetProductInfoA
+MsiGetProductInfoW
+MsiIsProductElevatedA
+MsiIsProductElevatedW

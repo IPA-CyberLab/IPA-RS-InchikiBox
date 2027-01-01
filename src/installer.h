@@ -209,7 +209,8 @@ static u64 installer_api(unsigned id, const u64 *a) {
         return 50;
     if (id == ApiMsiSequenceW || id == ApiMsiSequenceA)
         return msi_sequence_api(id, a);
-    if (id >= ApiMsiEnumProductsW && id <= ApiMsiGetProductInfoA)
+    if ((id >= ApiMsiEnumProductsW && id <= ApiMsiGetProductInfoA) ||
+        id == ApiMsiIsProductElevatedA || id == ApiMsiIsProductElevatedW)
         return msi_product_api(id, a);
     if ((id >= ApiMsiInstallProductW && id <= ApiMsiDoActionA) ||
         (id >= ApiIbStagePackageFilesW && id <= ApiIbStageSelectedFiles))
