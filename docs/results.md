@@ -5708,3 +5708,18 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - 手元 Linux x86-64 で `tools/host x86_64 && tests/dc-state`。変更前 2c208295 は両 ISA とも RestoreDC の未対応を診断して終了 255。変更後の [dcsave](../tests/dcsave) は正負の保存番号、画像の内容、ブラシ原点、選択したオブジェクト等の [37 項目](../tests/dcsave/runtime.txt) が一致。
 - [dcstack](../tests/dcstack) は 2 つの DC で合計 64 段の上限に達し、片方だけの復元、破棄、作成スレッド終了後に再度 64 段まで保存。範囲外の番号、古いハンドル、まだ保存されているビットマップの別 DC への選択を拒否。[dcpaint](../tests/dcpaint) は更新対象から外した矩形を保ち、デスクトップ情報用 DC への描画を拒否した。左右の ISA を交替し両順で 30,720 画素を比較。さらに全試験を 8 回繰り返して一致。
 - font-check、ime-query、bitmaps、display-modes、bitmap-paint、bitmap-rows、caret-screen と単体試験 scaled、surfaces、drawlist、classunit、groupdesk を通過。ARM64 ホスト用はクロスビルドと ELF 検査。Windows 参照環境と物理ホストの一致は未検証。
+
+### 作業日誌を含む 6 種類のデスクトップ計測（2027-01-01）
+
+[5c839a12 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53101320873) と同じ版の手元の `tools/check` は成功。集計ツールの変更をこの版に適用し、`tools/ci-log 53101320873 | tools/collect` と `tools/summary build/report` でコンソール 632 件とデスクトップ 180 件を照合。作業日誌の行だけを以下に示す。接続・切断待機の CPU などは `worklog-profile-{local,ci}.tsv` に保存する。RSS は操作時の標本で、PSS は取得できず空欄。すべて Linux の開発環境または仮想ランナーでの値。物理ホスト、外部回線、顧客アプリの値は未測定。
+
+| 環境 | 同時数 | 起動 ms | RSS / PSS KiB | 操作 p50 / p95 ms | 再接続 ms |
+|---|---:|---:|---:|---:|---:|
+| 手元 x86-64 | 1 | 74.670 | 34544 /  | 23.512 / 55.747 | 2.322 |
+| 手元 x86-64 | 2 | 82.084 | 75256 /  | 28.073 / 64.732 | 4.078 |
+| CI x86-64 | 1 | 13.556 | 11888 /  | 3.555 / 4.630 | 0.493 |
+| CI x86-64 | 2 | 16.936 | 23856 /  | 5.359 / 6.363 | 0.916 |
+| CI ARM64 | 1 | 8.914 | 11904 /  | 2.093 / 2.470 | 0.489 |
+| CI ARM64 | 2 | 10.169 | 23808 /  | 2.833 / 3.675 | 0.894 |
+
+`tests/profile-records` は履歴の読み取り、再接続より前の順序の入れ替え、混在したコミットやジョブ、片側と両側の表の欠落、列やハッシュの欠落を検査。合成した負例は試験ディレクトリ内だけに置く。

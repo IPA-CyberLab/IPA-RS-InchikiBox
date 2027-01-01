@@ -4822,3 +4822,7 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 - [SaveDC](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-savedc)・[RestoreDC](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-restoredc)（2024-02-22）を参照。保存番号は描画先ごとに 1 から始まる。正は保存番号、負は最上段を -1 とする相対位置。復元した段とその上の段は消える。番号 0 と範囲外は状態を変えずエラー 87。試作の上限はプロセス全体で 64 段。使い切るとエラー 8 で、他の DC の保存分を消さない。
 - [SelectObject](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-selectobject)（2021-10-13）と [DeleteObject](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-deleteobject)（2024-02-22）を参照。[保存領域](../src/dcsave.h) は書体、ブラシ、ビットマップの識別子と各色、背景・伸縮モード、ブラシ原点を記録する。画像の画素は複製しない。保存中の自作オブジェクトの削除と、別 DC への同一ビットマップの選択は拒否する。遅延削除などの境界は Windows 側の追加比較を要する。
 - 画面の切り取りと描画権限は現在のウィンドウに従う。保存領域から描画先、所有者、画面の範囲を復元しない。メモリ DC の境界は選び直した画像の寸法で決める。EndPaint、ReleaseDC、DeleteDC、作成スレッドに紐付くメモリ DC の破棄で各段の参照を外す。パレット、ペン、任意の座標変換の保存は未対応。
+
+### 作業日誌の計測と照合（2027-01-01）
+
+[収集](../tools/collect) で `tools/profile --worklog` の手元 10 行と CI 20 行もまとめる。両方に同じコミットと作業日誌 PE の組を要求し、既存の単独試験 `worklog-ci.tsv` とは区別する。各セッションの起動、接続待機、操作、切断待機、再接続をこの順で確認する。操作回数は 1 セッション 32 回。RDP のプロセス数・画像量を含む計測は列が異なり、別に集計する。

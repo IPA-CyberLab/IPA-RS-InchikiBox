@@ -43,6 +43,14 @@ else
         target+=(-v inkpad=1)
         for suite in letterbox inkpad inksetup; do (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS); done
     fi
+    # The independent worklog-ci.tsv experiment predates combined reports.
+    if [[ ! -e $dir/fixtures.sha256 || -e $dir/worklog-fixtures.sha256 ||
+          -e $dir/worklog-profile-local.tsv || -e $dir/worklog-profile-ci.tsv ]]; then
+        cmp tests/worklog/SHA256SUMS "$dir/worklog-fixtures.sha256"
+        (cd tests/worklog && sha256sum -c --quiet SHA256SUMS)
+        files+=("$dir"/{worklog-profile-local,worklog-profile-ci}.tsv)
+        target+=(-v worklog=1)
+    fi
 fi
 (cd tests/pe && sha256sum -c --quiet SHA256SUMS)
 awk -F'\t' "${target[@]}" '
@@ -53,12 +61,15 @@ function byte(h) {
 }
 # The same column checks serve full reports, snapshots and one live cell.
 BEGIN {src=paired ? 1 : 0; hex="0123456789abcdef"; split("1 7 15 16 17 33 65 127 128", sizes," ")}
+BEGIN {split("startup connected interactive disconnected reconnect", stages, " ")}
 FILENAME==ARGV[1] {hash[substr($0,67)]=substr($0,1,64); artifacts++; next}
 FILENAME=="tests/vectors.hex" {fixed[++nv]=$0; next}
 expected && !src && /^# (model name|CPU (implementer|part|revision))/ { next }
 FNR==1 || !src {
     if ($1!="commit") bad("header")
-    if (snapshot && src==2) {
+    if (src>=3) {
+        if ($0!="commit\thost\tsessions\tphase\twall_ns\tcpu_ticks\thz\trss_kib\tpss_kib\tinputs\tp50_ns\tp95_ns\tmax_ns") bad("profile header")
+    } else if (snapshot && src==2) {
         if ($0!="commit\tarch\twindows\tmethod\tfile\tsha256\tinput_hex\tstdout\trc\telapsed_ns\tpeak_working_set_bytes") bad("reference header")
     } else if ((expected || snapshot) && $0!="commit\thost\tguest\tmethod\tfile\tsha256\tinput_hex\tstdout\trc\telapsed_ns\tmaxrss_kib\tcpu_us") bad("cell header")
     src++
@@ -72,7 +83,9 @@ FNR==1 || !src {
     if (expected && ($1!=expected || $2!=host || $3!=guest)) bad("cell identity")
     if (src==1) local=$2
     if (src>=4) {
-        if (src>=12) {
+        if (src>=14) {
+            if (!sub(/^worklog-/,"",$4)) bad("worklog phase")
+        } else if (src>=12) {
             if (!sub(/^inkpad-/,"",$4)) bad("inkpad phase")
         } else if (src>=10) {
             if (!sub(/^kanban-/,"",$4)) bad("kanban phase")
@@ -80,22 +93,16 @@ FNR==1 || !src {
             if (!sub(/^tray-/,"",$4)) bad("tray phase")
         } else if (src>=6 && !sub(/^folio-/,"",$4)) bad("folio phase")
         if (NF!=13 || (src%2==0 && $2!=local) || $3!~/^[12]$/ ||
-            $4!~/^(startup|connected|interactive|disconnected|reconnect)$/ ||
+            $4!=stages[total[src]%5+1] ||
             seen[src,$2,$3,$4]++ || !uint($5) || $5<=0 || !uint($7) || $7<=0 ||
             ($6!="" && !uint($6)) || ($8!="" && !uint($8)) || ($9!="" && !uint($9))) bad("profile")
         if (($4=="startup")!=($6=="")) bad("cpu sample")
         if ($4=="interactive") {
-            if ($10!=$3*(src>=6?32:128) || !uint($11) || !uint($12) || !uint($13) ||
+            if (!uint($10) || $10!=$3*(src>=6?32:128) || !uint($11) || !uint($12) || !uint($13) ||
                 $11<1 || $12<$11 || $13<$12 || $13>$5) bad("latency")
         } else if ($10!="" || $11!="" || $12!="" || $13!="") bad("unexpected timings")
-        if ($4=="startup") {
-            if (phase[src]==1) bad("unfinished session")
-            phase[src]=1
-            session[src]=$2 SUBSEP $3
-        } else {
-            if (!phase[src] || session[src]!=$2 SUBSEP $3) bad("profile order")
-            if ($4=="reconnect") phase[src]=0
-        }
+        if ($4=="startup") session[src]=$2 SUBSEP $3
+        else if (session[src]!=$2 SUBSEP $3) bad("profile order")
         total[src]++
         next
     }
@@ -154,18 +161,19 @@ END {
         print commit, host, guest, total[1], "trials checked"
         exit
     }
-    if (src!=(inkpad?13:kanban?11:tray?9:extended?7:5) || total[1]!=artifacts*22 || total[2]!=artifacts*44 ||
+    if (src!=(worklog?15:inkpad?13:kanban?11:tray?9:extended?7:5) || total[1]!=artifacts*22 || total[2]!=artifacts*44 ||
         total[3]!=artifacts*13 || total[4]!=10 || total[5]!=20 ||
         (extended && (total[6]!=10 || total[7]!=20)) ||
         (tray && (!extended || total[8]!=10 || total[9]!=20)) ||
         (kanban && (!tray || total[10]!=10 || total[11]!=20)) ||
-        (inkpad && (!kanban || total[12]!=10 || total[13]!=20))) bad("incomplete console/desktop records")
+        (inkpad && (!kanban || total[12]!=10 || total[13]!=20)) ||
+        (worklog && (!inkpad || total[14]!=10 || total[15]!=20))) bad("incomplete console/desktop records")
     for (name in hash) {
         split(name,v,"-")
         if (entries[1,local,name]!=22 || entries[2,"x86_64",name]!=22 ||
             entries[2,"aarch64",name]!=22 || entries[3,v[1],name]!=13) bad("matrix coverage")
     }
-    print commit, total[1]+total[2]+total[3], "console and", (inkpad?150:kanban?120:tray?90:extended?60:30), "desktop measurements checked"
+    print commit, total[1]+total[2]+total[3], "console and", (worklog?180:inkpad?150:kanban?120:tray?90:extended?60:30), "desktop measurements checked"
 }
 ' "$manifest" tests/vectors.hex "${files[@]}"
 if [[ $dir == --console ]]; then exit 0; fi

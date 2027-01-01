@@ -16,10 +16,65 @@ for name in desktop folio tray kanban inkpad worklog; do
     cat "$tmp/log" "$tmp/log" >"$tmp/duplicate"
     sed '0,/interactive/s/interactive/unknown/' "$tmp/log" >"$tmp/phase"
     awk 'BEGIN{OFS=FS="\t"}$6~/interactive$/{$12=0}1' "$tmp/log" >"$tmp/input"
-    for bad in short duplicate phase input; do
+    sed '1s/p50_ns/p90_ns/' "$tmp/log" >"$tmp/header"
+    sed '3s/step/other/' "$tmp/log" >"$tmp/job"
+    sed '4s/$/\textra/' "$tmp/log" >"$tmp/extra"
+    awk 'NR==3{save=$0;next}1;NR==4{print save}' "$tmp/log" >"$tmp/order"
+    for bad in short duplicate phase input header job extra order; do
         if tools/profile-log "${args[@]}" <"$tmp/$bad" > /dev/null; then
             echo "accepted $bad $name measurements" >&2
             exit 1
         fi
     done
 done
+
+# Synthetic offline archive for validator tests only. The historical
+# worklog experiment has a different commit and must fail if mixed in.
+report=$tmp/report
+mkdir "$report"
+cp docs/{fixtures.sha256,local.tsv,linux.tsv,windows.tsv} "$report"
+cp docs/{desktop,folio,tray,kanban,inkpad}-{local,ci}.tsv "$report"
+for scope in local ci; do
+    sed 's/\tinkpad-/\tworklog-/' "$report/inkpad-$scope.tsv" >"$report/worklog-profile-$scope.tsv"
+done
+sed -i '2,$s/^[0-9a-f]\{40\}/0000000000000000000000000000000000000001/' "$report"/*.tsv
+manifest=$report/worklog-fixtures.sha256
+cp tests/worklog/SHA256SUMS "$manifest"
+tools/summary "$report" >"$tmp/table" 2>"$tmp/check"
+grep -Fq '180 desktop measurements checked' "$tmp/check"
+[[ $(grep -c '^|' "$tmp/table") == 42 ]]
+tail -n6 "$tmp/table" >"$tmp/last"
+tail -n13 "$tmp/table" | head -n6 | cmp "$tmp/last" -
+reject() {
+    if tools/verify-records "$report" >"$tmp/check" 2>&1; then
+        echo "accepted $1 in combined measurements" >&2
+        exit 1
+    fi
+}
+localfile=$report/worklog-profile-local.tsv
+cifile=$report/worklog-profile-ci.tsv
+mv "$localfile" "$tmp/a"
+reject missing-local
+mv "$cifile" "$tmp/b"
+reject missing-pair
+cp "$tmp/a" "$localfile"
+reject missing-ci
+cp docs/worklog-ci.tsv "$cifile"
+reject other-revision
+cp "$tmp/b" "$cifile"
+sed '1s/rss_kib/rss_bytes/' "$tmp/a" >"$localfile"
+reject header
+sed '2s/worklog-/inkpad-/' "$tmp/a" >"$localfile"
+reject prefix
+awk 'NR==3{save=$0;next}1;NR==4{print save}' "$tmp/a" >"$localfile"
+reject order
+awk 'BEGIN{OFS=FS="\t"}NR==4{$10=128}1' "$tmp/a" >"$localfile"
+reject input
+cp "$tmp/a" "$localfile"
+sed 's/aarch64/x86_64/g' "$tmp/b" >"$cifile"
+reject host
+cp "$tmp/b" "$cifile"
+rm "$manifest"
+reject missing-digests
+head -1 tests/worklog/SHA256SUMS >"$manifest"
+reject incomplete-digests

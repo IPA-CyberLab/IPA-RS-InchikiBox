@@ -1695,3 +1695,7 @@ imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録し
 ### 描画先の復元と境界の検査（2027-01-01）
 
 [dcsave](../tests/dcsave)、[dcstack](../tests/dcstack)、[dcpaint](../tests/dcpaint) は自作 MIT。既存の Ubuntu LLVM 18.1.3 から各設定で x64 と ARM64 用 PE を 1 回ずつ生成し、自作 DEF と実インポート 26、18、25 件を各 ISA で照合。CRT なし。描画試験は自作ウィンドウと自作の配色だけを使う。外部依存と同梱物の変更なし。
+
+### 作業日誌の集計（2027-01-01）
+
+[抽出](../tools/profile-log)、[検証](../tools/verify-records)、[試験](../tests/profile-records) の変更は自作 MIT。既存の試験用シェルと awk のみで、依存と配布バイナリの追加なし。

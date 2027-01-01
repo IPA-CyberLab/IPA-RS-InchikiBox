@@ -24,6 +24,9 @@ tools/profile-log --kanban <"$work/log" >"$work/kanban-ci.tsv"
 cp build/kanban-profile.tsv "$work/kanban-local.tsv"
 tools/profile-log --inkpad <"$work/log" >"$work/inkpad-ci.tsv"
 cp build/inkpad-profile.tsv "$work/inkpad-local.tsv"
+tools/profile-log --worklog <"$work/log" >"$work/worklog-profile-ci.tsv"
+cp build/worklog-profile.tsv "$work/worklog-profile-local.tsv"
+cp tests/worklog/SHA256SUMS "$work/worklog-fixtures.sha256"
 cp build/composition.tsv "$work/composition-local.tsv"
 tools/composition-records --logs <"$work/log" >"$work/composition-ci.tsv"
 if [[ -e build/nls-usage.tsv ]]; then
@@ -53,5 +56,5 @@ for layout in oci oci-probe; do
     printf '%s  %s (local and both CI runners)\n' "$index" "$path"
 done
 mkdir -p build/report
-cp "$work"/*.tsv build/report/
+cp "$work"/*.tsv "$work/worklog-fixtures.sha256" build/report/
 cp tests/pe/SHA256SUMS build/report/fixtures.sha256
