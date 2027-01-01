@@ -6103,3 +6103,7 @@ Linux x86-64 上で本体 `15cb67bf` を使用。`tests/install-coupled --measur
 Linux x86-64。`tools/unit` 中の `mailbox` は 1 ms と 4294967294 ms の期限と消費枠、0、無期限、既存の期限、即時成立、APC、無効ハンドルを確認した。`localwait` は応答を 1 件だけ用意し、単一待機と信号付き待機の両方で 64 ビット期限を保ち、時計の追加要求がないことを確認した。
 
 `tests/native-entrypoints` の `syncex` と APC、スレッドプール、非同期 I/O、完了ポート、パイプの 94 試験を x64 / ARM64 で実行。`tests/{lock-pool,thread-stacks,wait-packets,thread-copies,many-waiters,service-notices}` と Linux 両 CPU 向けの本体ビルド、ELF 監査も合格。手元の ARM64 ホスト実行と対象の日本語版 Windows は未検証。
+
+### 試験計測での信号識別（2027-01-01）
+
+Linux x86-64。`tools/unit` 後の `tests/measure-report` で子が 0、137、254、255 を返す場合と自分に SIGTERM を送る場合を確認した。通常終了では元の値と 3 列の数値、信号終了では 254 と `signal=15` を確認。ARM64 用計測器はクロスビルドと ELF 監査まで。旧計測器による 254 の記録は判定し直していない。

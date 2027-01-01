@@ -5157,3 +5157,7 @@ MS-RDPBCGR 63.0 [2.2.11.2.1 TS_REFRESH_RECT_PDU](https://learn.microsoft.com/en-
 Win32 の [単一](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobjectex)・[複数](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjectsex)オブジェクトの待機、[SignalObjectAndWait](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-signalobjectandwait)、[GetOverlappedResultEx](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getoverlappedresultex) のミリ秒指定に対応する。対象は Windows 11 の x64 と ARM64。応答の遅れで待機時間が延びるのを抑えるため、仲介側が待機集合を登録した直後に単調時計を読み、同じ応答の未使用 2 語で期限を返す。従来の時刻要求 1 回分の予算は引き続き消費する。
 
 即時成立、ポーリング、無期限、APC による中断、失敗では時計を読まない。既に期限を持つ NT とメッセージ待機は独自の期限を維持。ほかのプロセスとの原子性や実時間の保証は加えない。
+
+### 試験計測の終了状態（2027-01-01）
+
+Linux man-pages 6.20 の [wait](https://man7.org/linux/man-pages/man2/wait.2.html)、[wait4](https://man7.org/linux/man-pages/man2/wait4.2.html)、[getrusage](https://man7.org/linux/man-pages/man2/getrusage.2.html) を参照。`tests/measure.c` は子の通常終了と信号終了を区別する。信号終了では計測器の終了値 254 を維持し、標準エラーに信号番号、経過時間、最大 RSS、CPU 時間を項目名付きで出力する。通常の計測結果 3 列と混同しない。信号の送り元や発生原因は特定しない。

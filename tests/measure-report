@@ -1,0 +1,20 @@
+#!/bin/bash
+# A signalled child is not a completed measurement or a guest exit code.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/measure /bin/bash
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+run() {
+    local rc=0
+    build/measure /bin/bash --noprofile --norc -c "$1" >"$work/out" 2>"$work/log" || rc=$?
+    [[ $rc == "$2" && ! -s $work/out && $(wc -l <"$work/log") == 1 ]]
+}
+for code in 0 137 254 255; do
+    run "exit $code" "$code"
+    grep -Exq '[0-9]+ [0-9]+ [0-9]+' "$work/log"
+done
+run 'kill -TERM "$BASHPID"' 254
+grep -Exq 'measure: signal=15 elapsed-ns=[0-9]+ maxrss-kib=[0-9]+ cpu-us=[0-9]+' "$work/log"
+echo 'measure distinguishes process exit from signal termination'

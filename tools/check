@@ -22,6 +22,7 @@ tools/unit
 tests/client-check
 tools/preflight build/cpu build/measure build/inchiki build/seat build/profile
 tools/audit build/inchiki build/cpu build/bytecopy build/numberbox build/measure build/objects build/handletable build/contents build/ntname build/aliases build/nls-test build/uninorm build/locales build/console build/dates build/classunit build/menuunit build/editunit build/listunit build/dirty build/drawlist build/surfaces build/scaled build/compose build/transient build/groupdesk build/rows build/restore build/rgbruns build/mailbox build/localwait build/systems build/boundary build/typing build/seat build/profile build/arena build/envunit build/dirunit build/deskmath build/kana build/bits build/bitops build/ieee build/floatops build/keys build/lanes build/packed build/atomic build/scm build/netloop build/httpopts build/hashbytes build/compound build/mszip build/lzx build/peinventory build/deploy build/shelllink build/shlunit build/codewindow build/frames build/vectored build/mapping build/child build/irp build/volumeimage build/input build/web-test build/browser-link build/client-policy build/seatinput build/pipequeue build/watch build/keywatch
+tests/measure-report
 tests/encoder-profile | tee build/encoder-profile.tsv
 tests/encoder-records
 for guest in x86_64 aarch64; do
