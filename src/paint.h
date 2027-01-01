@@ -106,7 +106,7 @@ static void close_dc(GuestWindow *w, int present) {
         w->painting = 0;
     }
     display_context[index] = 0;
-    w->dc.id = 0;
+    retire_dc(&w->dc);
     PopupBox box;
     if (present && desktop && screen_box(w, &box)) {
         if (repaint_depth && child_count)

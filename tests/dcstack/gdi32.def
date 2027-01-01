@@ -1,0 +1,15 @@
+LIBRARY GDI32.dll
+EXPORTS
+CreateCompatibleDC
+SelectObject
+CreateSolidBrush
+CreateDIBSection
+CreateFontW
+SaveDC
+RestoreDC
+GetCurrentObject
+DeleteDC
+DeleteObject
+GetTextExtentPoint32W
+SetTextColor
+GetTextColor

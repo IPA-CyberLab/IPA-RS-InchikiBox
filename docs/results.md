@@ -5702,3 +5702,9 @@ Server 2025 x64 の [af905115](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox
 - [fontwidth](../tests/fontwidth) は 1、16、17、64 画素の書体で単精度と整数の幅を比較し、署名の 24 バイト、256 個の一括取得、引数エラーも検査した。`tests/ime-query`、`tests/display-modes`、`tests/bitmap-paint`、`tests/bitmap-rows`、`tests/caret-screen` と単体試験 scaled、surfaces、drawlist、classunit が通過。ARM64 ホストはクロスビルドと ELF 検査。
 - 854ce5d6 の [Linux x86-64 VM](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53107094620/job/164452622954)・[ARM64 VM](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53107094620/job/164452623211) とも、両 PE の 27,648 画素、上限停止と混在画面の両順が一致。[Server 2025 x64 26100.34034 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53107094620/job/164452623193) では [fontapi の記録](../tests/fontapi/server.txt) の第 75 項目だけが手元と異なった。GetTextFaceA の必要数と実際の戻り値の関係を [fontface](../tests/fontface) で 6 容量、両文字形式に分けて比較する。手元の 98 項目を先に保存し、Windows の値は未確定。
 - [444a7bc2 の Windows 11 ARM64 25H2 26200.10251 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53103962648/job/164442905970) では、imlife 56、imdrop 33、imenum 28、imscope 45、imredirect 37 項目が 506cc3f0 の修正後の値と一致。日本語版 26H2 および物理ホストでの測定は未検証。
+
+### 描画先の保存と復元（2027-01-01）
+
+- 手元 Linux x86-64 で `tools/host x86_64 && tests/dc-state`。変更前 2c208295 は両 ISA とも RestoreDC の未対応を診断して終了 255。変更後の [dcsave](../tests/dcsave) は正負の保存番号、画像の内容、ブラシ原点、選択したオブジェクト等の [37 項目](../tests/dcsave/runtime.txt) が一致。
+- [dcstack](../tests/dcstack) は 2 つの DC で合計 64 段の上限に達し、片方だけの復元、破棄、作成スレッド終了後に再度 64 段まで保存。範囲外の番号、古いハンドル、まだ保存されているビットマップの別 DC への選択を拒否。[dcpaint](../tests/dcpaint) は更新対象から外した矩形を保ち、デスクトップ情報用 DC への描画を拒否した。左右の ISA を交替し両順で 30,720 画素を比較。さらに全試験を 8 回繰り返して一致。
+- font-check、ime-query、bitmaps、display-modes、bitmap-paint、bitmap-rows、caret-screen と単体試験 scaled、surfaces、drawlist、classunit、groupdesk を通過。ARM64 ホスト用はクロスビルドと ELF 検査。Windows 参照環境と物理ホストの一致は未検証。

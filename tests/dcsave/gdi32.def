@@ -1,0 +1,25 @@
+LIBRARY GDI32.dll
+EXPORTS
+CreateCompatibleDC
+DeleteDC
+GetCurrentObject
+GetStockObject
+CreateSolidBrush
+CreateDIBSection
+SelectObject
+SaveDC
+RestoreDC
+GetClipBox
+SetTextColor
+GetTextColor
+SetBkColor
+GetBkColor
+SetBkMode
+GetBkMode
+SetStretchBltMode
+GetStretchBltMode
+SetBrushOrgEx
+GetBrushOrgEx
+PatBlt
+GetPixel
+DeleteObject

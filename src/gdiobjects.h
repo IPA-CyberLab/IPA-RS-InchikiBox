@@ -4,7 +4,7 @@ static void retire_contexts(void) {
     for (unsigned i = 0; i < MemoryDCs; i++) {
         ContextDC *dc = memory_dc + i;
         if (dc->id && dc->owner && !(thread_memory & dc->owner))
-            dc->id = 0;
+            retire_dc(dc);
     }
 }
 static ContextDC *dc_by_id(u64 id) {
@@ -45,7 +45,7 @@ static u64 desktop_dc(unsigned id, u64 hwnd, u64 handle) {
         return error(InvalidHandle);
     if (dc->owner != (1u << running))
         return error(5);
-    dc->id = 0;
+    retire_dc(dc);
     return 1;
 }
 static u64 display_dc(unsigned id, const u64 *a) {
@@ -108,6 +108,8 @@ static u64 new_brush(u32 rgb) {
     return error(8);
 }
 static int uses_bitmap(Surface *b, ContextDC *except) {
+    if (saved_selection(b->id, except))
+        return 1;
     for (unsigned i = 0; i < MemoryDCs; i++)
         if (memory_dc + i != except && memory_dc[i].id && memory_dc[i].bitmap == b)
             return 1;
@@ -142,7 +144,7 @@ static u64 select_gdi(ContextDC *dc, u64 id) {
     return old;
 }
 static u64 remove_gdi(u64 id) {
-    if (!id)
+    if (!id || (issued_type(id) && saved_selection(id, 0)))
         return 0;
     const LogicalFont *font = font_by_id(id);
     if (font)

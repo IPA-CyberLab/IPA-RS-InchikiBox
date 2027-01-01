@@ -24,7 +24,7 @@ typedef struct {
     u64 brush, font;
     FontScale scale;
     Surface *bitmap;
-    unsigned owner, screen, width, height, restricted, kind;
+    unsigned owner, screen, width, height, restricted, kind, saved;
     u64 target;
     u64 visible;
 } ContextDC;
@@ -90,6 +90,7 @@ static Surface *surface_by_id(u64 id) {
             return bitmaps + i;
     return 0;
 }
+#include "dcsave.h"
 // A private HICON owns its pixels independently of the caller's guest
 // arrays / HBITMAPs. Its live span shares the private pixel budget
 // without inheriting a guest DIB address or using a bitmap handle.

@@ -1,0 +1,14 @@
+LIBRARY USER32.dll
+EXPORTS
+RegisterClassW
+CreateWindowExW
+DefWindowProcW
+DestroyWindow
+ShowWindow
+GetDC
+ReleaseDC
+BeginPaint
+EndPaint
+UpdateWindow
+InvalidateRect
+ValidateRect

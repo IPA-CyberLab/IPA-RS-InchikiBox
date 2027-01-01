@@ -1,0 +1,37 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+tools/preflight build/inchiki
+tmp=$(mktemp -d build/dc-state.XXXXXXXX)
+trap 'rm -rf -- "$tmp"' EXIT
+for p in fonts tests/dc{save,stack,paint}; do
+    (cd "$p" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+for arch in x86_64 aarch64; do
+    timeout 10 build/inchiki "tests/dcsave/$arch.exe" </dev/null |
+        cmp - <(printf %s "$(cat tests/dcsave/runtime.txt)")
+    timeout 10 build/inchiki --font fonts/IB16.ibf "tests/dcstack/$arch.exe" </dev/null >"$tmp/stack"
+    timeout 10 build/inchiki "tests/dcpaint/$arch.exe" </dev/null >"$tmp/paint"
+    [[ ! -s $tmp/stack && ! -s $tmp/paint ]]
+    other=x86_64
+    if [[ $arch == x86_64 ]]; then other=aarch64; fi
+    timeout 15 build/inchiki --desktop "tests/dcpaint/$arch.exe" "tests/dcpaint/$other.exe" \
+        </dev/null >"$tmp/pair"
+    [[ $(stat -c%s "$tmp/pair") == $((6*92174)) ]]
+    tail -c92160 "$tmp/pair" | od -An -w3 -v -tu1 | awk -v left="$arch" '
+        {
+            x=(NR-1)%320; y=int((NR-1)/320)
+            arm=(x>=160)!=(left=="aarch64")
+            x%=160
+            keep=(x>=32 && x<74 && y>=29 && y<58)
+            r=keep?243:arm?87:177
+            g=keep?230:arm?36:106
+            b=keep?220:arm?152:49
+            if(NF!=3 || $1!=r || $2!=g || $3!=b) {
+                print "DC clip mismatch",x,y,arm,$0,r,g,b
+                exit 1
+            }
+        }
+        END { if(NR!=30720)exit 1 }'
+    echo "$arch + $other saved DC state, retained objects, thread exit and 30720 clipped pixels passed"
+done

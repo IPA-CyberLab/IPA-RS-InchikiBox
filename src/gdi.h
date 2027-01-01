@@ -93,7 +93,7 @@ static u64 graphics_api(unsigned id, const u64 *a) {
     case ApiDeleteDC:
         if (!dc || dc->screen || dc->kind == DcCommon)
             return error(InvalidHandle);
-        dc->id = 0;
+        retire_dc(dc);
         return 1;
     case ApiGetObjectType:
         if (dc)
@@ -147,6 +147,8 @@ static u64 graphics_api(unsigned id, const u64 *a) {
             if (!font_by_id(a[1]))
                 return error(5);
             break;
+        case ApiSaveDC:
+        case ApiRestoreDC:
         case ApiGetTextFaceA:
         case ApiGetTextFaceW:
         case ApiGetCurrentObject:
@@ -192,6 +194,10 @@ static u64 graphics_api(unsigned id, const u64 *a) {
         return id == ApiGetTextCharset || id == ApiGetTextCharsetInfo ? DefaultCharset : 0;
     }
     switch (id) {
+    case ApiSaveDC:
+        return save_state_dc(dc);
+    case ApiRestoreDC:
+        return restore_state_dc(dc, (int)a[1]);
     case ApiDrawIcon:
     case ApiDrawIconEx:
         return draw_icon(dc, a, id == ApiDrawIconEx);
