@@ -26,9 +26,7 @@ static u32 replace_disk(const Message *m) {
         return 5;
     if (old == fresh || disk_denies(old, 1 | 4) || disk_open(fresh))
         return 32;
-    // There is no anonymous namespace for a still-open old stream.
-    if (!keep && disk_open(old))
-        return 50;
+    int detach = !keep && open_file_handles(old);
     MemoryFile *prior = keep ? find_disk(&backup) : 0;
     if (keep && !parent_permits(&backup, 0))
         return 5;
@@ -43,7 +41,7 @@ static u32 replace_disk(const Message *m) {
     int merge = file_permits(fresh, FileWriteDac);
     if (!merge && !m->c)
         return 5;
-    if (merge && keep && !acl_room(fresh, old->acl.size))
+    if (merge && (keep || detach) && !acl_room(fresh, old->acl.size))
         return 112;
     // Keep the new stream's ID, contents and write time. A retained backup
     // still owns the old file ID, including handles opened with delete sharing.
@@ -56,7 +54,13 @@ static u32 replace_disk(const Message *m) {
         if (prior)
             fresh = find_disk(&source);
         advance_requests();
+    } else if (detach) {
+        // Retain the original bytes, ID and quota charge until last close.
+        // Subsequent opens resolve the new stream, even from the same client.
+        watch_name(old, ActionRemoved);
+        old->pending = DetachedStream;
+        advance_requests();
     }
-    move_entry(fresh, &target, keep ? 0 : old);
+    move_entry(fresh, &target, keep || detach ? 0 : old);
     return 0;
 }

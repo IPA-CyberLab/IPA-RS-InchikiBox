@@ -76,11 +76,12 @@ static u32 details_operation(unsigned owner, Message *m, unsigned n) {
             return 5;
         if (f->image_owners || mapped_file(f, 0))
             return 32;
-        if (f->directory || (m->a && (file_flags(f) & 1)) || f->pending == 1)
+        if (f->directory || (m->a && (file_flags(f) & 1)) ||
+            (f->pending && f->pending != DeleteByHandle))
             return 5;
         // A pending disposition can be cancelled on a DELETE-capable
         // handle. A separate DeleteFileW has already consumed its request.
-        f->pending = m->a ? 2 : 0;
+        f->pending = m->a ? DeleteByHandle : 0;
         f->changed = disk_now;
         state_dirty = 1;
         return 0;

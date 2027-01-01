@@ -21,7 +21,7 @@ static u32 move_folder(MemoryFile *source, const Name *dest) {
     unsigned prefix = units(&old), changed = units(dest);
     for (unsigned i = 0; i < file_count; i++) {
         MemoryFile *f = files + i;
-        if (!at_or_below(&f->name, &old))
+        if (f->pending == DetachedStream || !at_or_below(&f->name, &old))
             continue;
         if (f->archive || f->pending || f->image_owners || mapped_file(f, 0) || disk_denies(f, 4))
             return 32;
@@ -33,7 +33,7 @@ static u32 move_folder(MemoryFile *source, const Name *dest) {
     watch_move(source, dest, present);
     for (unsigned i = 0; i < file_count; i++) {
         Name *path = &files[i].name;
-        if (!at_or_below(path, &old))
+        if (files[i].pending == DetachedStream || !at_or_below(path, &old))
             continue;
         unsigned suffix = units(path) - prefix;
         memmove(path->ch + changed, path->ch + prefix, (suffix + 1) * 2);

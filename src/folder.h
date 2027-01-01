@@ -177,6 +177,8 @@ static u32 change_directory(unsigned owner, Message *m) {
             if (same_disk_name(&working[i], &path))
                 return 32;
         for (unsigned i = 0; i < file_count; i++) {
+            if (files[i].pending == DetachedStream)
+                continue;
             Name parent = parent_name(&files[i].name);
             if (same_disk_name(&parent, &path))
                 return 145;

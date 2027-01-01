@@ -4885,3 +4885,9 @@ Microsoft Learn の [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32
 - Windows Installer 5.0 系。[MsiIsProductElevatedW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiisproductelevatedw) と [A 版](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiisproductelevateda)（2023-02-09）、[導入先の区分](https://learn.microsoft.com/en-us/windows/win32/msi/installation-context)、[MsiGetProductInfoW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetproductinfow)、[Ex 版](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetproductinfoexw)、[ヘッダーのプロパティ名](https://github.com/microsoft/win32metadata/blob/main/generation/WinSDK/RecompiledIdlHeaders/um/Msi.h) を確認。
 - 管理区分は保存領域の製品登録から判断する。GUID を検証し、仲介側から受け取った ProductRecord と一致して初めて BOOL を 4 バイト書く。現行の ProductRecord はマシン単位のインストールのみ。該当時は管理対象で AssignmentType は文字列の 1。ユーザー単位の照会で代用せず、呼び出し元の権限やホストの設定には作用しない。広告とユーザー単位の製品は未対応。Ex での AssignmentType の受理は共通の照会実装による暫定仕様。
 - [MsiGetFeatureUsageW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetfeatureusagew) の未登録製品に対するエラーを実測に合わせて 1605 とした。製品が既知で履歴がない場合の扱いと区別する。製品が未登録なら利用回数と日付は書き換えない。
+
+### バックアップを省略した上書き時の開いたファイル（2027-01-01）
+
+- 上記の [ReplaceFileW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-replacefilew)（2023-06-01）と dd62916d の両比較環境で、旧ファイルが読取・削除を共有する場合を確認した。バックアップ名を省略しても古いハンドルから旧データと旧 ID を読める。ディレクトリの同名エントリは新しいデータと ID を指す。
+- 仲介側で旧ファイルを名前の検索、列挙、親の移動・削除、保存対象から外す。通常の削除保留とは別に扱い、ハンドルから削除を取り消して古い名前を復活させる操作を拒否する。旧ファイルの消費領域と ACL 枠は最後のハンドルを閉じるまで保持する。旧ファイルを変更、解放しても置換先に再度通知しない。既存の共有違反、使用中のイメージ、マッピング、読取専用の拒否を維持する。
+- [WM_SETFONT](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-setfont)（2025-07-14）、[EM_SETMARGINS](https://learn.microsoft.com/en-us/windows/win32/controls/em-setmargins)（2020-12-11）と [TEXTMETRICW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-textmetricw) を参照。書体切替時の余白の計測を、描画や文字送りから分けた。EC_USEFONTINFO と NULL での解除は別の操作として記録する。

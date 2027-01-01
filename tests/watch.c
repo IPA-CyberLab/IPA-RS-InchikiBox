@@ -306,6 +306,46 @@ static void test_replace(void) {
     close_number(0, dir);
     CHECK(path(1, DeleteDisk, u"app\\甲").value && path(1, DeleteDisk, u"app\\丙").value);
 }
+static void test_detached(void) {
+    u32 before = file_count, bytes = volume_used;
+    add(u"app\\旧");
+    add(u"app\\新");
+    Message open = {.op = OpenDisk, .a = 0x10003, .b = 7, .c = 3};
+    put(&open, u"app\\旧");
+    u32 writer = run(0, open).value, reader = run(1, open).value;
+    MemoryFile *old = lookup(0, writer)->file;
+    CHECK(old && lookup(1, reader)->file == old);
+    u64 replacement = find_disk(&(Name){u"app\\新"})->identity;
+    Message swap = {.op = ReplaceDisk};
+    put(&swap, u"app\\旧");
+    swap.a = swap.n;
+    put(&swap, u"app\\新");
+    swap.b = swap.n - swap.a;
+    CHECK(run(1, swap).value);
+    CHECK(old->pending == DetachedStream && lookup(1, reader)->file == old);
+    CHECK(run(1, (Message){.op = MarkDeletion, .value = reader}).error == 5);
+    CHECK(old->pending == DetachedStream);
+    // Only the current stream can notify a parent or be opened by name.
+    u32 dir = path(0, OpenDisk, u"app").value;
+    CHECK(run(0, (Message){.op = ArmChange, .a = WatchFile | WatchSize | WatchWrite, .value = dir})
+              .value);
+    CHECK(run(0, (Message){.op = WriteDisk, .value = writer, .n = 3, .data = {6, 4, 2}}).value);
+    CHECK(volume_used == bytes + 3);
+    close_number(0, writer);
+    CHECK(file_count == before + 2 && lookup(1, reader)->file == old);
+    Message m = run(1, (Message){.op = ReadDisk, .value = reader, .n = 5});
+    CHECK(m.value && m.n == 3 && decode(m.data, 3) == 0x020406);
+    u32 current = run(0, open).value;
+    CHECK(lookup(0, current)->file->identity == replacement && !lookup(0, current)->file->length);
+    close_number(1, reader);
+    CHECK(!lookup(0, dir)->cursor->completed && file_count == before + 1 && volume_used == bytes);
+    CHECK(lookup(0, current)->file == find_disk(&(Name){u"app\\旧"}));
+    CHECK(lookup(0, current)->file->identity == replacement);
+    close_number(0, current);
+    CHECK(path(1, DeleteDisk, u"app\\旧").value && lookup(0, dir)->cursor->completed);
+    close_number(0, dir);
+    CHECK(file_count == before && !watched);
+}
 static void test_extended(void) {
     u32 dir = path(0, OpenDisk, u"app").value;
     CHECK(run(0, request(dir, WatchFile | WatchFormat, 256)).error == 87);
@@ -626,6 +666,7 @@ void boot(void) {
     test_overflow();
     test_signal();
     test_replace();
+    test_detached();
     test_extended();
     test_capacity();
     test_waitable();

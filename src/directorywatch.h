@@ -219,6 +219,8 @@ static void append_change(DirectoryWatch *w, u32 action, const u16 *text, const 
 }
 static void watch_change(u32 filters, u32 action, const MemoryFile *file, const Name *old,
                          const Name *next, int moved) {
+    if (file->pending == DetachedStream)
+        return;
     for (u32 mask = watched; mask; mask &= mask - 1) {
         DirectoryWatch *w = watches + __builtin_ctz(mask);
         if (!(filters & w->flags) || w->overflow)

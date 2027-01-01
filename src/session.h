@@ -391,6 +391,9 @@ static u32 seek_position(Message *m, u64 base, u64 *position) {
 typedef struct {
     u16 ch[NameUnits];
 } Name;
+// A detached stream is reachable only through outstanding handles. Ordinary
+// pending deletion still reserves the name until the last close.
+enum { DeleteOnClose = 1, DeleteByHandle, DetachedStream };
 enum { FileAclBytes = 1024 };
 typedef struct {
     u16 control, size;

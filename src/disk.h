@@ -2,7 +2,7 @@
 // arriving over IPC never become Linux pathnames.
 static MemoryFile *find_disk(const Name *name) {
     for (unsigned i = 0; i < file_count; i++)
-        if (same_disk_name(&files[i].name, name))
+        if (files[i].pending != DetachedStream && same_disk_name(&files[i].name, name))
             return files + i;
     return 0;
 }
@@ -261,9 +261,10 @@ static void remove_disk(MemoryFile *file) {
 #include "filedetails.h"
 #include "dirlist.h"
 static void unlink_entry(MemoryFile *file) {
-    if (disk_open(file))
-        file->pending = state_dirty = 1;
-    else
+    if (disk_open(file)) {
+        file->pending = DeleteOnClose;
+        state_dirty = 1;
+    } else
         remove_disk(file);
 }
 static void move_entry(MemoryFile *file, const Name *name, MemoryFile *existing) {

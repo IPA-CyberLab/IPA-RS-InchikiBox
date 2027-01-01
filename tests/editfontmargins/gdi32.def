@@ -1,0 +1,9 @@
+LIBRARY GDI32.dll
+EXPORTS
+CreateCompatibleDC
+DeleteDC
+SelectObject
+GetTextMetricsW
+CreateFontW
+DeleteObject
+GetStockObject

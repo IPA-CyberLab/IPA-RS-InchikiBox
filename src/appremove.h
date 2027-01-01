@@ -3,7 +3,8 @@
 // object or caller-selected file path is accepted by this request.
 static int application_occupied(const MemoryFile *directory) {
     for (unsigned i = 0; i < file_count; ++i)
-        if (files + i != directory && at_or_below(&files[i].name, &directory->name))
+        if (files + i != directory && files[i].pending != DetachedStream &&
+            at_or_below(&files[i].name, &directory->name))
             return 1;
     return 0;
 }

@@ -1739,3 +1739,7 @@ imlife、imdrop、exerrors の追加値は既存の自作 MIT 試験が記録し
 ### 登録区分の照会（2027-01-01）
 
 [msimanaged](../tests/msimanaged) と [msimanagedinit](../tests/msimanagedinit) は自作 MIT、Ubuntu LLVM 18.1.3、CRT なし。両ホストに同じ PE を配布する。環境の再起動で未保存の初回成果物を失ったため同じツールで再生成し、前回の記録と実インポート 10、7 件を自作 DEF と照合した。番号 214 と 215 は既存の [msiidentity](../tests/msiidentity/observed.txt) による観測値。公開 SDK の定数名だけを確認。補助 Windows では未登録の自作 ID に限り照会する。依存追加なし。
+
+### 文書の世代と余白の計測（2027-01-01）
+
+[streamsave](../tests/streamsave)、[streamview](../tests/streamview)、[editfontmargins](../tests/editfontmargins) は自作 MIT。Ubuntu LLVM 18.1.3、CRT なし。各 ISA で 1 回生成し、各自作 DEF と実インポートの一致を 14、10、17 件で確認した。既存の filechange は同じ PE を使用し、戻り値の記録だけを更新した。試験用の乱数は実行時にホスト側で用意。Windows の書体やファイルを取り込む処理と追加依存なし。
