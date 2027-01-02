@@ -2,7 +2,31 @@
 
 2027-01-02の最新実装は `5f8820333862628e4537ffe9624c72f8db44e0ac`。手元の [同一PEの176件](console-5f882033-local.tsv) は再計算して通過した。x64 / ARM64の各88件で、経過時間の中央値22.428699 / 24.3077565 ms、CPU中央値はいずれも30 ms、最大のピークRSS10920 / 10832 KiB。x86-64上で双方を自作インタープリターにより実行した。`tools/verify-records --console 5f8820333862628e4537ffe9624c72f8db44e0ac docs/console-5f882033-local.tsv` で再検証できる。
 
-一つ前の `16c8280d` は [CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53319276053) のLinux両CPUで全体試験とRDP回帰が成功した。`5f882033` の [CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53320794077) は進行中で、未完了のジョブを成功には数えない。下記の版ごとの証拠は混在させない。
+一つ前の `16c8280d` と最新の `5f882033` は、いずれもCIのLinux両CPUで全体試験とRDP回帰が成功した。最新の [CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53320794077) はServer 2025の補助比較も成功し、Windows ARM64は進行中。未完了のジョブを成功には数えない。下記の版ごとの証拠は混在させない。
+
+最新の [Linux 4セル352件](cells-5f882033-ci.tsv) も各ホストの176件を独立に再計算した。同じ列は同一SHA-256のPEを使う。両CIホストはUbuntu 24.04、Linux 7.0.0-1020-azureのVMで、x86-64はAMD EPYC 9V74 80-Core Processor、ARM64はimplementer 0x41 / part 0xd49と報告した。ベアメタルの4セルの合格には加えない。
+
+| CI Linuxホスト | PE | 件数 | 経過中央値 ms | CPU中央値 ms | 最大のピークRSS KiB |
+|---|---|---:|---:|---:|---:|
+| x86-64 | AMD64 | 88 | 0.941685 | 1.0465 | 1296 |
+| x86-64 | ARM64 | 88 | 0.909858 | 1.0125 | 1360 |
+| ARM64 | AMD64 | 88 | 1.223853 | 1.3155 | 1068 |
+| ARM64 | ARM64 | 88 | 1.191773 | 1.285 | 1088 |
+
+CLI全体の測定。CPUは計測器が待つプロセスと子の合計で、RSSは同時利用の合算値ではない。4設定・共通13入力・各設定の未知9入力を含む。保存したデータの検証は次のとおり。`--cell` は作業ツリーのHEADを要求するため、過去のCIを読むここではコミットを明記した `--console` を使う。
+
+```sh
+source tools/workspace-env
+test "$(wc -l <docs/cells-5f882033-ci.tsv)" = 353
+for host in x86_64 aarch64; do
+  awk -F '\t' -v h="$host" 'NR==1 || $2==h' \
+    docs/cells-5f882033-ci.tsv >build/ci-cell-host.tsv
+  tools/verify-records --console 5f8820333862628e4537ffe9624c72f8db44e0ac \
+    build/ci-cell-host.tsv
+done
+```
+
+記録のみを追加した `f3313873` の変更のないツリーで、両CPUの [OCIを再生成](deploy.md) し、全レイヤーと表示文を照合した。ホスト側試験器による両ゲスト各88件と `tests/pod-desktop` 全項目が通過した。保存、再起動、同時表示、独立セッションのファイル・クリップボード・HTTP・通知をローカルで検査し、実クラスタでの合格には加えない。実行本体は前記 `5f882033` と同じSHA-256を保持した。
 
 2027-01-02、`10edf4e1` の [CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53306761801) では Linux x86-64 と ARM64 の両方で `tools/check` と RDP の回帰が通過した。手元の全体実行は同じ版の単体75項目、コンソール176件、後続のAPI試験まで実行した後、重複検査を整理して公式MSIの再試験へ進むために終了シグナルで中断した。手元の全体合格としては数えない。手元の独立した隔離・待機・大型MSI試験は下記のとおり通過している。
 
