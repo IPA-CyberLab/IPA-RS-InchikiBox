@@ -1,5 +1,20 @@
 # 検証記録
 
+最初の要求全体の進捗は [作業表](goal.md) に記録する。
+
+2027-01-02。`20a6bb70dfaaa6aa049571a1c0950da81d18210e`、Linux 4.19.0-gvisor x86-64。CPU表示は GenuineIntel、family 6、model 85、4 論理 CPU。物理ホストと Kubernetes の証明はない。ホスト用本体の SHA-256 は `7724c82ee90942d9c966f6a6d1d19d0621cbd73fc8e229007b5a460088e8fa20`。`source tools/workspace-env` の後、`tools/unit`、両ゲストの `tools/cell x86_64 GUEST`、`tests/{negative,interop,isolation,tenants,devices,driver-service}` を実行した。全75単体項目と各回帰が通過した。CPU の実行方式は双方ともローカルの自作インタープリター。
+
+[全176行](console-20a6bb70-local.tsv) に入力、同一の承認済み PE のハッシュ、終了値、経過時間、CPU、ピーク RSS を記録した。各 ISA は4最適化設定、各設定に共通13入力とビルド後の未知9入力。`tools/verify-records --console 20a6bb70dfaaa6aa049571a1c0950da81d18210e docs/console-20a6bb70-local.tsv` で全行を再計算して検査できる。`ABC` は `198 / 198`、`zzzz` は `488 / 237`。
+
+| 手元のゲスト | 件数 | 経過時間の中央値 ms | CPU 時間の中央値 ms | 最大のピーク RSS KiB |
+|---|---:|---:|---:|---:|
+| AMD64 | 88 | 21.1714235 | 30 | 11040 |
+| ARM64 | 88 | 22.4799535 | 30 | 10936 |
+
+CLI 全体の測定で、プロセス木の同時メモリ合計やデスクトップ応答遅延ではない。今回、物理 ARM64、物理 x86-64 の Kubernetes、および日本語版 Windows 11 26H2 26300.10253 の参照比較は実施していない。既存の CI / Windows の比較記録は別のコミットの証拠として維持する。
+
+同日、期限付きポーリングの変更後の x86-64 用本体は `d2bb68508645c45b570537641f5768009d2a0a140e2ffa37559cb818897fc4a2`。`mailbox`、`localwait`、`boundary`、`boundary --zip-fds` で期限、再利用回数、状態変更、実ページの権限を検査した。`tests/{isolation,lock-pool,wait-packets,thread-copies,many-waiters,system-services}`、`tests/native-entrypoints --pool`、`tests/install-coupled --cache-start` が通過。自作 x64 / ARM64 の MSI は両方とも164 MiBの原本キャッシュが全バイトと全CRCで一致し、サービスと遅延EXEの承認・起動も通過した。速度の改善量はこの試験からは記入しない。AArch64 用 `44efe5566f55cf8b4dc18163b82d11d4c564febdaa88a541974c1cd4f896fe47` はクロスビルドとELFの監査までで、今回の手元では実行していない。
+
 2026-12-28 UTC、[b2c104d3](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/commit/b2c104d33363fa1e93decd78c83c729fcc115c82)、[実行ログ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52214545528)。目標は日本語版 Windows 11 26H2 ビルド 26300.10253。テスト環境のOS、CPU表示、対象判定はログに残しています。
 
 b2c104d3 の手元での全体試験は `tests/folio-ui formmodal` 実行中に親シェルが終了シグナルを受けた。元のログを保持し、同じコミット、同じタイムアウトで同項目から最終項目まで再実行して通過した。

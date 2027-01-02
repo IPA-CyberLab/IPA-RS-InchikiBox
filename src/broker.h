@@ -510,6 +510,7 @@ static int isolated_scope(unsigned owner) {
     return (alone || transaction) && !armed_timers &&
         (!pipe_store || !(pipe_store->active[owner] | pipe_store->ready[owner]));
 }
+#include "timedpoll.h"
 static int isolated_poll(unsigned owner, const Message *m) {
     return isolated_scope(owner) && idle_poll_key(m);
 }
@@ -517,6 +518,9 @@ static int isolated_poll(unsigned owner, const Message *m) {
 // create or signal a wait object, run a timer or advance a peer. Recheck
 // isolation at reply time. This field is unused by these four requests.
 static void refresh_idle(unsigned owner, Message *m) {
+    if (poll_due && (owner != 1 || m->notices || !isolated_scope(1) ||
+                     (m->op == Timestamp && m->value >= poll_due)))
+        cancel_timed_poll();
     if (m->inherit && passive_rpc(m->op)) {
         int media = m->op == ReadMedia || m->op == ReadPackage;
         m->inherit = m->inherit == 1 && !m->notices && (!media || !m->value) &&
@@ -738,7 +742,12 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
             *limit = until;
     }
     if (m->a || awake) {
-        m->b = !awake && isolated_poll(owner, m);
+        if (awake)
+            m->b = 0;
+        else if (isolated_poll(owner, m))
+            m->b = 1;
+        else
+            m->b = timed_poll_hint(owner, m, now);
         m->value = awake;
         m->a = command;
         m->c = 0;
@@ -761,6 +770,8 @@ static void handle_request(unsigned i) {
     Message *m = &c->pending;
     if (background_service(i) && !background_request(m->op))
         fail("unsupported background service operation", m->op);
+    if (poll_due && (i != 1 || !passive_rpc(m->op) || m->inherit != 1))
+        cancel_timed_poll();
     unsigned cost = m->op == RenderList ? draw_cost(m) : m->n + 1;
     // QueryNodeFields carries only a receive capacity. Charge the same
     // fixed cost as a class query, then every byte of the broker's reply.
@@ -1749,13 +1760,18 @@ static _Noreturn void broker(void) {
         int ahead = seat_events && !complete_key();
         p[clients] = (struct pollfd){input < 0 && !ahead ? -1 : 0, 1, 0};
         long ts[2], *timeout = 0;
-        if (limit != ~0ul) {
-            u64 now = monotonic(), delta = limit > now ? limit - now : 0;
+        if (limit != ~0ul || poll_due) {
+            u64 now = monotonic();
+            check_timed_poll(now, &limit);
+            u64 delta = limit > now ? limit - now : 0;
             ts[0] = delta / 1000000000ul;
             ts[1] = delta % 1000000000ul;
-            timeout = ts;
+            if (limit != ~0ul)
+                timeout = ts;
         }
         long ready = call(Poll, p, clients + 1, timeout);
+        if (poll_due && ready <= 0)
+            cancel_timed_poll();
         if (ready == -4)
             continue;
         if (ready < 0)
@@ -1777,6 +1793,7 @@ static _Noreturn void broker(void) {
                     handle_request(i);
                 else {
                     int status = 0;
+                    cancel_timed_poll();
                     // The LP64 Linux rusage starts with two timeval pairs.
                     long usage[32] = {0};
                     if (sys(Wait4, c->pid, (long)&status, 0, (long)usage, 0) != c->pid)
@@ -1884,6 +1901,9 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
                 fail("installer delivery mapping", -p);
             delivery[i] = (u8 *)p;
             if (i == 1) {
+                p = allocate_poll_permission();
+                if (p <= 0)
+                    fail("installer wake flag", -p);
                 p = sys(Map, 0, SubmitSize, 3, 0x21, -1);
                 if (p <= 0)
                     fail("installer submission mapping", -p);
@@ -1923,7 +1943,8 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
         }
         long allocation_error = allocate_worker ? allocate_worker(i) : 0;
         restrict_syscalls();
-        if (zip_peer && (i != 1 || !submission || !zip_output ||
+        if (zip_peer && (i != 1 || !submission || !zip_output || !poll_permission ||
+                         call(ProtectDelivery, poll_permission, sizeof *poll_permission, 3) != -1 ||
                          call(ProtectDelivery, zip_output, sizeof *zip_output, 3) != -1))
             quit(255);
         u8 greeting[9 + 2 * NameUnits];

@@ -4,6 +4,8 @@
 // supplies only data approved for that receiver. The pipe header is
 // still the publication barrier. No worker ever supplies input this way.
 static u8 *delivery[Clients], *receiver;
+// An anonymous shared host page, allocated only for the approved installer.
+static u32 *poll_permission;
 static unsigned delivery_size[Clients], receiver_size;
 enum { ProtectDelivery = Audit == 0xc000003e ? 10 : 226 };
 static int delivery_op(unsigned op) {
@@ -26,7 +28,23 @@ static u8 *delivery_out(int fd) {
 // frame. Its owner can never write into a delivery or verifier page.
 static u8 *submission;
 static unsigned submission_size;
+static long allocate_poll_permission(void) {
+    long p = sys(Map, 0, sizeof *poll_permission, 3, 0x21, -1);
+    if (p > 0)
+        poll_permission = (u32 *)p;
+    return p;
+}
 static void own_delivery(unsigned slot) {
+    if (poll_permission) {
+        if (slot == 1) {
+            if (call(ProtectDelivery, poll_permission, sizeof *poll_permission, 1))
+                quit(255);
+        } else {
+            if (call(UnmapHost, poll_permission, sizeof *poll_permission, 0))
+                quit(255);
+            poll_permission = 0;
+        }
+    }
     if (submission && slot != 1) {
         if (call(UnmapHost, submission, submission_size, 0))
             quit(255);

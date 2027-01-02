@@ -18,11 +18,14 @@ static _Noreturn void zip_exchange(long owner, unsigned mode) {
     requests[1] = channels[1].request[1];
     replies[0] = channels[1].reply[0];
     CHECK(zip_peer && zip_packets && zip_output);
+    own_delivery(1);
     restrict_syscalls();
+    CHECK(call(ProtectDelivery, poll_permission, sizeof *poll_permission, 3) == -1);
     CHECK(call(ProtectDelivery, zip_output, sizeof *zip_output, 3) == -1);
     CHECK(call(Write, pair_input, 0, 0) == -1 && call(Read, pair_output, 0, 0) == -1);
     u8 start;
     CHECK(exact(Read, replies[0], &start, 1) && start == mode);
+    CHECK(__atomic_load_n(poll_permission, __ATOMIC_ACQUIRE) == 1);
     if (!mode)
         quit(0); // clean cancellation before the first frame
     ZipCommand cmd = {.count = ZipGroup};
@@ -62,6 +65,7 @@ static _Noreturn void zip_descriptors(const char *arg) {
     }
     for (u8 mode = 0; mode != 4; ++mode) {
         start_zip(owner, drop_zip_fixture);
+        CHECK(allocate_poll_permission() > 0 && !*poll_permission);
         CHECK(zip_peer && zip_pid > 0);
         long pid = call(Clone, 17, 0, 0);
         CHECK(pid >= 0);
@@ -69,6 +73,7 @@ static _Noreturn void zip_descriptors(const char *arg) {
             zip_exchange(owner, mode);
         int in = pair_input, out = pair_output;
         detach_zip();
+        __atomic_store_n(poll_permission, 1, __ATOMIC_RELEASE);
         CHECK(!zip_packets && !zip_output && !zip_peer && !pair_input && !pair_output);
         u8 st[256];
         CHECK(call(StatFd, in, st, 0) == -9 && call(StatFd, out, st, 0) == -9);
@@ -76,6 +81,8 @@ static _Noreturn void zip_descriptors(const char *arg) {
         int status;
         CHECK(call(Wait4, pid, &status, 0) == pid && !status);
         finish_zip();
+        own_delivery(Clients);
+        CHECK(!poll_permission);
         CHECK(!zip_pid);
     }
     quit(0);

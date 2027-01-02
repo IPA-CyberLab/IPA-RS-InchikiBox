@@ -563,6 +563,89 @@ static void wait_tag_wakes(void) {
     release_all(0);
     ch->budget = (Allowance){0};
 }
+static void timed_proof(void) {
+    u32 flag = 0;
+    poll_permission = &flag;
+    clients = 2;
+    installer_only = 1;
+    net_host.active = InstallerPort + 1;
+    net_host.claimed = 1;
+    channels[0].pending.op = NetworkQuery;
+    Message w = {.op = WaitBatch, .a = 1, .b = 2, .n = 48};
+    encode(w.data, 8, CONTROL_WAIT);
+    encode(w.data + 8, 8, ~0ul);
+    encode(w.data + 24, 8, 350);
+    encode(w.data + 32, 8, WAIT_SET_BASE + 1);
+    encode(w.data + 40, 8, 320);
+    CHECK(!timed_poll_hint(0, &w, 300) && !timed_poll_hint(1, &w, 320));
+    w.a = 0;
+    CHECK(!timed_poll_hint(1, &w, 300));
+    w.a = 1;
+    w.wait_ms = 1;
+    CHECK(!timed_poll_hint(1, &w, 300));
+    w.wait_ms = 0;
+    w.c = 1;
+    CHECK(!timed_poll_hint(1, &w, 300));
+    w.c = 0;
+    w.n = 0;
+    CHECK(!timed_poll_hint(1, &w, 300));
+    w.n = sizeof timed_probe.records + 16;
+    CHECK(!timed_poll_hint(1, &w, 300));
+    remember_timed_probe(&w);
+    CHECK(!timed_probe.left);
+    w.n = 47;
+    CHECK(!timed_poll_hint(1, &w, 300));
+    w.n = 48;
+    armed_timers = 1;
+    CHECK(!timed_poll_hint(1, &w, 300));
+    armed_timers = 0;
+    const u64 other[] = {NET_WAIT_BASE, PIPE_WAIT_BASE, SERVICE_PORT_WAIT, CONTROL_WAIT};
+    for (unsigned j = 0; j < sizeof other / sizeof *other; ++j) {
+        encode(w.data + 16, 8, other[j]);
+        CHECK(!timed_poll_hint(1, &w, 300) && !flag);
+    }
+    encode(w.data + 16, 8, 0);
+    CHECK(timed_poll_hint(1, &w, 300) == TimedPollHint && flag);
+    u64 limit = 310;
+    check_timed_poll(305, &limit);
+    CHECK(limit == 310 && flag);
+    limit = ~0ul;
+    check_timed_poll(319, &limit);
+    CHECK(limit == 320 && flag);
+    remember_timed_probe(&w);
+    w.n -= 16;
+    CHECK(!reuse_timed_probe(&w));
+    w.n += 16;
+    ++w.c;
+    CHECK(!reuse_timed_probe(&w));
+    --w.c;
+    ++w.data[40];
+    CHECK(!reuse_timed_probe(&w));
+    --w.data[40];
+    for (unsigned j = 0; j < TimedPollRechecks; ++j)
+        CHECK(reuse_timed_probe(&w));
+    CHECK(!reuse_timed_probe(&w));
+    remember_timed_probe(&w);
+    check_timed_poll(320, &limit);
+    CHECK(!flag && !poll_due && !reuse_timed_probe(&w));
+    CHECK(timed_poll_hint(1, &w, 300));
+    Message t = {.op = Timestamp, .inherit = 1, .value = 319};
+    refresh_idle(1, &t);
+    CHECK(t.inherit && flag);
+    t.value++;
+    refresh_idle(1, &t);
+    CHECK(!flag);
+    CHECK(timed_poll_hint(1, &w, 300));
+    t.notices = 1;
+    refresh_idle(1, &t);
+    CHECK(!flag && !t.inherit);
+    CHECK(timed_poll_hint(1, &w, 300));
+    channels[0].pending.op = 0;
+    check_timed_poll(305, &limit);
+    CHECK(!flag && !poll_due);
+    poll_permission = 0;
+    net_host.claimed = net_host.active = installer_only = clients = 0;
+}
 static void idle_proof(void) {
     Channel *ch = channels;
     Message w = {.op = WaitBatch, .a = 1, .b = 1, .n = 16};
@@ -721,6 +804,7 @@ void boot(void) {
     wait_frames();
     Channel *source = channels;
     CHECK(call(Pipe2, source->reply, 0, 0) == 0);
+    timed_proof();
     idle_proof();
     full_pool_batch();
     queue_wakes();

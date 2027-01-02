@@ -511,7 +511,79 @@ static void wait_registration(void) {
     }
     requests[0] = requests[1] = replies[0] = replies[1] = 0;
 }
+// Queue exactly three real pipe responses. A scheduler which skips too
+// much, polls too early or invents a wakeup fails without wall-clock races.
+static void timed_scheduler(void) {
+    GuestThread before[2] = {threads[0], threads[1]};
+    unsigned old_count = thread_count;
+    unsigned old_memory = thread_memory;
+    u8 *old_stack = extra_stack;
+    thread_memory = 3;
+    extra_stack = stacks;
+    const u64 end = 0x1234567887654321ul;
+    for (unsigned a = 0; a < 2; ++a) {
+        arm = a;
+        thread_count = 2;
+        threads[0] = (GuestThread){.started = 1};
+        threads[1] = (GuestThread){.started = 1, .state = Blocked,
+                                  .waiting_on = WAIT_SET_BASE + 1, .until = end};
+        running = 0;
+        u32 flag = 1;
+        poll_permission = &flag;
+        idle_waits = 0;
+        CHECK(!call(Pipe2, requests, 0, 0) && !call(Pipe2, replies, 0, 0));
+        Message reply = {.op = WaitBatch, .b = TimedPollHint, .n = 8};
+        CHECK(packet(Write, replies[1], &reply, 1));
+        CHECK(packet(Write, replies[1], &reply, 1));
+        reply.b = 0;
+        reply.value = 1;
+        encode(reply.data, 4, WaitTimedOut);
+        CHECK(packet(Write, replies[1], &reply, 1) && !call(Close, replies[1], 0, 0));
+        schedule();
+        CHECK(idle_waits == TIMED_POLL_KEY && threads[1].state == Blocked);
+        for (unsigned j = 0; j < TimedPollRechecks; ++j) {
+            schedule();
+            CHECK(running == 0 && threads[1].state == Blocked);
+        }
+        CHECK(!timed_probe.left);
+        schedule();
+        CHECK(timed_probe.left == TimedPollRechecks && threads[1].state == Blocked);
+        __atomic_store_n(poll_permission, 0, __ATOMIC_RELEASE);
+        schedule();
+        CHECK(!idle_waits && running == 1 && threads[1].state == Runnable &&
+              reg[0] == WaitTimedOut);
+        CHECK(!call(Close, requests[1], 0, 0));
+        for (unsigned j = 0; j < 3; ++j) {
+            Message request;
+            CHECK(packet(Read, requests[0], &request, 0) && request.op == WaitBatch);
+            CHECK(request.a == 1 && request.b == 1 && expand_system_waits(&request));
+            CHECK(request.n == 16 && decode(request.data, 8) == WAIT_SET_BASE + 1 &&
+                  decode(request.data + 8, 8) == end);
+        }
+        u8 extra;
+        CHECK(!call(Read, requests[0], &extra, 1));
+        CHECK(!call(Close, requests[0], 0, 0) && !call(Close, replies[0], 0, 0));
+        poll_permission = 0;
+    }
+    threads[0] = before[0];
+    threads[1] = before[1];
+    thread_count = old_count;
+    thread_memory = old_memory;
+    extra_stack = old_stack;
+    arm = running = 0;
+    requests[0] = requests[1] = replies[0] = replies[1] = 0;
+}
 void boot(void) {
+    // Context switches also touch process accounting. Keep this fixture
+    // separate from the clock-sampling fixtures below.
+    long child = call(Clone, 17, 0, 0);
+    CHECK(child >= 0);
+    if (!child) {
+        timed_scheduler();
+        quit(0);
+    }
+    int status;
+    CHECK(call(Wait4, child, &status, 0) == child && !status);
     wait_registration();
     suspension_checks();
     thread_copy_lifetime();

@@ -5161,3 +5161,11 @@ Win32 の [単一](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/
 ### 試験計測の終了状態（2027-01-01）
 
 Linux man-pages 6.20 の [wait](https://man7.org/linux/man-pages/man2/wait.2.html)、[wait4](https://man7.org/linux/man-pages/man2/wait4.2.html)、[getrusage](https://man7.org/linux/man-pages/man2/getrusage.2.html) を参照。`tests/measure.c` は子の通常終了と信号終了を区別する。信号終了では計測器の終了値 254 を維持し、標準エラーに信号番号、経過時間、最大 RSS、CPU 時間を項目名付きで出力する。通常の計測結果 3 列と混同しない。信号の送り元や発生原因は特定しない。
+
+### 隔離された導入処理の期限付きポーリング（2027-01-02）
+
+承認済み大型イメージを扱うインストーラーだけに、仲介が書込み、実行側が読み取る共有ページを1枚用意する。ほかの実行側では解除し、展開担当には渡さない。実行側の書込み権限への変更は既存の seccomp で拒否する。期限を保持するのは仲介であり、実行側にホストの時計や待機オブジェクトを公開しない。
+
+非ブロッキングの空の応答について、要求元のクライアントとほかのサービスが停止しており、外部 I/O やタイマーから通知が発生しない既存の条件を満たす場合だけ、一時的な再利用を許す。対象は待機セット、完了ポート、期限待ちと無期限の制御待ち。ID、絶対期限、件数、実行可能スレッド、キューを全件比較し、最大7回の通常のスケジューリング後に再照会する。別の操作、期限、通知、隔離条件の変更、接続終了で無効にする。空の状態だけを再利用し、成功・タイムアウト・APC の結果は必ず従来の仲介が返す。命令数、プロセスごとのCPU・アドレス空間上限、Windowsの期限登録は維持する。
+
+[WaitForSingleObjectEx](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobjectex) と Linux man-pages オンライン版の [ppoll](https://man7.org/linux/man-pages/man2/poll.2.html)、[mprotect](https://man7.org/linux/man-pages/man2/mprotect.2.html) を同日確認。ppoll の待機期限に再利用の期限も加える。ホストによるスケジューリング遅延はあり得る。ゲストへタイムアウトを早く返す処理は加えない。ホストページが4 KiB以外の場合の実機検証は未実施。

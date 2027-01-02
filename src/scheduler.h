@@ -407,12 +407,17 @@ recheck:
         encode(batch.data + 8, 8, ~0ul);
         batch.n = 16;
     }
-    u64 key =
-        count && !pool_pending() && !pending_io && !io_notices && !sc_waiting && !timer_waiting
-            ? idle_poll_key(&batch)
-            : 0;
-    if (count && !(key && idle_waits == key && batch.b == idle_runnable)) {
+    int cacheable =
+        count && !pool_pending() && !pending_io && !io_notices && !sc_waiting && !timer_waiting;
+    u64 key = cacheable ? idle_poll_key(&batch) : 0;
+    int skip = cacheable && batch.b == idle_runnable &&
+               ((key && idle_waits == key) ||
+                (idle_waits == TIMED_POLL_KEY && reuse_timed_probe(&batch)));
+    if (count && !skip) {
         unsigned runnable = batch.b;
+        int remember = cacheable && !key && poll_permission && batch.a && runnable;
+        if (remember)
+            remember_timed_probe(&batch);
         unsigned short_waits = pack_system_waits(&batch);
         u64 result = rpc(&batch);
         if (pool_wakeup(batch.c)) {
@@ -435,6 +440,8 @@ recheck:
             service_command = batch.a;
         if (result >> count || !expand_wait_results(&batch, short_waits, count))
             fail("invalid wait response", result);
+        if (batch.b == TimedPollHint && remember)
+            key = TIMED_POLL_KEY;
         if (batch.b && key && !result && !batch.a && !batch.c && !io_notices) {
             idle_waits = key;
             idle_runnable = runnable;
