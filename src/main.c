@@ -220,6 +220,7 @@ static long allocate_worker(unsigned slot) {
         }
     if (slot == Clients)
         return 0; // The isolated cabinet decoder has no guest image.
+    select_scheduling_quantum(slot);
     if (paged_exe || program_worker(slot)) {
         if ((paged_exe && (clients != 1 || slot)) || programs[slot].count)
             return 22;

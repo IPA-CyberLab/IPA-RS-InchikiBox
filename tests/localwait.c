@@ -514,25 +514,27 @@ static void wait_registration(void) {
 // Queue exactly three real pipe responses. A scheduler which skips too
 // much, polls too early or invents a wakeup fails without wall-clock races.
 static void timed_scheduler(void) {
-    GuestThread before[2] = {threads[0], threads[1]};
+    GuestThread before[3] = {threads[0], threads[1], threads[2]};
     unsigned old_count = thread_count;
     unsigned old_memory = thread_memory;
     u8 *old_stack = extra_stack;
-    thread_memory = 3;
+    thread_memory = 7;
     extra_stack = stacks;
     const u64 end = 0x1234567887654321ul;
     for (unsigned a = 0; a < 2; ++a) {
         arm = a;
-        thread_count = 2;
+        thread_count = 3;
         threads[0] = (GuestThread){.started = 1};
         threads[1] = (GuestThread){.started = 1, .state = Blocked,
                                   .waiting_on = WAIT_SET_BASE + 1, .until = end};
+        threads[2] = (GuestThread){.started = 1, .state = Blocked,
+                                  .waiting_on = CONTROL_WAIT, .until = ~0ul};
         running = 0;
         u32 flag = 1;
         poll_permission = &flag;
         idle_waits = 0;
         CHECK(!call(Pipe2, requests, 0, 0) && !call(Pipe2, replies, 0, 0));
-        Message reply = {.op = WaitBatch, .b = TimedPollHint, .n = 8};
+        Message reply = {.op = WaitBatch, .b = TimedPollHint, .n = 8, .inherit = 2};
         CHECK(packet(Write, replies[1], &reply, 1));
         CHECK(packet(Write, replies[1], &reply, 1));
         reply.b = 0;
@@ -556,9 +558,12 @@ static void timed_scheduler(void) {
         for (unsigned j = 0; j < 3; ++j) {
             Message request;
             CHECK(packet(Read, requests[0], &request, 0) && request.op == WaitBatch);
-            CHECK(request.a == 1 && request.b == 1 && expand_system_waits(&request));
-            CHECK(request.n == 16 && decode(request.data, 8) == WAIT_SET_BASE + 1 &&
+            CHECK(request.a == 1 && request.b == 1 && request.inherit == 2 &&
+                  expand_system_waits(&request));
+            CHECK(request.n == 32 && decode(request.data, 8) == WAIT_SET_BASE + 1 &&
                   decode(request.data + 8, 8) == end);
+            CHECK(decode(request.data + 16, 8) == CONTROL_WAIT &&
+                  decode(request.data + 24, 8) == ~0ul);
         }
         u8 extra;
         CHECK(!call(Read, requests[0], &extra, 1));
@@ -567,13 +572,28 @@ static void timed_scheduler(void) {
     }
     threads[0] = before[0];
     threads[1] = before[1];
+    threads[2] = before[2];
     thread_count = old_count;
     thread_memory = old_memory;
     extra_stack = old_stack;
     arm = running = 0;
     requests[0] = requests[1] = replies[0] = replies[1] = 0;
 }
+static void scheduling_profiles(void) {
+    unsigned previous = install_slices;
+    for (unsigned slices = 0; slices < 2; ++slices) {
+        install_slices = slices ? 8 : 0;
+        for (unsigned slot = 0; slot <= Clients; ++slot) {
+            select_scheduling_quantum(slot);
+            CHECK(quantum == scheduling_quantum && quantum ==
+                  (slices && slot == 1 ? 4096 : Quantum));
+        }
+    }
+    install_slices = previous;
+    select_scheduling_quantum(0);
+}
 void boot(void) {
+    scheduling_profiles();
     // Context switches also touch process accounting. Keep this fixture
     // separate from the clock-sampling fixtures below.
     long child = call(Clone, 17, 0, 0);

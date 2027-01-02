@@ -1,0 +1,31 @@
+commit	host	sessions	phase	wall_ns	cpu_ticks	hz	processes	rss_kib	pss_kib	inputs	p50_ns	p95_ns	max_ns	bitmap_bytes
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	x86_64	1	traffic-startup	354121758		100	7	93264		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	x86_64	1	traffic-connected	500554081	0	100	7	94036		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	x86_64	1	traffic-interactive	195046667	26	100	7	96600		32	5958891	7249246	7344744	468713
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	x86_64	1	traffic-disconnected	500741503	0	100	6	94104		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	x86_64	1	traffic-reconnect	44871270		100	7	99084		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	x86_64	2	traffic-startup	419302870		100	14	184856		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	x86_64	2	traffic-connected	500694657	0	100	14	188628		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	x86_64	2	traffic-interactive	323280110	58	100	14	192124		64	9145576	11279767	14641959	937426
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	x86_64	2	traffic-disconnected	500662546	0	100	12	187132		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	x86_64	2	traffic-reconnect	63029819		100	14	196208		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	x86_64	4	traffic-startup	621644671		100	28	368344		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	x86_64	4	traffic-connected	500647497	0	100	28	378644		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	x86_64	4	traffic-interactive	580063380	130	100	28	387772		128	15296882	19252900	21906097	1874852
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	x86_64	4	traffic-disconnected	500630016	0	100	24	377800		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	x86_64	4	traffic-reconnect	120634600		100	28	392240		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	aarch64	1	traffic-startup	329835972		100	7	88900		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	aarch64	1	traffic-connected	500797216	0	100	7	91784		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	aarch64	1	traffic-interactive	164747532	20	100	7	92508		32	5041399	5857731	6035665	468713
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	aarch64	1	traffic-disconnected	500859713	0	100	6	90040		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	aarch64	1	traffic-reconnect	38699493		100	7	94832		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	aarch64	2	traffic-startup	337268631		100	14	179824		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	aarch64	2	traffic-connected	500955149	0	100	14	181392		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	aarch64	2	traffic-interactive	260992259	42	100	14	186216		64	7359551	8740583	9939568	937426
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	aarch64	2	traffic-disconnected	500310903	0	100	12	181204		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	aarch64	2	traffic-reconnect	58028946		100	14	189700		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	aarch64	4	traffic-startup	474528793		100	28	357924		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	aarch64	4	traffic-connected	500796375	0	100	28	369536		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	aarch64	4	traffic-interactive	437996949	80	100	28	375196		128	11433538	14595630	18882238	1874852
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	aarch64	4	traffic-disconnected	500639076	0	100	24	365284		0				
+10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc	aarch64	4	traffic-reconnect	97652331		100	28	372880		0				

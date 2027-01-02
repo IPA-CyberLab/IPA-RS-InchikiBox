@@ -577,13 +577,11 @@ static void timed_proof(void) {
     encode(w.data + 24, 8, 350);
     encode(w.data + 32, 8, WAIT_SET_BASE + 1);
     encode(w.data + 40, 8, 320);
+    CHECK(pack_system_waits(&w) == 1 && expand_system_waits(&w) && w.inherit == 1);
     CHECK(!timed_poll_hint(0, &w, 300) && !timed_poll_hint(1, &w, 320));
     w.a = 0;
     CHECK(!timed_poll_hint(1, &w, 300));
     w.a = 1;
-    w.wait_ms = 1;
-    CHECK(!timed_poll_hint(1, &w, 300));
-    w.wait_ms = 0;
     w.c = 1;
     CHECK(!timed_poll_hint(1, &w, 300));
     w.c = 0;

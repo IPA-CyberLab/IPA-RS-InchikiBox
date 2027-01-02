@@ -520,6 +520,8 @@ void boot(void) {
     mini_cases(4096);
     linked_words(512);
     linked_words(4096);
+    fat_words(512);
+    fat_words(4096);
     mini_run(512);
     mini_run(4096);
     sparse_media();

@@ -146,6 +146,72 @@ static void linked_words(unsigned sector) {
         CHECK(link_reads == 3);
     }
 }
+// FAT lookahead uses only credit saved by earlier transfers. The two
+// FAT sectors are not adjacent and the last one is only partly used.
+static u32 fat_fixture(void *arg, u32 off, u8 *out, u32 n) {
+    CfbCursor *c = arg;
+    unsigned page = off / c->sector;
+    CHECK(n && n <= 32 && !(n % 4) && !(off % 4) && (page == 1 || page == 3));
+    CHECK(n <= c->sector - off % c->sector);
+    unsigned index = ((page == 1 ? 0 : c->sector) + off % c->sector) / 4;
+    CHECK(index + n / 4 <= c->sectors);
+    link_charge += n + 1;
+    CHECK(link_charge <= c->bytes);
+    if (++link_reads == fail_link) {
+        memset(out, 255, n);
+        return 0;
+    }
+    for (unsigned i = 0; i < n; i += 4)
+        dword(out + i, 17 + index + i / 4);
+    return c->size;
+}
+static void fat_words(unsigned sector) {
+    CfbCursor *c = &cursor;
+    unsigned boundary = sector / 4;
+    for (unsigned fault = 0; fault < 4; ++fault) {
+        memset(c, 0, sizeof *c);
+        c->fetch = fat_fixture;
+        c->arg = c;
+        c->sector = sector;
+        c->divided = boundary;
+        c->sectors = boundary + 5;
+        c->size = (c->sectors + 1) * sector;
+        c->fats = 2;
+        c->fat[1] = 2;
+        link_reads = link_charge = 0;
+        fail_link = fault == 1 ? 2 : 0;
+        u32 word;
+        CHECK(cf_fat_word(c, 0, &word) && word == 17);
+        CHECK(link_reads == 1 && link_charge == 5 && c->fat_size == 4 && !c->saved);
+        CHECK(cf_fat_word(c, 0, &word) && word == 17 && link_reads == 1 && c->saved == 5);
+        for (unsigned i = 0; i < 28; ++i)
+            CHECK(cf_charge(c, 0));
+        unsigned start = boundary - 3;
+        CHECK(cf_fat_word(c, start, &word) == (fault != 1));
+        if (fault == 1) {
+            CHECK(c->io && !c->fat_size && link_reads == 2);
+            CHECK(cf_fat_word(c, start, &word) && word == 17 + start && link_reads == 3);
+            continue;
+        }
+        CHECK(c->fat_size == 12 && link_reads == 2 && word == 17 + start);
+        if (fault >= 2) {
+            if (fault == 2)
+                c->calls = 2048;
+            else
+                c->bytes = CfCredit - 4;
+            CHECK(!cf_fat_word(c, start + 1, &word) && c->limit && link_reads == 2);
+            continue;
+        }
+        for (unsigned i = start + 1; i < c->sectors; ++i) {
+            CHECK(cf_fat_word(c, i, &word) && word == 17 + i);
+            CHECK(c->saved + link_charge == c->bytes);
+        }
+        CHECK(link_reads == 3 && c->fat_size == 20 && c->calls == 38 && c->bytes == 78);
+        CHECK(!cf_fat_word(c, c->sectors, &word) && link_reads == 3);
+        c->fat[1] = c->sectors;
+        CHECK(!cf_fat_word(c, boundary, &word) && link_reads == 3);
+    }
+}
 // A 4032-byte mini stream. All 63 links are consumed in order. Check
 // control bytes and data bytes separately, including a cycle in a hit.
 static unsigned run_fault, run_links, run_words, run_data, run_spans;

@@ -49,6 +49,14 @@ static u32 process_error_mode;
 static u32 disable_process_boost, fault_flags;
 static u32 service_command;
 static unsigned yield_thread, quantum = Quantum, nesting;
+static unsigned scheduling_quantum = Quantum;
+static void select_scheduling_quantum(unsigned slot) {
+    // Long, bounded installer actions otherwise poll every 512 guest
+    // instructions while another thread waits. Explicit yields still
+    // schedule immediately. Instruction and host resource limits stay fixed.
+    scheduling_quantum = install_slices && slot == 1 ? 4096 : Quantum;
+    quantum = scheduling_quantum;
+}
 typedef struct {
     u64 target, base;
     int dll_main;

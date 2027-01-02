@@ -29,6 +29,8 @@ typedef struct {
     // transfer credit comes from coalesced reads and word cache hits.
     u32 saved, links_at, links_size;
     u8 links[32];
+    u32 fat_at, fat_size;
+    u8 fat_words[32];
 } CfbCursor;
 static int cf_charge(CfbCursor *c, u32 n) {
     if (c->calls >= 2048 || c->bytes >= CfCredit || n >= CfCredit - c->bytes) {
@@ -105,11 +107,35 @@ static int cf_fat_word(CfbCursor *c, u32 n, u32 *out) {
     u32 index = n / c->divided;
     if (index >= c->fats)
         return 0;
-    u8 word[4];
     u32 off = (c->fat[index] + 1) * c->sector + (n % c->divided) * 4;
-    if (!cf_get(c, off, word, 4))
+    if (off > c->size || c->size - off < 4 || !cf_charge(c, 4))
         return 0;
-    *out = decode(word, 4);
+    u32 at = off - c->fat_at;
+    if (c->fat_size >= 4 && at <= c->fat_size - 4) {
+        *out = decode(c->fat_words + at, 4);
+        c->saved += 5;
+        return 1;
+    }
+    // Only allocation metadata is read ahead, within this FAT sector
+    // and the last valid sector ID. Every link retains its logical
+    // charge. Saved transfer credit pays for unused prefetched words.
+    unsigned words = sizeof c->fat_words / 4;
+    if (words > c->divided - n % c->divided)
+        words = c->divided - n % c->divided;
+    if (words > c->sectors - n)
+        words = c->sectors - n;
+    if (words > 1 + c->saved / 4)
+        words = 1 + c->saved / 4;
+    unsigned bytes = 4 * words;
+    if (bytes > c->size - off)
+        return 0;
+    c->fat_size = 0;
+    c->saved -= bytes - 4;
+    if (!cf_transfer(c, off, c->fat_words, bytes))
+        return 0;
+    c->fat_at = off;
+    c->fat_size = bytes;
+    *out = decode(c->fat_words, 4);
     return 1;
 }
 static int cf_next(CfbCursor *c, u32 n, u32 *next) {

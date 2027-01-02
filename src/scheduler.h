@@ -370,7 +370,7 @@ static void schedule(void) {
     unsigned next;
     switch_out(&threads[running]);
     yield_thread = 0;
-    quantum = Quantum;
+    quantum = scheduling_quantum;
 recheck:
     if (io_notices && collect_notices)
         collect_notices(0);

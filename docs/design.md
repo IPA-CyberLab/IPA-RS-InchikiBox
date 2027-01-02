@@ -5169,3 +5169,17 @@ Linux man-pages 6.20 の [wait](https://man7.org/linux/man-pages/man2/wait.2.htm
 非ブロッキングの空の応答について、要求元のクライアントとほかのサービスが停止しており、外部 I/O やタイマーから通知が発生しない既存の条件を満たす場合だけ、一時的な再利用を許す。対象は待機セット、完了ポート、期限待ちと無期限の制御待ち。ID、絶対期限、件数、実行可能スレッド、キューを全件比較し、最大7回の通常のスケジューリング後に再照会する。別の操作、期限、通知、隔離条件の変更、接続終了で無効にする。空の状態だけを再利用し、成功・タイムアウト・APC の結果は必ず従来の仲介が返す。命令数、プロセスごとのCPU・アドレス空間上限、Windowsの期限登録は維持する。
 
 [WaitForSingleObjectEx](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobjectex) と Linux man-pages オンライン版の [ppoll](https://man7.org/linux/man-pages/man2/poll.2.html)、[mprotect](https://man7.org/linux/man-pages/man2/mprotect.2.html) を同日確認。ppoll の待機期限に再利用の期限も加える。ホストによるスケジューリング遅延はあり得る。ゲストへタイムアウトを早く返す処理は加えない。ホストページが4 KiB以外の場合の実機検証は未実施。
+
+### 待機形式の判定と導入時の交替（2027-01-02）
+
+実際の導入では、空の待機照会に許可が出ていなかった。原因を形式、隔離条件、通知キュー、期限などの件数で分けて記録する。API名、ゲストのアドレス、データは出力しない。`WaitBatch` の `inherit` は圧縮した制御待機のマスクで、同じ union の `wait_ms` と重なる。後者の非ゼロを拒否していた判定を除き、圧縮・展開を通した制御待機と有限待機の組合せを自作の回帰試験にした。隔離条件を証明できない実行には引き続き再利用を許可しない。
+
+命令枠を指定した専用インストーラーワーカーだけ、通常の交替間隔を512から4096命令にする。一般ワーカーと依頼主は512のまま。明示的な yield、ブロック、終了は直ちにスケジューラーへ渡す。全体の命令枠、32 MiBのアドレス空間、プロセスごとのCPU上限、仲介側の待機期限は変更しない。4096は本実装の効率のための選択で、Windowsの時間単位のクォンタムと同値という主張はしない。
+
+対象のWindows 11に対し、Microsoft Learnの [Scheduling Priorities](https://learn.microsoft.com/en-us/windows/win32/procthread/scheduling-priorities)、[SwitchToThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-switchtothread)（2024-02-22更新）、[Sleep](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-sleep) を2027-01-02確認。実時間、全優先順位、マルチコアの実行順は未照合。`tests/localwait.c` は実パイプの応答数、制御待機を含む照会の全件、両ISAの文脈と交替間隔の対象範囲を検査する。
+
+### FAT番号の再利用（2027-01-02）
+
+[MS-CFB 13.0、2026-10-26](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/53989ce4-7b05-4f8d-829b-d08d6148375b) の [2.3 FAT Sectors](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/30e1013a-a0ff-4404-9ccf-d75d835ff404) を同日確認。通常の割当表にも、カーソルごとの32バイトの保持領域を追加する。先読みは同じFATセクター内と実ファイルの最後のセクター番号までに限る。内容のストリームは先読みしない。節約済みの転送だけを先読みの原資とし、各論理アクセスの1回と4バイトの課金、2048回と49152の予算、割当グラフの検査は維持する。
+
+取得に失敗した範囲を有効な保持データにしない。自作の `tests/range.h` で512 / 4096バイトの非連続なFAT、終端、再利用時の予算不足、途中のI/O失敗と再取得を検査し、実転送量と回数の和が論理課金を超えないことも照合する。この局所的な読み取りの検査を媒体全体の完全性の証明にはしない。

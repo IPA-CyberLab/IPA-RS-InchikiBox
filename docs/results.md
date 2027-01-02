@@ -1,6 +1,27 @@
 # 検証記録
 
+2027-01-02、`10edf4e1` の [CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53306761801) では Linux x86-64 と ARM64 の両方で `tools/check` と RDP の回帰が通過した。手元の全体実行は同じ版の単体75項目、コンソール176件、後続のAPI試験まで実行した後、重複検査を整理して公式MSIの再試験へ進むために終了シグナルで中断した。手元の全体合格としては数えない。手元の独立した隔離・待機・大型MSI試験は下記のとおり通過している。
+
+この版の [手元コンソール176件](console-10edf4e1-local.tsv) も独立に再計算して保存した。x64 / ARM64は各88件、経過時間の中央値は21.8786455 / 22.130982 ms、CPUの中央値はいずれも30 ms、各列で最大のピークRSSは11012 / 10984 KiB。実行本体は下記の `d2bb6850…`。`tools/verify-records --console 10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc docs/console-10edf4e1-local.tsv` で再検証できる。
+
+同 CI の [RDP 文書画面](rdp-10edf4e1-ci.tsv) と [通信モニター](traffic-10edf4e1-ci.tsv) の全測定を保存した。後者の1セッションは同一デスクトップの x64 / ARM64 の2プロセスを含む。接続相手は自作のRDP試験クライアントで、標準 mstsc の操作画面到達を示さない。両ホストともVMであり、ベアメタルの性能表には加えない。
+
+| CI Linux | セッション | 起動 ms | 操作中の合計 RSS KiB | 入力 p50 / p95 ms | 再接続 ms | 接続待機 / 操作 / 切断待機 CPU ticks |
+|---|---:|---:|---:|---:|---:|---:|
+| x86-64 | 1 | 354.122 | 96600 | 5.959 / 7.249 | 44.871 | 0 / 26 / 0 |
+| x86-64 | 2 | 419.303 | 192124 | 9.146 / 11.280 | 63.030 | 0 / 58 / 0 |
+| x86-64 | 4 | 621.645 | 387772 | 15.297 / 19.253 | 120.635 | 0 / 130 / 0 |
+| ARM64 | 1 | 329.836 | 92508 | 5.041 / 5.858 | 38.700 | 0 / 20 / 0 |
+| ARM64 | 2 | 337.269 | 186216 | 7.360 / 8.741 | 58.029 | 0 / 42 / 0 |
+| ARM64 | 4 | 474.529 | 375196 | 11.434 / 14.596 | 97.652 | 0 / 80 / 0 |
+
+各1回の標本。CPU は100 Hzのカウンターの差分で、0は測定粒度内で増えなかったことを表す。待機の測定区間は約500 ms。RSS はゲスト、仲介と試験用転送プロセスの和で、共有ページを重複して含み得る。PSS は欠測。入力件数、各区間の経過時間と画像の転送バイト数はTSVに保持した。保存した測定は `tools/rdp-records --traffic saved-ci 10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc` にTSVを標準入力から渡して検証できる。現行ホストでの再測定は `tools/rdp-profile --traffic`。
+
 最初の要求全体の進捗は [作業表](goal.md) に記録する。
+
+待機マスク修正、専用ワーカーの交替間隔とFAT保持を加えた同日の本体は、x86-64用 `7c5565fa3f17924aabd124b49b2093a394851f3c991ea0ba8f91d59c9380a44f`、AArch64用 `d2e736fd6ac0bf3afe9e0ed7a40c126a8128ce45929a41ec9cdb3cb15e6f968e`。仮想メモリ768 MiBのホスト作業上限で直列にビルド・試験した。単体75項目、`tests/{isolation,installer-slices,thread-stacks,wait-packets,system-services}` と `tests/install-coupled --cache-start` が通過し、x64 / ARM64の164 MiB原本と全CRC、サービスと別ISAの遅延プロセスを確認した。ソースと静的ELFの依存監査も通過。AArch64ホスト用はクロスビルドとELF監査までで、この環境での実行はしていない。
+
+この本体の [私有Tailscaleの試行](tailscale-offline.md) は終了255。64 MiBの未公開書込み後、CABヘルパーが既存のCPU上限で停止し、製品・サービスは未登録だった。待機・媒体アクセスの削減だけで一般の導入の合格にはしていない。
 
 2027-01-02。`20a6bb70dfaaa6aa049571a1c0950da81d18210e`、Linux 4.19.0-gvisor x86-64。CPU表示は GenuineIntel、family 6、model 85、4 論理 CPU。物理ホストと Kubernetes の証明はない。ホスト用本体の SHA-256 は `7724c82ee90942d9c966f6a6d1d19d0621cbd73fc8e229007b5a460088e8fa20`。`source tools/workspace-env` の後、`tools/unit`、両ゲストの `tools/cell x86_64 GUEST`、`tests/{negative,interop,isolation,tenants,devices,driver-service}` を実行した。全75単体項目と各回帰が通過した。CPU の実行方式は双方ともローカルの自作インタープリター。
 

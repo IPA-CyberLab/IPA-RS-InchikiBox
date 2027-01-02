@@ -1393,6 +1393,19 @@ static void report_input(const char *phase) {
     usage_number(&line, " package=", package_calls);
     usage_number(&line, " package-bytes=", package_bytes);
     usage_clock(&line);
+    line = (UsageLine){0};
+    usage_text(&line, "inchiki: polls ");
+    usage_text(&line, phase);
+    usage_number(&line, " attempts=", timed_poll_usage.attempts);
+    usage_number(&line, " granted=", timed_poll_usage.granted);
+    usage_number(&line, " scope=", timed_poll_usage.scope);
+    usage_number(&line, " queues=", timed_poll_usage.queues);
+    usage_number(&line, " format=", timed_poll_usage.format);
+    usage_number(&line, " deadline=", timed_poll_usage.deadline);
+    usage_number(&line, " other=", timed_poll_usage.other);
+    usage_number(&line, " unmapped=", timed_poll_usage.unmapped);
+    usage_text(&line, "\n");
+    say(line.text);
 }
 // This reports verified staging boundaries, never publication. A broker
 // that runs out of CPU cannot report its own final wait status. Take the
