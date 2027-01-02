@@ -233,6 +233,23 @@ static int zip_codes(ZipState *z, ZipReader *r, u8 *restrict out, unsigned *prod
                 memset(out + at, out[at - 1], length);
                 at += length;
             } else {
+                // A two- or four-byte period fits in a register. Read
+                // only the validated seed, then repeat complete words.
+                // This also works after a match crossed the history edge.
+                if ((distance == 2 || distance == 4) && length >= 8) {
+                    u64 pattern;
+                    if (distance == 2)
+                        pattern = decode(out + at - 2, 2) * 0x0001000100010001ul;
+                    else {
+                        pattern = decode(out + at - 4, 4);
+                        pattern |= pattern << 32;
+                    }
+                    do {
+                        encode(out + at, 8, pattern);
+                        at += 8;
+                        length -= 8;
+                    } while (length >= 8);
+                }
                 if (distance >= 8) {
                     while (length >= 8) {
                         __builtin_memcpy(out + at, out + at - distance, 8);

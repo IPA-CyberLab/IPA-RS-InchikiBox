@@ -2,6 +2,8 @@
 
 2027-01-02、`10edf4e1` の [CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53306761801) では Linux x86-64 と ARM64 の両方で `tools/check` と RDP の回帰が通過した。手元の全体実行は同じ版の単体75項目、コンソール176件、後続のAPI試験まで実行した後、重複検査を整理して公式MSIの再試験へ進むために終了シグナルで中断した。手元の全体合格としては数えない。手元の独立した隔離・待機・大型MSI試験は下記のとおり通過している。
 
+同CIはWindowsの補助比較も含め4ジョブすべて成功した。[Linux 352件](console-10edf4e1-linux.tsv) と [Windows 104件](console-10edf4e1-windows.tsv) を独立に再計算し、同一PE・同一入力の208組の標準出力と終了値が一致した。WindowsはServer 2025 24H2 26100.34034 en-US x64とWindows 11 Enterprise 25H2 26200.10251 en-US ARM64で、対象の日本語26H2とは異なる。全ログの再取得は最後のLinux ARM64の転送で接続時間切れになったため、同じジョブから取得済みの3ログと新しく取得したWindows ARM64のログを使った。GitHub APIで4件のジョブ番号、コミットと成功状態を再照合してから集計した。
+
 この版の [手元コンソール176件](console-10edf4e1-local.tsv) も独立に再計算して保存した。x64 / ARM64は各88件、経過時間の中央値は21.8786455 / 22.130982 ms、CPUの中央値はいずれも30 ms、各列で最大のピークRSSは11012 / 10984 KiB。実行本体は下記の `d2bb6850…`。`tools/verify-records --console 10edf4e1e6afb7cd84cedfc8c9766ed1e42871dc docs/console-10edf4e1-local.tsv` で再検証できる。
 
 同 CI の [RDP 文書画面](rdp-10edf4e1-ci.tsv) と [通信モニター](traffic-10edf4e1-ci.tsv) の全測定を保存した。後者の1セッションは同一デスクトップの x64 / ARM64 の2プロセスを含む。接続相手は自作のRDP試験クライアントで、標準 mstsc の操作画面到達を示さない。両ホストともVMであり、ベアメタルの性能表には加えない。
@@ -22,6 +24,29 @@
 待機マスク修正、専用ワーカーの交替間隔とFAT保持を加えた同日の本体は、x86-64用 `7c5565fa3f17924aabd124b49b2093a394851f3c991ea0ba8f91d59c9380a44f`、AArch64用 `d2e736fd6ac0bf3afe9e0ed7a40c126a8128ce45929a41ec9cdb3cb15e6f968e`。仮想メモリ768 MiBのホスト作業上限で直列にビルド・試験した。単体75項目、`tests/{isolation,installer-slices,thread-stacks,wait-packets,system-services}` と `tests/install-coupled --cache-start` が通過し、x64 / ARM64の164 MiB原本と全CRC、サービスと別ISAの遅延プロセスを確認した。ソースと静的ELFの依存監査も通過。AArch64ホスト用はクロスビルドとELF監査までで、この環境での実行はしていない。
 
 この本体の [私有Tailscaleの試行](tailscale-offline.md) は終了255。64 MiBの未公開書込み後、CABヘルパーが既存のCPU上限で停止し、製品・サービスは未登録だった。待機・媒体アクセスの削減だけで一般の導入の合格にはしていない。
+
+続いてMSZIPの周期2 / 4の展開を変更した本体はx86-64用 `efb7acf521005b28b1bd65296f97c3e11534f125daf372e877ff80439cc59823`、AArch64用 `96c83d8e454f22c9ac4bc3133e4794fad5539bd9e5a51fc5f8575ccc4a421cb3`。x86-64上で `-Os` / `-O2` / `-O3` のMSZIP単体、実FDの隔離、自作MSIの両ISAの164 MiB全体と全CRC、壊れたPE、相互運用、顧客分離、仮想機器とドライバーの回帰が通過した。両ホスト用ELFをビルド・監査したが、この環境でAArch64 ELFは実行していない。Windows版Tailscaleはこの本体でも未導入で、直近の再試行は終了137だった。
+
+[MSZIPの自作データ24標本](mszip-20270102.tsv) はLinux 4.19.0-gvisor x86-64、Ubuntu LLVM 18.1.3の `-Os`。各32000ブロック、1000 MiB（1048576000バイト）を展開し、各パターン3回、プロセスCPU時間を測った。変更前は `16c8280d` の実装、変更後は上記の周期展開。テスト用ELFのSHA-256も全行に保持する。
+
+| 16バイトの距離4コピー前のリテラル数 | 変更前CPU中央値 ms | 変更後CPU中央値 ms | 減少率 |
+|---|---:|---:|---:|
+| 4 | 2730 | 2330 | 14.7% |
+| 8 | 3510 | 2970 | 15.4% |
+| 16 | 4260 | 3970 | 6.8% |
+
+同じ圧縮ブロックを繰り返す合成試験で、一般のCABの速度ではない。単純格納ブロックの対照も生データに含み、中央値170 / 160 msの差をこの変更の効果にはしない。時計の粒度は約10 msで、ホスト負荷の統制と物理機での測定は未実施。計測を先に約1 GiBと説明したが、正確なサイズは1000 MiBである。
+
+変更後の再現は、既存のビルド環境で以下を実行する。変更前は `16c8280d` のソースをワークスペース内の別ディレクトリに `git archive` で展開し、`tests/mszip.c` の任意計測の3200回を32000回にそろえて同じコマンドで生成する。PEは再生成しない。
+
+```sh
+source tools/workspace-env
+tools/toolchain
+clang -Os -std=gnu11 -Wall -Wextra -Werror -Wno-unused-function \
+  -Wno-unused-const-variable -ffreestanding -nostdinc -nostdlib \
+  -fno-stack-protector -static -fuse-ld=lld tests/mszip.c -o build/mszip-profile
+for trial in 1 2 3; do build/mszip-profile --profile; done
+```
 
 2027-01-02。`20a6bb70dfaaa6aa049571a1c0950da81d18210e`、Linux 4.19.0-gvisor x86-64。CPU表示は GenuineIntel、family 6、model 85、4 論理 CPU。物理ホストと Kubernetes の証明はない。ホスト用本体の SHA-256 は `7724c82ee90942d9c966f6a6d1d19d0621cbd73fc8e229007b5a460088e8fa20`。`source tools/workspace-env` の後、`tools/unit`、両ゲストの `tools/cell x86_64 GUEST`、`tests/{negative,interop,isolation,tenants,devices,driver-service}` を実行した。全75単体項目と各回帰が通過した。CPU の実行方式は双方ともローカルの自作インタープリター。
 

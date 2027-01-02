@@ -153,6 +153,12 @@ static void fixed(void) {
 // Exercise every length/distance symbol pair at the edge of each range.
 // Derive ranges arithmetically instead of reusing the decoder tables.
 static void ranges(void) {
+    enum { Region = 65536 };
+    long mapped = sys(Map, 0, 3 * Region, 3, 0x22, -1);
+    CHECK(mapped > 0);
+    CHECK(!call(UnmapHost, mapped, Region, 0));
+    CHECK(!call(UnmapHost, mapped + 2 * Region, Region, 0));
+    u8 *end = (u8 *)(mapped + 2 * Region);
     for (unsigned a = 0; a < 29; a++) {
         unsigned le = a < 8 || a == 28 ? 0 : a / 4 - 1;
         unsigned lb = a < 8 ? a + 3 : a == 28 ? 258 : 3 + ((4 + (a % 4)) << le);
@@ -183,8 +189,20 @@ static void ranges(void) {
                 unsigned value = i < d ? (u8)((ZipWindow + i - d) * 37 + 11) : decoded[i - d];
                 CHECK(decoded[i] == value);
             }
+            // Repeat every range with the exact output endpoint against
+            // an unmapped region. A wider store cannot use spare padding.
+            u8 *edge = end - (before + n);
+            edge[-1] = 0xb7;
+            z.valid = ZipWindow;
+            for (unsigned i = 0; i < ZipWindow; ++i)
+                z.history[i] = i * 37 + 11;
+            CHECK(mszip(&z, wire, bytes(), edge, before + n));
+            CHECK(edge[-1] == 0xb7);
+            for (unsigned i = 0; i < before + n; ++i)
+                CHECK(edge[i] == decoded[i]);
         }
     }
+    CHECK(!call(UnmapHost, mapped + Region, Region, 0));
 }
 static void dynamic(void) {
     begin(5);
@@ -444,7 +462,7 @@ static void throughput(unsigned literals) {
     unsigned count = bytes();
     z.valid = 0;
     u64 start = process_time();
-    for (unsigned i = 0; i < 3200; ++i) {
+    for (unsigned i = 0; i < 32000; ++i) {
         CHECK(mszip(&z, wire, count, decoded, ZipWindow));
         CHECK(decoded[i] == prior[i]);
     }
@@ -453,7 +471,7 @@ static void throughput(unsigned literals) {
         CHECK(decoded[i] == prior[i] && z.history[i] == prior[i]);
     field(literals, ' ');
     field(count, ' ');
-    field(3200 * ZipWindow, ' ');
+    field(32000 * ZipWindow, ' ');
     field(cost, '\n');
 }
 void boot(u64 *args) {
