@@ -1,5 +1,9 @@
 # 検証記録
 
+2027-01-02の最新実装は `5f8820333862628e4537ffe9624c72f8db44e0ac`。手元の [同一PEの176件](console-5f882033-local.tsv) は再計算して通過した。x64 / ARM64の各88件で、経過時間の中央値22.428699 / 24.3077565 ms、CPU中央値はいずれも30 ms、最大のピークRSS10920 / 10832 KiB。x86-64上で双方を自作インタープリターにより実行した。`tools/verify-records --console 5f8820333862628e4537ffe9624c72f8db44e0ac docs/console-5f882033-local.tsv` で再検証できる。
+
+一つ前の `16c8280d` は [CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53319276053) のLinux両CPUで全体試験とRDP回帰が成功した。`5f882033` の [CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53320794077) は進行中で、未完了のジョブを成功には数えない。下記の版ごとの証拠は混在させない。
+
 2027-01-02、`10edf4e1` の [CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/53306761801) では Linux x86-64 と ARM64 の両方で `tools/check` と RDP の回帰が通過した。手元の全体実行は同じ版の単体75項目、コンソール176件、後続のAPI試験まで実行した後、重複検査を整理して公式MSIの再試験へ進むために終了シグナルで中断した。手元の全体合格としては数えない。手元の独立した隔離・待機・大型MSI試験は下記のとおり通過している。
 
 同CIはWindowsの補助比較も含め4ジョブすべて成功した。[Linux 352件](console-10edf4e1-linux.tsv) と [Windows 104件](console-10edf4e1-windows.tsv) を独立に再計算し、同一PE・同一入力の208組の標準出力と終了値が一致した。WindowsはServer 2025 24H2 26100.34034 en-US x64とWindows 11 Enterprise 25H2 26200.10251 en-US ARM64で、対象の日本語26H2とは異なる。全ログの再取得は最後のLinux ARM64の転送で接続時間切れになったため、同じジョブから取得済みの3ログと新しく取得したWindows ARM64のログを使った。GitHub APIで4件のジョブ番号、コミットと成功状態を再照合してから集計した。
